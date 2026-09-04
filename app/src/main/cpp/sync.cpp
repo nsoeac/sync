@@ -47,6 +47,8 @@ struct Sync {
             throw_jni(thread_env, "JavaVM::AttachCurrentThread");
         }
 
+        // TODO: Do stuff here...
+
         if (java_vm->DetachCurrentThread() == JNI_OK) {
             __android_log_print(ANDROID_LOG_DEBUG, TAG, "Thread detached");
             thread_attached = false;

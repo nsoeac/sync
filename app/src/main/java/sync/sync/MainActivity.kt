@@ -1,6 +1,6 @@
 package sync.sync
 
-import android.app.Activity
+import android.app.Application
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
@@ -13,15 +13,15 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import sync.sync.ui.theme.SyncTheme
 
-class NativeWrapper(activity: Activity) {
+class NativeWrapper(application: Application) {
     companion object {
         private const val TAG = "sync.NativeWrapper"
     }
 
     private var pointer: Long = init()
-    private val assetManager = activity.assets
+    private val assetManager = application.assets
 
-    external fun init(): Long
+    private external fun init(): Long
 
     external fun start()
     external fun stop()
@@ -33,19 +33,25 @@ class NativeWrapper(activity: Activity) {
     }
 }
 
-class MainActivity : ComponentActivity() {
+class SyncApplication : Application() {
     companion object {
+        private const val TAG = "sync.SyncApplication"
         init {
+            Log.i(TAG, "Application started")
             System.loadLibrary("sync")
         }
     }
 
-    override fun onCreate(savedInstanceState: Bundle?) {
+    override fun onCreate() {
+        super.onCreate()
         val nativeWrapper = NativeWrapper(this)
-        nativeWrapper.init()
         nativeWrapper.callIntoManagedCode()
         nativeWrapper.stop()
+    }
+}
 
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
