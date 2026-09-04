@@ -1,7 +1,6 @@
 package sync.sync
 
 import android.app.Activity
-import android.content.res.AssetManager
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
@@ -11,9 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
 import sync.sync.ui.theme.SyncTheme
 
 class NativeWrapper(activity: Activity) {
@@ -25,8 +22,10 @@ class NativeWrapper(activity: Activity) {
     private val assetManager = activity.assets
 
     external fun init(): Long
+
     external fun start()
     external fun stop()
+
     external fun callIntoManagedCode()
 
     fun managedCodeFunction() {
@@ -35,48 +34,26 @@ class NativeWrapper(activity: Activity) {
 }
 
 class MainActivity : ComponentActivity() {
-    val nativeWrapper = NativeWrapper(this)
-
     companion object {
         init {
             System.loadLibrary("sync")
         }
     }
 
-    init {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        val nativeWrapper = NativeWrapper(this)
         nativeWrapper.init()
         nativeWrapper.callIntoManagedCode()
-        nativeWrapper.destroy()
-    }
+        nativeWrapper.stop()
 
-    override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
             SyncTheme {
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    Greeting(
-                        name = "Android",
-                        modifier = Modifier.padding(innerPadding)
-                    )
+                    Text("Android", Modifier.padding(innerPadding))
                 }
             }
         }
-    }
-}
-
-@Composable
-fun Greeting(name: String, modifier: Modifier = Modifier) {
-    Text(
-        text = "Hello $name!",
-        modifier = modifier
-    )
-}
-
-@Preview(showBackground = true)
-@Composable
-fun GreetingPreview() {
-    SyncTheme {
-        Greeting("Android")
     }
 }
