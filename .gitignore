@@ -18,6 +18,8 @@ local.properties
 !app/src/main/java/sync/sync/*.kt
 !app/src/main/AndroidManifest.xml
 !app/src/main/cpp/**
+!app/build.gradle.kts
+!gradle/libs.versions.toml
 !.gitignore
 */.gitignore
 !*/
