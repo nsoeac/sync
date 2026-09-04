@@ -13,13 +13,18 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import sync.sync.ui.theme.SyncTheme
 
-class NativeWrapper(application: Application) {
+class NativeWrapper {
     companion object {
         private const val TAG = "sync.NativeWrapper"
     }
 
-    private var pointer: Long = init()
-    private val assetManager = application.assets
+    constructor(application: Application) {
+        this.application = application
+        pointer = init()
+    }
+
+    private val pointer: Long
+    private val application: Application
 
     private external fun init(): Long
 
