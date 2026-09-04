@@ -6,12 +6,44 @@
 
 #include "utility.h"
 
+jobject get_application_from_native_wrapper(JNIEnv *env, jobject native_wrapper) {
+    print_debug("Getting native wrapper class");
+    jclass native_wrapper_class = env->GetObjectClass(native_wrapper);
+    print_debug("Getting native wrapper class application field");
+    jfieldID application_field = env->GetFieldID(native_wrapper_class, "application", "Lsync/sync/SyncApplication;");
+    print_debug("Getting native wrapper application");
+    jobject application = env->GetObjectField(native_wrapper, application_field);
+    jobject application_ref = env->NewGlobalRef(application);
+    return application_ref;
+}
+
 struct Sync {
-    jobject asset_manager = NULL;
+    jobject wrapper = {}; // sync/sync/NativeWrapper
+    jobject application = {}; // sync/sync/SyncApplication
+    jobject asset_manager = {};
     JavaVM *java_vm = nullptr;
     std::thread thread;
     bool thread_attached = false;
     JNIEnv *thread_env = nullptr;
+
+    Sync(JNIEnv *env, jobject wrapper_) {
+        java_vm = get_java_vm(env);
+        wrapper = env->NewGlobalRef(wrapper_);
+        application = get_application_from_native_wrapper(env, wrapper);
+        thread = std::thread(&Sync::thread_function, this);
+        print_debug("Sync constructor completed");
+    }
+
+    ~Sync() {
+        print_debug("Deleting global references");
+
+        JNIEnv *env = nullptr;
+        java_vm->GetEnv((void **) &env, JNI_VERSION_1_6);
+        env->DeleteGlobalRef(wrapper);
+        env->DeleteGlobalRef(application);
+
+        print_debug("Sync destructor completed");
+    }
 
     void read_assets() {
         // TODO.
@@ -50,12 +82,6 @@ struct Sync {
 
         print_debug("Thread joined");
     }
-
-    Sync(JavaVM *java_vm) : java_vm(java_vm) {
-        thread = std::thread(&Sync::thread_function, this);
-
-        print_debug("Sync object constructor completed");
-    }
 };
 
 Sync *get_sync_pointer(JNIEnv *env, jobject native_wrapper) {
@@ -68,28 +94,26 @@ Sync *get_sync_pointer(JNIEnv *env, jobject native_wrapper) {
 }
 
 extern "C" JNIEXPORT jlong JNICALL Java_sync_sync_NativeWrapper_init(JNIEnv *env, jobject native_wrapper) {
-    JavaVM *java_vm = get_java_vm(env);
     print_debug("Allocating Sync struct");
-    Sync *sync = new Sync(java_vm);
+    Sync *sync = new Sync(env, native_wrapper);
     return reinterpret_cast<int64_t>(sync);
 }
 
-extern "C" JNIEXPORT void JNICALL Java_sync_sync_NativeWrapper_stop(JNIEnv *env, jobject thiz) {
-    Sync *sync = get_sync_pointer(env, thiz);
+extern "C" JNIEXPORT void JNICALL Java_sync_sync_NativeWrapper_stop(JNIEnv *env, jobject native_wrapper) {
+    Sync *sync = get_sync_pointer(env, native_wrapper);
     sync->stop();
+    sync->~Sync();
     free(sync);
 }
 
-extern "C" JNIEXPORT void JNICALL Java_sync_sync_NativeWrapper_callIntoManagedCode(JNIEnv *env, jobject thiz) {
+extern "C" JNIEXPORT void JNICALL Java_sync_sync_NativeWrapper_callIntoManagedCode(JNIEnv *env, jobject native_wrapper) {
     print_error("Accessing object class");
-    auto object_class = env->GetObjectClass(thiz);
+    auto object_class = env->GetObjectClass(native_wrapper);
     print_error("Getting managed code method ID");
     auto managed_code_method = env->GetMethodID(object_class, "managedCodeFunction", "()V");
     print_error("Calling into managed code");
-    env->CallVoidMethod(thiz, managed_code_method);
+    env->CallVoidMethod(native_wrapper, managed_code_method);
     print_error("Returning");
 }
 
-extern "C" JNIEXPORT void JNICALL Java_sync_sync_NativeWrapper_start(JNIEnv *env, jobject thiz) {
-
-}
+extern "C" JNIEXPORT void JNICALL Java_sync_sync_NativeWrapper_start(JNIEnv *env, jobject native_wrapper) {}

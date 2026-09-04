@@ -18,13 +18,13 @@ class NativeWrapper {
         private const val TAG = "sync.NativeWrapper"
     }
 
-    constructor(application: Application) {
+    constructor(application: SyncApplication) {
         this.application = application
         pointer = init()
     }
 
     private val pointer: Long
-    private val application: Application
+    val application: SyncApplication
 
     private external fun init(): Long
 

@@ -5,7 +5,7 @@
 void throw_jni(JNIEnv *env, std::string_view function_name) {
     jclass runtime_exception = env->FindClass("java/lang/RuntimeException");
 
-    if (runtime_exception == NULL) {
+    if (runtime_exception == jclass{}) {
         throw std::runtime_error("JNIEnv::FindClass failed");
     }
 
@@ -14,13 +14,11 @@ void throw_jni(JNIEnv *env, std::string_view function_name) {
 }
 
 JavaVM *get_java_vm(JNIEnv *env) {
-    print_debug("Getting JavaVM object");
-
     JavaVM *java_vm = nullptr;
     if (env->GetJavaVM(&java_vm)) {
         jclass exception_class = env->FindClass("java/lang/RuntimeException");
 
-        if (exception_class == NULL) {
+        if (exception_class == jclass{}) {
             throw std::runtime_error("JNIEnv::FindClass failed");
         }
 
