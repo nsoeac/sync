@@ -3,6 +3,8 @@
 #include <jni.h>
 
 #include <thread>
+#include <span>
+#include <string>
 
 #include "utility.h"
 
@@ -18,17 +20,18 @@ jobject get_application_from_native_wrapper(JNIEnv *env, jobject native_wrapper)
 }
 
 struct Sync {
+    static constexpr const char *config_asset_path = "config.txt";
+
     // These objects are given global references.
 
     jobject wrapper = {}; // sync/sync/NativeWrapper
     jobject application = {}; // sync/sync/SyncApplication
-    jobject asset_manager = {};
+    jobject asset_manager = {}; // android/content/res/AssetManager
 
     AAssetManager *aasset_manager = nullptr;
 
     JavaVM *java_vm = nullptr;
     std::thread thread;
-    bool thread_attached = false;
     JNIEnv *thread_env = nullptr;
 
     Sync(JNIEnv *env, jobject wrapper_) {
@@ -64,22 +67,94 @@ struct Sync {
         aasset_manager = AAssetManager_fromJava(env, asset_manager);
     }
 
+    [[nodiscard]] std::vector<std::string> read_config_lines(std::span<const char> config_data) const {
+        std::span<const char>::iterator read_head = config_data.begin();
+        std::vector<std::string> lines;
+
+        while (read_head != config_data.end()) {
+            std::span<const char>::iterator line_read_head = read_head;
+            for (;; ++line_read_head) {
+                if (line_read_head == config_data.end()) {
+                    break;
+                }
+
+                char character = *line_read_head;
+                if (character == '\r') {
+                    throw_jni_runtime(thread_env, "Config file should not have CR");
+                }
+
+                if (character == '\n') {
+                    break;
+                }
+
+                bool is_alphanumeric = ((character >= 'a') && (character <= 'z')) || ((character >= 'A') && (character <= 'Z')) || ((character >= '0') && (character <= '9'));
+                if (!(is_alphanumeric || (character == ' '))) {
+                    throw_jni_runtime(thread_env, std::format("Config file should not have unicode character 0x{:02X}", static_cast<unsigned>(character)));
+                }
+            }
+
+            std::string line = {read_head, line_read_head};
+
+            print_debug("Config line %zu: %s", lines.size() + 1, line.data());
+
+            lines.push_back(std::move(line));
+
+            read_head = line_read_head;
+        }
+    }
+
+    void read_config_asset() {
+#ifdef DEBUG
+        print_debug("In debug mode");
+#endif
+        print_debug("Opening asset");
+
+        AAsset *config_asset = AAssetManager_open(aasset_manager, config_asset_path, AASSET_MODE_BUFFER);
+
+        if (config_asset == nullptr) {
+            throw_jni(thread_env, "AAssetManager_open");
+        }
+
+        print_debug("Getting asset buffer");
+
+        const void *config_buffer = AAsset_getBuffer(config_asset);
+
+        if (config_buffer == nullptr) {
+            print_debug("Failed to get asset buffer");
+
+            throw_jni(thread_env, "AAsset_getBuffer");
+        }
+
+        print_debug("Getting asset buffer size");
+
+        size_t config_buffer_size = AAsset_getLength64(config_asset);
+
+        std::span<const char> config_data = {static_cast<const char *>(config_buffer), config_buffer_size};
+
+        print_debug("Reading config lines");
+
+        std::vector<std::string> config_lines = read_config_lines(config_data);
+
+        print_debug("Closing asset");
+
+        AAsset_close(config_asset);
+    }
+
     void thread_function() {
         print_debug("Thread created");
 
         if (java_vm->AttachCurrentThread(&thread_env, nullptr) == JNI_OK) {
             print_debug("Thread attached");
-            thread_attached = true;
         } else {
             print_error("Failed to attach thread");
             throw_jni(thread_env, "JavaVM::AttachCurrentThread");
         }
 
         init_aasset_manager(thread_env);
+        read_config_asset();
 
         if (java_vm->DetachCurrentThread() == JNI_OK) {
             print_debug("Thread detached");
-            thread_attached = false;
         } else {
             print_error("Failed to detach thread");
             throw_jni(thread_env, "JavaVM::DetachCurrentThread");
