@@ -1,4 +1,4 @@
-#include <android/asset_manager.h>
+#include <android/asset_manager_jni.h>
 
 #include <jni.h>
 
@@ -18,9 +18,14 @@ jobject get_application_from_native_wrapper(JNIEnv *env, jobject native_wrapper)
 }
 
 struct Sync {
+    // These objects are given global references.
+
     jobject wrapper = {}; // sync/sync/NativeWrapper
     jobject application = {}; // sync/sync/SyncApplication
     jobject asset_manager = {};
+
+    AAssetManager *aasset_manager = nullptr;
+
     JavaVM *java_vm = nullptr;
     std::thread thread;
     bool thread_attached = false;
@@ -41,12 +46,22 @@ struct Sync {
         java_vm->GetEnv((void **) &env, JNI_VERSION_1_6);
         env->DeleteGlobalRef(wrapper);
         env->DeleteGlobalRef(application);
+        env->DeleteGlobalRef(asset_manager);
 
         print_debug("Sync destructor completed");
     }
 
-    void read_assets() {
-        // TODO.
+    void init_aasset_manager(JNIEnv *env) {
+        print_debug("Getting Application class");
+        jclass application_class = env->FindClass("android/app/Application");
+        print_debug("Getting getAssets method");
+        jmethodID get_assets_method = env->GetMethodID(application_class, "getAssets", "()Landroid/content/res/AssetManager;");
+        print_debug("Getting DalvikAssetManager");
+        jobject local_asset_manager = env->CallObjectMethod(application, get_assets_method);
+        print_debug("Adding reference");
+        asset_manager = env->NewGlobalRef(local_asset_manager);
+        print_debug("Getting AAssetManager object");
+        aasset_manager = AAssetManager_fromJava(env, asset_manager);
     }
 
     void thread_function() {
@@ -60,7 +75,7 @@ struct Sync {
             throw_jni(thread_env, "JavaVM::AttachCurrentThread");
         }
 
-        // TODO: Do stuff here...
+        init_aasset_manager(thread_env);
 
         if (java_vm->DetachCurrentThread() == JNI_OK) {
             print_debug("Thread detached");
