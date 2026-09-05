@@ -22,7 +22,6 @@ class Wrapper {
         this.application = application
         pointer = init()
         callIntoManagedCode()
-        stop()
     }
 
     private val pointer: Long

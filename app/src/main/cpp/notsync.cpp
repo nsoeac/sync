@@ -26,6 +26,7 @@ jobject get_application_from_wrapper(JNIEnv *env, jobject wrapper) {
 
 struct Sync {
     static constexpr const char *config_asset_path = "config.txt";
+    static constexpr size_t packet_size = 1'384;
 
     // These objects are given global references.
 
@@ -152,6 +153,7 @@ struct Sync {
         hints.ai_family = AF_INET;
         hints.ai_socktype = SOCK_DGRAM;
         hints.ai_protocol = IPPROTO_UDP;
+        hints.ai_flags = AI_PASSIVE;
 
         print_debug("Creating socket");
 
@@ -173,6 +175,19 @@ struct Sync {
         std::memcpy(&address, address_info->ai_addr, sizeof(sockaddr_in));
         if (bind(handshake_socket, reinterpret_cast<const sockaddr *>(&address), sizeof(address)) == -1) {
             throw std::runtime_error(std::format("bind failed with error code {}: {}", errno, strerror(errno)));
+        }
+
+        print_debug("Receiving on socket");
+        std::vector<std::byte> receive_buffer(packet_size);
+        sockaddr source_address = {};
+        socklen_t source_address_size = sizeof(sockaddr);
+        int recvfrom_result = recvfrom(handshake_socket, receive_buffer.data(), receive_buffer.size(), 0, &source_address, &source_address_size);
+        if (recvfrom_result > 0) {
+            print_debug("Received %d bytes", recvfrom_result);
+        }  else if (recvfrom_result == 0) {
+            throw std::runtime_error("Did not expect socket shutdown");
+        } else {
+            throw std::runtime_error(std::format("recvfrom failed with error code {}: {}", errno, strerror(errno)));
         }
 
         print_debug("Closing socket");
