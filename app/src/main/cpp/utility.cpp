@@ -26,6 +26,13 @@ void throw_jni_runtime(JNIEnv* env, std::string_view reason) {
     env->ThrowNew(runtime_exception_class, message.c_str());
 }
 
+void throw_linux(JNIEnv* env, std::string_view function_name) {
+    jclass runtime_exception_class = get_runtime_exception_class(env);
+    const char* error_string = strerror(errno);
+    std::string message = std::format("Linux error occurred while calling {}: {}", function_name, error_string);
+    env->ThrowNew(runtime_exception_class, message.c_str());
+}
+
 JavaVM *get_java_vm(JNIEnv *env) {
     JavaVM *java_vm = nullptr;
     if (env->GetJavaVM(&java_vm)) {

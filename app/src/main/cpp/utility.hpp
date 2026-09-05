@@ -39,4 +39,5 @@ void print_debug(const char* format, Ts... args) {
 
 void throw_jni(JNIEnv* env, std::string_view function_name);
 void throw_jni_runtime(JNIEnv* env, std::string_view error_message);
+void throw_linux(JNIEnv* env, std::string_view function_name);
 JavaVM *get_java_vm(JNIEnv *env);

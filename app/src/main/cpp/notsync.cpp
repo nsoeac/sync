@@ -1,10 +1,15 @@
+#include <jni.h>
+
 #include <android/asset_manager_jni.h>
 
-#include <jni.h>
+#include <sys/socket.h>
+#include <netdb.h>
+#include <unistd.h>
 
 #include <thread>
 #include <span>
 #include <string>
+#include <linux/in.h>
 
 #include "utility.hpp"
 
@@ -33,6 +38,10 @@ struct Sync {
     JavaVM *java_vm = nullptr;
     std::thread thread;
     JNIEnv *thread_env = nullptr;
+
+    std::thread network_thread;
+    int handshake_socket = -1;
+    std::string port;
 
     Sync(JNIEnv *env, jobject wrapper_) {
         java_vm = get_java_vm(env);
@@ -136,6 +145,43 @@ struct Sync {
         return config_lines;
     }
 
+    void network_thread_function() {
+        print_debug("Network thread started");
+
+        addrinfo hints = {};
+        hints.ai_family = AF_INET;
+        hints.ai_socktype = SOCK_DGRAM;
+        hints.ai_protocol = IPPROTO_UDP;
+
+        print_debug("Creating socket");
+
+        handshake_socket = socket(hints.ai_family, hints.ai_socktype, hints.ai_protocol);
+        if (handshake_socket == -1) {
+            throw std::runtime_error(std::format("socket failed with error code {}: {}", errno, strerror(errno)));
+        }
+
+        print_debug("Getting address info");
+
+        addrinfo *address_info = nullptr;
+        if (getaddrinfo(nullptr, port.c_str(), &hints, &address_info) != 0) {
+            throw std::runtime_error(std::format("getaddrinfo failed with error code {}: {}", errno, strerror(errno)));
+        }
+
+        print_debug("Binding socket");
+
+        sockaddr_in address = {};
+        std::memcpy(&address, address_info->ai_addr, sizeof(sockaddr_in));
+        if (bind(handshake_socket, reinterpret_cast<const sockaddr *>(&address), sizeof(address)) == -1) {
+            throw std::runtime_error(std::format("bind failed with error code {}: {}", errno, strerror(errno)));
+        }
+
+        print_debug("Closing socket");
+
+        if (close(handshake_socket) == -1) {
+            throw std::runtime_error(std::format("close failed with error code {}: {}", errno, strerror(errno)));
+        }
+    }
+
     void thread_function() {
         print_debug("Thread created");
 
@@ -148,12 +194,15 @@ struct Sync {
 
         init_aasset_manager(thread_env);
         std::vector<std::string> config_lines = read_config_asset();
-        long port = std::strtol(config_lines[0].c_str(), nullptr, 10);
-        if ((port <= 0) || (port >= 65536)) {
+        long port_long = std::strtol(config_lines[0].c_str(), nullptr, 10);
+        if ((port_long > 0) && (port_long < 65536)) {
+            port = config_lines[0];
+            print_debug("Configured port is %s", port.c_str());
+        } else {
             throw_jni_runtime(thread_env, std::format("Unexpected port {}", port));
         }
 
-        print_debug("Configured port is %ld", port);
+        network_thread = std::thread(&Sync::network_thread_function, this);
 
         if (java_vm->DetachCurrentThread() == JNI_OK) {
             print_debug("Thread detached");
@@ -172,8 +221,13 @@ struct Sync {
             thread.join();
         }
 
+        if (network_thread.joinable()) {
+            network_thread.join();
+        }
+
         print_debug("Thread joined");
     }
+
 };
 
 Sync *get_sync_pointer(JNIEnv *env, jobject wrapper) {
