@@ -85,26 +85,25 @@ struct Sync {
         while (read_head != config_data.end()) {
             std::span<const char>::iterator line_start = read_head;
             std::span<const char>::iterator line_end = {};
-            for (; read_head != config_data.end(); ++read_head) {
+            for (;; ++read_head) {
                 if (read_head == config_data.end()) {
                     line_end = read_head;
                     break;
                 }
 
                 char character = *read_head;
+
                 if (character == '\r') {
                     throw_jni_runtime(thread_env, "Config file should not have CR");
-                }
-
-                if (character == '\n') {
+                } else if (character == '\n') {
                     line_end = read_head;
                     ++read_head;
                     break;
-                }
-
-                bool is_alphanumeric = ((character >= 'a') && (character <= 'z')) || ((character >= 'A') && (character <= 'Z')) || ((character >= '0') && (character <= '9'));
-                if (!(is_alphanumeric || (character == ' '))) {
-                    throw_jni_runtime(thread_env, std::format("Config file should not have unicode character 0x{:02X}", static_cast<unsigned>(character)));
+                } else {
+                    bool is_alphanumeric = ((character >= 'a') && (character <= 'z')) || ((character >= 'A') && (character <= 'Z')) || ((character >= '0') && (character <= '9'));
+                    if (!(is_alphanumeric || (character == ' '))) {
+                        throw_jni_runtime(thread_env, std::format("Config file should not have unicode character 0x{:02X}", static_cast<unsigned>(character)));
+                    }
                 }
 
                 line_end = read_head;
@@ -185,7 +184,7 @@ struct Sync {
 
         sockaddr sockname = {};
         socklen_t sockname_length = sizeof(sockname);
-        if(getsockname(handshake_socket, &sockname, &sockname_length) !=0) {
+        if (getsockname(handshake_socket, &sockname, &sockname_length) != 0) {
             throw std::runtime_error(std::format("getsockname failed with error code {}: {}", errno, strerror(errno)));
         }
 
