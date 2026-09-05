@@ -83,16 +83,24 @@ class MainActivity : ComponentActivity() {
     }
 
     lateinit var networkPermissionsRequiringRationale: List<String>
-    val hasInternetPermissionFlow = MutableStateFlow(PERMISSION_DENIED)
-    val hasAccessLocalNetworkPermissionFlow = MutableStateFlow(PERMISSION_DENIED)
+    val internetPermissionStatusFlow = MutableStateFlow(PERMISSION_DENIED)
+    val localNetworkPermissionStatusFlow = MutableStateFlow(PERMISSION_DENIED)
+
+    fun hasNetworkPermissions(): Boolean {
+        return (internetPermissionStatusFlow.value == PERMISSION_GRANTED) && (localNetworkPermissionStatusFlow.value == PERMISSION_GRANTED)
+    }
 
     val permissionsRequestLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions(), {
         checkNetworkPermissions()
+
+        if (hasNetworkPermissions()) {
+            startNetworking()
+        }
     })
 
     fun checkNetworkPermissions() {
-        hasInternetPermissionFlow.value = checkSelfPermission(Manifest.permission.INTERNET)
-        hasAccessLocalNetworkPermissionFlow.value = checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK)
+        internetPermissionStatusFlow.value = checkSelfPermission(Manifest.permission.INTERNET)
+        localNetworkPermissionStatusFlow.value = checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK)
     }
 
     fun requestNetworkPermissions() {
@@ -103,27 +111,33 @@ class MainActivity : ComponentActivity() {
         permissionsRequestLauncher.launch(networkPermissions)
     }
 
+    fun startNetworking() {
+        (application as notsync.notsync.Application).wrapper.start()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        checkNetworkPermissions()
 
         networkPermissionsRequiringRationale = networkPermissions.filter({ permissionString ->
             shouldShowRequestPermissionRationale(permissionString)
         })
 
+        checkNetworkPermissions()
+
+        if (hasNetworkPermissions()) {
+            startNetworking()
+        }
+
         enableEdgeToEdge()
         setContent {
-            val hasInternetPermission by hasInternetPermissionFlow.collectAsStateWithLifecycle()
-            val hasAccessLocalNetworkPermission by hasAccessLocalNetworkPermissionFlow.collectAsStateWithLifecycle()
+            val internetPermissionStatus by internetPermissionStatusFlow.collectAsStateWithLifecycle()
+            val localNetworkPermissionStatus by localNetworkPermissionStatusFlow.collectAsStateWithLifecycle()
+            val hasNetworkPermissions = { (internetPermissionStatus == PERMISSION_GRANTED) && (localNetworkPermissionStatus == PERMISSION_GRANTED) }
 
             NotSyncTheme {
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
                     Column(modifier = Modifier.padding(innerPadding)) {
-                        Button(
-                            onClick = { requestNetworkPermissions() },
-                            enabled = (hasInternetPermission != PERMISSION_GRANTED) || (hasAccessLocalNetworkPermission != PERMISSION_GRANTED)
-                        ) {
+                        Button(onClick = { requestNetworkPermissions() }, enabled = !hasNetworkPermissions()) {
                             Text("Request network permissions")
                         }
                     }
