@@ -42,6 +42,7 @@ struct Sync {
 
     std::thread network_thread;
     int handshake_socket = -1;
+    int client_socket = -1;
     std::string port;
 
     Sync(JNIEnv *env, jobject wrapper_) {
@@ -138,20 +139,8 @@ struct Sync {
             throw_linux("bind");
         }
 
-        print_debug("Getting local socket address");
-
-        sockaddr sockname = {};
-        socklen_t sockname_length = sizeof(sockname);
-        if (getsockname(handshake_socket, &sockname, &sockname_length) != 0) {
-            throw_linux("getsockname");
-        }
-
-        std::vector<char> sockname_string(INET6_ADDRSTRLEN);
-        if (inet_ntop(hints.ai_family, &sockname_length, sockname_string.data(), static_cast<socklen_t>(sockname_string.size())) == NULL) {
-            throw_linux("inet_ntop");
-        }
-
         print_debug("Receiving on socket");
+
         std::vector<std::byte> receive_buffer(packet_size);
         sockaddr source_address = {};
         socklen_t source_address_size = sizeof(sockaddr);
@@ -162,6 +151,47 @@ struct Sync {
             throw std::runtime_error("Did not expect socket shutdown");
         } else {
             throw_linux("recvfrom");
+        }
+
+        print_debug("Creating client socket");
+
+        addrinfo client_hints = hints;
+        client_hints.ai_flags = 0;
+        client_socket = socket(client_hints.ai_family, client_hints.ai_socktype, client_hints.ai_protocol);
+        if (client_socket == -1) {
+            throw_linux("socket");
+        }
+
+        print_debug("Connecting client socket");
+
+        if (connect(client_socket, &source_address, sizeof(source_address)) == -1) {
+            throw_linux("connect");
+        }
+
+        print_debug("Getting client socket local address");
+
+        sockaddr_in sockname = {};
+        socklen_t sockname_length = sizeof(sockname);
+        if (getsockname(client_socket, reinterpret_cast<sockaddr *>(&sockname), &sockname_length) != 0) {
+            throw_linux("getsockname");
+        }
+
+        if (sockname.sin_family != AF_INET) {
+            throw std::runtime_error("Expected IPv4 address");
+        }
+
+        std::vector<char> sockname_string(INET_ADDRSTRLEN);
+        if (inet_ntop(client_hints.ai_family, &sockname_length, sockname_string.data(), static_cast<socklen_t>(sockname_string.size())) == NULL) {
+            throw_linux("inet_ntop");
+        }
+
+        print_debug("Client socket local address is %s", sockname_string.data());
+
+        short local_port = ntohs(sockname.sin_port);
+        print_debug("Sending local port %hd", local_port);
+
+        if (send(client_socket, &local_port, sizeof(local_port), 0) == -1) {
+            throw_linux("send");
         }
 
         print_debug("Closing socket");
