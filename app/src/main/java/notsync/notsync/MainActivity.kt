@@ -10,6 +10,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
@@ -118,12 +119,13 @@ class MainActivity : ComponentActivity() {
 
             NotSyncTheme {
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    Text("Android", Modifier.padding(innerPadding))
-                    Button(
-                        onClick = { requestNetworkPermissions() },
-                        enabled = (hasInternetPermission == PERMISSION_GRANTED) && (hasAccessLocalNetworkPermission == PERMISSION_GRANTED)
-                    ) {
-                        Text("Request network permissions")
+                    Column(modifier = Modifier.padding(innerPadding)) {
+                        Button(
+                            onClick = { requestNetworkPermissions() },
+                            enabled = (hasInternetPermission != PERMISSION_GRANTED) || (hasAccessLocalNetworkPermission != PERMISSION_GRANTED)
+                        ) {
+                            Text("Request network permissions")
+                        }
                     }
                 }
             }
