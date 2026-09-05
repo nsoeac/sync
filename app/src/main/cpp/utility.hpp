@@ -5,6 +5,7 @@
 #include <android/log.h>
 
 #include <string>
+#include <span>
 
 template <typename... Ts>
 __attribute__((format(printf, 2, 3)))
@@ -39,5 +40,7 @@ void print_debug(const char* format, Ts... args) {
 
 void throw_jni(JNIEnv* env, std::string_view function_name);
 void throw_jni_runtime(JNIEnv* env, std::string_view error_message);
-void throw_linux(JNIEnv* env, std::string_view function_name);
+void throw_linux(std::string_view function_name);
 JavaVM *get_java_vm(JNIEnv *env);
+
+[[nodiscard]] std::vector<std::string> read_lines(std::span<const char> buffer);

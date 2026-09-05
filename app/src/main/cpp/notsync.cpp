@@ -8,7 +8,6 @@
 #include <unistd.h>
 
 #include <thread>
-#include <span>
 #include <string>
 #include <linux/in.h>
 
@@ -78,47 +77,6 @@ struct Sync {
         aasset_manager = AAssetManager_fromJava(env, asset_manager);
     }
 
-    [[nodiscard]] std::vector<std::string> read_config_lines(std::span<const char> config_data) const {
-        std::span<const char>::iterator read_head = config_data.begin();
-        std::vector<std::string> lines;
-
-        while (read_head != config_data.end()) {
-            std::span<const char>::iterator line_start = read_head;
-            std::span<const char>::iterator line_end = {};
-            for (;; ++read_head) {
-                if (read_head == config_data.end()) {
-                    line_end = read_head;
-                    break;
-                }
-
-                char character = *read_head;
-
-                if (character == '\r') {
-                    throw_jni_runtime(thread_env, "Config file should not have CR");
-                } else if (character == '\n') {
-                    line_end = read_head;
-                    ++read_head;
-                    break;
-                } else {
-                    bool is_alphanumeric = ((character >= 'a') && (character <= 'z')) || ((character >= 'A') && (character <= 'Z')) || ((character >= '0') && (character <= '9'));
-                    if (!(is_alphanumeric || (character == ' '))) {
-                        throw_jni_runtime(thread_env, std::format("Config file should not have unicode character 0x{:02X}", static_cast<unsigned>(character)));
-                    }
-                }
-
-                line_end = read_head;
-            }
-
-            std::string line = {line_start, line_end};
-
-            print_debug("Config line %zu: %s", lines.size() + 1, line.data());
-
-            lines.push_back(std::move(line));
-        }
-
-        return lines;
-    }
-
     [[nodiscard]] std::vector<std::string> read_config_asset() const {
         print_debug("Opening asset");
         AAsset *config_asset = AAssetManager_open(aasset_manager, config_asset_path, AASSET_MODE_BUFFER);
@@ -141,7 +99,7 @@ struct Sync {
 
         print_debug("Parsing asset");
         std::span<const char> config_data = {static_cast<const char *>(config_buffer), config_buffer_size};
-        std::vector<std::string> config_lines = read_config_lines(config_data);
+        std::vector<std::string> config_lines = read_lines(config_data);
 
         print_debug("Closing asset");
         AAsset_close(config_asset);
@@ -162,14 +120,14 @@ struct Sync {
 
         handshake_socket = socket(hints.ai_family, hints.ai_socktype, hints.ai_protocol);
         if (handshake_socket == -1) {
-            throw std::runtime_error(std::format("socket failed with error code {}: {}", errno, strerror(errno)));
+            throw_linux("socket");
         }
 
         print_debug("Getting address info");
 
         addrinfo *address_info = nullptr;
         if (getaddrinfo(nullptr, port.c_str(), &hints, &address_info) != 0) {
-            throw std::runtime_error(std::format("getaddrinfo failed with error code {}: {}", errno, strerror(errno)));
+            throw_linux("getaddrinfo");
         }
 
         print_debug("Binding socket");
@@ -177,7 +135,7 @@ struct Sync {
         sockaddr_in address = {};
         std::memcpy(&address, address_info->ai_addr, sizeof(sockaddr_in));
         if (bind(handshake_socket, reinterpret_cast<const sockaddr *>(&address), sizeof(address)) == -1) {
-            throw std::runtime_error(std::format("bind failed with error code {}: {}", errno, strerror(errno)));
+            throw_linux("bind");
         }
 
         print_debug("Getting local socket address");
@@ -185,12 +143,12 @@ struct Sync {
         sockaddr sockname = {};
         socklen_t sockname_length = sizeof(sockname);
         if (getsockname(handshake_socket, &sockname, &sockname_length) != 0) {
-            throw std::runtime_error(std::format("getsockname failed with error code {}: {}", errno, strerror(errno)));
+            throw_linux("getsockname");
         }
 
         std::vector<char> sockname_string(INET6_ADDRSTRLEN);
         if (inet_ntop(hints.ai_family, &sockname_length, sockname_string.data(), static_cast<socklen_t>(sockname_string.size())) == NULL) {
-            throw std::runtime_error(std::format("inet_ntop failed with error code {}: {}", errno, strerror(errno)));
+            throw_linux("inet_ntop");
         }
 
         print_debug("Receiving on socket");
@@ -203,13 +161,13 @@ struct Sync {
         } else if (recvfrom_result == 0) {
             throw std::runtime_error("Did not expect socket shutdown");
         } else {
-            throw std::runtime_error(std::format("recvfrom failed with error code {}: {}", errno, strerror(errno)));
+            throw_linux("recvfrom");
         }
 
         print_debug("Closing socket");
 
         if (close(handshake_socket) == -1) {
-            throw std::runtime_error(std::format("close failed with error code {}: {}", errno, strerror(errno)));
+            throw_linux("close");
         }
     }
 

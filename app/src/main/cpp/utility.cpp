@@ -26,11 +26,8 @@ void throw_jni_runtime(JNIEnv* env, std::string_view reason) {
     env->ThrowNew(runtime_exception_class, message.c_str());
 }
 
-void throw_linux(JNIEnv* env, std::string_view function_name) {
-    jclass runtime_exception_class = get_runtime_exception_class(env);
-    const char* error_string = strerror(errno);
-    std::string message = std::format("Linux error occurred while calling {}: {}", function_name, error_string);
-    env->ThrowNew(runtime_exception_class, message.c_str());
+void throw_linux(std::string_view function_name) {
+    throw std::runtime_error(std::format("Linux error {} occurred while calling {}: {}", errno, function_name, strerror(errno)));
 }
 
 JavaVM *get_java_vm(JNIEnv *env) {
@@ -41,4 +38,25 @@ JavaVM *get_java_vm(JNIEnv *env) {
     }
 
     return java_vm;
+}
+
+[[nodiscard]] std::vector<std::string> read_lines(std::span<const char> buffer) {
+    std::vector<std::string> lines;
+    std::span<const char>::iterator read_head = buffer.begin();
+    while (read_head != buffer.end()) {
+        std::span<const char>::iterator line_start = read_head;
+        read_head = std::ranges::find_if(line_start, buffer.end(), [](char character) { return (character == '\r') || (character == '\n'); });
+        lines.emplace_back(line_start, read_head);
+        if (read_head != buffer.end()) {
+            if (*read_head == '\r') {
+                ++read_head;
+                if ((read_head != buffer.end()) && (*read_head == '\n')) {
+                    ++read_head;
+                }
+            } else if (*read_head == '\n') {
+                ++read_head;
+            }
+        }
+    }
+    return lines;
 }
