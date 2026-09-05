@@ -21,5 +21,6 @@ local.properties
 !app/build.gradle.kts
 !gradle/libs.versions.toml
 !.gitignore
+!app/src/main/assets/*.example
 */.gitignore
 !*/
