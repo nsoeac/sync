@@ -106,7 +106,7 @@ struct Sync {
         return lines;
     }
 
-    void read_config_asset() const {
+    [[nodiscard]] std::vector<std::string> read_config_asset() const {
         print_debug("Opening asset");
         AAsset *config_asset = AAssetManager_open(aasset_manager, config_asset_path, AASSET_MODE_BUFFER);
 
@@ -132,6 +132,8 @@ struct Sync {
 
         print_debug("Closing asset");
         AAsset_close(config_asset);
+
+        return config_lines;
     }
 
     void thread_function() {
@@ -145,7 +147,13 @@ struct Sync {
         }
 
         init_aasset_manager(thread_env);
-        read_config_asset();
+        std::vector<std::string> config_lines = read_config_asset();
+        long port = std::strtol(config_lines[0].c_str(), nullptr, 10);
+        if ((port <= 0) || (port >= 65536)) {
+            throw_jni_runtime(thread_env, std::format("Unexpected port {}", port));
+        }
+
+        print_debug("Configured port is %ld", port);
 
         if (java_vm->DetachCurrentThread() == JNI_OK) {
             print_debug("Thread detached");
