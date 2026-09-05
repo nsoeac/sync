@@ -81,6 +81,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         private val networkPermissions = arrayOf(Manifest.permission.INTERNET, Manifest.permission.ACCESS_LOCAL_NETWORK)
         private val postNotificationsPermission = arrayOf(Manifest.permission.POST_NOTIFICATIONS)
+        private const val TAG = "MainActivity"
     }
 
     lateinit var networkPermissionsRequiringRationale: List<String>
@@ -95,6 +96,7 @@ class MainActivity : ComponentActivity() {
     val localNetworkPermissionStatusFlow = MutableStateFlow(PERMISSION_DENIED)
     val postNotificationsPermissionStatusFlow = MutableStateFlow(PERMISSION_DENIED)
     val screenCaptureLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult(), getStartScreenCaptureCallback())
+    val mediaProjectionConnection = SyncServiceConnection()
 
     fun hasNetworkPermissions(): Boolean {
         return (internetPermissionStatusFlow.value == PERMISSION_GRANTED) && (localNetworkPermissionStatusFlow.value == PERMISSION_GRANTED)
@@ -154,6 +156,8 @@ class MainActivity : ComponentActivity() {
     }
 
     fun startMediaProjectionService() {
+        bindMediaProjectionService()
+        startMediaProjectionService()
         val mediaProjectionManager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         val intent = mediaProjectionManager.createScreenCaptureIntent()
         screenCaptureLauncher.launch(intent)
@@ -204,6 +208,15 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+    }
+
+    fun bindMediaProjectionService() {
+        val intent = Intent(this, MediaProjectionService::class.java)
+        if (bindService(intent, mediaProjectionConnection, 0)) {
+            Log.i(TAG, "Service bound")
+        } else {
+            Log.w(TAG, "Failed to bind service")
         }
     }
 
