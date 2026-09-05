@@ -3,6 +3,7 @@
 #include <android/asset_manager_jni.h>
 
 #include <sys/socket.h>
+#include <arpa/inet.h>
 #include <netdb.h>
 #include <unistd.h>
 
@@ -178,6 +179,19 @@ struct Sync {
         std::memcpy(&address, address_info->ai_addr, sizeof(sockaddr_in));
         if (bind(handshake_socket, reinterpret_cast<const sockaddr *>(&address), sizeof(address)) == -1) {
             throw std::runtime_error(std::format("bind failed with error code {}: {}", errno, strerror(errno)));
+        }
+
+        print_debug("Getting local socket address");
+
+        sockaddr sockname = {};
+        socklen_t sockname_length = sizeof(sockname);
+        if(getsockname(handshake_socket, &sockname, &sockname_length) !=0) {
+            throw std::runtime_error(std::format("getsockname failed with error code {}: {}", errno, strerror(errno)));
+        }
+
+        std::vector<char> sockname_string(INET6_ADDRSTRLEN);
+        if (inet_ntop(hints.ai_family, &sockname_length, sockname_string.data(), static_cast<socklen_t>(sockname_string.size())) == NULL) {
+            throw std::runtime_error(std::format("inet_ntop failed with error code {}: {}", errno, strerror(errno)));
         }
 
         print_debug("Receiving on socket");
