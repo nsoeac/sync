@@ -2,13 +2,16 @@ package notsync.notsync
 
 import android.Manifest
 import android.app.Application
+import android.content.Intent
 import android.content.pm.PackageManager.PERMISSION_DENIED
 import android.content.pm.PackageManager.PERMISSION_GRANTED
+import android.media.projection.MediaProjectionManager
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.ActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,6 +21,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.MutableStateFlow
 import notsync.notsync.ui.theme.NotSyncTheme
@@ -76,27 +80,57 @@ class SyncApplication : Application() {
 class MainActivity : ComponentActivity() {
     companion object {
         private val networkPermissions = arrayOf(Manifest.permission.INTERNET, Manifest.permission.ACCESS_LOCAL_NETWORK)
+        private val postNotificationsPermission = arrayOf(Manifest.permission.POST_NOTIFICATIONS)
     }
 
     lateinit var networkPermissionsRequiringRationale: List<String>
+    var doesPostNotificationsPermissionRequireRationale: Boolean = true
+
+    fun initialiseConstants() {
+        networkPermissionsRequiringRationale = networkPermissions.filter({ permissionString -> shouldShowRequestPermissionRationale(permissionString) })
+        doesPostNotificationsPermissionRequireRationale = shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
     val internetPermissionStatusFlow = MutableStateFlow(PERMISSION_DENIED)
     val localNetworkPermissionStatusFlow = MutableStateFlow(PERMISSION_DENIED)
+    val postNotificationsPermissionStatusFlow = MutableStateFlow(PERMISSION_DENIED)
+    val screenCaptureLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult(), getStartScreenCaptureCallback())
 
     fun hasNetworkPermissions(): Boolean {
         return (internetPermissionStatusFlow.value == PERMISSION_GRANTED) && (localNetworkPermissionStatusFlow.value == PERMISSION_GRANTED)
     }
 
-    val permissionsRequestLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions(), {
-        checkNetworkPermissions()
+    fun hasPostNotificationsPermission(): Boolean {
+        return postNotificationsPermissionStatusFlow.value == PERMISSION_GRANTED
+    }
 
-        if (hasNetworkPermissions()) {
+    val permissionsRequestLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions(), { permissionMap ->
+        val hadNetworkPermissions = hasNetworkPermissions()
+        val hadPostNotificationPermission = hasPostNotificationsPermission()
+
+        if (permissionMap.keys.contains(Manifest.permission.POST_NOTIFICATIONS)) {
+            setPostNotificationPermissionStatus()
+        } else {
+            assert(permissionMap.keys.containsAll(networkPermissions.toSet()))
+            setNetworkPermissionStatuses()
+        }
+
+        if (!hadNetworkPermissions && hasNetworkPermissions()) {
             startNetworking()
+        }
+
+        if (!hadPostNotificationPermission && hasPostNotificationsPermission()) {
+            startMediaProjectionService()
         }
     })
 
-    fun checkNetworkPermissions() {
+    fun setNetworkPermissionStatuses() {
         internetPermissionStatusFlow.value = checkSelfPermission(Manifest.permission.INTERNET)
         localNetworkPermissionStatusFlow.value = checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK)
+    }
+
+    fun setPostNotificationPermissionStatus() {
+        postNotificationsPermissionStatusFlow.value = checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
     }
 
     fun requestNetworkPermissions() {
@@ -111,17 +145,45 @@ class MainActivity : ComponentActivity() {
         (application as SyncApplication).wrapper.start()
     }
 
+    fun requestPostNotificationsPermission() {
+        if (doesPostNotificationsPermissionRequireRationale) {
+            TODO("Handle permissions requiring rationale")
+        } else {
+            permissionsRequestLauncher.launch(postNotificationsPermission)
+        }
+    }
+
+    fun startMediaProjectionService() {
+        val mediaProjectionManager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        val intent = mediaProjectionManager.createScreenCaptureIntent()
+        screenCaptureLauncher.launch(intent)
+    }
+
+    fun getStartScreenCaptureCallback(): (ActivityResult) -> Unit {
+        val startCaptureCallback = { result: ActivityResult ->
+            if (result.resultCode == RESULT_OK && result.data != null) {
+                val intent = Intent(this, MediaProjectionService::class.java)
+                intent.putExtra("RESULT_CODE", result.resultCode)
+                intent.putExtra("DATA", result.data)
+                val ignored = startForegroundService(intent)
+            } else {
+                throw RuntimeException("Failed to create start screen capture callback")
+            }
+        }
+        return startCaptureCallback
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        networkPermissionsRequiringRationale = networkPermissions.filter({ permissionString ->
-            shouldShowRequestPermissionRationale(permissionString)
-        })
-
-        checkNetworkPermissions()
+        initialiseConstants()
+        setNetworkPermissionStatuses()
 
         if (hasNetworkPermissions()) {
             startNetworking()
+        }
+
+        if (hasPostNotificationsPermission()) {
+            startMediaProjectionService()
         }
 
         enableEdgeToEdge()
@@ -135,6 +197,9 @@ class MainActivity : ComponentActivity() {
                     Column(modifier = Modifier.padding(innerPadding)) {
                         Button(onClick = { requestNetworkPermissions() }, enabled = !hasNetworkPermissions()) {
                             Text("Request network permissions")
+                        }
+                        Button(onClick = { requestPostNotificationsPermission() }, enabled = !hasPostNotificationsPermission() && hasNetworkPermissions() ) {
+                            Text("Request post notifications permission")
                         }
                     }
                 }
