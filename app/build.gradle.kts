@@ -4,14 +4,14 @@ plugins {
 }
 
 android {
-    namespace = "sync.sync"
+    namespace = "notsync.notsync"
     compileSdk {
-        version = release(35)
+        version = release(37)
     }
 
     defaultConfig {
-        applicationId = "sync.sync"
-        minSdk = 35
+        applicationId = "notsync.notsync"
+        minSdk = 37
         targetSdk = 37
         versionCode = 1
         versionName = "1.0"
@@ -19,7 +19,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         externalNativeBuild {
             cmake {
-                cppFlags += "-std=c++20"
+                cppFlags += ""
             }
         }
     }
@@ -32,8 +32,8 @@ android {
         }
     }
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_24
-        targetCompatibility = JavaVersion.VERSION_24
+        sourceCompatibility = JavaVersion.VERSION_11
+        targetCompatibility = JavaVersion.VERSION_11
     }
     buildFeatures {
         compose = true
