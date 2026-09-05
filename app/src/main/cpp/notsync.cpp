@@ -8,24 +8,24 @@
 
 #include "utility.hpp"
 
-jobject get_application_from_native_wrapper(JNIEnv *env, jobject native_wrapper) {
+jobject get_application_from_wrapper(JNIEnv *env, jobject wrapper) {
     print_debug("Getting native wrapper class");
-    jclass native_wrapper_class = env->GetObjectClass(native_wrapper);
+    jclass wrapper_class = env->GetObjectClass(wrapper);
     print_debug("Getting native wrapper class application field");
-    jfieldID application_field = env->GetFieldID(native_wrapper_class, "application", "Lnotsync/notsync/Application;");
+    jfieldID application_field = env->GetFieldID(wrapper_class, "application", "Lnotsync/notsync/Application;");
     print_debug("Getting native wrapper application");
-    jobject application = env->GetObjectField(native_wrapper, application_field);
+    jobject application = env->GetObjectField(wrapper, application_field);
     jobject application_ref = env->NewGlobalRef(application);
     return application_ref;
 }
 
 struct Sync {
-    static constexpr const char *config_asset_path = "config.txt";
+    static constexpr char *config_asset_path = "config.txt";
 
     // These objects are given global references.
 
-    jobject wrapper = {}; // sync/sync/NativeWrapper
-    jobject application = {}; // sync/sync/SyncApplication
+    jobject wrapper = {}; // notsync/notsync/Wrapper
+    jobject application = {}; // notsync/notsync/Application
     jobject asset_manager = {}; // android/content/res/AssetManager
 
     AAssetManager *aasset_manager = nullptr;
@@ -37,7 +37,7 @@ struct Sync {
     Sync(JNIEnv *env, jobject wrapper_) {
         java_vm = get_java_vm(env);
         wrapper = env->NewGlobalRef(wrapper_);
-        application = get_application_from_native_wrapper(env, wrapper);
+        application = get_application_from_wrapper(env, wrapper);
         thread = std::thread(&Sync::thread_function, this);
         print_debug("Sync constructor completed");
     }
@@ -56,7 +56,7 @@ struct Sync {
 
     void init_aasset_manager(JNIEnv *env) {
         print_debug("Getting Application class");
-        jclass application_class = env->FindClass("android/app/Application");
+        jclass application_class = env->GetObjectClass(application);
         print_debug("Getting getAssets method");
         jmethodID get_assets_method = env->GetMethodID(application_class, "getAssets", "()Landroid/content/res/AssetManager;");
         print_debug("Getting DalvikAssetManager");
@@ -107,6 +107,20 @@ struct Sync {
 #ifdef DEBUG
         print_debug("In debug mode");
 #endif
+        print_debug("Opening asset directory");
+
+        AAssetDir *asset_dir = AAssetManager_openDir(aasset_manager, "");
+
+        if (asset_dir == nullptr) {
+            throw_jni(thread_env, "AAssetManager_openDir");
+        }
+
+        for (const char *asset_name = AAssetDir_getNextFileName(asset_dir); asset_name != nullptr; asset_name = AAssetDir_getNextFileName(asset_dir)) {
+            print_debug("%s", std::format("Asset directory item found: {}", asset_name).c_str());
+        }
+
+        AAssetDir_close(asset_dir);
+
         print_debug("Opening asset");
 
         AAsset *config_asset = AAssetManager_open(aasset_manager, config_asset_path, AASSET_MODE_BUFFER);
@@ -174,11 +188,11 @@ struct Sync {
     }
 };
 
-Sync *get_sync_pointer(JNIEnv *env, jobject native_wrapper) {
+Sync *get_sync_pointer(JNIEnv *env, jobject wrapper) {
     print_debug("Getting pointer to Sync struct");
-    jclass object_class = env->GetObjectClass(native_wrapper);
+    jclass object_class = env->GetObjectClass(wrapper);
     jfieldID field_id = env->GetFieldID(object_class, "pointer", "J");
-    int64_t pointer = env->GetLongField(native_wrapper, field_id);
+    int64_t pointer = env->GetLongField(wrapper, field_id);
     Sync *sync = reinterpret_cast<Sync *>(pointer);
     return sync;
 }

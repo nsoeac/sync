@@ -44,7 +44,12 @@ class Application : Application() {
         }
     }
 
-    val wrapper = Wrapper(this)
+    lateinit var wrapper: Wrapper
+
+    override fun onCreate() {
+        super.onCreate()
+        wrapper = Wrapper(this)
+    }
 }
 
 class MainActivity : ComponentActivity() {
