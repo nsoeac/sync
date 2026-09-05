@@ -17,7 +17,7 @@ jobject get_application_from_wrapper(JNIEnv *env, jobject wrapper) {
     print_debug("Getting native wrapper class");
     jclass wrapper_class = env->GetObjectClass(wrapper);
     print_debug("Getting native wrapper class application field");
-    jfieldID application_field = env->GetFieldID(wrapper_class, "application", "Lnotsync/notsync/Application;");
+    jfieldID application_field = env->GetFieldID(wrapper_class, "application", "Lnotsync/notsync/SyncApplication;");
     print_debug("Getting native wrapper application");
     jobject application = env->GetObjectField(wrapper, application_field);
     jobject application_ref = env->NewGlobalRef(application);
@@ -31,7 +31,7 @@ struct Sync {
     // These objects are given global references.
 
     jobject wrapper = {}; // notsync/notsync/Wrapper
-    jobject application = {}; // notsync/notsync/Application
+    jobject application = {}; // notsync/notsync/SyncApplication
     jobject asset_manager = {}; // android/content/res/AssetManager
 
     AAssetManager *aasset_manager = nullptr;

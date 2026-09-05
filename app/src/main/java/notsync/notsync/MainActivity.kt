@@ -33,15 +33,11 @@ class Wrapper {
 
     private var started = false
     private var pointer = 0L
-    private val application: notsync.notsync.Application
+    private val application: SyncApplication
 
-    constructor(application: notsync.notsync.Application) {
+    constructor(application: SyncApplication) {
         this.application = application
         callIntoManagedCode()
-    }
-
-    fun isStarted(): Boolean {
-        return started
     }
 
     fun start() {
@@ -62,7 +58,7 @@ class Wrapper {
     }
 }
 
-class Application : Application() {
+class SyncApplication : Application() {
     companion object {
         init {
             System.loadLibrary("notsync")
@@ -112,7 +108,7 @@ class MainActivity : ComponentActivity() {
     }
 
     fun startNetworking() {
-        (application as notsync.notsync.Application).wrapper.start()
+        (application as SyncApplication).wrapper.start()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -147,7 +143,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        (application as notsync.notsync.Application).wrapper.stopIfStarted()
+        (application as SyncApplication).wrapper.stopIfStarted()
         super.onDestroy()
     }
 }
