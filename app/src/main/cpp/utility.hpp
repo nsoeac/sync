@@ -1,0 +1,42 @@
+#pragma once
+
+#include <jni.h>
+
+#include <android/log.h>
+
+#include <string>
+
+template <typename... Ts>
+__attribute__((format(printf, 2, 3)))
+void log_print(android_LogPriority priority, const char* format, Ts... args) {
+    constexpr const char* tag = "sync";
+    __android_log_print(priority, tag, format, args...);
+}
+
+template <typename... Ts>
+__attribute__((format(printf, 1, 2)))
+void print_error(const char* format, Ts... args) {
+    log_print(ANDROID_LOG_DEBUG, format, args...);
+}
+
+template <typename... Ts>
+__attribute__((format(printf, 1, 2)))
+void print_warn(const char* format, Ts... args) {
+    log_print(ANDROID_LOG_WARN, format, args...);
+}
+
+template <typename... Ts>
+__attribute__((format(printf, 1, 2)))
+void print_info(const char* format, Ts... args) {
+    log_print(ANDROID_LOG_INFO, format, args...);
+}
+
+template <typename... Ts>
+__attribute__((format(printf, 1, 2)))
+void print_debug(const char* format, Ts... args) {
+    log_print(ANDROID_LOG_DEBUG, format, args...);
+}
+
+void throw_jni(JNIEnv* env, std::string_view function_name);
+void throw_jni_runtime(JNIEnv* env, std::string_view error_message);
+JavaVM *get_java_vm(JNIEnv *env);

@@ -13,21 +13,38 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import notsync.notsync.ui.theme.NotSyncTheme
 
+class Wrapper {
+    companion object {
+        private const val TAG = "Wrapper"
+    }
+
+    constructor(application: notsync.notsync.Application) {
+        this.application = application
+        pointer = init()
+        callIntoManagedCode()
+        stop()
+    }
+
+    private val pointer: Long
+    val application: notsync.notsync.Application
+
+    private external fun init(): Long
+    private external fun stop()
+    private external fun callIntoManagedCode()
+
+    fun managedCodeFunction() {
+        Log.i(TAG, "Called into managedCodeFunction")
+    }
+}
+
 class Application : Application() {
     companion object {
-        private const val TAG = "notsync.Application"
         init {
-            Log.i(TAG, "Application started")
             System.loadLibrary("notsync")
         }
     }
 
-    external fun doSomething()
-
-    override fun onCreate() {
-        super.onCreate()
-        doSomething()
-    }
+    val wrapper = Wrapper(this)
 }
 
 class MainActivity : ComponentActivity() {
