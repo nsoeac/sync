@@ -73,7 +73,7 @@ struct Sync {
 
         while (read_head != config_data.end()) {
             std::span<const char>::iterator line_read_head = read_head;
-            for (;; ++line_read_head) {
+            for (; line_read_head != config_data.end(); ++line_read_head) {
                 if (line_read_head == config_data.end()) {
                     break;
                 }
@@ -84,6 +84,7 @@ struct Sync {
                 }
 
                 if (character == '\n') {
+                    ++line_read_head;
                     break;
                 }
 
@@ -101,6 +102,8 @@ struct Sync {
 
             read_head = line_read_head;
         }
+
+        return lines;
     }
 
     void read_config_asset() {
@@ -115,9 +118,13 @@ struct Sync {
             throw_jni(thread_env, "AAssetManager_openDir");
         }
 
+        int asset_count = 0;
         for (const char *asset_name = AAssetDir_getNextFileName(asset_dir); asset_name != nullptr; asset_name = AAssetDir_getNextFileName(asset_dir)) {
             print_debug("%s", std::format("Asset directory item found: {}", asset_name).c_str());
+            asset_count++;
         }
+
+        print_debug("%d assets found", asset_count);
 
         AAssetDir_close(asset_dir);
 
