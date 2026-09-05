@@ -82,19 +82,22 @@ struct Sync {
         std::vector<std::string> lines;
 
         while (read_head != config_data.end()) {
-            std::span<const char>::iterator line_read_head = read_head;
-            for (; line_read_head != config_data.end(); ++line_read_head) {
-                if (line_read_head == config_data.end()) {
+            std::span<const char>::iterator line_start = read_head;
+            std::span<const char>::iterator line_end = {};
+            for (; read_head != config_data.end(); ++read_head) {
+                if (read_head == config_data.end()) {
+                    line_end = read_head;
                     break;
                 }
 
-                char character = *line_read_head;
+                char character = *read_head;
                 if (character == '\r') {
                     throw_jni_runtime(thread_env, "Config file should not have CR");
                 }
 
                 if (character == '\n') {
-                    ++line_read_head;
+                    line_end = read_head;
+                    ++read_head;
                     break;
                 }
 
@@ -102,15 +105,15 @@ struct Sync {
                 if (!(is_alphanumeric || (character == ' '))) {
                     throw_jni_runtime(thread_env, std::format("Config file should not have unicode character 0x{:02X}", static_cast<unsigned>(character)));
                 }
+
+                line_end = read_head;
             }
 
-            std::string line = {read_head, line_read_head};
+            std::string line = {line_start, line_end};
 
             print_debug("Config line %zu: %s", lines.size() + 1, line.data());
 
             lines.push_back(std::move(line));
-
-            read_head = line_read_head;
         }
 
         return lines;
@@ -184,7 +187,7 @@ struct Sync {
         int recvfrom_result = recvfrom(handshake_socket, receive_buffer.data(), receive_buffer.size(), 0, &source_address, &source_address_size);
         if (recvfrom_result > 0) {
             print_debug("Received %d bytes", recvfrom_result);
-        }  else if (recvfrom_result == 0) {
+        } else if (recvfrom_result == 0) {
             throw std::runtime_error("Did not expect socket shutdown");
         } else {
             throw std::runtime_error(std::format("recvfrom failed with error code {}: {}", errno, strerror(errno)));
