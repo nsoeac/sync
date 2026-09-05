@@ -271,19 +271,6 @@ Sync *get_sync_pointer(JNIEnv *env, jobject wrapper) {
     return sync;
 }
 
-extern "C" JNIEXPORT jlong JNICALL Java_notsync_notsync_Wrapper_init(JNIEnv *env, jobject wrapper) {
-    print_debug("Allocating Sync struct");
-    Sync *sync = new Sync(env, wrapper);
-    return reinterpret_cast<int64_t>(sync);
-}
-
-extern "C" JNIEXPORT void JNICALL Java_notsync_notsync_Wrapper_stop(JNIEnv *env, jobject wrapper) {
-    Sync *sync = get_sync_pointer(env, wrapper);
-    sync->stop();
-    sync->~Sync();
-    free(sync);
-}
-
 extern "C" JNIEXPORT void JNICALL Java_notsync_notsync_Wrapper_callIntoManagedCode(JNIEnv *env, jobject wrapper) {
     print_error("Accessing object class");
     auto object_class = env->GetObjectClass(wrapper);
@@ -292,4 +279,16 @@ extern "C" JNIEXPORT void JNICALL Java_notsync_notsync_Wrapper_callIntoManagedCo
     print_error("Calling into managed code");
     env->CallVoidMethod(wrapper, managed_code_method);
     print_error("Returning");
+}
+extern "C" JNIEXPORT jlong JNICALL Java_notsync_notsync_Wrapper_externalStart(JNIEnv *env, jobject wrapper) {
+    print_debug("Allocating Sync struct");
+    Sync *sync = new Sync(env, wrapper);
+    return reinterpret_cast<int64_t>(sync);
+}
+
+extern "C" JNIEXPORT void JNICALL Java_notsync_notsync_Wrapper_externalStop(JNIEnv *env, jobject wrapper) {
+    Sync *sync = get_sync_pointer(env, wrapper);
+    sync->stop();
+    sync->~Sync();
+    free(sync);
 }

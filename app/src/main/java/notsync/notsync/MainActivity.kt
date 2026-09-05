@@ -26,20 +26,37 @@ class Wrapper {
         private const val TAG = "Wrapper"
     }
 
+    private external fun externalStart(): Long
+    private external fun externalStop()
+    private external fun callIntoManagedCode()
+
+    private var started = false
+    private var pointer = 0L
+    private val application: notsync.notsync.Application
+
     constructor(application: notsync.notsync.Application) {
         this.application = application
-        pointer = init()
         callIntoManagedCode()
     }
 
-    private val pointer: Long
-    val application: notsync.notsync.Application
+    fun isStarted(): Boolean {
+        return started
+    }
 
-    private external fun init(): Long
-    private external fun stop()
-    private external fun callIntoManagedCode()
+    fun start() {
+        assert(!started)
+        pointer = externalStart()
+        started = true
+    }
 
-    fun managedCodeFunction() {
+    fun stopIfStarted() {
+        if (started) {
+            externalStop()
+            started = false
+        }
+    }
+
+    private fun managedCodeFunction() {
         Log.i(TAG, "Called into managedCodeFunction")
     }
 }
@@ -64,9 +81,7 @@ class MainActivity : ComponentActivity() {
         private val networkPermissions = arrayOf(Manifest.permission.INTERNET, Manifest.permission.ACCESS_LOCAL_NETWORK)
     }
 
-    val networkPermissionsRequiringRationale = networkPermissions.filter({ permissionString ->
-        shouldShowRequestPermissionRationale(permissionString)
-    })
+    lateinit var networkPermissionsRequiringRationale: List<String>
     val hasInternetPermissionFlow = MutableStateFlow(PERMISSION_DENIED)
     val hasAccessLocalNetworkPermissionFlow = MutableStateFlow(PERMISSION_DENIED)
 
@@ -92,6 +107,10 @@ class MainActivity : ComponentActivity() {
 
         checkNetworkPermissions()
 
+        networkPermissionsRequiringRationale = networkPermissions.filter({ permissionString ->
+            shouldShowRequestPermissionRationale(permissionString)
+        })
+
         enableEdgeToEdge()
         setContent {
             val hasInternetPermission by hasInternetPermissionFlow.collectAsStateWithLifecycle()
@@ -109,5 +128,10 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onDestroy() {
+        (application as notsync.notsync.Application).wrapper.stopIfStarted()
+        super.onDestroy()
     }
 }
