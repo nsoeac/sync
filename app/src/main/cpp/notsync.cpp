@@ -20,7 +20,7 @@ jobject get_application_from_wrapper(JNIEnv *env, jobject wrapper) {
 }
 
 struct Sync {
-    static constexpr char *config_asset_path = "config.txt";
+    static constexpr const char *config_asset_path = "config.txt";
 
     // These objects are given global references.
 
@@ -106,58 +106,31 @@ struct Sync {
         return lines;
     }
 
-    void read_config_asset() {
-#ifdef DEBUG
-        print_debug("In debug mode");
-#endif
-        print_debug("Opening asset directory");
-
-        AAssetDir *asset_dir = AAssetManager_openDir(aasset_manager, "");
-
-        if (asset_dir == nullptr) {
-            throw_jni(thread_env, "AAssetManager_openDir");
-        }
-
-        int asset_count = 0;
-        for (const char *asset_name = AAssetDir_getNextFileName(asset_dir); asset_name != nullptr; asset_name = AAssetDir_getNextFileName(asset_dir)) {
-            print_debug("%s", std::format("Asset directory item found: {}", asset_name).c_str());
-            asset_count++;
-        }
-
-        print_debug("%d assets found", asset_count);
-
-        AAssetDir_close(asset_dir);
-
+    void read_config_asset() const {
         print_debug("Opening asset");
-
         AAsset *config_asset = AAssetManager_open(aasset_manager, config_asset_path, AASSET_MODE_BUFFER);
 
         if (config_asset == nullptr) {
+            print_error("Failed to open asset");
             throw_jni(thread_env, "AAssetManager_open");
         }
 
         print_debug("Getting asset buffer");
-
         const void *config_buffer = AAsset_getBuffer(config_asset);
 
         if (config_buffer == nullptr) {
-            print_debug("Failed to get asset buffer");
-
+            print_error("Failed to get asset buffer");
             throw_jni(thread_env, "AAsset_getBuffer");
         }
 
         print_debug("Getting asset buffer size");
-
         size_t config_buffer_size = AAsset_getLength64(config_asset);
 
+        print_debug("Parsing asset");
         std::span<const char> config_data = {static_cast<const char *>(config_buffer), config_buffer_size};
-
-        print_debug("Reading config lines");
-
         std::vector<std::string> config_lines = read_config_lines(config_data);
 
         print_debug("Closing asset");
-
         AAsset_close(config_asset);
     }
 
