@@ -2,6 +2,7 @@
 #include <media/NdkMediaCodec.h>
 #include <media/NdkMediaCodecStore.h>
 #include <android/looper.h>
+#include <android/native_window.h>
 
 #include <thread>
 #include <format>
@@ -10,6 +11,7 @@
 #include "utility.hpp"
 
 static jobject get_application_from_wrapper(JNIEnv *env, jobject wrapper) {
+    AMediaCodecOnAsyncNotifyCallback;
     print_debug("Getting native wrapper class");
     jclass wrapper_class = env->GetObjectClass(wrapper);
     print_debug("Getting native wrapper class application field");
@@ -117,7 +119,7 @@ struct Sync {
 
     void initialise_streaming_resources() {
         print_debug("Acquiring looper");
-        ALooper *looper = ALooper_prepare(0);
+        ALooper *looper = ALooper_prepare(ALOOPER_PREPARE_ALLOW_NON_CALLBACKS);
 
         print_debug("Initialising streaming resources");
         ANativeWindow *native_window = nullptr;
@@ -151,8 +153,17 @@ struct Sync {
             print_debug("Encoder created");
         }
 
+        print_debug("Deleting encoder");
+        if (AMediaCodec_delete(encoder) != AMEDIA_OK) {
+            print_error("Failed to delete encoder");
+        } else {
+            print_debug("Encoder deleted");
+        }
+
+        print_debug("Releasing input surface");
+        ANativeWindow_release(native_window);
+
         print_debug("Releasing looper");
-        ALooper_release(looper);
     }
 
     void thread_function() {
