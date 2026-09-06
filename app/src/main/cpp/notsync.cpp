@@ -9,7 +9,7 @@
 #include "connection.hpp"
 #include "utility.hpp"
 
-jobject get_application_from_wrapper(JNIEnv *env, jobject wrapper) {
+static jobject get_application_from_wrapper(JNIEnv *env, jobject wrapper) {
     print_debug("Getting native wrapper class");
     jclass wrapper_class = env->GetObjectClass(wrapper);
     print_debug("Getting native wrapper class application field");
@@ -18,6 +18,21 @@ jobject get_application_from_wrapper(JNIEnv *env, jobject wrapper) {
     jobject application = env->GetObjectField(wrapper, application_field);
     jobject application_ref = env->NewGlobalRef(application);
     return application_ref;
+}
+
+static std::string get_media_type_mode_string(uint32_t mode) {
+    switch (mode) {
+        case AMediaCodecSupportedMediaType::FLAG_ENCODER | AMediaCodecSupportedMediaType::FLAG_DECODER:
+            return "Codec";
+        case AMediaCodecSupportedMediaType::FLAG_DECODER:
+            return "Decoder";
+        case AMediaCodecSupportedMediaType::FLAG_ENCODER:
+            return "Encoder";
+        case 0:
+            return "None";
+        default:
+            return std::format("Unexpected value {}", mode);
+    }
 }
 
 struct Sync {
@@ -102,10 +117,10 @@ struct Sync {
 
     void initialise_streaming_resources() {
         print_debug("Acquiring looper");
-        ALooper* looper = ALooper_prepare(0);
+        ALooper *looper = ALooper_prepare(0);
 
         print_debug("Initialising streaming resources");
-        ANativeWindow* native_window = nullptr;
+        ANativeWindow *native_window = nullptr;
         media_status_t create_native_window_result = AMediaCodec_createPersistentInputSurface(&native_window);
         if (create_native_window_result != AMEDIA_OK) {
             throw std::runtime_error(std::format("AMediaCodec_createPersistentInputSurface failed with code {}", static_cast<int>(create_native_window_result)));
@@ -113,22 +128,22 @@ struct Sync {
             print_debug("Input surface created");
         }
 
-        const AMediaCodecSupportedMediaType* supported_media_types = nullptr;
+        const AMediaCodecSupportedMediaType *supported_media_types = nullptr;
         size_t media_type_count = 0;
         media_status_t supported_media_types_status = AMediaCodecStore_getSupportedMediaTypes(&supported_media_types, &media_type_count);
-        if (supported_media_types_status != AMEDIA_OK)  {
+        if (supported_media_types_status != AMEDIA_OK) {
             throw std::runtime_error(std::format("AMediaCodecStore_getSupportedMediaTypes failed with code {}", static_cast<int>(supported_media_types_status)));
         } else {
             print_debug("Got %zu media types", media_type_count);
             for (size_t i = 0; i < media_type_count; i++) {
-                const AMediaCodecSupportedMediaType& media_type = supported_media_types[i];
-                print_debug("Media type %zu: {{ mMediaType: %s, mMode: %s }}", i, media_type.mMediaType, (media_type.mMode == (media_type.FLAG_ENCODER | media_type.FLAG_DECODER)) ? "Codec" : ((media_type.mMode == media_type.FLAG_DECODER) ? "Decoder" : ((media_type.mMode == media_type.FLAG_ENCODER) ? "Encoder" : "None")));
+                const AMediaCodecSupportedMediaType &media_type = supported_media_types[i];
+                print_debug("Media type %zu: {{ mMediaType: %s, mMode: %s }}", i, media_type.mMediaType, get_media_type_mode_string(media_type.mMode).c_str());
             }
         }
 
         print_debug("Creating encoder");
 
-        AMediaCodec* encoder = AMediaCodec_createEncoderByType("video/hevc");
+        AMediaCodec *encoder = AMediaCodec_createEncoderByType("video/hevc");
         if (encoder == nullptr) {
             print_error("Failed to create encoder");
             throw std::runtime_error("Failed to create encoder");
