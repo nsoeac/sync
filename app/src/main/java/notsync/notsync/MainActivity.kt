@@ -21,7 +21,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.MutableStateFlow
 import notsync.notsync.ui.theme.NotSyncTheme
@@ -84,6 +83,8 @@ class MainActivity : ComponentActivity() {
         private const val TAG = "MainActivity"
     }
 
+    // Permissions.
+
     lateinit var networkPermissionsRequiringRationale: List<String>
     var doesPostNotificationsPermissionRequireRationale: Boolean = true
 
@@ -95,63 +96,70 @@ class MainActivity : ComponentActivity() {
     val internetPermissionStatusFlow = MutableStateFlow(PERMISSION_DENIED)
     val localNetworkPermissionStatusFlow = MutableStateFlow(PERMISSION_DENIED)
     val postNotificationsPermissionStatusFlow = MutableStateFlow(PERMISSION_DENIED)
-    val screenCaptureLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult(), getStartScreenCaptureCallback())
-    val mediaProjectionConnection = SyncServiceConnection()
 
     fun hasNetworkPermissions(): Boolean {
         return (internetPermissionStatusFlow.value == PERMISSION_GRANTED) && (localNetworkPermissionStatusFlow.value == PERMISSION_GRANTED)
     }
-
-    fun hasPostNotificationsPermission(): Boolean {
-        return postNotificationsPermissionStatusFlow.value == PERMISSION_GRANTED
-    }
-
-    val permissionsRequestLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions(), { permissionMap ->
-        val hadNetworkPermissions = hasNetworkPermissions()
-        val hadPostNotificationPermission = hasPostNotificationsPermission()
-
-        if (permissionMap.keys.contains(Manifest.permission.POST_NOTIFICATIONS)) {
-            setPostNotificationPermissionStatus()
-        } else {
-            assert(permissionMap.keys.containsAll(networkPermissions.toSet()))
-            setNetworkPermissionStatuses()
-        }
-
-        if (!hadNetworkPermissions && hasNetworkPermissions()) {
-            startNetworking()
-        }
-
-        if (!hadPostNotificationPermission && hasPostNotificationsPermission()) {
-            startMediaProjectionService()
-        }
-    })
 
     fun setNetworkPermissionStatuses() {
         internetPermissionStatusFlow.value = checkSelfPermission(Manifest.permission.INTERNET)
         localNetworkPermissionStatusFlow.value = checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK)
     }
 
+    fun hasPostNotificationsPermission(): Boolean {
+        return postNotificationsPermissionStatusFlow.value == PERMISSION_GRANTED
+    }
+
     fun setPostNotificationPermissionStatus() {
         postNotificationsPermissionStatusFlow.value = checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
     }
 
+    val permissionsRequestLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions(), { permissionMap ->
+        if (permissionMap.keys.contains(Manifest.permission.POST_NOTIFICATIONS)) {
+            Log.d(TAG, "Callback for requesting post notifications permission called")
+            setPostNotificationPermissionStatus()
+        } else {
+            Log.d(TAG, "Callback for network permission called")
+            assert(permissionMap.keys.containsAll(networkPermissions.toSet()))
+            setNetworkPermissionStatuses()
+        }
+    })
+
     fun requestNetworkPermissions() {
+        Log.i(TAG, "Requesting network permissions")
         if (networkPermissionsRequiringRationale.isNotEmpty()) {
             TODO("Handle permissions requiring rationale")
         }
-
         permissionsRequestLauncher.launch(networkPermissions)
     }
 
-    fun startNetworking() {
-        (application as SyncApplication).wrapper.start()
-    }
-
     fun requestPostNotificationsPermission() {
+        Log.i(TAG, "Requesting post notifications permission")
         if (doesPostNotificationsPermissionRequireRationale) {
             TODO("Handle permissions requiring rationale")
         } else {
             permissionsRequestLauncher.launch(postNotificationsPermission)
+        }
+    }
+
+    // Streaming.
+
+    fun startNetworking() {
+        assert(hasNetworkPermissions())
+        (application as SyncApplication).wrapper.start()
+    }
+
+    val hasStartedStreamingFlow = MutableStateFlow(false)
+    val screenCaptureLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult(), getStartScreenCaptureCallback())
+    val mediaProjectionConnection = SyncServiceConnection()
+
+    fun bindMediaProjectionService() {
+        assert(hasPostNotificationsPermission())
+        val intent = Intent(this, MediaProjectionService::class.java)
+        if (bindService(intent, mediaProjectionConnection, 0)) {
+            Log.i(TAG, "Media projection service bound")
+        } else {
+            Log.e(TAG, "Failed to bind service")
         }
     }
 
@@ -177,46 +185,57 @@ class MainActivity : ComponentActivity() {
         return startCaptureCallback
     }
 
+    fun startStreaming() {
+        Log.i(TAG, "Starting streaming")
+        hasStartedStreamingFlow.value = true
+        startNetworking()
+        startMediaProjectionService()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         initialiseConstants()
         setNetworkPermissionStatuses()
-
-        if (hasNetworkPermissions()) {
-            startNetworking()
+        setPostNotificationPermissionStatus()
+        if (hasNetworkPermissions() && hasPostNotificationsPermission()) {
+            Log.i(TAG, "Starting streaming before entering Composables")
+            startStreaming()
         }
-
-        if (hasPostNotificationsPermission()) {
-            startMediaProjectionService()
-        }
-
         enableEdgeToEdge()
         setContent {
             val internetPermissionStatus by internetPermissionStatusFlow.collectAsStateWithLifecycle()
             val localNetworkPermissionStatus by localNetworkPermissionStatusFlow.collectAsStateWithLifecycle()
+            val postNotificationsPermissionStatus by postNotificationsPermissionStatusFlow.collectAsStateWithLifecycle()
+            val hasStartedStreaming by hasStartedStreamingFlow.collectAsStateWithLifecycle()
             val hasNetworkPermissions = { (internetPermissionStatus == PERMISSION_GRANTED) && (localNetworkPermissionStatus == PERMISSION_GRANTED) }
-
+            val hasPostNotificationsPermission = { postNotificationsPermissionStatus == PERMISSION_GRANTED }
             NotSyncTheme {
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
                     Column(modifier = Modifier.padding(innerPadding)) {
-                        Button(onClick = { requestNetworkPermissions() }, enabled = !hasNetworkPermissions()) {
+                        Button(
+                            onClick = { requestNetworkPermissions() },
+                            enabled = !hasNetworkPermissions()
+                        ) {
                             Text("Request network permissions")
                         }
-                        Button(onClick = { requestPostNotificationsPermission() }, enabled = !hasPostNotificationsPermission() && hasNetworkPermissions() ) {
+                        Button(
+                            onClick = { requestPostNotificationsPermission() },
+                            enabled = !hasPostNotificationsPermission()
+                        ) {
                             Text("Request post notifications permission")
+                        }
+                        Button(
+                            onClick = {
+                                Log.i(TAG, "'Start streaming' button clicked")
+                                startStreaming()
+                            },
+                            enabled = !hasStartedStreaming && hasNetworkPermissions() && hasPostNotificationsPermission()
+                        ) {
+                            Text("Start streaming")
                         }
                     }
                 }
             }
-        }
-    }
-
-    fun bindMediaProjectionService() {
-        val intent = Intent(this, MediaProjectionService::class.java)
-        if (bindService(intent, mediaProjectionConnection, 0)) {
-            Log.i(TAG, "Service bound")
-        } else {
-            Log.w(TAG, "Failed to bind service")
         }
     }
 
