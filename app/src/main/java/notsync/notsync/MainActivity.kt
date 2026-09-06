@@ -196,10 +196,6 @@ class MainActivity : ComponentActivity() {
         initialiseConstants()
         setNetworkPermissionStatuses()
         setPostNotificationPermissionStatus()
-        if (hasNetworkPermissions() && hasPostNotificationsPermission()) {
-            Log.i(TAG, "Starting streaming before entering Composables")
-            startStreaming()
-        }
         enableEdgeToEdge()
         setContent {
             val internetPermissionStatus by internetPermissionStatusFlow.collectAsStateWithLifecycle()
