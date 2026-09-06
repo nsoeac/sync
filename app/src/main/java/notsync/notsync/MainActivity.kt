@@ -26,17 +26,20 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import notsync.notsync.ui.theme.NotSyncTheme
 
 class Wrapper {
-    companion object {
+    private companion object {
         private const val TAG = "Wrapper"
     }
-
-    private external fun externalStart(): Long
-    private external fun externalStop()
-    private external fun callIntoManagedCode()
 
     private var started = false
     private var pointer = 0L
     private val application: SyncApplication
+    private external fun externalStart(): Long
+    private external fun externalStop()
+    private external fun callIntoManagedCode()
+
+    private fun managedCodeFunction() {
+        Log.i(TAG, "Called into managedCodeFunction")
+    }
 
     constructor(application: SyncApplication) {
         this.application = application
@@ -55,14 +58,10 @@ class Wrapper {
             started = false
         }
     }
-
-    private fun managedCodeFunction() {
-        Log.i(TAG, "Called into managedCodeFunction")
-    }
 }
 
 class SyncApplication : Application() {
-    companion object {
+    private companion object {
         init {
             System.loadLibrary("notsync")
         }
@@ -78,24 +77,23 @@ class SyncApplication : Application() {
 
 class MainActivity : ComponentActivity() {
     companion object {
-        private val networkPermissions = arrayOf(Manifest.permission.INTERNET, Manifest.permission.ACCESS_LOCAL_NETWORK)
-        private val postNotificationsPermission = arrayOf(Manifest.permission.POST_NOTIFICATIONS)
-        private const val TAG = "MainActivity"
+        val networkPermissions = arrayOf(Manifest.permission.INTERNET, Manifest.permission.ACCESS_LOCAL_NETWORK)
+        val postNotificationsPermission = arrayOf(Manifest.permission.POST_NOTIFICATIONS)
+        const val TAG = "MainActivity"
     }
 
     // Permissions.
 
     lateinit var networkPermissionsRequiringRationale: List<String>
     var doesPostNotificationsPermissionRequireRationale: Boolean = true
+    val internetPermissionStatusFlow = MutableStateFlow(PERMISSION_DENIED)
+    val localNetworkPermissionStatusFlow = MutableStateFlow(PERMISSION_DENIED)
+    val postNotificationsPermissionStatusFlow = MutableStateFlow(PERMISSION_DENIED)
 
     fun initialiseConstants() {
         networkPermissionsRequiringRationale = networkPermissions.filter({ permissionString -> shouldShowRequestPermissionRationale(permissionString) })
         doesPostNotificationsPermissionRequireRationale = shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
     }
-
-    val internetPermissionStatusFlow = MutableStateFlow(PERMISSION_DENIED)
-    val localNetworkPermissionStatusFlow = MutableStateFlow(PERMISSION_DENIED)
-    val postNotificationsPermissionStatusFlow = MutableStateFlow(PERMISSION_DENIED)
 
     fun hasNetworkPermissions(): Boolean {
         return (internetPermissionStatusFlow.value == PERMISSION_GRANTED) && (localNetworkPermissionStatusFlow.value == PERMISSION_GRANTED)
@@ -113,17 +111,6 @@ class MainActivity : ComponentActivity() {
     fun setPostNotificationPermissionStatus() {
         postNotificationsPermissionStatusFlow.value = checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
     }
-
-    val permissionsRequestLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions(), { permissionMap ->
-        if (permissionMap.keys.contains(Manifest.permission.POST_NOTIFICATIONS)) {
-            Log.d(TAG, "Callback for requesting post notifications permission called")
-            setPostNotificationPermissionStatus()
-        } else {
-            Log.d(TAG, "Callback for network permission called")
-            assert(permissionMap.keys.containsAll(networkPermissions.toSet()))
-            setNetworkPermissionStatuses()
-        }
-    })
 
     fun requestNetworkPermissions() {
         Log.i(TAG, "Requesting network permissions")
@@ -144,15 +131,25 @@ class MainActivity : ComponentActivity() {
 
     // Streaming.
 
+    val hasStartedStreamingFlow = MutableStateFlow(false)
+    val screenCaptureLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult(), getStartScreenCaptureCallback())
+    val mediaProjectionConnection = SyncServiceConnection()
+    val permissionsRequestLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions(), { permissionMap ->
+        if (permissionMap.keys.contains(Manifest.permission.POST_NOTIFICATIONS)) {
+            Log.d(TAG, "Callback for requesting post notifications permission called")
+            setPostNotificationPermissionStatus()
+        } else {
+            Log.d(TAG, "Callback for network permission called")
+            assert(permissionMap.keys.containsAll(networkPermissions.toSet()))
+            setNetworkPermissionStatuses()
+        }
+    })
+
     fun startNetworking() {
         assert(hasNetworkPermissions())
         Log.i(TAG, "Starting networking")
         (application as SyncApplication).wrapper.start()
     }
-
-    val hasStartedStreamingFlow = MutableStateFlow(false)
-    val screenCaptureLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult(), getStartScreenCaptureCallback())
-    val mediaProjectionConnection = SyncServiceConnection()
 
     fun bindMediaProjectionService() {
         Log.i(TAG, "Binding media projection service")
