@@ -107,6 +107,16 @@ struct Sync {
         } else {
             print_debug("Input surface created");
         }
+
+        print_debug("Creating encoder");
+
+        AMediaCodec* encoder = AMediaCodec_createEncoderByType("video/hevc");
+        if (encoder == nullptr) {
+            print_error("Failed to create encoder");
+            throw std::runtime_error("Failed to create encoder");
+        } else {
+            print_debug("Encoder created");
+        }
     }
 
     void thread_function() {
