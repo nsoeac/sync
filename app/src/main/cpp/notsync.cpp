@@ -1,5 +1,6 @@
 #include <android/asset_manager_jni.h>
 #include <media/NdkMediaCodec.h>
+#include <android/looper.h>
 
 #include <thread>
 #include <format>
@@ -99,6 +100,9 @@ struct Sync {
     }
 
     void initialise_streaming_resources() {
+        print_debug("Acquiring looper");
+        ALooper* looper = ALooper_prepare(0);
+
         print_debug("Initialising streaming resources");
         ANativeWindow* native_window = nullptr;
         media_status_t create_native_window_result = AMediaCodec_createPersistentInputSurface(&native_window);
@@ -117,6 +121,9 @@ struct Sync {
         } else {
             print_debug("Encoder created");
         }
+
+        print_debug("Releasing looper");
+        ALooper_release(looper);
     }
 
     void thread_function() {
