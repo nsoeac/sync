@@ -146,6 +146,7 @@ class MainActivity : ComponentActivity() {
 
     fun startNetworking() {
         assert(hasNetworkPermissions())
+        Log.i(TAG, "Starting networking")
         (application as SyncApplication).wrapper.start()
     }
 
@@ -154,18 +155,19 @@ class MainActivity : ComponentActivity() {
     val mediaProjectionConnection = SyncServiceConnection()
 
     fun bindMediaProjectionService() {
+        Log.i(TAG, "Binding media projection service")
         assert(hasPostNotificationsPermission())
         val intent = Intent(this, MediaProjectionService::class.java)
         if (bindService(intent, mediaProjectionConnection, 0)) {
             Log.i(TAG, "Media projection service bound")
         } else {
-            Log.e(TAG, "Failed to bind service")
+            throw RuntimeException("Failed to bind service")
         }
     }
 
     fun startMediaProjectionService() {
         bindMediaProjectionService()
-        startMediaProjectionService()
+        Log.i(TAG, "Starting media projection service")
         val mediaProjectionManager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         val intent = mediaProjectionManager.createScreenCaptureIntent()
         screenCaptureLauncher.launch(intent)
