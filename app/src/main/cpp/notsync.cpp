@@ -1,7 +1,8 @@
 #include <android/asset_manager_jni.h>
+#include <media/NdkMediaCodec.h>
 
 #include <thread>
-#include <string>
+#include <format>
 
 #include "connection.hpp"
 #include "utility.hpp"
@@ -97,6 +98,17 @@ struct Sync {
         return config_lines;
     }
 
+    void initialise_streaming_resources() {
+        print_debug("Initialising streaming resources");
+        ANativeWindow* native_window = nullptr;
+        media_status_t create_native_window_result = AMediaCodec_createPersistentInputSurface(&native_window);
+        if (create_native_window_result != AMEDIA_OK) {
+            throw std::runtime_error(std::format("AMediaCodec_createPersistentInputSurface failed with code {}", static_cast<int>(create_native_window_result)));
+        } else {
+            print_debug("Input surface created");
+        }
+    }
+
     void thread_function() {
         print_debug("Thread created");
 
@@ -119,6 +131,7 @@ struct Sync {
         }
 
         connection.start(port);
+        initialise_streaming_resources();
 
         if (java_vm->DetachCurrentThread() == JNI_OK) {
             print_debug("Thread detached");
