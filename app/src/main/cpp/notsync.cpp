@@ -1,5 +1,6 @@
 #include <android/asset_manager_jni.h>
 #include <media/NdkMediaCodec.h>
+#include <media/NdkMediaCodecStore.h>
 #include <android/looper.h>
 
 #include <thread>
@@ -110,6 +111,19 @@ struct Sync {
             throw std::runtime_error(std::format("AMediaCodec_createPersistentInputSurface failed with code {}", static_cast<int>(create_native_window_result)));
         } else {
             print_debug("Input surface created");
+        }
+
+        const AMediaCodecSupportedMediaType* supported_media_types = nullptr;
+        size_t media_type_count = 0;
+        media_status_t supported_media_types_status = AMediaCodecStore_getSupportedMediaTypes(&supported_media_types, &media_type_count);
+        if (supported_media_types_status != AMEDIA_OK)  {
+            throw std::runtime_error(std::format("AMediaCodecStore_getSupportedMediaTypes failed with code {}", static_cast<int>(supported_media_types_status)));
+        } else {
+            print_debug("Got %zu media types", media_type_count);
+            for (size_t i = 0; i < media_type_count; i++) {
+                const AMediaCodecSupportedMediaType& media_type = supported_media_types[i];
+                print_debug("Media type %zu: {{ mMediaType: %s, mMode: %s }}", i, media_type.mMediaType, (media_type.mMode == (media_type.FLAG_ENCODER | media_type.FLAG_DECODER)) ? "Codec" : ((media_type.mMode == media_type.FLAG_DECODER) ? "Decoder" : ((media_type.mMode == media_type.FLAG_ENCODER) ? "Encoder" : "None")));
+            }
         }
 
         print_debug("Creating encoder");
