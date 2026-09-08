@@ -6,6 +6,7 @@ import android.Manifest.permission.POST_NOTIFICATIONS
 import android.app.Application
 import android.content.Intent
 import android.content.pm.PackageManager.PERMISSION_GRANTED
+import android.graphics.Rect
 import android.hardware.display.VirtualDisplay
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
@@ -28,8 +29,10 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.MutableStateFlow
+import notsync.notsync.MainActivity.Companion.TAG
 import notsync.notsync.ui.theme.NotSyncTheme
 
 class MediaProjectionCallback : MediaProjection.Callback()
@@ -119,10 +122,48 @@ class StreamingThread(val encoder: MediaCodec) : Thread() {
     }
 }
 
+class SyncViewModel : ViewModel() {
+    var width = 0
+    var height = 0
+    lateinit var encoder: MediaCodec
+    lateinit var surface: Surface
+
+    fun initialiseEncoder(bounds: Rect) {
+        Log.i(TAG, "Initialising encoder")
+
+        width = bounds.width()
+        height = bounds.height()
+        val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_HEVC, width, height)
+        format.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
+        format.setInteger(MediaFormat.KEY_BIT_RATE, 5_000_000)
+        format.setInteger(MediaFormat.KEY_FRAME_RATE, 60)
+        format.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
+        format.setInteger(MediaFormat.KEY_INTRA_REFRESH_PERIOD, 120)
+        format.setInteger(MediaFormat.KEY_LATENCY, 1)
+
+        Log.i(TAG, "Creating encoder object")
+        encoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_HEVC)
+        encoder.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+
+        Log.i(TAG, "Creating input surface")
+        surface = encoder.createInputSurface()
+
+        Log.i(TAG, "Encoder initialised")
+    }
+
+    val mediaProjectionConnection = SyncServiceConnection()
+
+    fun startStreaming(bounds: Rect) {
+        initialiseEncoder(bounds)
+    }
+}
+
 class MainActivity : ComponentActivity() {
     companion object {
         const val TAG = "MainActivity"
     }
+
+    val viewModel = SyncViewModel()
 
     val permissionStatuses = mutableMapOf(
         Pair(INTERNET, MutableStateFlow(false)),
@@ -158,19 +199,14 @@ class MainActivity : ComponentActivity() {
     val isStreamingFlow = MutableStateFlow(false)
     val initialisedStreamingResources = MutableStateFlow(false)
     val screenCaptureLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult(), getStartScreenCaptureCallback())
-    val mediaProjectionConnection = SyncServiceConnection()
     val permissionsRequestLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions(), { updatePermissionStatuses() })
     lateinit var screenCaptureIntent: Intent
-    lateinit var encoder: MediaCodec
-    lateinit var surface: Surface
-    var width = 0
-    var height = 0
 
     fun initialiseMediaProjectionService() {
         Log.i(TAG, "Initialising media projection service")
 
         val bindIntent = Intent(this, MediaProjectionService::class.java)
-        if (bindService(bindIntent, mediaProjectionConnection, 0)) {
+        if (bindService(bindIntent, viewModel.mediaProjectionConnection, 0)) {
             Log.i(TAG, "Media projection service bound")
         } else {
             throw RuntimeException("Failed to bind service")
@@ -220,10 +256,10 @@ class MainActivity : ComponentActivity() {
 
     fun initVideoResources() {
         Log.w(TAG, "Creating virtual display")
-        mediaProjectionConnection.service.projection.registerCallback(MediaProjectionCallback(), null)
-        mediaProjectionConnection.service.projection.createVirtualDisplay("Screen", width, height, resources.configuration.densityDpi, 0, surface, VirtualDisplayCallback(), null)
+        viewModel.mediaProjectionConnection.service.projection.registerCallback(MediaProjectionCallback(), null)
+        viewModel.mediaProjectionConnection.service.projection.createVirtualDisplay("Screen", viewModel.width, viewModel.height, resources.configuration.densityDpi, 0, viewModel.surface, VirtualDisplayCallback(), null)
         Log.w(TAG, "Starting encoder")
-        encoder.start()
+        viewModel.encoder.start()
         Log.w(TAG, "Encoder started")
     }
 
@@ -234,43 +270,8 @@ class MainActivity : ComponentActivity() {
 
         Log.i(TAG, "Starting streaming thread")
 
-        streamingThread = StreamingThread(encoder)
+        streamingThread = StreamingThread(viewModel.encoder)
         streamingThread.start()
-    }
-
-    fun startStreaming() {
-        assert(!isStreamingFlow.value)
-
-        initialiseEncoder()
-
-        Log.i(TAG, "Requesting screen capture")
-
-        screenCaptureLauncher.launch(screenCaptureIntent)
-
-        isStreamingFlow.value = true
-    }
-
-    fun initialiseEncoder() {
-        Log.i(TAG, "Initialising encoder")
-
-        width = windowManager.currentWindowMetrics.bounds.width()
-        height = windowManager.currentWindowMetrics.bounds.height()
-        val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_HEVC, width, height)
-        format.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-        format.setInteger(MediaFormat.KEY_BIT_RATE, 5_000_000)
-        format.setInteger(MediaFormat.KEY_FRAME_RATE, 60)
-        format.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
-        format.setInteger(MediaFormat.KEY_INTRA_REFRESH_PERIOD, 120)
-        format.setInteger(MediaFormat.KEY_LATENCY, 1)
-
-        Log.i(TAG, "Creating encoder object")
-        encoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_HEVC)
-        encoder.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-
-        Log.i(TAG, "Creating input surface")
-        surface = encoder.createInputSurface()
-
-        Log.i(TAG, "Encoder initialised")
     }
 
     fun initialiseNetworking() {
@@ -295,7 +296,14 @@ class MainActivity : ComponentActivity() {
                             Text("Request permissions")
                         }
                         Button(
-                            onClick = { startStreaming() },
+                            onClick = {
+                                viewModel.startStreaming(windowManager.currentWindowMetrics.bounds)
+                                Log.i(TAG, "Requesting screen capture")
+
+                                screenCaptureLauncher.launch(screenCaptureIntent)
+
+                                isStreamingFlow.value = true
+                            },
                             enabled = !isStreaming && hasPermissions
                         ) {
                             Text("Start streaming")
