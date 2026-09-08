@@ -206,12 +206,16 @@ class MainActivity : ComponentActivity() {
         format.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
         format.setInteger(MediaFormat.KEY_INTRA_REFRESH_PERIOD, 120)
         format.setInteger(MediaFormat.KEY_LATENCY, 1)
+        Log.w(TAG, "Creating encoder")
         encoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_HEVC)
         encoder.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-        surface = encoder.createInputSurface()
+        Log.w(TAG, "Creating input surface")
         mediaProjectionConnection.service.projection.registerCallback(MediaProjectionCallback(), null)
+        surface = encoder.createInputSurface()
         mediaProjectionConnection.service.projection.createVirtualDisplay("Screen", width, height, resources.configuration.densityDpi, 0, surface, VirtualDisplayCallback(), null)
+        Log.w(TAG, "Starting encoder")
         encoder.start()
+        Log.w(TAG, "Encoder started")
     }
 
     inner class StreamingThread : Thread() {
@@ -258,6 +262,7 @@ class MainActivity : ComponentActivity() {
 
     fun startStreaming() {
         Log.i(TAG, "Starting streaming")
+        assert(!hasStartedStreamingFlow.value)
         hasStartedStreamingFlow.value = true
         startNetworking()
         startMediaProjectionService()

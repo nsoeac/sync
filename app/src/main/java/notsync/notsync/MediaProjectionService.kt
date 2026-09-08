@@ -27,11 +27,13 @@ class SyncServiceConnection : ServiceConnection {
     private val condition = lock.newCondition()
 
     fun waitUntilConnected() {
+        Log.w(TAG, "Waiting for media projection service to connect")
         lock.lock()
         while (!connected) {
             condition.await()
         }
         lock.unlock()
+        Log.i(TAG, "Media projection service connected")
     }
 
     override fun onServiceConnected(name: ComponentName?, serviceBinder: IBinder?) {
