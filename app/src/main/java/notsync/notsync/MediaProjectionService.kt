@@ -14,19 +14,35 @@ import android.os.Binder
 import android.os.IBinder
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import java.util.concurrent.locks.ReentrantLock
 
 class SyncServiceConnection : ServiceConnection {
-    companion object {
+    private companion object {
         private const val TAG = "SyncServiceConnection"
     }
 
-    var connected = false
+    private @Volatile var connected = false
     var service = MediaProjectionService()
+    private val lock = ReentrantLock()
+    private val condition = lock.newCondition()
+
+    fun waitUntilConnected() {
+        lock.lock()
+        while (!connected) {
+            condition.await()
+        }
+        lock.unlock()
+    }
 
     override fun onServiceConnected(name: ComponentName?, serviceBinder: IBinder?) {
         val binder = serviceBinder as MediaProjectionServiceBinder
         service = binder.getService()
+
+        lock.lock()
         connected = true
+        condition.signalAll()
+        lock.unlock()
+
         Log.i(TAG, "Service connected")
     }
 
@@ -50,7 +66,7 @@ class MediaProjectionService : Service() {
     }
 
     val binder = MediaProjectionServiceBinder(this)
-    var projection: MediaProjection? = null
+    lateinit var projection: MediaProjection
 
     override fun onBind(intent: Intent?): IBinder {
         return binder

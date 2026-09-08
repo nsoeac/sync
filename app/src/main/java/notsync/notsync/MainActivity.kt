@@ -5,9 +5,15 @@ import android.app.Application
 import android.content.Intent
 import android.content.pm.PackageManager.PERMISSION_DENIED
 import android.content.pm.PackageManager.PERMISSION_GRANTED
+import android.hardware.display.VirtualDisplay
+import android.media.MediaCodec
+import android.media.MediaCodecInfo
+import android.media.MediaFormat
+import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Bundle
 import android.util.Log
+import android.view.Surface
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -24,6 +30,9 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.MutableStateFlow
 import notsync.notsync.ui.theme.NotSyncTheme
+
+class MediaProjectionCallback : MediaProjection.Callback()
+class VirtualDisplayCallback : VirtualDisplay.Callback()
 
 class Wrapper {
     private companion object {
@@ -184,11 +193,43 @@ class MainActivity : ComponentActivity() {
         return startCaptureCallback
     }
 
+    lateinit var encoder: MediaCodec
+    lateinit var surface: Surface
+
+    fun initVideoResources() {
+        val width = windowManager.currentWindowMetrics.bounds.width()
+        val height = windowManager.currentWindowMetrics.bounds.height()
+        val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_HEVC, width, height)
+        format.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
+        format.setInteger(MediaFormat.KEY_BIT_RATE, 5_000_000)
+        format.setInteger(MediaFormat.KEY_FRAME_RATE, 60)
+        format.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
+        format.setInteger(MediaFormat.KEY_INTRA_REFRESH_PERIOD, 120)
+        format.setInteger(MediaFormat.KEY_LATENCY, 1)
+        encoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_HEVC)
+        encoder.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+        surface = encoder.createInputSurface()
+        mediaProjectionConnection.service.projection.registerCallback(MediaProjectionCallback(), null)
+        mediaProjectionConnection.service.projection.createVirtualDisplay("Screen", width, height, resources.configuration.densityDpi, 0, surface, VirtualDisplayCallback(), null)
+        encoder.start()
+    }
+
+    inner class StreamingThread : Thread() {
+        override fun run() {
+            mediaProjectionConnection.waitUntilConnected()
+            initVideoResources()
+        }
+    }
+
+    lateinit var streamingThread: StreamingThread
+
     fun startStreaming() {
         Log.i(TAG, "Starting streaming")
         hasStartedStreamingFlow.value = true
         startNetworking()
         startMediaProjectionService()
+        streamingThread = StreamingThread()
+        streamingThread.start()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
