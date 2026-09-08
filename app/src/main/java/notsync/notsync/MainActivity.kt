@@ -215,9 +215,42 @@ class MainActivity : ComponentActivity() {
     }
 
     inner class StreamingThread : Thread() {
-        override fun run() {
+        private val tag = "StreamingThread"
+
+        fun initialise() {
             mediaProjectionConnection.waitUntilConnected()
             initVideoResources()
+        }
+
+        override fun run() {
+            initialise()
+            var formatIndex = -1
+            val bufferInfo = MediaCodec.BufferInfo()
+            while (true) {
+                val outputBufferIndex = encoder.dequeueOutputBuffer(bufferInfo, 10_000)
+                when {
+                    outputBufferIndex == MediaCodec.INFO_TRY_AGAIN_LATER -> {
+                        Log.w(tag, "Got 'try again later'")
+                    }
+                    outputBufferIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                        Log.w(tag, "Format changed")
+                        formatIndex++
+                    }
+                    outputBufferIndex >= 0 -> {
+                        val encodedData = encoder.getOutputBuffer(outputBufferIndex)
+                        if ((encodedData != null) && (bufferInfo.size > 0)) {
+                            val timestamp = System.nanoTime()
+                            val containsParameterSets = bufferInfo.flags.and(MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0
+                            if (containsParameterSets) {
+                                Log.i(tag, "Got parameter sets")
+                            } else {
+                                Log.i(tag, "Got video frame")
+                            }
+                        }
+                        encoder.releaseOutputBuffer(outputBufferIndex, false)
+                    }
+                }
+            }
         }
     }
 
