@@ -175,6 +175,7 @@ class MainActivity : ComponentActivity() {
     // Streaming.
 
     val hasStartedStreamingFlow = MutableStateFlow(false)
+    val hasInitialisedMediaProjectServiceFlow = MutableStateFlow(false)
     val screenCaptureLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult(), getStartScreenCaptureCallback())
     val mediaProjectionConnection = SyncServiceConnection()
     val permissionsRequestLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions(), { permissionMap ->
@@ -194,18 +195,22 @@ class MainActivity : ComponentActivity() {
     var height = 0
 
     fun initialiseMediaProjectionService() {
-        Log.i(TAG, "Binding media projection service")
-        assert(hasPostNotificationsPermission())
-        val bindIntent = Intent(this, MediaProjectionService::class.java)
-        if (bindService(bindIntent, mediaProjectionConnection, 0)) {
-            Log.i(TAG, "Media projection service bound")
-        } else {
-            throw RuntimeException("Failed to bind service")
-        }
+        if (!hasInitialisedMediaProjectServiceFlow.value) {
+            Log.i(TAG, "Binding media projection service")
+            assert(hasPostNotificationsPermission())
+            val bindIntent = Intent(this, MediaProjectionService::class.java)
+            if (bindService(bindIntent, mediaProjectionConnection, 0)) {
+                Log.i(TAG, "Media projection service bound")
+            } else {
+                throw RuntimeException("Failed to bind service")
+            }
 
-        Log.i(TAG, "Starting media projection service")
-        val mediaProjectionManager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        screenCaptureIntent = mediaProjectionManager.createScreenCaptureIntent()
+            Log.i(TAG, "Starting media projection service")
+            val mediaProjectionManager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            screenCaptureIntent = mediaProjectionManager.createScreenCaptureIntent()
+
+            hasInitialisedMediaProjectServiceFlow.value = true
+        }
     }
 
     fun startScreenCapture() {
@@ -272,7 +277,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         initialiseConstants()
-        initialiseMediaProjectionService()
+        if (hasPostNotificationsPermission()) {
+            initialiseMediaProjectionService()
+        }
         initialiseEncoder()
         initialiseNetworking()
         setNetworkPermissionStatuses()
@@ -283,6 +290,7 @@ class MainActivity : ComponentActivity() {
             val localNetworkPermissionStatus by localNetworkPermissionStatusFlow.collectAsStateWithLifecycle()
             val postNotificationsPermissionStatus by postNotificationsPermissionStatusFlow.collectAsStateWithLifecycle()
             val hasStartedStreaming by hasStartedStreamingFlow.collectAsStateWithLifecycle()
+            val hasInitialisedMediaProjectionService by hasInitialisedMediaProjectServiceFlow.collectAsStateWithLifecycle()
             val hasNetworkPermissions = { (internetPermissionStatus == PERMISSION_GRANTED) && (localNetworkPermissionStatus == PERMISSION_GRANTED) }
             val hasPostNotificationsPermission = { postNotificationsPermissionStatus == PERMISSION_GRANTED }
             NotSyncTheme {

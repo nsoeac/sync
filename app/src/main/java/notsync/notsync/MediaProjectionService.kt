@@ -14,7 +14,6 @@ import android.os.Binder
 import android.os.IBinder
 import android.util.Log
 import androidx.core.app.NotificationCompat
-import java.util.concurrent.locks.ReentrantLock
 
 class SyncServiceConnection : ServiceConnection {
     private companion object {
