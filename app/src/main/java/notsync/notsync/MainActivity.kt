@@ -136,6 +136,10 @@ class MainActivity : ComponentActivity() {
             status.value = checkSelfPermission(permission) == PERMISSION_GRANTED
         })
         hasPermissionsFlow.value = permissionStatuses.all({ (_, status) -> status.value })
+
+        if (hasPermissionsFlow.value) {
+            initialiseStreamingResources()
+        }
     }
 
     fun requestPermissions() {
@@ -193,6 +197,7 @@ class MainActivity : ComponentActivity() {
                 intent.putExtra("RESULT_CODE", result.resultCode)
                 intent.putExtra("DATA", result.data)
                 val ignored = startForegroundService(intent)
+                beginScreenCapture()
             } else {
                 throw RuntimeException("Failed to create start screen capture callback")
             }
@@ -212,13 +217,18 @@ class MainActivity : ComponentActivity() {
 
     lateinit var streamingThread: StreamingThread
 
-    fun startStreaming() {
-        Log.i(TAG, "Starting streaming")
+    fun beginScreenCapture() {
+        initVideoResources()
+        streamingThread.start()
+    }
+
+    fun requestScreenCapture() {
+        initialiseEncoder()
+        Log.i(TAG, "Requesting screen capture")
+        screenCaptureLauncher.launch(screenCaptureIntent)
         assert(!isStreamingFlow.value)
         isStreamingFlow.value = true
-        assert(mediaProjectionConnection.connected)
         streamingThread = StreamingThread(encoder)
-        streamingThread.start()
     }
 
     fun initialiseEncoder() {
@@ -244,10 +254,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (hasPermissionsFlow.value) {
-            initialiseStreamingResources()
-        }
-        initialiseEncoder()
+        updatePermissionStatuses()
         enableEdgeToEdge()
         setContent {
             val hasPermissions by hasPermissionsFlow.collectAsStateWithLifecycle()
@@ -262,10 +269,8 @@ class MainActivity : ComponentActivity() {
                             Text("Request permissions")
                         }
                         Button(
-                            onClick = {
-                                startStreaming()
-                            },
-                            enabled = !isStreaming
+                            onClick = { requestScreenCapture() },
+                            enabled = !isStreaming && hasPermissions
                         ) {
                             Text("Start streaming")
                         }
