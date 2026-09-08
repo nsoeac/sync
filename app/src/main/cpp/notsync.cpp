@@ -117,55 +117,6 @@ struct Sync {
         return config_lines;
     }
 
-    void initialise_streaming_resources() {
-        print_debug("Acquiring looper");
-        ALooper *looper = ALooper_prepare(ALOOPER_PREPARE_ALLOW_NON_CALLBACKS);
-
-        print_debug("Initialising streaming resources");
-        ANativeWindow *native_window = nullptr;
-        media_status_t create_native_window_result = AMediaCodec_createPersistentInputSurface(&native_window);
-        if (create_native_window_result != AMEDIA_OK) {
-            throw std::runtime_error(std::format("AMediaCodec_createPersistentInputSurface failed with code {}", static_cast<int>(create_native_window_result)));
-        } else {
-            print_debug("Input surface created");
-        }
-
-        const AMediaCodecSupportedMediaType *supported_media_types = nullptr;
-        size_t media_type_count = 0;
-        media_status_t supported_media_types_status = AMediaCodecStore_getSupportedMediaTypes(&supported_media_types, &media_type_count);
-        if (supported_media_types_status != AMEDIA_OK) {
-            throw std::runtime_error(std::format("AMediaCodecStore_getSupportedMediaTypes failed with code {}", static_cast<int>(supported_media_types_status)));
-        } else {
-            print_debug("Got %zu media types", media_type_count);
-            for (size_t i = 0; i < media_type_count; i++) {
-                const AMediaCodecSupportedMediaType &media_type = supported_media_types[i];
-                print_debug("Media type %zu: {{ mMediaType: %s, mMode: %s }}", i, media_type.mMediaType, get_media_type_mode_string(media_type.mMode).c_str());
-            }
-        }
-
-        print_debug("Creating encoder");
-
-        AMediaCodec *encoder = AMediaCodec_createEncoderByType("video/hevc");
-        if (encoder == nullptr) {
-            print_error("Failed to create encoder");
-            throw std::runtime_error("Failed to create encoder");
-        } else {
-            print_debug("Encoder created");
-        }
-
-        print_debug("Deleting encoder");
-        if (AMediaCodec_delete(encoder) != AMEDIA_OK) {
-            print_error("Failed to delete encoder");
-        } else {
-            print_debug("Encoder deleted");
-        }
-
-        print_debug("Releasing input surface");
-        ANativeWindow_release(native_window);
-
-        print_debug("Releasing looper");
-    }
-
     void thread_function() {
         print_debug("Thread created");
 
@@ -188,7 +139,6 @@ struct Sync {
         }
 
         connection.start(port);
-        initialise_streaming_resources();
 
         if (java_vm->DetachCurrentThread() == JNI_OK) {
             print_debug("Thread detached");
