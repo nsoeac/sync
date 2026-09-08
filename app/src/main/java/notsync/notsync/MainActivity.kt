@@ -84,6 +84,40 @@ class SyncApplication : Application() {
     }
 }
 
+class StreamingThread(val encoder: MediaCodec) : Thread() {
+    private val tag = "StreamingThread"
+
+    override fun run() {
+        var formatIndex = -1
+        val bufferInfo = MediaCodec.BufferInfo()
+        while (true) {
+            val outputBufferIndex = encoder.dequeueOutputBuffer(bufferInfo, 10_000)
+            when {
+                outputBufferIndex == MediaCodec.INFO_TRY_AGAIN_LATER -> {
+                    Log.w(tag, "Got 'try again later'")
+                }
+                outputBufferIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                    Log.w(tag, "Format changed")
+                    formatIndex++
+                }
+                outputBufferIndex >= 0 -> {
+                    val encodedData = encoder.getOutputBuffer(outputBufferIndex)
+                    if ((encodedData != null) && (bufferInfo.size > 0)) {
+                        val timestamp = System.nanoTime()
+                        val containsParameterSets = bufferInfo.flags.and(MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0
+                        if (containsParameterSets) {
+                            Log.i(tag, "Got parameter sets")
+                        } else {
+                            Log.i(tag, "Got video frame")
+                        }
+                    }
+                    encoder.releaseOutputBuffer(outputBufferIndex, false)
+                }
+            }
+        }
+    }
+}
+
 class MainActivity : ComponentActivity() {
     companion object {
         val networkPermissions = arrayOf(Manifest.permission.INTERNET, Manifest.permission.ACCESS_LOCAL_NETWORK)
@@ -153,30 +187,29 @@ class MainActivity : ComponentActivity() {
             setNetworkPermissionStatuses()
         }
     })
+    lateinit var screenCaptureIntent: Intent
+    lateinit var encoder: MediaCodec
+    lateinit var surface: Surface
+    var width = 0
+    var height = 0
 
-    fun startNetworking() {
-        assert(hasNetworkPermissions())
-        Log.i(TAG, "Starting networking")
-        (application as SyncApplication).wrapper.start()
-    }
-
-    fun bindMediaProjectionService() {
+    fun initialiseMediaProjectionService() {
         Log.i(TAG, "Binding media projection service")
         assert(hasPostNotificationsPermission())
-        val intent = Intent(this, MediaProjectionService::class.java)
-        if (bindService(intent, mediaProjectionConnection, 0)) {
+        val bindIntent = Intent(this, MediaProjectionService::class.java)
+        if (bindService(bindIntent, mediaProjectionConnection, 0)) {
             Log.i(TAG, "Media projection service bound")
         } else {
             throw RuntimeException("Failed to bind service")
         }
-    }
 
-    fun startMediaProjectionService() {
-        bindMediaProjectionService()
         Log.i(TAG, "Starting media projection service")
         val mediaProjectionManager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        val intent = mediaProjectionManager.createScreenCaptureIntent()
-        screenCaptureLauncher.launch(intent)
+        screenCaptureIntent = mediaProjectionManager.createScreenCaptureIntent()
+    }
+
+    fun startScreenCapture() {
+        screenCaptureLauncher.launch(screenCaptureIntent)
     }
 
     fun getStartScreenCaptureCallback(): (ActivityResult) -> Unit {
@@ -193,12 +226,30 @@ class MainActivity : ComponentActivity() {
         return startCaptureCallback
     }
 
-    lateinit var encoder: MediaCodec
-    lateinit var surface: Surface
-
     fun initVideoResources() {
-        val width = windowManager.currentWindowMetrics.bounds.width()
-        val height = windowManager.currentWindowMetrics.bounds.height()
+        Log.w(TAG, "Creating input surface")
+        mediaProjectionConnection.service.projection.registerCallback(MediaProjectionCallback(), null)
+        surface = encoder.createInputSurface()
+        mediaProjectionConnection.service.projection.createVirtualDisplay("Screen", width, height, resources.configuration.densityDpi, 0, surface, VirtualDisplayCallback(), null)
+        Log.w(TAG, "Starting encoder")
+        encoder.start()
+        Log.w(TAG, "Encoder started")
+    }
+
+    lateinit var streamingThread: StreamingThread
+
+    fun startStreaming() {
+        Log.i(TAG, "Starting streaming")
+        assert(!hasStartedStreamingFlow.value)
+        hasStartedStreamingFlow.value = true
+        assert(mediaProjectionConnection.connected)
+        streamingThread = StreamingThread(encoder)
+        streamingThread.start()
+    }
+
+    fun initialiseEncoder() {
+        width = windowManager.currentWindowMetrics.bounds.width()
+        height = windowManager.currentWindowMetrics.bounds.height()
         val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_HEVC, width, height)
         format.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
         format.setInteger(MediaFormat.KEY_BIT_RATE, 5_000_000)
@@ -209,70 +260,21 @@ class MainActivity : ComponentActivity() {
         Log.w(TAG, "Creating encoder")
         encoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_HEVC)
         encoder.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-        Log.w(TAG, "Creating input surface")
-        mediaProjectionConnection.service.projection.registerCallback(MediaProjectionCallback(), null)
-        surface = encoder.createInputSurface()
-        mediaProjectionConnection.service.projection.createVirtualDisplay("Screen", width, height, resources.configuration.densityDpi, 0, surface, VirtualDisplayCallback(), null)
-        Log.w(TAG, "Starting encoder")
-        encoder.start()
-        Log.w(TAG, "Encoder started")
+        Log.w(TAG, "Encoder created")
     }
 
-    inner class StreamingThread : Thread() {
-        private val tag = "StreamingThread"
-
-        fun initialise() {
-            mediaProjectionConnection.waitUntilConnected()
-            initVideoResources()
-        }
-
-        override fun run() {
-            initialise()
-            var formatIndex = -1
-            val bufferInfo = MediaCodec.BufferInfo()
-            while (true) {
-                val outputBufferIndex = encoder.dequeueOutputBuffer(bufferInfo, 10_000)
-                when {
-                    outputBufferIndex == MediaCodec.INFO_TRY_AGAIN_LATER -> {
-                        Log.w(tag, "Got 'try again later'")
-                    }
-                    outputBufferIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
-                        Log.w(tag, "Format changed")
-                        formatIndex++
-                    }
-                    outputBufferIndex >= 0 -> {
-                        val encodedData = encoder.getOutputBuffer(outputBufferIndex)
-                        if ((encodedData != null) && (bufferInfo.size > 0)) {
-                            val timestamp = System.nanoTime()
-                            val containsParameterSets = bufferInfo.flags.and(MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0
-                            if (containsParameterSets) {
-                                Log.i(tag, "Got parameter sets")
-                            } else {
-                                Log.i(tag, "Got video frame")
-                            }
-                        }
-                        encoder.releaseOutputBuffer(outputBufferIndex, false)
-                    }
-                }
-            }
-        }
-    }
-
-    lateinit var streamingThread: StreamingThread
-
-    fun startStreaming() {
-        Log.i(TAG, "Starting streaming")
-        assert(!hasStartedStreamingFlow.value)
-        hasStartedStreamingFlow.value = true
-        startNetworking()
-        startMediaProjectionService()
-        streamingThread = StreamingThread()
-        streamingThread.start()
+    fun initialiseNetworking() {
+        assert(hasNetworkPermissions())
+        Log.i(TAG, "Starting networking")
+        (application as SyncApplication).wrapper.start()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         initialiseConstants()
+        initialiseMediaProjectionService()
+        initialiseEncoder()
+        initialiseNetworking()
         setNetworkPermissionStatuses()
         setPostNotificationPermissionStatus()
         enableEdgeToEdge()

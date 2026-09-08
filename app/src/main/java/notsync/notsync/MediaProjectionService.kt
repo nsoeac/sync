@@ -21,30 +21,13 @@ class SyncServiceConnection : ServiceConnection {
         private const val TAG = "SyncServiceConnection"
     }
 
-    private @Volatile var connected = false
+    var connected = false
     var service = MediaProjectionService()
-    private val lock = ReentrantLock()
-    private val condition = lock.newCondition()
-
-    fun waitUntilConnected() {
-        Log.w(TAG, "Waiting for media projection service to connect")
-        lock.lock()
-        while (!connected) {
-            condition.await()
-        }
-        lock.unlock()
-        Log.i(TAG, "Media projection service connected")
-    }
 
     override fun onServiceConnected(name: ComponentName?, serviceBinder: IBinder?) {
         val binder = serviceBinder as MediaProjectionServiceBinder
         service = binder.getService()
-
-        lock.lock()
         connected = true
-        condition.signalAll()
-        lock.unlock()
-
         Log.i(TAG, "Service connected")
     }
 
