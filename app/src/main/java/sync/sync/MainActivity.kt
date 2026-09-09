@@ -42,45 +42,48 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import sync.sync.ui.theme.SyncTheme
 
 class ProjectionService : Service() {
-    companion object {
+    private companion object {
         const val CHANNEL_ID = 1
         const val CHANNEL_ID_STRING = "1"
-        const val NAME = "Media Projection Service"
+        const val TAG = "ProjectionService"
     }
 
     lateinit var projection: MediaProjection
-    val binder = ProjectionServiceBinder(this)
+    private val binder = ProjectionServiceBinder(this)
 
     override fun onBind(intent: Intent?): IBinder {
         return binder
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        Log.d(NAME, "Starting service")
+        Log.i(TAG, "Service starting")
 
-        val resultCode = intent?.getIntExtra("RESULT_CODE", Activity.RESULT_CANCELED) ?: Activity.RESULT_CANCELED
-
-        val data = intent?.getParcelableExtra("DATA", Intent::class.java)
-        if (data == null) {
-            throw Exception("Data is missing ???")
+        if (intent == null) {
+            throw RuntimeException("Unexpected missing intent")
         }
 
+        val resultCode = intent.getIntExtra("RESULT_CODE", Activity.RESULT_CANCELED)
         if (resultCode != Activity.RESULT_OK) {
-            throw Exception("Result code is missing ???")
+            throw RuntimeException("Unexpected resultCode $resultCode")
         }
+        val data = intent.getParcelableExtra("DATA", Intent::class.java) ?: throw RuntimeException("Unexpected null data")
 
-        // Apparently the minimum version isn't the version the app targets and this is needed to create the channel when the runtime version or something is greater than or equal to 26.
         val channel = NotificationChannel(CHANNEL_ID_STRING, "Sync Capture", NotificationManager.IMPORTANCE_DEFAULT)
-        val manager = getSystemService(NotificationManager::class.java)
-        manager?.createNotificationChannel(channel)
-
-        val notification = NotificationCompat.Builder(this, CHANNEL_ID_STRING).setContentTitle("Capturing screen").setContentText("Capturing screen").setSmallIcon(R.drawable.ic_launcher_foreground).setPriority(NotificationCompat.PRIORITY_LOW).setChannelId(CHANNEL_ID_STRING).build()
+        val manager = getSystemService(NotificationManager::class.java) ?: throw RuntimeException("Missing Notification Manager")
+        manager.createNotificationChannel(channel)
+        val notification = NotificationCompat.Builder(this, CHANNEL_ID_STRING)
+            .setContentTitle("Capturing screen")
+            .setContentText("Capturing screen")
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setChannelId(CHANNEL_ID_STRING)
+            .build()
 
         startForeground(CHANNEL_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
         val projectionManager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         projection = projectionManager.getMediaProjection(resultCode, data) ?: throw Exception("Failed to get media projection")
 
-        Log.d("Media Projection Service", "Service started")
+        Log.i("Media Projection Service", "Service started")
 
         return START_NOT_STICKY
     }
@@ -191,9 +194,7 @@ class MainActivity : ComponentActivity() {
     val permissionsStatus = MutableStateFlow(false)
     val permissionsLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
-        { permissionMap ->
-            permissionsStatus.value = permissionMap.getValue(POST_NOTIFICATIONS)
-        })
+        fun(permissionMap: Map<String, Boolean>) { permissionsStatus.value = permissionMap.getValue(POST_NOTIFICATIONS) })
 
     fun requestPermissions() {
         permissionsLauncher.launch(arrayOf(POST_NOTIFICATIONS))
@@ -210,7 +211,7 @@ class MainActivity : ComponentActivity() {
     val captureStatus = MutableStateFlow(false)
     val captureLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
-        { result: ActivityResult ->
+        fun(result: ActivityResult) {
             if (result.resultCode == RESULT_OK && result.data != null) {
                 val intent = Intent(this, ProjectionService::class.java)
                 intent.putExtra("RESULT_CODE", result.resultCode)
