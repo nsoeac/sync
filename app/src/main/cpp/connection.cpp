@@ -13,58 +13,6 @@
 
 static constexpr size_t packet_size = 1'384;
 
-Connection::Connection() {
-    try {
-        if ((shutdown_event = eventfd(0, 0)) == -1) {
-            throw_linux("eventfd");
-        }
-        if ((send_epoll = epoll_create1(0)) == -1) {
-            throw_linux("epoll_create");
-        }
-        if ((recv_epoll = epoll_create1(0)) == -1) {
-            throw_linux("epoll_create");
-        }
-        if (sem_init(&send_sem, 0, 0) == -1) {
-            throw_linux("sem_init");
-            send_sem_init = true;
-        }
-        if (sem_init(&recv_sem, 0, 0) == -1) {
-            throw_linux("sem_init");
-            recv_sem_init = true;
-        }
-    } catch (std::exception e) {
-        cleanup();
-        throw;
-    }
-}
-
-void Connection::cleanup() {
-    if (shutdown_event != -1) {
-        close(shutdown_event);
-        shutdown_event = -1;
-    }
-    if (send_epoll != -1) {
-        close(send_epoll);
-        send_epoll = -1;
-    }
-    if (recv_epoll != -1) {
-        close(recv_epoll);
-        recv_epoll = -1;
-    }
-    if (send_sem_init) {
-        sem_destroy(&send_sem);
-        send_sem_init = false;
-    }
-    if (recv_sem_init) {
-        sem_destroy(&recv_sem);
-        recv_sem_init = false;
-    }
-}
-
-Connection::~Connection() {
-    cleanup();
-}
-
 void Connection::start(std::string port_) {
     if (started) {
         throw std::runtime_error("Connection is already started");
@@ -76,7 +24,7 @@ void Connection::start(std::string port_) {
 }
 
 void Connection::thread_function() {
-    print_debug("Network thread started");
+    print_info("Network thread started");
 
     addrinfo hints = {};
     hints.ai_family = AF_INET;
@@ -124,9 +72,34 @@ void Connection::thread_function() {
 
     addrinfo client_hints = hints;
     client_hints.ai_flags = 0;
-    client_socket = socket(client_hints.ai_family, client_hints.ai_socktype, client_hints.ai_protocol);
+    client_socket = socket(client_hints.ai_family, client_hints.ai_socktype | SOCK_NONBLOCK, client_hints.ai_protocol);
     if (client_socket == -1) {
         throw_linux("socket");
+    }
+
+    {
+        epoll_event shutdown_event = {};
+        shutdown_event.data.u64 = epoll_shutdown_flag;
+        {
+            epoll_event writable_event = {};
+            writable_event.events = EPOLLOUT;
+            if (epoll_ctl(send_epoll, EPOLL_CTL_ADD, client_socket, &writable_event) == -1) {
+                throw_linux("epoll_ctl");
+            }
+            if (epoll_ctl(send_epoll, EPOLL_CTL_ADD, shutdown_eventfd, &shutdown_event) == -1) {
+                throw_linux("epoll_ctl");
+            }
+        }
+        {
+            epoll_event readable_event = {};
+            readable_event.events = EPOLLIN;
+            if (epoll_ctl(recv_epoll, EPOLL_CTL_ADD, client_socket, &readable_event) == -1) {
+                throw_linux("epoll_ctl");
+            }
+            if (epoll_ctl(recv_epoll, EPOLL_CTL_ADD, shutdown_eventfd, &shutdown_event) == -1) {
+                throw_linux("epoll_ctl");
+            }
+        }
     }
 
     print_debug("Connecting client socket");
@@ -161,6 +134,18 @@ void Connection::thread_function() {
         throw_linux("send");
     }
 
+    epoll_event event = {};
+    if (epoll_wait(send_epoll, &event, 1, -1) == -1) {
+        throw_linux("epoll_wait");
+    }
+
+    if (event.data.u64 & epoll_shutdown_flag) {
+        print_warn("Cancelling wait to send first packet on client socket");
+        cleanup();
+        return;
+    }
+
+    // TODO: Keep the socket open and listen out for further connections.
     print_debug("Closing socket");
 
     if (close(handshake_socket) == -1) {
@@ -172,4 +157,56 @@ void Connection::stop() {
     if (thread.joinable()) {
         thread.join();
     }
+}
+
+Connection::Connection() {
+    try {
+        if ((shutdown_eventfd = eventfd(0, 0)) == -1) {
+            throw_linux("eventfd");
+        }
+        if ((send_epoll = epoll_create1(0)) == -1) {
+            throw_linux("epoll_create");
+        }
+        if ((recv_epoll = epoll_create1(0)) == -1) {
+            throw_linux("epoll_create");
+        }
+        if (sem_init(&send_sem, 0, 0) == -1) {
+            throw_linux("sem_init");
+            send_sem_init = true;
+        }
+        if (sem_init(&recv_sem, 0, 0) == -1) {
+            throw_linux("sem_init");
+            recv_sem_init = true;
+        }
+    } catch (std::exception e) {
+        cleanup();
+        throw;
+    }
+}
+
+void Connection::cleanup() {
+    if (shutdown_eventfd != -1) {
+        close(shutdown_eventfd);
+        shutdown_eventfd = -1;
+    }
+    if (send_epoll != -1) {
+        close(send_epoll);
+        send_epoll = -1;
+    }
+    if (recv_epoll != -1) {
+        close(recv_epoll);
+        recv_epoll = -1;
+    }
+    if (send_sem_init) {
+        sem_destroy(&send_sem);
+        send_sem_init = false;
+    }
+    if (recv_sem_init) {
+        sem_destroy(&recv_sem);
+        recv_sem_init = false;
+    }
+}
+
+Connection::~Connection() {
+    cleanup();
 }

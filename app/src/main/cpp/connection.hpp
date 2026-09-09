@@ -7,8 +7,11 @@
 struct Connection {
     Connection();
     ~Connection();
-
-    int shutdown_event = -1;
+    void start(std::string port);
+    void stop();
+private:
+    static constexpr uint64_t epoll_shutdown_flag = 1;
+    int shutdown_eventfd = -1;
     sem_t send_sem = {};
     bool send_sem_init = false;
     sem_t recv_sem = {};
@@ -23,9 +26,6 @@ struct Connection {
     bool started = false;
     std::string port;
 
-    void start(std::string port);
-    void cleanup();
-    void stop();
-private:
+    void cleanup() noexcept;
     void thread_function();
 };
