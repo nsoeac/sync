@@ -15,7 +15,7 @@
 local.properties
 
 *
-!app/src/main/java/notsync/notsync/*.kt
+!app/src/main/java/sync/sync/*.kt
 !app/src/main/AndroidManifest.xml
 !app/src/main/cpp/**
 !app/build.gradle.kts

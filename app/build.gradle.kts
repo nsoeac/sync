@@ -4,24 +4,19 @@ plugins {
 }
 
 android {
-    namespace = "notsync.notsync"
+    namespace = "sync.sync"
     compileSdk {
         version = release(37)
     }
-    ndkVersion = "30.0.16138531"
+
     defaultConfig {
-        applicationId = "notsync.notsync"
+        applicationId = "sync.sync"
         minSdk = 37
         targetSdk = 37
         versionCode = 1
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        externalNativeBuild {
-            cmake {
-                cppFlags += "-std=c++20 -Wall -Wextra"
-            }
-        }
     }
 
     buildTypes {
@@ -37,12 +32,6 @@ android {
     }
     buildFeatures {
         compose = true
-    }
-    externalNativeBuild {
-        cmake {
-            path = file("src/main/cpp/CMakeLists.txt")
-            version = "3.22.1"
-        }
     }
 }
 
