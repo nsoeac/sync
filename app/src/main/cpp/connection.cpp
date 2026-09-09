@@ -34,7 +34,7 @@ void Connection::thread_function() {
 
     print_debug("Creating socket");
 
-    handshake_socket = socket(hints.ai_family, hints.ai_socktype, hints.ai_protocol);
+    handshake_socket = socket(hints.ai_family, hints.ai_socktype | SOCK_NONBLOCK, hints.ai_protocol);
     if (handshake_socket == -1) {
         throw_linux("socket");
     }
@@ -78,28 +78,21 @@ void Connection::thread_function() {
     }
 
     {
-        epoll_event shutdown_event = {};
-        shutdown_event.data.u64 = epoll_shutdown_flag;
-        {
-            epoll_event writable_event = {};
-            writable_event.events = EPOLLOUT;
-            if (epoll_ctl(send_epoll, EPOLL_CTL_ADD, client_socket, &writable_event) == -1) {
-                throw_linux("epoll_ctl");
-            }
-            if (epoll_ctl(send_epoll, EPOLL_CTL_ADD, shutdown_eventfd, &shutdown_event) == -1) {
-                throw_linux("epoll_ctl");
-            }
-        }
-        {
-            epoll_event readable_event = {};
-            readable_event.events = EPOLLIN;
-            if (epoll_ctl(recv_epoll, EPOLL_CTL_ADD, client_socket, &readable_event) == -1) {
-                throw_linux("epoll_ctl");
-            }
-            if (epoll_ctl(recv_epoll, EPOLL_CTL_ADD, shutdown_eventfd, &shutdown_event) == -1) {
-                throw_linux("epoll_ctl");
-            }
-        }
+        epoll_event shutdown_event = {.data.u64 = EPOLL_SHUTDOWN_FLAG};
+        if (epoll_ctl(send_epoll, EPOLL_CTL_ADD, shutdown_eventfd, &shutdown_event) == -1) { throw_linux("epoll_ctl"); }
+        if (epoll_ctl(recv_epoll, EPOLL_CTL_ADD, shutdown_eventfd, &shutdown_event) == -1) { throw_linux("epoll_ctl"); }
+    }
+    {
+        epoll_event handshake_writable = {.events = EPOLLOUT, .data.u64 = EPOLL_HANDSHAKE_SOCKET_FLAG};
+        epoll_event handshake_readable = {.events = EPOLLIN, .data.u64 = EPOLL_HANDSHAKE_SOCKET_FLAG};
+        if (epoll_ctl(send_epoll, EPOLL_CTL_ADD, handshake_socket, &handshake_writable) == -1) { throw_linux("epoll_ctl"); }
+        if (epoll_ctl(recv_epoll, EPOLL_CTL_ADD, handshake_socket, &handshake_readable) == -1) { throw_linux("epoll_ctl"); }
+    }
+    {
+        epoll_event client_writable = {.events = EPOLLOUT, .data.u64 = EPOLL_CLIENT_SOCKET_FLAG};
+        epoll_event client_readable = {.events = EPOLLIN, .data.u64 = EPOLL_CLIENT_SOCKET_FLAG};
+        if (epoll_ctl(send_epoll, EPOLL_CTL_ADD, client_socket, &client_writable) == -1) { throw_linux("epoll_ctl"); }
+        if (epoll_ctl(recv_epoll, EPOLL_CTL_ADD, client_socket, &client_readable) == -1) { throw_linux("epoll_ctl"); }
     }
 
     print_debug("Connecting client socket");
@@ -139,7 +132,7 @@ void Connection::thread_function() {
         throw_linux("epoll_wait");
     }
 
-    if (event.data.u64 & epoll_shutdown_flag) {
+    if (event.data.u64 & EPOLL_SHUTDOWN_FLAG) {
         print_warn("Cancelling wait to send first packet on client socket");
         cleanup();
         return;
@@ -184,7 +177,7 @@ Connection::Connection() {
     }
 }
 
-void Connection::cleanup() {
+void Connection::cleanup() noexcept {
     if (shutdown_eventfd != -1) {
         close(shutdown_eventfd);
         shutdown_eventfd = -1;
