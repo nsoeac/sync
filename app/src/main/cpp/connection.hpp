@@ -12,7 +12,7 @@ struct Connection {
     bool started = false;
     std::string port;
 
-    void start(std::string port_);
+    void start(std::string port);
     void stop();
 private:
     void thread_function();
