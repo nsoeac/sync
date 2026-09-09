@@ -28,11 +28,10 @@ data class EncoderConfig(val width: Int, val height: Int, val dpi: Int)
 
 class MainActivity : ComponentActivity() {
     val viewModel = SyncViewModel()
-
     val permissionsStatus = MutableStateFlow(false)
-    val permissionsLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions(),
-        fun(permissionMap: Map<String, Boolean>) { permissionsStatus.value = permissionMap.getValue(POST_NOTIFICATIONS) })
+    val permissionsLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { map -> permissionCallback(map) }
+    val captureStatus = MutableStateFlow(false)
+    val captureLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result -> captureCallback(result) }
 
     fun requestPermissions() {
         permissionsLauncher.launch(arrayOf(POST_NOTIFICATIONS))
@@ -46,25 +45,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    val captureStatus = MutableStateFlow(false)
-    val captureLauncher = registerForActivityResult(
-        ActivityResultContracts.StartActivityForResult(),
-        fun(result: ActivityResult) {
-            if (result.resultCode == RESULT_OK && result.data != null) {
-                val intent = Intent(this, ProjectionService::class.java)
-                intent.putExtra("RESULT_CODE", result.resultCode)
-                intent.putExtra("DATA", result.data)
-                startService(intent)
-                captureStatus.value = true
-            } else {
-                Toast.makeText(this, "Screen capture permission denied", Toast.LENGTH_SHORT).show()
-                captureStatus.value = false
-            }
-        })
-
     fun startCapture() {
         val mediaProjectionManager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         captureLauncher.launch(mediaProjectionManager.createScreenCaptureIntent())
+    }
+
+    fun getEncoderConfig(): EncoderConfig{
+        val dims = windowManager.currentWindowMetrics.bounds
+        val width = dims.width()
+        val height = dims.height()
+        val encoderConfig = EncoderConfig(width, height, resources.configuration.densityDpi)
+        return encoderConfig
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -73,12 +64,7 @@ class MainActivity : ComponentActivity() {
         bindProjectionService()
 
         permissionsStatus.value = checkSelfPermission(POST_NOTIFICATIONS) == PERMISSION_GRANTED
-        val dims = windowManager.currentWindowMetrics.bounds
-        val encoderConfig = EncoderConfig(
-            dims.width(),
-            dims.height(),
-            resources.configuration.densityDpi
-        )
+        val encoderConfig = getEncoderConfig()
 
         enableEdgeToEdge()
         setContent {
@@ -110,6 +96,23 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+    }
+
+    fun permissionCallback(map: Map<String, Boolean>) {
+        permissionsStatus.value = map.getValue(POST_NOTIFICATIONS)
+    }
+
+    fun captureCallback(result: ActivityResult) {
+        if (result.resultCode == RESULT_OK && result.data != null) {
+            val intent = Intent(this, ProjectionService::class.java)
+            intent.putExtra("RESULT_CODE", result.resultCode)
+            intent.putExtra("DATA", result.data)
+            startService(intent)
+            captureStatus.value = true
+        } else {
+            Toast.makeText(this, "Screen capture permission denied", Toast.LENGTH_SHORT).show()
+            captureStatus.value = false
         }
     }
 }
