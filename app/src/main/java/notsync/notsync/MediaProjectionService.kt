@@ -21,18 +21,18 @@ class SyncServiceConnection : ServiceConnection {
         private const val TAG = "SyncServiceConnection"
     }
 
-    var connected = false
+    var connected = MutableStateFlow(false)
     var service = MediaProjectionService()
 
     override fun onServiceConnected(name: ComponentName?, serviceBinder: IBinder?) {
         val binder = serviceBinder as MediaProjectionServiceBinder
         service = binder.getService()
-        connected = true
+        connected.value = true
         Log.i(TAG, "Service connected")
     }
 
     override fun onServiceDisconnected(name: ComponentName?) {
-        connected = false
+        connected.value = false
         Log.i(TAG, "Service disconnected")
     }
 }

@@ -7,10 +7,14 @@ import android.app.Application
 import android.content.Intent
 import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.hardware.display.VirtualDisplay
+import android.media.MediaCodec
+import android.media.MediaCodecInfo
+import android.media.MediaFormat
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Bundle
 import android.util.Log
+import android.view.Surface
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -24,6 +28,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.MutableStateFlow
 import notsync.notsync.ui.theme.NotSyncTheme
@@ -81,10 +86,45 @@ class SyncApplication : Application() {
     }
 }
 
+class SyncViewModel : ViewModel() {
+    lateinit var encoder: MediaCodec
+    lateinit var surface: Surface
+    lateinit var virtualDisplay: VirtualDisplay
+}
+
+class EncodingThread(val encoder: MediaCodec) : Thread() {
+    companion object {
+        const val TAG = "EncodingThread"
+    }
+
+    override fun run() {
+        Log.i(TAG, "Encoding thread started")
+        val bufferInfo = MediaCodec.BufferInfo()
+        while (true) {
+            val outputBufferIndex = encoder.dequeueOutputBuffer(bufferInfo, 10_000)
+            Log.i(TAG, "Output buffer dequeued")
+            when {
+                outputBufferIndex == MediaCodec.INFO_TRY_AGAIN_LATER -> {
+                    Log.i(TAG, "MediaCodec.INFO_TRY_AGAIN_LATER")
+                }
+                outputBufferIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                    Log.i(TAG, "MediaCodec.INFO_OUTPUT_FORMAT_CHANGED")
+                }
+                outputBufferIndex >= 0 -> {
+                    Log.i(TAG, "Frame arrived")
+                    encoder.releaseOutputBuffer(outputBufferIndex, false)
+                }
+            }
+        }
+    }
+}
+
 class MainActivity : ComponentActivity() {
     companion object {
         const val TAG = "MainActivity"
     }
+
+    val viewModel = SyncViewModel()
 
     val permissions = mutableMapOf(
         Pair(INTERNET, MutableStateFlow(false)),
@@ -178,6 +218,29 @@ class MainActivity : ComponentActivity() {
         (application as SyncApplication).wrapper.start()
     }
 
+    lateinit var encodingThread: EncodingThread
+
+    fun startStream() {
+        val dimensions = windowManager.currentWindowMetrics.bounds
+        Log.i(TAG, "Dimensions are $dimensions")
+        val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_HEVC, dimensions.width(), dimensions.height())
+        format.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
+        format.setInteger(MediaFormat.KEY_BIT_RATE, 5_000_000)
+        format.setInteger(MediaFormat.KEY_FRAME_RATE, 60)
+        format.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
+        format.setInteger(MediaFormat.KEY_INTRA_REFRESH_PERIOD, 120)
+        format.setInteger(MediaFormat.KEY_LATENCY, 1)
+        viewModel.encoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_HEVC)
+        viewModel.encoder.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+        viewModel.surface = viewModel.encoder.createInputSurface()
+        viewModel.encoder.start()
+        encodingThread = EncodingThread(viewModel.encoder)
+        encodingThread.start()
+        connection.service.projection.registerCallback(MediaProjectionCallback(), null)
+        connection.service.projection.createVirtualDisplay("Screen", dimensions.width(), dimensions.height(), resources.configuration.densityDpi, 0, viewModel.surface, VirtualDisplayCallback(), null)
+        Log.i(TAG, "Stream started")
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         updatePermissionStatuses()
@@ -185,6 +248,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val hasPermissions by hasPermissionsFlow.collectAsStateWithLifecycle()
             val isCapturing by isCapturingFlow.collectAsStateWithLifecycle()
+            val connected by connection.connected.collectAsStateWithLifecycle()
             NotSyncTheme {
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
                     Column(modifier = Modifier.padding(innerPadding)) {
@@ -199,6 +263,12 @@ class MainActivity : ComponentActivity() {
                             enabled = !isCapturing && hasPermissions
                         ) {
                             Text("Start screen capture")
+                        }
+                        Button(
+                            onClick = { startStream() },
+                            enabled = connected
+                        ) {
+                            Text("Start stream")
                         }
                     }
                 }
