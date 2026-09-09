@@ -1,6 +1,6 @@
 package sync.sync
 
-import android.Manifest.permission.POST_NOTIFICATIONS
+import android.Manifest.permission.*
 import android.app.Application
 import android.content.Intent
 import android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -40,48 +40,37 @@ class SyncApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+    }
+
+    fun initialiseNativeResources() {
+        assert(pointer == 0L)
         pointer = createObject()
     }
 }
 
 class MainActivity : ComponentActivity() {
+    companion object {
+        val permissions = arrayOf(
+            POST_NOTIFICATIONS,
+            INTERNET,
+            ACCESS_LOCAL_NETWORK
+        )
+    }
+
     val viewModel = SyncViewModel()
     val permissionsStatus = MutableStateFlow(false)
-    val permissionsLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { map -> permissionCallback(map) }
+    val permissionsLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permissionCallback() }
     val captureStatus = MutableStateFlow(false)
     val captureLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result -> captureCallback(result) }
-
-    fun requestPermissions() {
-        permissionsLauncher.launch(arrayOf(POST_NOTIFICATIONS))
-    }
-
-    fun bindProjectionService() {
-        if (bindService(Intent(this, ProjectionService::class.java), viewModel.connection, 0)) {
-            Log.i("Main Activity", "Service bound")
-        } else {
-            throw RuntimeException("Failed to bind service")
-        }
-    }
-
-    fun startCapture() {
-        val mediaProjectionManager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        captureLauncher.launch(mediaProjectionManager.createScreenCaptureIntent())
-    }
-
-    fun getEncoderConfig(): EncoderConfig{
-        val dims = windowManager.currentWindowMetrics.bounds
-        val width = dims.width()
-        val height = dims.height()
-        val encoderConfig = EncoderConfig(width, height, resources.configuration.densityDpi)
-        return encoderConfig
-    }
+    lateinit var application: SyncApplication
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        application = applicationContext as SyncApplication
 
         bindProjectionService()
 
-        permissionsStatus.value = checkSelfPermission(POST_NOTIFICATIONS) == PERMISSION_GRANTED
+        permissionsStatus.value = permissions.all { checkSelfPermission(it) == PERMISSION_GRANTED }
         val encoderConfig = getEncoderConfig()
 
         enableEdgeToEdge()
@@ -100,7 +89,7 @@ class MainActivity : ComponentActivity() {
                             Text("Request permissions")
                         }
                         Button(
-                            enabled = !capturing,
+                            enabled = !capturing && hasPermissions,
                             onClick = { startCapture() }
                         ) {
                             Text("Start capture")
@@ -117,8 +106,33 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    fun permissionCallback(map: Map<String, Boolean>) {
-        permissionsStatus.value = map.getValue(POST_NOTIFICATIONS)
+    fun getEncoderConfig(): EncoderConfig {
+        val dims = windowManager.currentWindowMetrics.bounds
+        val width = dims.width()
+        val height = dims.height()
+        val encoderConfig = EncoderConfig(width, height, resources.configuration.densityDpi)
+        return encoderConfig
+    }
+
+    fun requestPermissions() {
+        permissionsLauncher.launch(permissions)
+    }
+
+    fun bindProjectionService() {
+        if (bindService(Intent(this, ProjectionService::class.java), viewModel.connection, 0)) {
+            Log.i("Main Activity", "Service bound")
+        } else {
+            throw RuntimeException("Failed to bind service")
+        }
+    }
+
+    fun startCapture() {
+        val mediaProjectionManager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        captureLauncher.launch(mediaProjectionManager.createScreenCaptureIntent())
+    }
+
+    fun permissionCallback() {
+        permissionsStatus.value = permissions.all { checkSelfPermission(it) == PERMISSION_GRANTED }
     }
 
     fun captureCallback(result: ActivityResult) {
