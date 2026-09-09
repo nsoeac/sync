@@ -34,11 +34,13 @@ class SyncApplication : Application() {
         }
     }
 
-    external fun initEncoder()
+    val application: Application = this
+    var pointer = 0L
+    external fun createObject(): Long
 
     override fun onCreate() {
         super.onCreate()
-        initEncoder()
+        pointer = createObject()
     }
 }
 
