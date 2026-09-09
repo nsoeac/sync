@@ -1,6 +1,7 @@
 package sync.sync
 
 import android.Manifest.permission.POST_NOTIFICATIONS
+import android.app.Application
 import android.content.Intent
 import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.media.projection.MediaProjectionManager
@@ -25,6 +26,21 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import sync.sync.ui.theme.SyncTheme
 
 data class EncoderConfig(val width: Int, val height: Int, val dpi: Int)
+
+class SyncApplication : Application() {
+    companion object {
+        init {
+            System.loadLibrary("sync_native")
+        }
+    }
+
+    external fun initEncoder()
+
+    override fun onCreate() {
+        super.onCreate()
+        initEncoder()
+    }
+}
 
 class MainActivity : ComponentActivity() {
     val viewModel = SyncViewModel()
