@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.MutableStateFlow
 import sync.sync.ui.theme.SyncTheme
+import java.nio.ByteBuffer
 
 data class EncoderConfig(val width: Int, val height: Int, val dpi: Int)
 
@@ -37,14 +38,23 @@ class SyncApplication : Application() {
     val application: Application = this
     var pointer = 0L
     external fun createObject(): Long
-
-    override fun onCreate() {
-        super.onCreate()
-    }
+    external fun handleConfigFrame(pointer: Long, buffer: ByteBuffer, size: Int)
+    external fun handleVideoFrame(pointer: Long, buffer: ByteBuffer, size: Int)
 
     fun initialiseNativeResources() {
         assert(pointer == 0L)
         pointer = createObject()
+    }
+
+    val videoHandler = object : VideoHandler {
+        override fun handleConfig(buffer: ByteBuffer, size: Int) {
+            handleConfigFrame(pointer, buffer, size)
+        }
+
+        override fun handleVideo(buffer: ByteBuffer, size: Int) {
+            handleVideoFrame(pointer, buffer, size)
+        }
+
     }
 }
 
@@ -57,7 +67,7 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    val viewModel = SyncViewModel()
+    lateinit var viewModel: SyncViewModel
     val permissionsStatus = MutableStateFlow(false)
     val permissionsLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permissionCallback() }
     val captureStatus = MutableStateFlow(false)
@@ -67,6 +77,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         application = applicationContext as SyncApplication
+        viewModel = SyncViewModel(application.videoHandler)
 
         bindProjectionService()
 
@@ -96,7 +107,10 @@ class MainActivity : ComponentActivity() {
                         }
                         Button(
                             enabled = connected && !isRecording,
-                            onClick = { viewModel.startRecording(encoderConfig) }
+                            onClick = {
+                                application.initialiseNativeResources()
+                                viewModel.startRecording(encoderConfig)
+                            }
                         ) {
                             Text("Start recording")
                         }

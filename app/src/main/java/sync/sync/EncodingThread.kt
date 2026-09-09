@@ -3,15 +3,16 @@ package sync.sync
 import android.media.MediaCodec
 import android.media.MediaCodec.BUFFER_FLAG_CODEC_CONFIG
 import android.util.Log
+import java.nio.ByteBuffer
 
 interface VideoHandler {
-    fun handleConfig(buffer: ByteArray, start: Int, size: Int)
-    fun handleVideo(buffer: ByteArray, start: Int, size: Int)
+    fun handleConfig(buffer: ByteBuffer, size: Int)
+    fun handleVideo(buffer: ByteBuffer, size: Int)
 }
 
 class EncodingThread(
     val encoder: MediaCodec,
-    val outputHandler: VideoHandler
+    val handler: VideoHandler
 ) : Thread() {
     companion object {
         const val TAG = "EncodingThread"
@@ -19,6 +20,7 @@ class EncodingThread(
 
     override fun run() {
         val bufferInfo = MediaCodec.BufferInfo()
+        var buffer = ByteBuffer.allocateDirect(0)
         while (true) {
             val outputBufferIndex = encoder.dequeueOutputBuffer(bufferInfo, -1)
             when {
@@ -33,11 +35,21 @@ class EncodingThread(
                     } else if (bufferInfo.size == 0){
                         Log.w(TAG, "Encoded data buffer is empty")
                     } else {
+                        if (buffer.capacity() < encodedData.capacity()) {
+                            Log.w(TAG, "Reallocating output buffer to be able to hold ${encodedData.capacity()} bytes")
+                            buffer = ByteBuffer.allocateDirect(encodedData.capacity())
+                        }
+
+                        val size = encodedData.remaining()
+                        ByteBuffer.wrap(buffer.array()).put(encodedData)
+
                         val isConfig = bufferInfo.flags.and(BUFFER_FLAG_CODEC_CONFIG) != 0
                         if (isConfig) {
-                            outputHandler.handleConfig(encodedData.array(), encodedData.position() + encodedData.arrayOffset(), encodedData.remaining())
+                            Log.d(TAG, "Handling config frame with $size bytes")
+                            handler.handleConfig(buffer, size)
                         } else {
-                            outputHandler.handleVideo(encodedData.array(), encodedData.position() + encodedData.arrayOffset(), encodedData.remaining())
+                            Log.d(TAG, "Handling video frame with $size bytes")
+                            handler.handleVideo(buffer, size)
                         }
                     }
 

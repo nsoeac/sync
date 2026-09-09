@@ -128,3 +128,22 @@ extern "C" JNIEXPORT jlong JNICALL Java_sync_sync_SyncApplication_createObject(J
     Sync_Native *sync = new Sync_Native(env, sync_application, application);
     return reinterpret_cast<int64_t>(sync);
 }
+
+extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_handleConfigFrame(JNIEnv *env, jobject sync_application, jlong pointer, jobject byte_buffer, jint size) {
+    print_info("Got %d config frame bytes", size);
+
+    std::byte *buffer = (std::byte *) env->GetDirectBufferAddress(byte_buffer);
+
+    Sync_Native *sync = reinterpret_cast<Sync_Native *>(pointer);
+    std::vector<std::byte> bytes = {buffer, buffer + size};
+
+}
+
+extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_handleVideoFrame(JNIEnv *env, jobject sync_application, jlong pointer, jobject byte_buffer, jint size) {
+    print_info("Got %d video frame bytes", size);
+
+    std::byte *buffer = (std::byte *) env->GetDirectBufferAddress(byte_buffer);
+
+    Sync_Native *sync = reinterpret_cast<Sync_Native *>(pointer);
+    std::vector<std::byte> bytes = {buffer, buffer + size};
+}

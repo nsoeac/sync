@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 class MediaProjectionCallback : MediaProjection.Callback()
 class VirtualDisplayCallback : VirtualDisplay.Callback()
 
-class SyncViewModel : ViewModel() {
+class SyncViewModel(val videoHandler: VideoHandler) : ViewModel() {
     companion object {
         const val TAG = "SyncViewModel"
     }
@@ -47,7 +47,7 @@ class SyncViewModel : ViewModel() {
         projection = connection.service.projection
         this.config = config
         initVideoResources()
-        encodingThread = EncodingThread(encoder)
+        encodingThread = EncodingThread(encoder, videoHandler)
         encoder.start()
         projection.registerCallback(MediaProjectionCallback(), null)
         projection.createVirtualDisplay("Screen", config.width, config.height, config.dpi, 0, surface, VirtualDisplayCallback(), null)
