@@ -96,7 +96,7 @@ class MainActivity : ComponentActivity() {
                         }
                         Button(
                             enabled = connected && !isRecording,
-                            onClick = { viewModel.startRecording(encoderConfig) }
+                            onClick = { application.initialiseNativeResources() }
                         ) {
                             Text("Start recording")
                         }
