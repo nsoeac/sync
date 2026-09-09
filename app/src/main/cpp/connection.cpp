@@ -8,6 +8,63 @@
 
 #include "utility.hpp"
 
+#include <sys/epoll.h>
+#include <sys/eventfd.h>
+
+static constexpr size_t packet_size = 1'384;
+
+Connection::Connection() {
+    try {
+        if ((shutdown_event = eventfd(0, 0)) == -1) {
+            throw_linux("eventfd");
+        }
+        if ((send_epoll = epoll_create1(0)) == -1) {
+            throw_linux("epoll_create");
+        }
+        if ((recv_epoll = epoll_create1(0)) == -1) {
+            throw_linux("epoll_create");
+        }
+        if (sem_init(&send_sem, 0, 0) == -1) {
+            throw_linux("sem_init");
+            send_sem_init = true;
+        }
+        if (sem_init(&recv_sem, 0, 0) == -1) {
+            throw_linux("sem_init");
+            recv_sem_init = true;
+        }
+    } catch (std::exception e) {
+        cleanup();
+        throw;
+    }
+}
+
+void Connection::cleanup() {
+    if (shutdown_event != -1) {
+        close(shutdown_event);
+        shutdown_event = -1;
+    }
+    if (send_epoll != -1) {
+        close(send_epoll);
+        send_epoll = -1;
+    }
+    if (recv_epoll != -1) {
+        close(recv_epoll);
+        recv_epoll = -1;
+    }
+    if (send_sem_init) {
+        sem_destroy(&send_sem);
+        send_sem_init = false;
+    }
+    if (recv_sem_init) {
+        sem_destroy(&recv_sem);
+        recv_sem_init = false;
+    }
+}
+
+Connection::~Connection() {
+    cleanup();
+}
+
 void Connection::start(std::string port_) {
     if (started) {
         throw std::runtime_error("Connection is already started");
