@@ -6,16 +6,11 @@ import android.Manifest.permission.POST_NOTIFICATIONS
 import android.app.Application
 import android.content.Intent
 import android.content.pm.PackageManager.PERMISSION_GRANTED
-import android.graphics.Rect
 import android.hardware.display.VirtualDisplay
-import android.media.MediaCodec
-import android.media.MediaCodecInfo
-import android.media.MediaFormat
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Bundle
 import android.util.Log
-import android.view.Surface
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -29,10 +24,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.MutableStateFlow
-import notsync.notsync.MainActivity.Companion.TAG
 import notsync.notsync.ui.theme.NotSyncTheme
 
 class MediaProjectionCallback : MediaProjection.Callback()
@@ -88,84 +81,12 @@ class SyncApplication : Application() {
     }
 }
 
-class StreamingThread(val encoder: MediaCodec) : Thread() {
-    private val tag = "StreamingThread"
-
-    override fun run() {
-        var formatIndex = -1
-        val bufferInfo = MediaCodec.BufferInfo()
-        while (true) {
-            val outputBufferIndex = encoder.dequeueOutputBuffer(bufferInfo, 10_000)
-            when {
-                outputBufferIndex == MediaCodec.INFO_TRY_AGAIN_LATER -> {
-                    Log.w(tag, "Got 'try again later'")
-                }
-                outputBufferIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
-                    Log.w(tag, "Format changed")
-                    formatIndex++
-                }
-                outputBufferIndex >= 0 -> {
-                    val encodedData = encoder.getOutputBuffer(outputBufferIndex)
-                    if ((encodedData != null) && (bufferInfo.size > 0)) {
-                        val timestamp = System.nanoTime()
-                        val containsParameterSets = bufferInfo.flags.and(MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0
-                        if (containsParameterSets) {
-                            Log.i(tag, "Got parameter sets")
-                        } else {
-                            Log.i(tag, "Got video frame")
-                        }
-                    }
-                    encoder.releaseOutputBuffer(outputBufferIndex, false)
-                }
-            }
-        }
-    }
-}
-
-class SyncViewModel : ViewModel() {
-    var width = 0
-    var height = 0
-    lateinit var encoder: MediaCodec
-    lateinit var surface: Surface
-
-    fun initialiseEncoder(bounds: Rect) {
-        Log.i(TAG, "Initialising encoder")
-
-        width = bounds.width()
-        height = bounds.height()
-        val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_HEVC, width, height)
-        format.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-        format.setInteger(MediaFormat.KEY_BIT_RATE, 5_000_000)
-        format.setInteger(MediaFormat.KEY_FRAME_RATE, 60)
-        format.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
-        format.setInteger(MediaFormat.KEY_INTRA_REFRESH_PERIOD, 120)
-        format.setInteger(MediaFormat.KEY_LATENCY, 1)
-
-        Log.i(TAG, "Creating encoder object")
-        encoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_HEVC)
-        encoder.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-
-        Log.i(TAG, "Creating input surface")
-        surface = encoder.createInputSurface()
-
-        Log.i(TAG, "Encoder initialised")
-    }
-
-    val mediaProjectionConnection = SyncServiceConnection()
-
-    fun startStreaming(bounds: Rect) {
-        initialiseEncoder(bounds)
-    }
-}
-
 class MainActivity : ComponentActivity() {
     companion object {
         const val TAG = "MainActivity"
     }
 
-    val viewModel = SyncViewModel()
-
-    val permissionStatuses = mutableMapOf(
+    val permissions = mutableMapOf(
         Pair(INTERNET, MutableStateFlow(false)),
         Pair(ACCESS_LOCAL_NETWORK, MutableStateFlow(false)),
         Pair(POST_NOTIFICATIONS, MutableStateFlow(false))
@@ -174,11 +95,11 @@ class MainActivity : ComponentActivity() {
     fun updatePermissionStatuses() {
         Log.i(TAG, "Updating permissions")
 
-        permissionStatuses.forEach({ (permission, status) ->
+        permissions.forEach({ (permission, status) ->
             assert(!shouldShowRequestPermissionRationale(permission))
             status.value = checkSelfPermission(permission) == PERMISSION_GRANTED
         })
-        hasPermissionsFlow.value = permissionStatuses.all({ (_, status) -> status.value })
+        hasPermissionsFlow.value = permissions.all({ (_, status) -> status.value })
 
         if (hasPermissionsFlow.value) {
             Log.i(TAG, "All permissions granted")
@@ -196,26 +117,21 @@ class MainActivity : ComponentActivity() {
     // Streaming.
 
     val hasPermissionsFlow = MutableStateFlow(false)
-    val isStreamingFlow = MutableStateFlow(false)
+    val isCapturingFlow = MutableStateFlow(false)
     val initialisedStreamingResources = MutableStateFlow(false)
-    val screenCaptureLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult(), getStartScreenCaptureCallback())
+    val captureLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult(), getCaptureCallback())
     val permissionsRequestLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions(), { updatePermissionStatuses() })
-    lateinit var screenCaptureIntent: Intent
+    val connection = SyncServiceConnection()
 
-    fun initialiseMediaProjectionService() {
+    fun initialiseProjection() {
         Log.i(TAG, "Initialising media projection service")
 
-        val bindIntent = Intent(this, MediaProjectionService::class.java)
-        if (bindService(bindIntent, viewModel.mediaProjectionConnection, 0)) {
+        val intent = Intent(this, MediaProjectionService::class.java)
+        if (bindService(intent, connection, 0)) {
             Log.i(TAG, "Media projection service bound")
         } else {
             throw RuntimeException("Failed to bind service")
         }
-
-        val mediaProjectionManager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        screenCaptureIntent = mediaProjectionManager.createScreenCaptureIntent()
-
-        Log.i(TAG, "Media projection service initialised")
     }
 
     fun initialiseStreamingResources() {
@@ -224,7 +140,7 @@ class MainActivity : ComponentActivity() {
         assert(hasPermissionsFlow.value)
 
         if (!initialisedStreamingResources.value) {
-            initialiseMediaProjectionService()
+            initialiseProjection()
             initialiseNetworking()
 
             initialisedStreamingResources.value = true
@@ -235,43 +151,26 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    fun startScreenCapture() {
-        screenCaptureLauncher.launch(screenCaptureIntent)
+    fun startCapture() {
+        Log.i(TAG, "Starting screen capture")
+        val projectionManager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        val intent = projectionManager.createScreenCaptureIntent()
+        captureLauncher.launch(intent)
+        isCapturingFlow.value = true
     }
 
-    fun getStartScreenCaptureCallback(): (ActivityResult) -> Unit {
-        val startCaptureCallback = { result: ActivityResult ->
+    fun getCaptureCallback(): (ActivityResult) -> Unit {
+        val callback = { result: ActivityResult ->
             if (result.resultCode == RESULT_OK && result.data != null) {
                 val intent = Intent(this, MediaProjectionService::class.java)
                 intent.putExtra("RESULT_CODE", result.resultCode)
                 intent.putExtra("DATA", result.data)
                 val ignored = startForegroundService(intent)
-                beginScreenCapture()
             } else {
                 throw RuntimeException("Failed to create start screen capture callback")
             }
         }
-        return startCaptureCallback
-    }
-
-    fun initVideoResources() {
-        Log.w(TAG, "Creating virtual display")
-        viewModel.mediaProjectionConnection.service.projection.registerCallback(MediaProjectionCallback(), null)
-        viewModel.mediaProjectionConnection.service.projection.createVirtualDisplay("Screen", viewModel.width, viewModel.height, resources.configuration.densityDpi, 0, viewModel.surface, VirtualDisplayCallback(), null)
-        Log.w(TAG, "Starting encoder")
-        viewModel.encoder.start()
-        Log.w(TAG, "Encoder started")
-    }
-
-    lateinit var streamingThread: StreamingThread
-
-    fun beginScreenCapture() {
-        initVideoResources()
-
-        Log.i(TAG, "Starting streaming thread")
-
-        streamingThread = StreamingThread(viewModel.encoder)
-        streamingThread.start()
+        return callback
     }
 
     fun initialiseNetworking() {
@@ -285,7 +184,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val hasPermissions by hasPermissionsFlow.collectAsStateWithLifecycle()
-            val isStreaming by isStreamingFlow.collectAsStateWithLifecycle()
+            val isCapturing by isCapturingFlow.collectAsStateWithLifecycle()
             NotSyncTheme {
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
                     Column(modifier = Modifier.padding(innerPadding)) {
@@ -296,17 +195,10 @@ class MainActivity : ComponentActivity() {
                             Text("Request permissions")
                         }
                         Button(
-                            onClick = {
-                                viewModel.startStreaming(windowManager.currentWindowMetrics.bounds)
-                                Log.i(TAG, "Requesting screen capture")
-
-                                screenCaptureLauncher.launch(screenCaptureIntent)
-
-                                isStreamingFlow.value = true
-                            },
-                            enabled = !isStreaming && hasPermissions
+                            onClick = { startCapture() },
+                            enabled = !isCapturing && hasPermissions
                         ) {
-                            Text("Start streaming")
+                            Text("Start screen capture")
                         }
                     }
                 }
