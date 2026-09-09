@@ -35,31 +35,6 @@ class MediaProjectionCallback : MediaProjection.Callback()
 class VirtualDisplayCallback : VirtualDisplay.Callback()
 data class EncoderConfig(val width: Int, val height: Int, val dpi: Int)
 
-class EncodingThread(val encoder: MediaCodec) : Thread() {
-    companion object {
-        const val TAG = "EncodingThread"
-    }
-
-    override fun run() {
-        val bufferInfo = MediaCodec.BufferInfo()
-        while (true) {
-            val outputBufferIndex = encoder.dequeueOutputBuffer(bufferInfo, 10_000)
-            when {
-                outputBufferIndex == MediaCodec.INFO_TRY_AGAIN_LATER -> {
-                    Log.w(TAG, "Try again later")
-                }
-                outputBufferIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
-                    Log.w(TAG, "Format changed")
-                }
-                outputBufferIndex >= 0 -> {
-                    Log.w(TAG, "Got frame")
-                    encoder.releaseOutputBuffer(outputBufferIndex, false)
-                }
-            }
-        }
-    }
-}
-
 class SyncViewModel : ViewModel() {
     companion object {
         const val TAG = "SyncViewModel"
