@@ -156,11 +156,8 @@ private:
     int64_t next_message_index = 0;
     int64_t get_next_message_index();
     int shutdown_eventfd = -1;
-    sem_t send_sem = {};
-    bool send_sem_init = false;
-    sem_t recv_sem = {};
-    bool recv_sem_init = false;
     int recv_epoll = -1;
+    int send_epoll = -1;
 
     std::thread thread;
     int handshake_socket = -1;
@@ -177,6 +174,7 @@ private:
     [[nodiscard]] std::vector<std::byte> read_client_packet();
     void connect_client_socket();
     static constexpr uint32_t EPOLL_EVENT_SHUTDOWN = 1;
-    static constexpr uint32_t EPOLL_EVENT_HANDSHAKE = 2;
-    static constexpr uint32_t EPOLL_EVENT_CLIENT = 3;
+    static constexpr uint32_t EPOLL_EVENT_HANDSHAKE_READABLE = 2;
+    static constexpr uint32_t EPOLL_EVENT_CLIENT_READABLE = 3;
+    static constexpr uint32_t EPOLL_EVENT_CLIENT_WRITABLE = 4;
 };

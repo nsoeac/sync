@@ -29,9 +29,45 @@ void Connection::send_data(std::vector<const std::byte> payload) {
     std::scoped_lock lock(send_mutex);
     for (int64_t i = 0; i < message.packet_count; i++) {
         message.write_packet_to_buffer(i, send_buffer);
-        // TODO: Handle the return value. Because the socket is non-blocking, it has to be polled just in case.
-        send(client_socket, send_buffer.data(), send_buffer.size(), 0);
+
+        while (true) {
+            print_debug("Waiting for epoll write event");
+
+            epoll_event event = {};
+            if (epoll_wait(send_epoll, &event, 1, -1) == -1) {
+                throw_linux("epoll_wait");
+            }
+            switch (event.data.u32) {
+            case EPOLL_EVENT_SHUTDOWN:
+                print_debug("Shutdown event received while writing");
+                goto SHUTDOWN;
+            case EPOLL_EVENT_CLIENT_WRITABLE: {
+                print_debug("Client socket is writable");
+                size_t bytes_written = write(client_socket, send_buffer.data(), send_buffer.size());
+                if (bytes_written == -1) {
+                    throw_linux("write");
+                } else if (bytes_written < send_buffer.size()) {
+                    throw std::runtime_error(std::format("Expected to write {} bytes but wrote {} instead", send_buffer.size(), bytes_written));
+                } else if (bytes_written > send_buffer.size()) {
+                    throw std::runtime_error(std::format("Unidentified return value from write: {}", bytes_written));
+                }
+                break;
+            }
+            case EPOLL_EVENT_HANDSHAKE_READABLE: {
+                print_debug("Received on handshake socket");
+                std::vector<std::byte> packet = read_handshake_packet();
+                connect_client_socket();
+                break;
+            }
+            default:
+                throw std::runtime_error(std::format("Unexpected epoll event user data: {}", event.data.u32));
+            }
+        }
+        if (write(client_socket, send_buffer.data(), send_buffer.size()) == -1) {
+
+        }
     }
+    SHUTDOWN:;
 }
 
 int64_t Connection::get_next_message_index() {
@@ -118,12 +154,12 @@ void Connection::receive_loop() {
         case EPOLL_EVENT_SHUTDOWN:
             print_debug("Shutdown event received");
             break;
-        case EPOLL_EVENT_CLIENT: {
+        case EPOLL_EVENT_CLIENT_READABLE: {
             print_debug("Received on client socket");
             std::vector<std::byte> packet = read_client_packet();
             break;
         }
-        case EPOLL_EVENT_HANDSHAKE: {
+        case EPOLL_EVENT_HANDSHAKE_READABLE: {
             print_debug("Received on handshake socket");
             std::vector<std::byte> packet = read_handshake_packet();
             connect_client_socket();
@@ -138,7 +174,7 @@ void Connection::receive_loop() {
 }
 
 void Connection::connect_client_socket() {
-    epoll_event client_readable = { .events = EPOLLIN | EPOLLET, .data.u32 = EPOLL_EVENT_CLIENT };
+    epoll_event client_readable = { .events = EPOLLIN | EPOLLET, .data.u32 = EPOLL_EVENT_CLIENT_READABLE };
 
     if (client_socket != -1) {
         print_info("Closing old client socket");
@@ -165,7 +201,11 @@ void Connection::connect_client_socket() {
         throw_linux("socket");
     }
 
-    if (epoll_ctl(recv_epoll, EPOLL_CTL_ADD, client_socket, &client_readable) == -1) { throw_linux("epoll_ctl"); }
+    {
+        if (epoll_ctl(recv_epoll, EPOLL_CTL_ADD, client_socket, &client_readable) == -1) { throw_linux("epoll_ctl"); }
+        epoll_event client_writable = { .events = EPOLLOUT | EPOLLET, .data.u32 = EPOLL_EVENT_CLIENT_WRITABLE };
+        if (epoll_ctl(send_epoll, EPOLL_CTL_ADD, client_socket, &client_writable) == -1) { throw_linux("epoll_ctl"); }
+    }
 
     print_debug("Connecting client socket");
 
@@ -226,9 +266,10 @@ void Connection::thread_function() {
         throw_linux("bind");
     }
 
+    epoll_event shutdown_event = { .data.u32 = EPOLL_EVENT_SHUTDOWN };
+    if (epoll_ctl(send_epoll, EPOLL_CTL_ADD, shutdown_eventfd, &shutdown_event) == -1) { throw_linux("epoll_ctl"); }
     {
-        epoll_event shutdown_event = { .data.u32 = EPOLL_EVENT_SHUTDOWN };
-        epoll_event handshake_readable = { .events = EPOLLIN | EPOLLET, .data.u32 = EPOLL_EVENT_HANDSHAKE };
+        epoll_event handshake_readable = { .events = EPOLLIN | EPOLLET, .data.u32 = EPOLL_EVENT_HANDSHAKE_READABLE };
         if (epoll_ctl(recv_epoll, EPOLL_CTL_ADD, shutdown_eventfd, &shutdown_event) == -1) { throw_linux("epoll_ctl"); }
         if (epoll_ctl(recv_epoll, EPOLL_CTL_ADD, handshake_socket, &handshake_readable) == -1) { throw_linux("epoll_ctl"); }
     }
@@ -250,13 +291,8 @@ Connection::Connection() {
         if ((recv_epoll = epoll_create1(0)) == -1) {
             throw_linux("epoll_create");
         }
-        if (sem_init(&send_sem, 0, 0) == -1) {
-            throw_linux("sem_init");
-            send_sem_init = true;
-        }
-        if (sem_init(&recv_sem, 0, 0) == -1) {
-            throw_linux("sem_init");
-            recv_sem_init = true;
+        if ((send_epoll = epoll_create1(0)) == -1) {
+            throw_linux("epoll_create");
         }
     } catch (std::exception e) {
         cleanup();
@@ -273,13 +309,9 @@ void Connection::cleanup() noexcept {
         close(recv_epoll);
         recv_epoll = -1;
     }
-    if (send_sem_init) {
-        sem_destroy(&send_sem);
-        send_sem_init = false;
-    }
-    if (recv_sem_init) {
-        sem_destroy(&recv_sem);
-        recv_sem_init = false;
+    if (send_epoll != -1) {
+        close(send_epoll);
+        send_epoll = -1;
     }
 }
 
