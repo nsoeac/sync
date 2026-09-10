@@ -43,7 +43,7 @@ class EncodingThread(
                 outputBufferIndex == MediaCodec.INFO_TRY_AGAIN_LATER -> {}
                 outputBufferIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> updateBuffer()
                 outputBufferIndex >= 0 -> {
-                    Log.d(TAG, "Got output buffer index $outputBufferIndex")
+                    Log.v(TAG, "Got output buffer index $outputBufferIndex")
 
                     val encodedData = encoder.getOutputBuffer(outputBufferIndex)
                     if (encodedData == null) {
@@ -58,10 +58,10 @@ class EncodingThread(
 
                         val isConfig = bufferInfo.flags.and(BUFFER_FLAG_CODEC_CONFIG) != 0
                         if (isConfig) {
-                            Log.d(TAG, "Handling config frame with $size bytes")
+                            Log.v(TAG, "Handling config frame with $size bytes")
                             handler.handleConfig(buffer, size)
                         } else {
-                            Log.d(TAG, "Handling video frame with $size bytes")
+                            Log.v(TAG, "Handling video frame with $size bytes")
                             handler.handleVideo(buffer, size)
                         }
                     }
