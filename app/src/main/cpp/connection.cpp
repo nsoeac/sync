@@ -10,8 +10,6 @@
 #include <sys/epoll.h>
 #include <sys/eventfd.h>
 
-static constexpr size_t packet_size = 1'384;
-
 void Connection::start(std::string port_) {
     if (started) {
         throw std::runtime_error("Connection is already started");
@@ -23,10 +21,10 @@ void Connection::start(std::string port_) {
 }
 
 [[nodiscard]] std::vector<std::byte> Connection::read_client_packet() {
-    std::vector<std::byte> buffer(packet_size);
+    std::vector<std::byte> buffer(PACKET_SIZE);
     buffer.resize(0);
     while (true) {
-        int bytes_read = recv(client_socket, buffer.data() + buffer.size(), packet_size - buffer.size(), 0);
+        int bytes_read = recv(client_socket, buffer.data() + buffer.size(), PACKET_SIZE - buffer.size(), 0);
         if (bytes_read > 0) {
             print_debug("Received %d bytes from packet for client socket", bytes_read);
             buffer.resize(buffer.size() + bytes_read);
@@ -51,7 +49,7 @@ FINISHED:
 
 [[nodiscard]] std::vector<std::byte> Connection::read_handshake_packet() {
     socklen_t source_address_size = sizeof(client_address);
-    std::vector<std::byte> buffer(packet_size);
+    std::vector<std::byte> buffer(PACKET_SIZE);
     buffer.resize(0);
     while (true) {
         int bytes_read = recvfrom(handshake_socket, buffer.data(), buffer.size(), 0, &client_address, &source_address_size);
