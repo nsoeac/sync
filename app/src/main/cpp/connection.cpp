@@ -50,11 +50,11 @@ FINISHED:
 }
 
 [[nodiscard]] std::vector<std::byte> Connection::read_handshake_packet() {
-    socklen_t source_address_size = sizeof(source_address);
+    socklen_t source_address_size = sizeof(client_address);
     std::vector<std::byte> buffer(packet_size);
     buffer.resize(0);
     while (true) {
-        int bytes_read = recvfrom(handshake_socket, buffer.data(), buffer.size(), 0, &source_address, &source_address_size);
+        int bytes_read = recvfrom(handshake_socket, buffer.data(), buffer.size(), 0, &client_address, &source_address_size);
         if (bytes_read > 0) {
             print_debug("Received %d bytes from packet for handshake socket", bytes_read);
             buffer.resize(buffer.size() + bytes_read);
@@ -141,7 +141,7 @@ void Connection::connect_client_socket() {
 
     print_debug("Connecting client socket");
 
-    if (connect(client_socket, &source_address, sizeof(source_address)) == -1) {
+    if (connect(client_socket, &client_address, sizeof(client_address)) == -1) {
         throw_linux("connect");
     }
 
@@ -165,7 +165,7 @@ void Connection::connect_client_socket() {
     uint16_t local_port = ntohs(sockname.sin_port);
     print_debug("Client socket local address is %s:%hu; sending port to client", sockname_string.data(), local_port);
 
-    if (send(client_socket, &local_port, sizeof(local_port), 0) == -1) {
+    if (sendto(handshake_socket, &local_port, sizeof(local_port), 0, &client_address, sizeof(client_address)) == -1) {
         throw_linux("send");
     }
 }

@@ -26,7 +26,7 @@ private:
     std::string port;
 
     void cleanup() noexcept;
-    sockaddr source_address = {};
+    sockaddr client_address = {};
     void receive_loop();
     void thread_function();
     [[nodiscard]] std::vector<std::byte> read_handshake_packet();
