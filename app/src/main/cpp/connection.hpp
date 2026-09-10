@@ -11,9 +11,6 @@ struct Connection {
     void start(std::string port);
     void stop();
 private:
-    static constexpr uint32_t EPOLL_EVENT_SHUTDOWN = 1;
-    static constexpr uint32_t EPOLL_EVENT_HANDSHAKE = 2;
-    static constexpr uint32_t EPOLL_EVENT_CLIENT = 3;
     int shutdown_eventfd = -1;
     sem_t send_sem = {};
     bool send_sem_init = false;
@@ -32,5 +29,10 @@ private:
     sockaddr source_address = {};
     void receive_loop();
     void thread_function();
-    [[nodiscard]] std::vector<std::byte> read_packet(int sock);
+    [[nodiscard]] std::vector<std::byte> read_handshake_packet();
+    [[nodiscard]] std::vector<std::byte> read_client_packet();
+    void connect_client_socket();
+    static constexpr uint32_t EPOLL_EVENT_SHUTDOWN = 1;
+    static constexpr uint32_t EPOLL_EVENT_HANDSHAKE = 2;
+    static constexpr uint32_t EPOLL_EVENT_CLIENT = 3;
 };
