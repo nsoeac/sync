@@ -30,9 +30,12 @@ void Connection::start(std::string port_) {
         if (bytes_read > 0) {
             print_debug("Received %d bytes from packet for client socket", bytes_read);
             buffer.resize(buffer.size() + bytes_read);
+        } else if (bytes_read == 0) {
+            goto FINISHED;
         } else if (bytes_read == -1) {
             switch (errno) {
             case EAGAIN:
+                goto FINISHED;
                 break;
             default:
                 throw_linux("recv");
@@ -40,6 +43,7 @@ void Connection::start(std::string port_) {
         }
     }
 
+FINISHED:
     print_info("Finished reading buffer with %zu bytes for client socket", buffer.size());
 
     return buffer;
@@ -54,16 +58,19 @@ void Connection::start(std::string port_) {
         if (bytes_read > 0) {
             print_debug("Received %d bytes from packet for handshake socket", bytes_read);
             buffer.resize(buffer.size() + bytes_read);
+        } else if (bytes_read == 0) {
+            goto FINISHED;
         } else if (bytes_read == -1) {
             switch (errno) {
             case EAGAIN:
-                break;
+                goto FINISHED;
             default:
                 throw_linux("recv");
             }
         }
     }
 
+FINISHED:
     print_info("Finished reading buffer with %zu bytes for handshake socket", buffer.size());
 
     return buffer;
@@ -74,17 +81,22 @@ void Connection::receive_loop() {
 
     while (true) {
         epoll_event event = {};
+
+        print_debug("Waiting for epoll event");
         if (epoll_wait(recv_epoll, &event, 1, -1) == -1) {
             throw_linux("epoll_wait");
         }
         switch (event.data.u32) {
         case EPOLL_EVENT_SHUTDOWN:
+            print_debug("Shutdown event received");
             break;
         case EPOLL_EVENT_CLIENT: {
+            print_debug("Received on client socket");
             std::vector<std::byte> packet = read_client_packet();
             break;
         }
         case EPOLL_EVENT_HANDSHAKE: {
+            print_debug("Received on handshake socket");
             std::vector<std::byte> packet = read_handshake_packet();
             connect_client_socket();
             break;
