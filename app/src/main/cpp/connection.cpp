@@ -10,6 +10,36 @@
 #include <sys/epoll.h>
 #include <sys/eventfd.h>
 
+Message::Message(int64_t message_index, int64_t other, std::span<const std::byte> payload_) :
+    payload(payload_.begin(), payload_.end()),
+    message_index(message_index),
+    other(other) {
+    assert(message_index >= 0);
+    assert(payload.size() > 0);
+
+    packet_count = (payload.size() / PAYLOAD_SIZE) + (((payload.size() % PAYLOAD_SIZE) > 0) ? 1 : 0);
+    unhandled_packet_indices.resize(packet_count);
+    std::iota(unhandled_packet_indices.begin(), unhandled_packet_indices.end(), 0);
+}
+
+void Connection::send_data(std::vector<const std::byte> payload) {
+    int64_t message_index = get_next_message_index();
+    Message message(message_index, 0, payload);
+
+    std::scoped_lock lock(send_mutex);
+    for (int64_t i = 0; i < message.packet_count; i++) {
+        message.write_packet_to_buffer(i, send_buffer);
+        // TODO: Handle the return value. Because the socket is non-blocking, it has to be polled just in case.
+        send(client_socket, send_buffer.data(), send_buffer.size(), 0);
+    }
+}
+
+int64_t Connection::get_next_message_index() {
+    int64_t message_index = next_message_index;
+    next_message_index++;
+    return message_index;
+}
+
 void Connection::start(std::string port_) {
     if (started) {
         throw std::runtime_error("Connection is already started");

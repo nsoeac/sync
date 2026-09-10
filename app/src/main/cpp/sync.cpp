@@ -129,6 +129,8 @@ extern "C" JNIEXPORT jlong JNICALL Java_sync_sync_SyncApplication_createObject(J
     return reinterpret_cast<int64_t>(sync);
 }
 
+// TODO: There should be some intermediate object that handles keeping the config frames and resending them when there's a disconnect.
+// This would make it so that there doesn't need to be some callback that asks managed code for a buffer that it needs to keep around.
 extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_handleConfigFrame(JNIEnv *env, jobject sync_application, jlong pointer, jobject byte_buffer, jint size) {
     print_info("Got %d config frame bytes", size);
 
@@ -136,7 +138,7 @@ extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_handleConfigFra
 
     Sync_Native *sync = reinterpret_cast<Sync_Native *>(pointer);
     std::vector<std::byte> bytes = {buffer, buffer + size};
-
+    sync->connection.send_data(bytes);
 }
 
 extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_handleVideoFrame(JNIEnv *env, jobject sync_application, jlong pointer, jobject byte_buffer, jint size) {
@@ -146,4 +148,5 @@ extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_handleVideoFram
 
     Sync_Native *sync = reinterpret_cast<Sync_Native *>(pointer);
     std::vector<std::byte> bytes = {buffer, buffer + size};
+    sync->connection.send_data(bytes);
 }

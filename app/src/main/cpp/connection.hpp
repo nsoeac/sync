@@ -109,9 +109,8 @@ struct Message {
         }
     }
 
-    // Constructor for a message that's received.
-    Message(std::span<const std::byte> packet_buffer) {
-        Header header = get_packet_header(packet_buffer);
+    Message(std::span<const std::byte> received_packet) {
+        Header header = get_packet_header(received_packet);
         message_index = header.message_index;
         packet_count = header.packet_count;
 
@@ -122,21 +121,10 @@ struct Message {
         payload.resize(packet_count * PAYLOAD_SIZE);
         unhandled_packet_indices.resize(packet_count - 1);
         initialise_missing_packet_indices(header.packet_index);
-        copy_packet_data(packet_buffer, header.packet_index);
+        copy_packet_data(received_packet, header.packet_index);
     }
 
-    // Constructor for a message that's to be sent.
-    Message(int64_t message_index, int64_t other, std::vector<std::byte> &&payload_) :
-        payload(std::move(payload_)),
-        message_index(message_index),
-        other(other) {
-        assert(message_index >= 0);
-        assert(payload.size() > 0);
-
-        packet_count = (payload.size() / PAYLOAD_SIZE) + (((payload.size() % PAYLOAD_SIZE) > 0) ? 1 : 0);
-        unhandled_packet_indices.resize(packet_count);
-        std::iota(unhandled_packet_indices.begin(), unhandled_packet_indices.end(), 0);
-    }
+    Message(int64_t message_index, int64_t other, std::span<const std::byte> payload);
 private:
     void initialise_missing_packet_indices(int64_t initial_packet_index) {
         if (initial_packet_index == 0) {
@@ -159,8 +147,14 @@ struct Connection {
     Connection();
     ~Connection();
     void start(std::string port);
+    void send_data(std::vector<const std::byte> payload);
     void stop();
 private:
+    std::mutex send_mutex;
+    std::vector<std::byte> send_buffer { PACKET_SIZE };
+
+    int64_t next_message_index = 0;
+    int64_t get_next_message_index();
     int shutdown_eventfd = -1;
     sem_t send_sem = {};
     bool send_sem_init = false;
