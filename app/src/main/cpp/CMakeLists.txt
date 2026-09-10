@@ -4,6 +4,7 @@ add_library(${CMAKE_PROJECT_NAME} SHARED
   sync.cpp
   utility.cpp
   connection.cpp
+  connection_message.cpp
 )
 target_link_libraries(${CMAKE_PROJECT_NAME}
   android
