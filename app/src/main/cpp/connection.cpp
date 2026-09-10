@@ -158,14 +158,12 @@ void Connection::connect_client_socket() {
     }
 
     std::vector<char> sockname_string(INET_ADDRSTRLEN);
-    if (inet_ntop(hints.ai_family, &sockname_length, sockname_string.data(), static_cast<socklen_t>(sockname_string.size())) == NULL) {
+    if (inet_ntop(hints.ai_family, &sockname.sin_addr, sockname_string.data(), static_cast<socklen_t>(sockname_string.size())) == NULL) {
         throw_linux("inet_ntop");
     }
 
-    print_debug("Client socket local address is %s", sockname_string.data());
-
-    short local_port = ntohs(sockname.sin_port);
-    print_debug("Sending local port %hd", local_port);
+    uint16_t local_port = ntohs(sockname.sin_port);
+    print_debug("Client socket local address is %s:%hu; sending port to client", sockname_string.data(), local_port);
 
     if (send(client_socket, &local_port, sizeof(local_port), 0) == -1) {
         throw_linux("send");
