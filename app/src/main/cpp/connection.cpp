@@ -1,6 +1,5 @@
 #include "connection.hpp"
 
-#include <sys/socket.h>
 #include <arpa/inet.h>
 #include <netdb.h>
 #include <unistd.h>
@@ -23,8 +22,56 @@ void Connection::start(std::string port_) {
     thread = std::thread(&Connection::thread_function, this);
 }
 
-void Connection::connect_to_client() {
-    // TODO: Read from signalled socket until EAGAIN.
+[[nodiscard]] std::vector<std::byte> Connection::read_packet(int sock) {
+    std::vector<std::byte> buffer(packet_size);
+    buffer.resize(0);
+    while (true) {
+        int bytes_read = read(sock, buffer.data() + buffer.size(), packet_size - buffer.size());
+        if (bytes_read > 0) {
+            print_debug("Read %d bytes from packet for socket", bytes_read);
+            buffer.resize(buffer.size() + bytes_read);
+        } else if (bytes_read == -1) {
+            switch (errno) {
+            case EAGAIN:
+                break;
+            default:
+                throw_linux("read");
+            }
+        }
+    }
+
+    print_info("Finished reading buffer with %zu bytes from packet", buffer.size());
+
+    return buffer;
+}
+
+void Connection::receive_loop() {
+    print_info("Entering receive loop");
+
+    while (true) {
+        epoll_event event = {};
+        if (epoll_wait(recv_epoll, &event, 1, -1) == -1) {
+            throw_linux("epoll_wait");
+        }
+        switch (event.data.u32) {
+        case EPOLL_EVENT_SHUTDOWN:
+            break;
+        case EPOLL_EVENT_CLIENT: {
+            print_debug("Received from client");
+            std::vector<std::byte> packet = read_packet(client_socket);
+            break;
+        }
+        case EPOLL_EVENT_HANDSHAKE: {
+            print_debug("Received on handshake socket");
+            std::vector<std::byte> packet = read_packet(handshake_socket);
+            break;
+        }
+        default:
+            throw std::runtime_error(std::format("Unexpected epoll event user data: {}", event.data.u32));
+        }
+    }
+
+    print_info("Receive loop finished");
 }
 
 void Connection::thread_function() {
@@ -58,7 +105,7 @@ void Connection::thread_function() {
         throw_linux("bind");
     }
 
-    print_debug("Receiving on socket");
+    print_debug("Receiving on handshake socket");
 
     std::vector<std::byte> receive_buffer(packet_size);
     socklen_t source_address_size = sizeof(source_address);
@@ -81,9 +128,9 @@ void Connection::thread_function() {
     }
 
     {
-        epoll_event shutdown_event = {.data.u64 = EPOLL_SHUTDOWN_FLAG};
-        epoll_event handshake_readable = {.events = EPOLLIN | EPOLLET, .data.u64 = EPOLL_HANDSHAKE_SOCKET_FLAG};
-        epoll_event client_readable = {.events = EPOLLIN | EPOLLET, .data.u64 = EPOLL_CLIENT_SOCKET_FLAG};
+        epoll_event shutdown_event = { .data.u32 = EPOLL_EVENT_SHUTDOWN };
+        epoll_event handshake_readable = { .events = EPOLLIN | EPOLLET, .data.u32 = EPOLL_EVENT_HANDSHAKE };
+        epoll_event client_readable = { .events = EPOLLIN | EPOLLET, .data.u32 = EPOLL_EVENT_CLIENT };
         if (epoll_ctl(recv_epoll, EPOLL_CTL_ADD, shutdown_eventfd, &shutdown_event) == -1) { throw_linux("epoll_ctl"); }
         if (epoll_ctl(recv_epoll, EPOLL_CTL_ADD, handshake_socket, &handshake_readable) == -1) { throw_linux("epoll_ctl"); }
         if (epoll_ctl(recv_epoll, EPOLL_CTL_ADD, client_socket, &client_readable) == -1) { throw_linux("epoll_ctl"); }
@@ -121,23 +168,7 @@ void Connection::thread_function() {
         throw_linux("send");
     }
 
-    epoll_event event = {};
-    if (epoll_wait(send_epoll, &event, 1, -1) == -1) {
-        throw_linux("epoll_wait");
-    }
-
-    if (event.data.u64 & EPOLL_SHUTDOWN_FLAG) {
-        print_warn("Cancelling wait to send first packet on client socket");
-        cleanup();
-        return;
-    }
-
-    // TODO: Keep the socket open and listen out for further connections.
-    print_debug("Closing socket");
-
-    if (close(handshake_socket) == -1) {
-        throw_linux("close");
-    }
+    receive_loop();
 }
 
 void Connection::stop() {
@@ -150,9 +181,6 @@ Connection::Connection() {
     try {
         if ((shutdown_eventfd = eventfd(0, 0)) == -1) {
             throw_linux("eventfd");
-        }
-        if ((send_epoll = epoll_create1(0)) == -1) {
-            throw_linux("epoll_create");
         }
         if ((recv_epoll = epoll_create1(0)) == -1) {
             throw_linux("epoll_create");
@@ -175,10 +203,6 @@ void Connection::cleanup() noexcept {
     if (shutdown_eventfd != -1) {
         close(shutdown_eventfd);
         shutdown_eventfd = -1;
-    }
-    if (send_epoll != -1) {
-        close(send_epoll);
-        send_epoll = -1;
     }
     if (recv_epoll != -1) {
         close(recv_epoll);
