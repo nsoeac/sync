@@ -23,6 +23,10 @@ void Connection::start(std::string port_) {
     thread = std::thread(&Connection::thread_function, this);
 }
 
+void Connection::connect_to_client() {
+    // TODO: Read from signalled socket until EAGAIN.
+}
+
 void Connection::thread_function() {
     print_info("Network thread started");
 
@@ -57,8 +61,7 @@ void Connection::thread_function() {
     print_debug("Receiving on socket");
 
     std::vector<std::byte> receive_buffer(packet_size);
-    sockaddr source_address = {};
-    socklen_t source_address_size = sizeof(sockaddr);
+    socklen_t source_address_size = sizeof(source_address);
     int recvfrom_result = recvfrom(handshake_socket, receive_buffer.data(), receive_buffer.size(), 0, &source_address, &source_address_size);
     if (recvfrom_result > 0) {
         print_debug("Received %d bytes", recvfrom_result);
@@ -79,19 +82,10 @@ void Connection::thread_function() {
 
     {
         epoll_event shutdown_event = {.data.u64 = EPOLL_SHUTDOWN_FLAG};
-        if (epoll_ctl(send_epoll, EPOLL_CTL_ADD, shutdown_eventfd, &shutdown_event) == -1) { throw_linux("epoll_ctl"); }
+        epoll_event handshake_readable = {.events = EPOLLIN | EPOLLET, .data.u64 = EPOLL_HANDSHAKE_SOCKET_FLAG};
+        epoll_event client_readable = {.events = EPOLLIN | EPOLLET, .data.u64 = EPOLL_CLIENT_SOCKET_FLAG};
         if (epoll_ctl(recv_epoll, EPOLL_CTL_ADD, shutdown_eventfd, &shutdown_event) == -1) { throw_linux("epoll_ctl"); }
-    }
-    {
-        epoll_event handshake_writable = {.events = EPOLLOUT, .data.u64 = EPOLL_HANDSHAKE_SOCKET_FLAG};
-        epoll_event handshake_readable = {.events = EPOLLIN, .data.u64 = EPOLL_HANDSHAKE_SOCKET_FLAG};
-        if (epoll_ctl(send_epoll, EPOLL_CTL_ADD, handshake_socket, &handshake_writable) == -1) { throw_linux("epoll_ctl"); }
         if (epoll_ctl(recv_epoll, EPOLL_CTL_ADD, handshake_socket, &handshake_readable) == -1) { throw_linux("epoll_ctl"); }
-    }
-    {
-        epoll_event client_writable = {.events = EPOLLOUT, .data.u64 = EPOLL_CLIENT_SOCKET_FLAG};
-        epoll_event client_readable = {.events = EPOLLIN, .data.u64 = EPOLL_CLIENT_SOCKET_FLAG};
-        if (epoll_ctl(send_epoll, EPOLL_CTL_ADD, client_socket, &client_writable) == -1) { throw_linux("epoll_ctl"); }
         if (epoll_ctl(recv_epoll, EPOLL_CTL_ADD, client_socket, &client_readable) == -1) { throw_linux("epoll_ctl"); }
     }
 

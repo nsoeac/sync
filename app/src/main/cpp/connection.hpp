@@ -29,5 +29,7 @@ private:
     std::string port;
 
     void cleanup() noexcept;
+    sockaddr source_address = {};
+    void connect_to_client();
     void thread_function();
 };
