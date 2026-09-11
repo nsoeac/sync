@@ -20,7 +20,7 @@ struct Sync_Native {
     std::thread thread;
     JNIEnv *thread_env = nullptr;
 
-    Connection connection;
+    Networking::Connection connection;
 
     Sync_Native(JNIEnv *env, jobject sync_application_, jobject application_);
     ~Sync_Native();

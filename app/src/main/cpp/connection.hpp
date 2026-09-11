@@ -12,6 +12,8 @@
 #include <numeric>
 #include <cassert>
 
+namespace Networking {
+
 struct Header {
     int64_t message_index;
     int64_t packet_index;
@@ -76,3 +78,5 @@ private:
     static constexpr uint32_t EPOLL_EVENT_CLIENT_READABLE = 3;
     static constexpr uint32_t EPOLL_EVENT_CLIENT_WRITABLE = 4;
 };
+
+}

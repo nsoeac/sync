@@ -10,6 +10,8 @@
 #include <sys/epoll.h>
 #include <sys/eventfd.h>
 
+namespace Networking {
+
 void Connection::send_data(std::span<const std::byte> payload) {
     if (client_socket == -1) {
         print_warn("Client socket has not been initialised yet; dropping payload of %zu bytes", payload.size());
@@ -47,9 +49,9 @@ void Connection::send_data(std::span<const std::byte> payload) {
                 throw std::runtime_error(std::format("Unexpected epoll event user data: {}", event.data.u32));
             }
         }
-        NEXT_PACKET:;
+    NEXT_PACKET:;
     }
-    SHUTDOWN:;
+SHUTDOWN:;
 }
 
 int64_t Connection::get_next_message_index() {
@@ -299,4 +301,6 @@ void Connection::cleanup() noexcept {
 
 Connection::~Connection() {
     cleanup();
+}
+
 }

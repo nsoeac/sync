@@ -1,5 +1,7 @@
 #include "connection.hpp"
 
+namespace Networking {
+
 Header get_packet_header(std::span<const std::byte> buffer) {
     if (buffer.size() < sizeof(Header)) {
         throw std::runtime_error(std::format("get_packet_header called on a buffer that's too small ({} bytes)", buffer.size()));
@@ -80,7 +82,7 @@ bool Message::mark_packet_index_received(int64_t packet_index) {
         unhandled_packet_indices.erase(missing_packet_index_it);
         return true;
     } else {
-        print_debug("Already has packet index %lld", packet_index);
+        print_debug("Already has packet index %lli", packet_index);
         return false;
     }
 }
@@ -121,4 +123,6 @@ void Message::initialise_missing_packet_indices(int64_t initial_packet_index) {
             }
         }
     }
+}
+
 }

@@ -113,20 +113,45 @@ void Sync_Native::stop() {
     print_debug("Thread joined");
 }
 
-struct Video_Frame {
-    uint64_t frame_index;
-    int64_t timestamp;
-    std::vector<std::byte> buffer;
+struct Frame_Header {
+    uint64_t frame_index = 0;
+    int64_t timestamp = 0;
 
-    Video_Frame(uint64_t frame_index, int64_t timestamp, std::vector<std::byte> &&buffer) :
+    Frame_Header() = default;
+
+    Frame_Header(uint64_t frame_index, int64_t timestamp) :
         frame_index(frame_index),
-        timestamp(timestamp),
-        buffer(std::move(buffer)) {}
+        timestamp(timestamp) {}
+};
+
+struct Video_Frame {
+    std::vector<std::byte> message_buffer;
+
+    Frame_Header header() const {
+        if (message_buffer.size() < sizeof(Frame_Header)) {
+            throw std::runtime_error("Can't get Frame_Header from a message_buffer that's smaller than it");
+        }
+
+        Frame_Header header;
+        std::memcpy(&header, message_buffer.data(), sizeof(Frame_Header));
+        return header;
+    }
+
+    Video_Frame(uint64_t frame_index, int64_t timestamp, const std::vector<std::byte> &payload) {
+        Frame_Header header(frame_index, timestamp);
+        size_t message_buffer_size = sizeof(Frame_Header) + payload.size();
+        message_buffer.resize(message_buffer_size);
+        std::memcpy(message_buffer.data(), &header, sizeof(Frame_Header));
+        std::ranges::copy(payload, message_buffer.begin() + sizeof(Frame_Header));
+    }
+
+    Video_Frame() = default;
 };
 
 struct Video_Frame_Handler {
     Sync_Native *sync = nullptr;
     uint64_t next_frame_index = 0;
+    Video_Frame last_config_frame;
 
     uint64_t get_next_frame_index() {
         uint64_t frame_index = next_frame_index;
@@ -146,6 +171,8 @@ struct Video_Frame_Handler {
     void handle_config_frame(std::vector<std::byte> &&buffer) {
         print_debug("Video Frame Handler got a config frame with %zu bytes", buffer.size());
         Video_Frame video_frame = create_video_frame(std::move(buffer));
+
+        last_config_frame = std::move(video_frame);
     }
 
     void handle_video_frame(std::vector<std::byte> &&buffer) {
