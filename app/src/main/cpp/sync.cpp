@@ -2,6 +2,7 @@
 
 #include <thread>
 #include <format>
+#include <chrono>
 
 #include "connection.hpp"
 #include "utility.hpp"
@@ -112,17 +113,44 @@ void Sync_Native::stop() {
     print_debug("Thread joined");
 }
 
+struct Video_Frame {
+    uint64_t frame_index;
+    int64_t timestamp;
+    std::vector<std::byte> buffer;
+
+    Video_Frame(uint64_t frame_index, int64_t timestamp, std::vector<std::byte> &&buffer) :
+        frame_index(frame_index),
+        timestamp(timestamp),
+        buffer(std::move(buffer)) {}
+};
+
 struct Video_Frame_Handler {
     Sync_Native *sync = nullptr;
+    uint64_t next_frame_index = 0;
+
+    uint64_t get_next_frame_index() {
+        uint64_t frame_index = next_frame_index;
+        next_frame_index++;
+        return frame_index;
+    }
 
     Video_Frame_Handler(Sync_Native *sync) : sync(sync) {}
 
+    Video_Frame create_video_frame(std::vector<std::byte> &&payload) {
+        auto time = std::chrono::high_resolution_clock::now().time_since_epoch();
+        int64_t timestamp = std::chrono::duration_cast<std::chrono::nanoseconds>(time).count();
+        Video_Frame video_frame = Video_Frame(get_next_frame_index(), timestamp, std::move(payload));
+        return video_frame;
+    }
+
     void handle_config_frame(std::vector<std::byte> &&buffer) {
         print_debug("Video Frame Handler got a config frame with %zu bytes", buffer.size());
+        Video_Frame video_frame = create_video_frame(std::move(buffer));
     }
 
     void handle_video_frame(std::vector<std::byte> &&buffer) {
         print_debug("Video Frame Handler got a video frame with %zu bytes", buffer.size());
+        Video_Frame video_frame = create_video_frame(std::move(buffer));
     }
 };
 
@@ -167,7 +195,7 @@ extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_handleConfigFra
 
     std::byte *buffer = (std::byte *) env->GetDirectBufferAddress(byte_buffer);
 
-    Video_Frame_Handler* vfh = get_video_frame_handler(env, sync_application);
+    Video_Frame_Handler *vfh = get_video_frame_handler(env, sync_application);
     std::vector<std::byte> bytes = { buffer, buffer + size };
     vfh->handle_config_frame(std::move(bytes));
 }
@@ -177,7 +205,7 @@ extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_handleVideoFram
 
     std::byte *buffer = (std::byte *) env->GetDirectBufferAddress(byte_buffer);
 
-    Video_Frame_Handler* vfh = get_video_frame_handler(env, sync_application);
+    Video_Frame_Handler *vfh = get_video_frame_handler(env, sync_application);
     std::vector<std::byte> bytes = { buffer, buffer + size };
     vfh->handle_video_frame(std::move(bytes));
 }
