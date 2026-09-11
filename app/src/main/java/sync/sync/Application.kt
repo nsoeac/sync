@@ -11,23 +11,25 @@ class SyncApplication : Application() {
     }
 
     val application: Application = this
-    var pointer = 0L
-    external fun createObject(): Long
-    external fun handleConfigFrame(pointer: Long, buffer: ByteBuffer, size: Int)
-    external fun handleVideoFrame(pointer: Long, buffer: ByteBuffer, size: Int)
+    var syncNativePointer = 0L
+    var videoFrameHandlerPointer = 0L
+    external fun allocateObjects()
+    external fun handleConfigFrame(buffer: ByteBuffer, size: Int)
+    external fun handleVideoFrame(buffer: ByteBuffer, size: Int)
 
     fun initialiseNativeResources() {
-        assert(pointer == 0L)
-        pointer = createObject()
+        assert(syncNativePointer == 0L)
+        assert(videoFrameHandlerPointer == 0L)
+        allocateObjects()
     }
 
     val videoHandler = object : VideoHandler {
         override fun handleConfig(buffer: ByteBuffer, size: Int) {
-            handleConfigFrame(pointer, buffer, size)
+            handleConfigFrame(buffer, size)
         }
 
         override fun handleVideo(buffer: ByteBuffer, size: Int) {
-            handleVideoFrame(pointer, buffer, size)
+            handleVideoFrame(buffer, size)
         }
 
     }

@@ -60,7 +60,7 @@ void Sync_Native::init_aasset_manager(JNIEnv *env) {
     size_t config_buffer_size = AAsset_getLength64(config_asset);
 
     print_debug("Parsing asset");
-    std::span<const char> config_data = {static_cast<const char *>(config_buffer), config_buffer_size};
+    std::span<const char> config_data = { static_cast<const char *>(config_buffer), config_buffer_size };
     std::vector<std::string> config_lines = read_lines(config_data);
 
     print_debug("Closing asset");
@@ -112,6 +112,20 @@ void Sync_Native::stop() {
     print_debug("Thread joined");
 }
 
+struct Video_Frame_Handler {
+    Sync_Native *sync = nullptr;
+
+    Video_Frame_Handler(Sync_Native *sync) : sync(sync) {}
+
+    void handle_config_frame(std::vector<std::byte> &&buffer) {
+        print_debug("Video Frame Handler got a config frame with %zu bytes", buffer.size());
+    }
+
+    void handle_video_frame(std::vector<std::byte> &&buffer) {
+        print_debug("Video Frame Handler got a video frame with %zu bytes", buffer.size());
+    }
+};
+
 // TODO: Repurpose this when making the first call into managed code.
 extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_callIntoManagedCode(JNIEnv *env, jobject wrapper) {
     auto object_class = env->GetObjectClass(wrapper);
@@ -119,34 +133,51 @@ extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_callIntoManaged
     env->CallVoidMethod(wrapper, managed_code_method);
 }
 
-extern "C" JNIEXPORT jlong JNICALL Java_sync_sync_SyncApplication_createObject(JNIEnv *env, jobject sync_application) {
+extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_allocateObjects(JNIEnv *env, jobject sync_application) {
     print_info("Creating Sync_Native object");
 
     jclass sync_application_class = env->GetObjectClass(sync_application);
     jfieldID application_field = env->GetFieldID(sync_application_class, "application", "Landroid/app/Application;");
     jobject application = env->GetObjectField(sync_application, application_field);
     Sync_Native *sync = new Sync_Native(env, sync_application, application);
-    return reinterpret_cast<int64_t>(sync);
+    Video_Frame_Handler *video_frame_handler = new Video_Frame_Handler(sync);
+
+    jfieldID sync_native_pointer_field_id = env->GetFieldID(sync_application_class, "syncNativePointer", "J");
+    env->SetLongField(sync_application, sync_native_pointer_field_id, reinterpret_cast<jlong>(sync));
+    jfieldID video_frame_handler_pointer_field_id = env->GetFieldID(sync_application_class, "videoFrameHandlerPointer", "J");
+    env->SetLongField(sync_application, video_frame_handler_pointer_field_id, reinterpret_cast<jlong>(video_frame_handler));
+}
+
+Video_Frame_Handler *get_video_frame_handler(JNIEnv *env, jobject sync_application) {
+    jclass sync_application_class = env->GetObjectClass(sync_application);
+    jfieldID video_frame_handler_pointer_field_id = env->GetFieldID(sync_application_class, "videoFrameHandlerPointer", "J");
+    Video_Frame_Handler *video_frame_handler = reinterpret_cast<Video_Frame_Handler *>(env->GetLongField(sync_application, video_frame_handler_pointer_field_id));
+
+    if (video_frame_handler == nullptr) {
+        throw std::runtime_error("video_frame_handler is nullptr");
+    }
+
+    return video_frame_handler;
 }
 
 // TODO: There should be some intermediate object that handles keeping the config frames and resending them when there's a disconnect.
 // This would make it so that there doesn't need to be some callback that asks managed code for a buffer that it needs to keep around.
-extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_handleConfigFrame(JNIEnv *env, jobject sync_application, jlong pointer, jobject byte_buffer, jint size) {
+extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_handleConfigFrame(JNIEnv *env, jobject sync_application, jobject byte_buffer, jint size) {
     print_info("Got %d config frame bytes", size);
 
     std::byte *buffer = (std::byte *) env->GetDirectBufferAddress(byte_buffer);
 
-    Sync_Native *sync = reinterpret_cast<Sync_Native *>(pointer);
-    std::vector<std::byte> bytes = {buffer, buffer + size};
-    sync->connection.send_data(bytes);
+    Video_Frame_Handler* vfh = get_video_frame_handler(env, sync_application);
+    std::vector<std::byte> bytes = { buffer, buffer + size };
+    vfh->handle_config_frame(std::move(bytes));
 }
 
-extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_handleVideoFrame(JNIEnv *env, jobject sync_application, jlong pointer, jobject byte_buffer, jint size) {
+extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_handleVideoFrame(JNIEnv *env, jobject sync_application, jobject byte_buffer, jint size) {
     print_info("Got %d video frame bytes", size);
 
     std::byte *buffer = (std::byte *) env->GetDirectBufferAddress(byte_buffer);
 
-    Sync_Native *sync = reinterpret_cast<Sync_Native *>(pointer);
-    std::vector<std::byte> bytes = {buffer, buffer + size};
-    sync->connection.send_data(bytes);
+    Video_Frame_Handler* vfh = get_video_frame_handler(env, sync_application);
+    std::vector<std::byte> bytes = { buffer, buffer + size };
+    vfh->handle_video_frame(std::move(bytes));
 }
