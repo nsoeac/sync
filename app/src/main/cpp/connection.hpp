@@ -14,11 +14,20 @@
 
 namespace Networking {
 
+enum MESSAGE_TYPE : int64_t {
+    MESSAGE_TYPE_NULL = 0,
+    MESSAGE_TYPE_BEGIN_HANDSHAKE = 1,
+    MESSAGE_TYPE_PORT = 2,
+    MESSAGE_TYPE_PORT_ACCEPTED = 3,
+    MESSAGE_TYPE_ACKNOWLEDGE_COMPLETED_MESSAGE = 4,
+    MESSAGE_TYPE_REQUEST_MISSING_RESOURCES = 5,
+};
+
 struct Header {
     int64_t message_index;
     int64_t packet_index;
     int64_t packet_count;
-    int64_t other;
+    MESSAGE_TYPE message_type;
 };
 
 static constexpr size_t PACKET_SIZE = 1'384;
@@ -49,7 +58,10 @@ struct Connection {
     void start(std::string port);
     void send_data(std::span<const std::byte> payload);
     void stop();
+    void register_on_connect_callback(std::function<void()> callback);
 private:
+    std::mutex callbacks_mutex;
+    std::vector<std::function<void()>> on_connect_callbacks;
     std::mutex send_mutex;
     std::vector<std::byte> send_buffer { PACKET_SIZE };
 

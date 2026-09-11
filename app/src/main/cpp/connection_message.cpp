@@ -32,7 +32,7 @@ void Message::write_packet_to_buffer(int64_t packet_index, std::vector<std::byte
     header.message_index = message_index;
     header.packet_index = packet_index;
     header.packet_count = packet_count;
-    header.other = other;
+    header.message_type = other;
     std::span<std::byte> packet_payload = get_packet_payload(packet_index);
     size_t size_requested = sizeof(Header) + packet_payload.size();
     std::memcpy(buffer.data(), &header, sizeof(Header));
@@ -102,7 +102,7 @@ Message::Message(std::span<const std::byte> received_packet) {
     assert(message_index >= 0);
     assert(packet_count >= 0);
 
-    other = header.other;
+    other = header.message_type;
     payload.resize(packet_count * PAYLOAD_SIZE);
     unhandled_packet_indices.resize(packet_count - 1);
     initialise_missing_packet_indices(header.packet_index);

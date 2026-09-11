@@ -172,12 +172,15 @@ struct Video_Frame_Handler {
         print_debug("Video Frame Handler got a config frame with %zu bytes", buffer.size());
         Video_Frame video_frame = create_video_frame(std::move(buffer));
 
+        sync->connection.send_data(video_frame.message_buffer);
+
         last_config_frame = std::move(video_frame);
     }
 
     void handle_video_frame(std::vector<std::byte> &&buffer) {
         print_debug("Video Frame Handler got a video frame with %zu bytes", buffer.size());
         Video_Frame video_frame = create_video_frame(std::move(buffer));
+        sync->connection.send_data(video_frame.message_buffer);
     }
 };
 

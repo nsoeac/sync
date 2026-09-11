@@ -160,6 +160,10 @@ void Connection::receive_loop() {
 void Connection::connect_client_socket() {
     epoll_event client_readable = { .events = EPOLLIN | EPOLLET, .data.u32 = EPOLL_EVENT_CLIENT_READABLE };
 
+    // TODO: The old socket doesn't need to be discarded?
+
+    std::scoped_lock lock(callbacks_mutex); // Protect the callbacks vector so nothing gets called while socket state is changing.
+
     if (client_socket != -1) {
         print_info("Closing old client socket");
 
@@ -259,6 +263,16 @@ void Connection::thread_function() {
     }
 
     receive_loop();
+}
+
+void Connection::register_on_connect_callback(std::function<void()> callback) {
+    std::scoped_lock lock(callbacks_mutex);
+
+    if (client_socket != -1) {
+        callback();
+    }
+
+    on_connect_callbacks.push_back(callback);
 }
 
 void Connection::stop() {
