@@ -1,7 +1,6 @@
 package sync.sync
 
 import android.Manifest.permission.*
-import android.app.Application
 import android.content.Intent
 import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.media.projection.MediaProjectionManager
@@ -24,39 +23,8 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.MutableStateFlow
 import sync.sync.ui.theme.SyncTheme
-import java.nio.ByteBuffer
 
 data class EncoderConfig(val width: Int, val height: Int, val dpi: Int)
-
-class SyncApplication : Application() {
-    companion object {
-        init {
-            System.loadLibrary("sync_native")
-        }
-    }
-
-    val application: Application = this
-    var pointer = 0L
-    external fun createObject(): Long
-    external fun handleConfigFrame(pointer: Long, buffer: ByteBuffer, size: Int)
-    external fun handleVideoFrame(pointer: Long, buffer: ByteBuffer, size: Int)
-
-    fun initialiseNativeResources() {
-        assert(pointer == 0L)
-        pointer = createObject()
-    }
-
-    val videoHandler = object : VideoHandler {
-        override fun handleConfig(buffer: ByteBuffer, size: Int) {
-            handleConfigFrame(pointer, buffer, size)
-        }
-
-        override fun handleVideo(buffer: ByteBuffer, size: Int) {
-            handleVideoFrame(pointer, buffer, size)
-        }
-
-    }
-}
 
 class MainActivity : ComponentActivity() {
     companion object {
