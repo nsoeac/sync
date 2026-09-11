@@ -11,6 +11,11 @@
 #include <sys/eventfd.h>
 
 void Connection::send_data(std::span<const std::byte> payload) {
+    if (client_socket == -1) {
+        print_warn("Client socket has not been initialised yet; dropping payload of %zu bytes", payload.size());
+        return;
+    }
+
     int64_t message_index = get_next_message_index();
     Message message(message_index, 0, payload);
 
@@ -19,8 +24,6 @@ void Connection::send_data(std::span<const std::byte> payload) {
         message.write_packet_to_buffer(i, send_buffer);
 
         while (true) {
-            print_debug("Waiting for epoll write event");
-
             epoll_event event = {};
             if (epoll_wait(send_epoll, &event, 1, -1) == -1) {
                 throw_linux("epoll_wait");
@@ -30,7 +33,6 @@ void Connection::send_data(std::span<const std::byte> payload) {
                 print_debug("Shutdown event received while writing");
                 goto SHUTDOWN;
             case EPOLL_EVENT_CLIENT_WRITABLE: {
-                print_debug("Client socket is writable");
                 size_t bytes_written = write(client_socket, send_buffer.data(), send_buffer.size());
                 if (bytes_written == -1) {
                     throw_linux("write");
@@ -39,21 +41,13 @@ void Connection::send_data(std::span<const std::byte> payload) {
                 } else if (bytes_written > send_buffer.size()) {
                     throw std::runtime_error(std::format("Unidentified return value from write: {}", bytes_written));
                 }
-                break;
-            }
-            case EPOLL_EVENT_HANDSHAKE_READABLE: {
-                print_debug("Received on handshake socket");
-                std::vector<std::byte> packet = read_handshake_packet();
-                connect_client_socket();
-                break;
+                goto NEXT_PACKET;
             }
             default:
                 throw std::runtime_error(std::format("Unexpected epoll event user data: {}", event.data.u32));
             }
         }
-        if (write(client_socket, send_buffer.data(), send_buffer.size()) == -1) {
-
-        }
+        NEXT_PACKET:;
     }
     SHUTDOWN:;
 }

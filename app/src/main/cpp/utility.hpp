@@ -38,6 +38,12 @@ void print_debug(const char* format, Ts... args) {
     log_print<ANDROID_LOG_DEBUG>(format, args...);
 }
 
+template <typename... Ts>
+__attribute__((format(printf, 1, 2)))
+void print_verbose(const char* format, Ts... args) {
+    log_print<ANDROID_LOG_VERBOSE>(format, args...);
+}
+
 void throw_jni(JNIEnv* env, std::string_view function_name);
 void throw_jni_runtime(JNIEnv* env, std::string_view error_message);
 void throw_linux(std::string_view function_name);

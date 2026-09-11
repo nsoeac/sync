@@ -43,8 +43,6 @@ class EncodingThread(
                 outputBufferIndex == MediaCodec.INFO_TRY_AGAIN_LATER -> {}
                 outputBufferIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> updateBuffer()
                 outputBufferIndex >= 0 -> {
-                    Log.v(TAG, "Got output buffer index $outputBufferIndex")
-
                     val encodedData = encoder.getOutputBuffer(outputBufferIndex)
                     if (encodedData == null) {
                         Log.w(TAG, "Encoded data is null")
