@@ -1,7 +1,5 @@
 #include "message_manager.hpp"
 
-namespace Packet_Handling {
-
 Writer::Writer(std::span<std::byte> buffer) :
     buffer(buffer),
     head(buffer.begin()) {}
@@ -56,6 +54,4 @@ bool Reader::can_get(size_t byte_count) const {
     size_t bytes_remaining = remaining();
     bool valid = bytes_remaining >= byte_count;
     return valid;
-}
-
 }

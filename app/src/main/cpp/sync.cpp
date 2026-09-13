@@ -7,16 +7,16 @@
 #include "connection.hpp"
 #include "utility.hpp"
 
-Sync_Native::Sync_Native(JNIEnv *env, jobject sync_application_, jobject application_) :
+Application::Application(JNIEnv *env, jobject sync_application_, jobject application_) :
     message_manager(this, &connection) {
     java_vm = get_java_vm(env);
     sync_application = env->NewGlobalRef(sync_application_);
     application = env->NewGlobalRef(application_);
-    thread = std::thread(&Sync_Native::thread_function, this);
+    thread = std::thread(&Application::thread_function, this);
     print_debug("Sync constructor completed");
 }
 
-Sync_Native::~Sync_Native() {
+Application::~Application() {
     print_debug("Deleting global references");
 
     JNIEnv *env = nullptr;
@@ -28,7 +28,7 @@ Sync_Native::~Sync_Native() {
     print_debug("Sync destructor completed");
 }
 
-void Sync_Native::init_aasset_manager(JNIEnv *env) {
+void Application::init_aasset_manager(JNIEnv *env) {
     print_debug("Getting Application class");
     jclass application_class = env->GetObjectClass(application);
     print_debug("Getting getAssets method");
@@ -41,7 +41,7 @@ void Sync_Native::init_aasset_manager(JNIEnv *env) {
     aasset_manager = AAssetManager_fromJava(env, asset_manager);
 }
 
-[[nodiscard]] std::vector<std::string> Sync_Native::read_config_asset() const {
+[[nodiscard]] std::vector<std::string> Application::read_config_asset() const {
     print_debug("Opening asset");
     AAsset *config_asset = AAssetManager_open(aasset_manager, config_asset_path, AASSET_MODE_BUFFER);
 
@@ -71,7 +71,7 @@ void Sync_Native::init_aasset_manager(JNIEnv *env) {
     return config_lines;
 }
 
-void Sync_Native::thread_function() {
+void Application::thread_function() {
     print_debug("Thread created");
 
     if (java_vm->AttachCurrentThread(&thread_env, nullptr) == JNI_OK) {
@@ -104,7 +104,7 @@ void Sync_Native::thread_function() {
     print_error("Thread finished");
 }
 
-void Sync_Native::stop() {
+void Application::stop() {
     print_debug("Joining thread");
 
     if (thread.joinable()) {
@@ -150,7 +150,7 @@ struct Video_Frame {
 };
 
 struct Video_Frame_Handler {
-    Sync_Native *sync = nullptr;
+    Application *sync = nullptr;
     uint64_t next_frame_index = 0;
     Video_Frame last_config_frame;
 
@@ -160,7 +160,7 @@ struct Video_Frame_Handler {
         return frame_index;
     }
 
-    Video_Frame_Handler(Sync_Native *sync) : sync(sync) {}
+    Video_Frame_Handler(Application *sync) : sync(sync) {}
 
     Video_Frame create_video_frame(std::vector<std::byte> &&payload) {
         auto time = std::chrono::high_resolution_clock::now().time_since_epoch();
@@ -173,7 +173,7 @@ struct Video_Frame_Handler {
         print_debug("Video Frame Handler got a config frame with %zu bytes", buffer.size());
         Video_Frame video_frame = create_video_frame(std::move(buffer));
 
-        sync->connection.send_data(video_frame.message_buffer);
+        sync->message_manager.send_application_data(std::move(video_frame.message_buffer));
 
         last_config_frame = std::move(video_frame);
     }
@@ -181,7 +181,7 @@ struct Video_Frame_Handler {
     void handle_video_frame(std::vector<std::byte> &&buffer) {
         print_debug("Video Frame Handler got a video frame with %zu bytes", buffer.size());
         Video_Frame video_frame = create_video_frame(std::move(buffer));
-        sync->connection.send_data(video_frame.message_buffer);
+        sync->message_manager.send_application_data(std::move(video_frame.message_buffer));
     }
 };
 
@@ -198,7 +198,7 @@ extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_allocateObjects
     jclass sync_application_class = env->GetObjectClass(sync_application);
     jfieldID application_field = env->GetFieldID(sync_application_class, "application", "Landroid/app/Application;");
     jobject application = env->GetObjectField(sync_application, application_field);
-    Sync_Native *sync = new Sync_Native(env, sync_application, application);
+    Application *sync = new Application(env, sync_application, application);
     Video_Frame_Handler *video_frame_handler = new Video_Frame_Handler(sync);
 
     jfieldID sync_native_pointer_field_id = env->GetFieldID(sync_application_class, "syncNativePointer", "J");
@@ -219,11 +219,11 @@ Video_Frame_Handler *get_video_frame_handler(JNIEnv *env, jobject sync_applicati
     return video_frame_handler;
 }
 
-void Sync_Native::handle_payload(std::span<const std::byte> message_payload) {
+void Application::handle_payload(std::span<const std::byte> message_payload) {
     // TODO.
 }
 
-void Sync_Native::on_connect() {
+void Application::on_connect() {
     // TODO: Send parameter sets and a frame.
 }
 

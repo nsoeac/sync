@@ -1,7 +1,4 @@
 #include "../sync.hpp"
-#include "message_manager.hpp"
-
-namespace Packet_Handling {
 
 Outbound_Message::Outbound_Message(uint64_t message_index, MESSAGE_TYPE message_type, MESSAGE_FLAGS message_flags) :
     Message_Info(message_index, message_type, message_flags) {
@@ -237,6 +234,4 @@ void Message_Manager::receive(std::span<const std::byte> packet_buffer) {
     default:
         throw std::runtime_error(std::format("Message_Manager::receive: Unidentified message type {}", static_cast<std::underlying_type_t<decltype(header.message_type)>>(header.message_type)));
     }
-}
-
 }

@@ -1,5 +1,7 @@
 #include "connection.hpp"
 
+#include "message_manager/message_manager.hpp"
+
 #include <arpa/inet.h>
 #include <netdb.h>
 #include <unistd.h>
@@ -10,54 +12,38 @@
 #include <sys/epoll.h>
 #include <sys/eventfd.h>
 
-namespace Networking {
-
-void Connection::send_data(std::span<const std::byte> payload) {
+void Connection::send(std::span<const std::byte> packet_buffer) {
     if (client_socket == -1) {
-        print_warn("Client socket has not been initialised yet; dropping payload of %zu bytes", payload.size());
+        print_warn("Client socket has not been initialised yet; dropping payload of %zu bytes", packet_buffer.size());
         return;
     }
 
-    int64_t message_index = get_next_message_index();
-    Message message(message_index, 0, payload);
-
     std::scoped_lock lock(send_mutex);
-    for (int64_t i = 0; i < message.packet_count; i++) {
-        message.write_packet_to_buffer(i, send_buffer);
-
-        while (true) {
-            epoll_event event = {};
-            if (epoll_wait(send_epoll, &event, 1, -1) == -1) {
-                throw_linux("epoll_wait");
-            }
-            switch (event.data.u32) {
-            case EPOLL_EVENT_SHUTDOWN:
-                print_debug("Shutdown event received while writing");
-                goto SHUTDOWN;
-            case EPOLL_EVENT_CLIENT_WRITABLE: {
-                size_t bytes_written = write(client_socket, send_buffer.data(), send_buffer.size());
-                if (bytes_written == -1) {
-                    throw_linux("write");
-                } else if (bytes_written < send_buffer.size()) {
-                    throw std::runtime_error(std::format("Expected to write {} bytes but wrote {} instead", send_buffer.size(), bytes_written));
-                } else if (bytes_written > send_buffer.size()) {
-                    throw std::runtime_error(std::format("Unidentified return value from write: {}", bytes_written));
-                }
-                goto NEXT_PACKET;
-            }
-            default:
-                throw std::runtime_error(std::format("Unexpected epoll event user data: {}", event.data.u32));
-            }
+    while (true) {
+        epoll_event event = {};
+        if (epoll_wait(send_epoll, &event, 1, -1) == -1) {
+            throw_linux("epoll_wait");
         }
-    NEXT_PACKET:;
+        switch (event.data.u32) {
+        case EPOLL_EVENT_SHUTDOWN:
+            print_debug("Shutdown event received while writing");
+            goto FINISHED;
+        case EPOLL_EVENT_CLIENT_WRITABLE: {
+            size_t bytes_written = write(client_socket, packet_buffer.data(), packet_buffer.size());
+            if (bytes_written == -1) {
+                throw_linux("write");
+            } else if (bytes_written < packet_buffer.size()) {
+                throw std::runtime_error(std::format("Expected to write {} bytes but wrote {} instead", packet_buffer.size(), bytes_written));
+            } else if (bytes_written > packet_buffer.size()) {
+                throw std::runtime_error(std::format("Unidentified return value from write: {}", bytes_written));
+            }
+            goto FINISHED;
+        }
+        default:
+            throw std::runtime_error(std::format("Unexpected epoll event user data: {}", event.data.u32));
+        }
     }
-SHUTDOWN:;
-}
-
-int64_t Connection::get_next_message_index() {
-    int64_t message_index = next_message_index;
-    next_message_index++;
-    return message_index;
+FINISHED:;
 }
 
 void Connection::start(std::string port_) {
@@ -162,8 +148,6 @@ void Connection::connect_client_socket() {
 
     // TODO: The old socket doesn't need to be discarded?
 
-    std::scoped_lock lock(callbacks_mutex); // Protect the callbacks vector so nothing gets called while socket state is changing.
-
     if (client_socket != -1) {
         print_info("Closing old client socket");
 
@@ -265,16 +249,6 @@ void Connection::thread_function() {
     receive_loop();
 }
 
-void Connection::register_on_connect_callback(std::function<void()> callback) {
-    std::scoped_lock lock(callbacks_mutex);
-
-    if (client_socket != -1) {
-        callback();
-    }
-
-    on_connect_callbacks.push_back(callback);
-}
-
 void Connection::stop() {
     if (thread.joinable()) {
         thread.join();
@@ -324,10 +298,4 @@ void Connection::connect(uint16_t port) {
 uint16_t Connection::get_port() {
     // TODO.
     return 0;
-}
-
-void Connection::send(std::span<const std::byte> packet_buffer) {
-    // TODO.
-}
-
 }

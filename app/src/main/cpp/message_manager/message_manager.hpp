@@ -12,13 +12,17 @@
 #endif
 
 #ifdef PACKET_HANDLING_PLATFORM_WINDOWS
-using Application_t = struct Application::App;
-using Connection_t = struct Networking::Connection;
+struct Application;
+struct Connection;
+using Application_t = struct Application;
+using Connection_t = struct Connection;
 #endif
 
 #ifdef PACKET_HANDLING_PLATFORM_ANDROID
-using Application_t = struct Sync_Native;
-using Connection_t = struct Networking::Connection;
+struct Application;
+struct Connection;
+using Application_t = struct Application;
+using Connection_t = struct Connection;
 #endif
 
 #ifdef PACKET_HANDLING_PLATFORM_NONE
@@ -36,8 +40,6 @@ struct Connection_Example {
 using Application_t = struct Application_Example;
 using Connection_t = struct Connection_Example;
 #endif
-
-namespace Packet_Handling {
 
 #pragma region Utility
 struct Writer {
@@ -164,5 +166,3 @@ struct Message_Manager {
     void send_application_data(std::vector<std::byte> &&payload);
     void receive(std::span<const std::byte> packet_buffer);
 };
-
-}
