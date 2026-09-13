@@ -1,10 +1,13 @@
 #pragma once
 
+#include "connection.hpp"
+
+#define PACKET_HANDLING_PLATFORM_ANDROID
+#include "message_manager/message_manager.hpp"
+
 #include <android/asset_manager_jni.h>
 
 #include <jni.h>
-
-#include "connection.hpp"
 
 struct Sync_Native {
     static constexpr const char *config_asset_path = "config.txt";
@@ -28,4 +31,9 @@ struct Sync_Native {
     [[nodiscard]] std::vector<std::string> read_config_asset() const;
     void thread_function();
     void stop();
+
+    // Packet_Handling::Message_Manager interface.
+    Packet_Handling::Message_Manager message_manager;
+    void handle_payload(std::span<const std::byte> message_payload);
+    void on_connect();
 };

@@ -197,7 +197,7 @@ void Connection::connect_client_socket() {
 
     print_debug("Connecting client socket");
 
-    if (connect(client_socket, &client_address, sizeof(client_address)) == -1) {
+    if (::connect(client_socket, &client_address, sizeof(client_address)) == -1) {
         throw_linux("connect");
     }
 
@@ -315,6 +315,19 @@ void Connection::cleanup() noexcept {
 
 Connection::~Connection() {
     cleanup();
+}
+
+void Connection::connect(uint16_t port) {
+    // TODO: This is for the client only. Throw if it's called as Android isn't expected to be a client platform.
+}
+
+uint16_t Connection::get_port() {
+    // TODO.
+    return 0;
+}
+
+void Connection::send(std::span<const std::byte> packet_buffer) {
+    // TODO.
 }
 
 }

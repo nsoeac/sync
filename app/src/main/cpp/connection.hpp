@@ -59,6 +59,12 @@ struct Connection {
     void send_data(std::span<const std::byte> payload);
     void stop();
     void register_on_connect_callback(std::function<void()> callback);
+
+    // Packet_Handling::Message_Manager interface.
+
+    void send(std::span<const std::byte> packet_buffer);
+    uint16_t get_port();
+    void connect(uint16_t port);
 private:
     std::mutex callbacks_mutex;
     std::vector<std::function<void()>> on_connect_callbacks;
@@ -92,3 +98,5 @@ private:
 };
 
 }
+
+using Connection = Networking::Connection;

@@ -32,7 +32,7 @@ void Message::write_packet_to_buffer(int64_t packet_index, std::vector<std::byte
     header.message_index = message_index;
     header.packet_index = packet_index;
     header.packet_count = packet_count;
-    header.message_type = other;
+    header.message_type = static_cast<MESSAGE_TYPE>(other);
     std::span<std::byte> packet_payload = get_packet_payload(packet_index);
     size_t size_requested = sizeof(Header) + packet_payload.size();
     std::memcpy(buffer.data(), &header, sizeof(Header));

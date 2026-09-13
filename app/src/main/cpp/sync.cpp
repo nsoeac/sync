@@ -7,7 +7,8 @@
 #include "connection.hpp"
 #include "utility.hpp"
 
-Sync_Native::Sync_Native(JNIEnv *env, jobject sync_application_, jobject application_) {
+Sync_Native::Sync_Native(JNIEnv *env, jobject sync_application_, jobject application_) :
+    message_manager(this, &connection) {
     java_vm = get_java_vm(env);
     sync_application = env->NewGlobalRef(sync_application_);
     application = env->NewGlobalRef(application_);
@@ -216,6 +217,14 @@ Video_Frame_Handler *get_video_frame_handler(JNIEnv *env, jobject sync_applicati
     }
 
     return video_frame_handler;
+}
+
+void Sync_Native::handle_payload(std::span<const std::byte> message_payload) {
+    // TODO.
+}
+
+void Sync_Native::on_connect() {
+    // TODO: Send parameter sets and a frame.
 }
 
 // TODO: There should be some intermediate object that handles keeping the config frames and resending them when there's a disconnect.
