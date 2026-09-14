@@ -1,6 +1,12 @@
 #include "message_manager.hpp"
 
-#include "sync.hpp"
+#ifdef PACKET_HANDLING_PLATFORM_WINDOWS
+#include "application.hpp"
+#endif
+
+#ifdef PACKET_HANDLING_PLATFORM_ANDROID
+#include "application.hpp"
+#endif
 
 Outbound_Message::Outbound_Message(uint64_t message_index, MESSAGE_TYPE message_type, MESSAGE_FLAGS message_flags) :
     Message_Info(message_index, message_type, message_flags) {
@@ -22,7 +28,7 @@ std::vector<std::byte> Outbound_Message::get_packet(uint64_t packet_index) {
         throw std::runtime_error(std::format("Outbound_Message::get_packet: Packet index {} is greater or equal to packet count {}", packet_index, packet_count));
     }
 
-    std::vector<std::byte> buffer;
+    std::vector<std::byte> buffer(PACKET_SIZE);
     Writer writer(buffer);
     Packet_Header header;
     header.message_index = message_index;

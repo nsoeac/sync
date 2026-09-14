@@ -3,7 +3,7 @@ project("sync_native")
 add_library(${CMAKE_PROJECT_NAME} SHARED
   message_manager/message_manager.cpp
   message_manager/utility.cpp
-  sync.cpp
+  application.cpp
   utility.cpp
   connection.cpp
 )

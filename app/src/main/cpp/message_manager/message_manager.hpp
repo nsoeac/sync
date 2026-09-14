@@ -61,7 +61,7 @@ public:
     size_t position() const;
 
     template <typename T>
-        requires(std::is_arithmetic_v<T>)
+    requires(std::is_arithmetic_v<T>)
     void put(T arithmetic_value) {
         if (!can_put(sizeof(T))) {
             throw std::runtime_error(std::format("Writer::put: Can't put value {} ({} bytes) in buffer with {} bytes remaining", arithmetic_value, sizeof(T), remaining()));
@@ -84,7 +84,7 @@ public:
     bool can_get(size_t byte_count) const;
 
     template <typename T>
-        requires(std::is_arithmetic_v<T>)
+    requires(std::is_arithmetic_v<T>)
     T get() {
         if (!can_get(sizeof(T))) {
             throw std::runtime_error(std::format("Reader::get: Can't get {} in buffer with {} bytes remaining", sizeof(T), remaining()));
