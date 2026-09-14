@@ -15,3 +15,6 @@ target_link_libraries(${CMAKE_PROJECT_NAME}
 target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE
   PACKET_HANDLING_PLATFORM_ANDROID
 )
+target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
+  .
+)

@@ -1,5 +1,9 @@
 #pragma once
 
+#include "sync.hpp"
+
+#include "types.hpp"
+
 #include <span>
 #include <vector>
 #include <format>
@@ -32,13 +36,18 @@ struct Application_Example {
 };
 
 struct Connection_Example {
+    bool connected = false;
+    bool is_server = false;
+    void start(Connection_Settings connection_settings);
+    void connect_to_server(uint16_t port);
+    void connect_to_client();
     void send(std::span<const std::byte> packet_buffer);
+    void send_handshake(std::span<const std::byte> packet_buffer);
     uint16_t get_port();
-    void connect(uint16_t port);
 };
 
-using Application_t = struct Application_Example;
-using Connection_t = struct Connection_Example;
+using Application_t = Application_Example;
+using Connection_t = Connection_Example;
 #endif
 
 #pragma region Utility
@@ -54,7 +63,7 @@ public:
     size_t position() const;
 
     template <typename T>
-    requires(std::is_arithmetic_v<T>)
+        requires(std::is_arithmetic_v<T>)
     void put(T arithmetic_value) {
         if (!can_put(sizeof(T))) {
             throw std::runtime_error(std::format("Writer::put: Can't put value {} ({} bytes) in buffer with {} bytes remaining", arithmetic_value, sizeof(T), remaining()));
@@ -77,7 +86,7 @@ public:
     bool can_get(size_t byte_count) const;
 
     template <typename T>
-    requires(std::is_arithmetic_v<T>)
+        requires(std::is_arithmetic_v<T>)
     T get() {
         if (!can_get(sizeof(T))) {
             throw std::runtime_error(std::format("Reader::get: Can't get {} in buffer with {} bytes remaining", sizeof(T), remaining()));
@@ -156,13 +165,15 @@ struct Message_Manager {
     Index_Tracking outbound_indices;
     Index_Tracking inbound_indices;
 
-    bool is_server = true;
     bool client_ready_received = false;
 
     Message_Manager(Application_t *application, Connection_t *connection);
     uint64_t get_next_message_index();
     void reset();
     void send_handshake();
-    void send_application_data(std::vector<std::byte> &&payload);
+
+    void send(std::vector<std::byte> &&application_data_buffer);
+
     void receive(std::span<const std::byte> packet_buffer);
+    void receive_handshake(std::span<const std::byte> packet_buffer);
 };

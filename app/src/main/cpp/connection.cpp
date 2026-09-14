@@ -3,14 +3,42 @@
 #include "message_manager/message_manager.hpp"
 
 #include <arpa/inet.h>
-#include <netdb.h>
 #include <unistd.h>
-#include <linux/in.h>
+#include <sys/eventfd.h>
 
 #include "utility.hpp"
 
-#include <sys/epoll.h>
-#include <sys/eventfd.h>
+void Connection::send_handshake(std::span<const std::byte> packet_buffer) {
+    if (handshake_socket == -1) {
+        throw std::runtime_error("Handshake socket has not been initialised yet");
+    }
+
+    while (true) {
+        epoll_event event = {};
+        if (epoll_wait(send_epoll, &event, 1, -1) == -1) {
+            throw_linux("epoll_wait");
+        }
+        switch (event.data.u32) {
+        case EPOLL_EVENT_SHUTDOWN:
+            print_debug("Shutdown event received while writing");
+            goto FINISHED;
+        case EPOLL_EVENT_CLIENT_WRITABLE: {
+            size_t bytes_written = write(client_socket, packet_buffer.data(), packet_buffer.size());
+            if (bytes_written == -1) {
+                throw_linux("write");
+            } else if (bytes_written < packet_buffer.size()) {
+                throw std::runtime_error(std::format("Expected to write {} bytes but wrote {} instead", packet_buffer.size(), bytes_written));
+            } else if (bytes_written > packet_buffer.size()) {
+                throw std::runtime_error(std::format("Unidentified return value from write: {}", bytes_written));
+            }
+            goto FINISHED;
+        }
+        default:
+            throw std::runtime_error(std::format("Unexpected epoll event user data: {}", event.data.u32));
+        }
+    }
+FINISHED:;
+}
 
 void Connection::send(std::span<const std::byte> packet_buffer) {
     if (client_socket == -1) {
@@ -46,13 +74,13 @@ void Connection::send(std::span<const std::byte> packet_buffer) {
 FINISHED:;
 }
 
-void Connection::start(std::string port_) {
+void Connection::start(Connection_Settings connection_settings) {
     if (started) {
         throw std::runtime_error("Connection is already started");
     } else {
         started = true;
     }
-    port = port_;
+    port = connection_settings.port;
     thread = std::thread(&Connection::thread_function, this);
 }
 
@@ -110,7 +138,22 @@ FINISHED:
     return buffer;
 }
 
-void Connection::receive_loop() {
+void Connection::thread_function() {
+    print_debug("Getting address info");
+
+    addrinfo *address_info = nullptr;
+    if (getaddrinfo(nullptr, port.c_str(), &handshake_hints, &address_info) != 0) {
+        throw_linux("getaddrinfo");
+    }
+
+    print_debug("Binding socket");
+
+    sockaddr_in address = {};
+    std::memcpy(&address, address_info->ai_addr, sizeof(sockaddr_in));
+    if (bind(handshake_socket, reinterpret_cast<const sockaddr *>(&address), sizeof(address)) == -1) {
+        throw_linux("bind");
+    }
+
     print_info("Entering receive loop");
 
     while (true) {
@@ -143,112 +186,6 @@ void Connection::receive_loop() {
     print_info("Receive loop finished");
 }
 
-void Connection::connect_client_socket() {
-    epoll_event client_readable = { .events = EPOLLIN | EPOLLET, .data.u32 = EPOLL_EVENT_CLIENT_READABLE };
-
-    // TODO: The old socket doesn't need to be discarded?
-
-    if (client_socket != -1) {
-        print_info("Closing old client socket");
-
-        if (epoll_ctl(recv_epoll, EPOLL_CTL_DEL, client_socket, &client_readable) == -1) {
-            throw_linux("epoll_ctl");
-        }
-
-        if (close(client_socket) == -1) {
-            throw_linux("close");
-        }
-
-        client_socket = -1;
-    }
-
-    print_debug("Creating client socket");
-
-    addrinfo hints = {};
-    hints.ai_family = AF_INET;
-    hints.ai_socktype = SOCK_DGRAM;
-    hints.ai_protocol = IPPROTO_UDP;
-    client_socket = socket(hints.ai_family, hints.ai_socktype | SOCK_NONBLOCK, hints.ai_protocol);
-    if (client_socket == -1) {
-        throw_linux("socket");
-    }
-
-    {
-        if (epoll_ctl(recv_epoll, EPOLL_CTL_ADD, client_socket, &client_readable) == -1) { throw_linux("epoll_ctl"); }
-        epoll_event client_writable = { .events = EPOLLOUT | EPOLLET, .data.u32 = EPOLL_EVENT_CLIENT_WRITABLE };
-        if (epoll_ctl(send_epoll, EPOLL_CTL_ADD, client_socket, &client_writable) == -1) { throw_linux("epoll_ctl"); }
-    }
-
-    print_debug("Connecting client socket");
-
-    if (::connect(client_socket, &client_address, sizeof(client_address)) == -1) {
-        throw_linux("connect");
-    }
-
-    print_debug("Getting client socket local address");
-
-    sockaddr_in sockname = {};
-    socklen_t sockname_length = sizeof(sockname);
-    if (getsockname(client_socket, reinterpret_cast<sockaddr *>(&sockname), &sockname_length) != 0) {
-        throw_linux("getsockname");
-    }
-
-    if (sockname.sin_family != AF_INET) {
-        throw std::runtime_error("Expected IPv4 address");
-    }
-
-    std::vector<char> sockname_string(INET_ADDRSTRLEN);
-    if (inet_ntop(hints.ai_family, &sockname.sin_addr, sockname_string.data(), static_cast<socklen_t>(sockname_string.size())) == NULL) {
-        throw_linux("inet_ntop");
-    }
-
-    uint16_t local_port = ntohs(sockname.sin_port);
-    print_debug("Client socket local address is %s:%hu; sending port to client", sockname_string.data(), local_port);
-
-    if (sendto(handshake_socket, &local_port, sizeof(local_port), 0, &client_address, sizeof(client_address)) == -1) {
-        throw_linux("send");
-    }
-}
-
-void Connection::thread_function() {
-    print_info("Network thread started; creating handshake socket");
-
-    addrinfo hints = {};
-    hints.ai_family = AF_INET;
-    hints.ai_socktype = SOCK_DGRAM;
-    hints.ai_protocol = IPPROTO_UDP;
-    hints.ai_flags = AI_PASSIVE;
-    handshake_socket = socket(hints.ai_family, hints.ai_socktype | SOCK_NONBLOCK, hints.ai_protocol);
-    if (handshake_socket == -1) {
-        throw_linux("socket");
-    }
-
-    print_debug("Getting address info");
-
-    addrinfo *address_info = nullptr;
-    if (getaddrinfo(nullptr, port.c_str(), &hints, &address_info) != 0) {
-        throw_linux("getaddrinfo");
-    }
-
-    print_debug("Binding socket");
-
-    sockaddr_in address = {};
-    std::memcpy(&address, address_info->ai_addr, sizeof(sockaddr_in));
-    if (bind(handshake_socket, reinterpret_cast<const sockaddr *>(&address), sizeof(address)) == -1) {
-        throw_linux("bind");
-    }
-
-    epoll_event shutdown_event = { .data.u32 = EPOLL_EVENT_SHUTDOWN };
-    if (epoll_ctl(send_epoll, EPOLL_CTL_ADD, shutdown_eventfd, &shutdown_event) == -1) { throw_linux("epoll_ctl"); }
-    {
-        epoll_event handshake_readable = { .events = EPOLLIN | EPOLLET, .data.u32 = EPOLL_EVENT_HANDSHAKE_READABLE };
-        if (epoll_ctl(recv_epoll, EPOLL_CTL_ADD, shutdown_eventfd, &shutdown_event) == -1) { throw_linux("epoll_ctl"); }
-        if (epoll_ctl(recv_epoll, EPOLL_CTL_ADD, handshake_socket, &handshake_readable) == -1) { throw_linux("epoll_ctl"); }
-    }
-
-    receive_loop();
-}
-
 void Connection::stop() {
     if (thread.joinable()) {
         thread.join();
@@ -257,6 +194,17 @@ void Connection::stop() {
 
 Connection::Connection() {
     try {
+        print_debug("Creating sockets");
+
+        if ((handshake_socket = socket(handshake_hints.ai_family, handshake_hints.ai_socktype | SOCK_NONBLOCK, handshake_hints.ai_protocol)) == -1) {
+            throw_linux("socket");
+        }
+        if ((client_socket = socket(client_hints.ai_family, client_hints.ai_socktype | SOCK_NONBLOCK, client_hints.ai_protocol)) == -1) {
+            throw_linux("socket");
+        }
+
+        print_debug("Creating synchronisation objects");
+
         if ((shutdown_eventfd = eventfd(0, 0)) == -1) {
             throw_linux("eventfd");
         }
@@ -265,6 +213,36 @@ Connection::Connection() {
         }
         if ((send_epoll = epoll_create1(0)) == -1) {
             throw_linux("epoll_create");
+        }
+
+        print_debug("Registering synchronisation objects");
+
+        {
+            epoll_event shutdown_event = { .data.u32 = EPOLL_EVENT_SHUTDOWN };
+            if (epoll_ctl(send_epoll, EPOLL_CTL_ADD, shutdown_eventfd, &shutdown_event) == -1) {
+                throw_linux("epoll_ctl");
+            }
+            if (epoll_ctl(recv_epoll, EPOLL_CTL_ADD, shutdown_eventfd, &shutdown_event) == -1) {
+                throw_linux("epoll_ctl");
+            }
+        }
+        {
+            epoll_event client_readable = { .events = EPOLLIN | EPOLLET, .data.u32 = EPOLL_EVENT_CLIENT_READABLE };
+            if (epoll_ctl(recv_epoll, EPOLL_CTL_ADD, client_socket, &client_readable) == -1) {
+                throw_linux("epoll_ctl");
+            }
+        }
+        {
+            epoll_event client_writable = { .events = EPOLLOUT | EPOLLET, .data.u32 = EPOLL_EVENT_CLIENT_WRITABLE };
+            if (epoll_ctl(send_epoll, EPOLL_CTL_ADD, client_socket, &client_writable) == -1) {
+                throw_linux("epoll_ctl");
+            }
+        }
+        {
+            epoll_event handshake_readable = { .events = EPOLLIN | EPOLLET, .data.u32 = EPOLL_EVENT_HANDSHAKE_READABLE };
+            if (epoll_ctl(recv_epoll, EPOLL_CTL_ADD, handshake_socket, &handshake_readable) == -1) {
+                throw_linux("epoll_ctl");
+            }
         }
     } catch (std::exception e) {
         cleanup();
@@ -285,14 +263,57 @@ void Connection::cleanup() noexcept {
         close(send_epoll);
         send_epoll = -1;
     }
+    if (client_socket != -1) {
+        close(client_socket);
+        client_socket = -1;
+    }
+    if (handshake_socket == -1) {
+        close(handshake_socket);
+        handshake_socket = -1;
+    }
 }
 
 Connection::~Connection() {
     cleanup();
 }
 
-void Connection::connect(uint16_t port) {
-    // TODO: This is for the client only. Throw if it's called as Android isn't expected to be a client platform.
+void Connection::connect_to_server(uint16_t server_port) {
+    assert(is_server);
+    throw std::runtime_error("Connection::connect_to_client: Invalid on server");
+}
+
+void Connection::connect_to_client() {
+    assert(is_server);
+
+    print_debug("Connecting client socket");
+
+    if (::connect(client_socket, &client_address, sizeof(client_address)) == -1) {
+        throw_linux("connect");
+    }
+
+    print_debug("Getting client socket local address");
+
+    sockaddr_in sockname = {};
+    socklen_t sockname_length = sizeof(sockname);
+    if (getsockname(client_socket, reinterpret_cast<sockaddr *>(&sockname), &sockname_length) != 0) {
+        throw_linux("getsockname");
+    }
+
+    if (sockname.sin_family != AF_INET) {
+        throw std::runtime_error("Expected IPv4 address");
+    }
+
+    std::vector<char> sockname_string(INET_ADDRSTRLEN);
+    if (inet_ntop(client_hints.ai_family, &sockname.sin_addr, sockname_string.data(), static_cast<socklen_t>(sockname_string.size())) == NULL) {
+        throw_linux("inet_ntop");
+    }
+
+    uint16_t local_port = ntohs(sockname.sin_port);
+    print_debug("Client socket local address is %s:%hu; sending port to client", sockname_string.data(), local_port);
+
+    if (sendto(handshake_socket, &local_port, sizeof(local_port), 0, &client_address, sizeof(client_address)) == -1) {
+        throw_linux("send");
+    }
 }
 
 uint16_t Connection::get_port() {

@@ -3,6 +3,7 @@
 #include "connection.hpp"
 
 #include "message_manager/message_manager.hpp"
+#include "message_manager/concepts.hpp"
 
 #include <android/asset_manager_jni.h>
 
@@ -36,3 +37,6 @@ struct Application {
     void handle_payload(std::span<const std::byte> message_payload);
     void on_connect();
 };
+
+static_assert(Application_Type<Application>);
+static_assert(Connection_Type<Connection>);

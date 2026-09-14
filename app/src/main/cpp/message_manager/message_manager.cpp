@@ -1,4 +1,4 @@
-#include "../sync.hpp"
+#include "message_manager.hpp"
 
 Outbound_Message::Outbound_Message(uint64_t message_index, MESSAGE_TYPE message_type, MESSAGE_FLAGS message_flags) :
     Message_Info(message_index, message_type, message_flags) {
@@ -119,7 +119,6 @@ void Message_Manager::reset() {
     outbound_indices.reset();
     inbound_indices.reset();
 
-    is_server = true;
     client_ready_received = false;
 }
 
@@ -129,10 +128,9 @@ void Message_Manager::send_handshake() {
     Outbound_Message outbound_message(get_next_message_index(), MESSAGE_TYPE_HANDSHAKE, {});
     connection->send(outbound_message.get_packet(0));
     outbound_messages.push_back(std::move(outbound_message));
-    is_server = false;
 }
 
-void Message_Manager::send_application_data(std::vector<std::byte> &&payload) {
+void Message_Manager::send(std::vector<std::byte> &&payload) {
     Outbound_Message outbound_message(get_next_message_index(), MESSAGE_TYPE_APPLICATION_DATA, {}, std::move(payload));
     for (uint64_t i = 0; i < outbound_message.packet_count; i++) {
         std::vector<std::byte> packet_data = outbound_message.get_packet(i);
@@ -142,17 +140,19 @@ void Message_Manager::send_application_data(std::vector<std::byte> &&payload) {
     outbound_messages.push_back(std::move(outbound_message));
 }
 
-void Message_Manager::receive(std::span<const std::byte> packet_buffer) {
+void Message_Manager::receive_handshake(std::span<const std::byte> packet_buffer) {
     Reader reader(packet_buffer);
     Packet_Header header;
     reader.get(&header, sizeof(decltype(header)));
 
     switch (header.message_type) {
     case MESSAGE_TYPE_HANDSHAKE:
-        if (is_server) {
+        if (connection->is_server) {
             if (header.message_flags & MESSAGE_FLAG_RESPONSE) {
                 throw std::runtime_error("Message_Manager::receive: This is a server so not expecting a handshake response");
             }
+
+            connection->connect_to_client();
 
             // Send the port in response.
 
@@ -166,31 +166,47 @@ void Message_Manager::receive(std::span<const std::byte> packet_buffer) {
             connection->send(outbound_packet_buffer);
             inbound_indices.handle(header.message_index);
         } else {
-            if (!(header.message_flags & MESSAGE_FLAG_RESPONSE)) {
-                throw std::runtime_error("Message_Manager::receive: This is a client so expecting a handshake message to also be a response");
-            }
-
-            auto it = std::ranges::find(outbound_messages, MESSAGE_TYPE_HANDSHAKE, [](const auto &m) { return m.message_type; });
-            if (it != outbound_messages.end()) {
-                outbound_messages.erase(it);
-
-                uint16_t port = reader.get<uint16_t>();
-                connection->connect(port);
-
-                // Send the server a 'CLIENT_READY' message on the port it provided so it can send any initial info.
-
-                Outbound_Message outbound_message(get_next_message_index(), MESSAGE_TYPE_CLIENT_READY, {});
-                std::vector<std::byte> outbound_packet_buffer = outbound_message.get_packet(0);
-                connection->send(outbound_packet_buffer);
-                outbound_indices.handle(outbound_message.message_index);
-            } else {
-                throw std::runtime_error("Message_Manager::receive: Server sent port to client socket");
-            }
+            throw std::runtime_error("Message_Manager::receive_handshake: Unexpected handshake message on client");
         }
 
         break;
+    default:
+        throw std::runtime_error(std::format("Message_Manager::receive_handshake: Unexpected message type {}", static_cast<std::underlying_type_t<decltype(header.message_type)>>(header.message_type)));
+    }
+}
+
+void Message_Manager::receive(std::span<const std::byte> packet_buffer) {
+    Reader reader(packet_buffer);
+    Packet_Header header;
+    reader.get(&header, sizeof(decltype(header)));
+
+    switch (header.message_type) {
+    case MESSAGE_TYPE_HANDSHAKE: {
+        if (!(header.message_flags & MESSAGE_FLAG_RESPONSE)) {
+            throw std::runtime_error("Message_Manager::receive: This is a client so expecting a handshake message to also be a response");
+        }
+
+        auto it = std::ranges::find(outbound_messages, MESSAGE_TYPE_HANDSHAKE, [](const auto &m) { return m.message_type; });
+        if (it != outbound_messages.end()) {
+            outbound_messages.erase(it);
+
+            uint16_t port = reader.get<uint16_t>();
+            connection->connect_to_server(port);
+
+            // Send the server a 'CLIENT_READY' message on the port it provided so it can send any initial info.
+
+            Outbound_Message outbound_message(get_next_message_index(), MESSAGE_TYPE_CLIENT_READY, {});
+            std::vector<std::byte> outbound_packet_buffer = outbound_message.get_packet(0);
+            connection->send(outbound_packet_buffer);
+            outbound_indices.handle(outbound_message.message_index);
+        } else {
+            throw std::runtime_error("Message_Manager::receive: Server sent port to client socket");
+        }
+
+        break;
+    }
     case MESSAGE_TYPE_CLIENT_READY:
-        if (is_server) {
+        if (connection->is_server) {
             if (client_ready_received) {
                 throw std::runtime_error("Message_Manager::receive: Multiple CLIENT_READY messages received");
             }

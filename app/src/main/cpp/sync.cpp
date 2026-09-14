@@ -92,7 +92,10 @@ void Application::thread_function() {
         throw_jni_runtime(thread_env, std::format("Unexpected port {}", port));
     }
 
-    connection.start(port);
+    Connection_Settings connection_settings;
+    connection_settings.server = true;
+    connection_settings.port = port;
+    connection.start(connection_settings);
 
     if (java_vm->DetachCurrentThread() == JNI_OK) {
         print_debug("Thread detached");

@@ -1,9 +1,13 @@
 #pragma once
 
 #include "utility.hpp"
+#include "message_manager/types.hpp"
 
 #include <semaphore.h>
 #include <sys/socket.h>
+#include <netdb.h>
+#include <sys/epoll.h>
+#include <linux/in.h>
 
 #include <thread>
 #include <span>
@@ -15,14 +19,28 @@
 struct Connection {
     Connection();
     ~Connection();
-    void start(std::string port);
+    void start(Connection_Settings connection_settings);
     void send(std::span<const std::byte> packet_buffer);
+    void send_handshake(std::span<const std::byte> packet_buffer);
     void stop();
 
     // Packet_Handling::Message_Manager interface.
     uint16_t get_port();
-    void connect(uint16_t port);
+    void connect_to_server(uint16_t port);
+    void connect_to_client();
+    bool connected = false;
+    bool is_server = false;
 private:
+    static constexpr addrinfo handshake_hints = { .ai_family = AF_INET, .ai_socktype = SOCK_DGRAM, .ai_protocol = IPPROTO_UDP, .ai_flags = AI_PASSIVE };
+    static constexpr addrinfo client_hints = { .ai_family = AF_INET, .ai_socktype = SOCK_DGRAM, .ai_protocol = IPPROTO_UDP };
+
+    enum : uint32_t {
+        EPOLL_EVENT_SHUTDOWN = 1,
+        EPOLL_EVENT_HANDSHAKE_READABLE = 2,
+        EPOLL_EVENT_CLIENT_READABLE = 3,
+        EPOLL_EVENT_CLIENT_WRITABLE = 4,
+    };
+
     std::mutex send_mutex;
 
     int shutdown_eventfd = -1;
@@ -38,13 +56,8 @@ private:
 
     void cleanup() noexcept;
     sockaddr client_address = {};
-    void receive_loop();
     void thread_function();
     void connect_client_socket();
     [[nodiscard]] std::vector<std::byte> read_handshake_packet();
     [[nodiscard]] std::vector<std::byte> read_client_packet();
-    static constexpr uint32_t EPOLL_EVENT_SHUTDOWN = 1;
-    static constexpr uint32_t EPOLL_EVENT_HANDSHAKE_READABLE = 2;
-    static constexpr uint32_t EPOLL_EVENT_CLIENT_READABLE = 3;
-    static constexpr uint32_t EPOLL_EVENT_CLIENT_WRITABLE = 4;
 };
