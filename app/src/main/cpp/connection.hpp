@@ -37,13 +37,16 @@ private:
     enum : uint32_t {
         EPOLL_EVENT_SHUTDOWN = 1,
         EPOLL_EVENT_HANDSHAKE_READABLE = 2,
-        EPOLL_EVENT_CLIENT_READABLE = 3,
-        EPOLL_EVENT_CLIENT_WRITABLE = 4,
+        EPOLL_EVENT_HANDSHAKE_WRITABLE = 3,
+        EPOLL_EVENT_CLIENT_READABLE = 4,
+        EPOLL_EVENT_CLIENT_WRITABLE = 5,
     };
 
     std::mutex send_mutex;
 
     int shutdown_eventfd = -1;
+    int handshake_recv_epoll = -1;
+    int handshake_send_epoll = -1;
     int recv_epoll = -1;
     int send_epoll = -1;
 

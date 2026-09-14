@@ -193,6 +193,18 @@ void Connection::stop() {
 }
 
 Connection::Connection() {
+    auto do_epoll_create1 = [](int &epoll_instance) {
+        if ((epoll_instance = epoll_create1(0)) == -1) {
+            throw_linux("epoll_create");
+        }
+    };
+
+    auto epoll_ctl_add = [](int &epoll_instance, int &socket, epoll_event &event) {
+        if (epoll_ctl(epoll_instance, EPOLL_CTL_ADD, socket, &event) == -1) {
+            throw_linux("epoll_ctl");
+        }
+    };
+
     try {
         print_debug("Creating sockets");
 
@@ -208,41 +220,41 @@ Connection::Connection() {
         if ((shutdown_eventfd = eventfd(0, 0)) == -1) {
             throw_linux("eventfd");
         }
-        if ((recv_epoll = epoll_create1(0)) == -1) {
-            throw_linux("epoll_create");
-        }
-        if ((send_epoll = epoll_create1(0)) == -1) {
-            throw_linux("epoll_create");
-        }
+
+        do_epoll_create1(recv_epoll);
+        do_epoll_create1(send_epoll);
+        do_epoll_create1(handshake_recv_epoll);
+        do_epoll_create1(handshake_send_epoll);
 
         print_debug("Registering synchronisation objects");
 
+        // Apply the shutdown event to all epoll instances.
+
         {
             epoll_event shutdown_event = { .data.u32 = EPOLL_EVENT_SHUTDOWN };
-            if (epoll_ctl(send_epoll, EPOLL_CTL_ADD, shutdown_eventfd, &shutdown_event) == -1) {
-                throw_linux("epoll_ctl");
-            }
-            if (epoll_ctl(recv_epoll, EPOLL_CTL_ADD, shutdown_eventfd, &shutdown_event) == -1) {
-                throw_linux("epoll_ctl");
-            }
+            epoll_ctl_add(send_epoll, shutdown_eventfd, shutdown_event);
+            epoll_ctl_add(recv_epoll, shutdown_eventfd, shutdown_event);
+            epoll_ctl_add(handshake_send_epoll, shutdown_eventfd, shutdown_event);
+            epoll_ctl_add(handshake_recv_epoll, shutdown_eventfd, shutdown_event);
         }
+
+        // Each socket needs its own readable and writable event.
+
         {
             epoll_event client_readable = { .events = EPOLLIN | EPOLLET, .data.u32 = EPOLL_EVENT_CLIENT_READABLE };
-            if (epoll_ctl(recv_epoll, EPOLL_CTL_ADD, client_socket, &client_readable) == -1) {
-                throw_linux("epoll_ctl");
-            }
-        }
-        {
-            epoll_event client_writable = { .events = EPOLLOUT | EPOLLET, .data.u32 = EPOLL_EVENT_CLIENT_WRITABLE };
-            if (epoll_ctl(send_epoll, EPOLL_CTL_ADD, client_socket, &client_writable) == -1) {
-                throw_linux("epoll_ctl");
-            }
+            epoll_ctl_add(recv_epoll, client_socket, client_readable);
         }
         {
             epoll_event handshake_readable = { .events = EPOLLIN | EPOLLET, .data.u32 = EPOLL_EVENT_HANDSHAKE_READABLE };
-            if (epoll_ctl(recv_epoll, EPOLL_CTL_ADD, handshake_socket, &handshake_readable) == -1) {
-                throw_linux("epoll_ctl");
-            }
+            epoll_ctl_add(handshake_recv_epoll, handshake_socket, handshake_readable);
+        }
+        {
+            epoll_event client_writable = { .events = EPOLLOUT | EPOLLET, .data.u32 = EPOLL_EVENT_CLIENT_WRITABLE };
+            epoll_ctl_add(send_epoll, client_socket, client_writable);
+        }
+        {
+            epoll_event handshake_writable = { .events = EPOLLOUT | EPOLLET, .data.u32 = EPOLL_EVENT_HANDSHAKE_WRITABLE };
+            epoll_ctl_add(handshake_send_epoll, handshake_socket, handshake_writable);
         }
     } catch (std::exception e) {
         cleanup();
@@ -251,26 +263,20 @@ Connection::Connection() {
 }
 
 void Connection::cleanup() noexcept {
-    if (shutdown_eventfd != -1) {
-        close(shutdown_eventfd);
-        shutdown_eventfd = -1;
-    }
-    if (recv_epoll != -1) {
-        close(recv_epoll);
-        recv_epoll = -1;
-    }
-    if (send_epoll != -1) {
-        close(send_epoll);
-        send_epoll = -1;
-    }
-    if (client_socket != -1) {
-        close(client_socket);
-        client_socket = -1;
-    }
-    if (handshake_socket == -1) {
-        close(handshake_socket);
-        handshake_socket = -1;
-    }
+    auto do_close = [](int &fd) {
+        if (fd != -1) {
+            close(fd);
+            fd = -1;
+        }
+    };
+
+    do_close(shutdown_eventfd);
+    do_close(recv_epoll);
+    do_close(send_epoll);
+    do_close(handshake_recv_epoll);
+    do_close(handshake_send_epoll);
+    do_close(client_socket);
+    do_close(handshake_socket);
 }
 
 Connection::~Connection() {
