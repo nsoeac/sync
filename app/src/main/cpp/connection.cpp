@@ -172,12 +172,13 @@ void Connection::thread_function() {
         case EPOLL_EVENT_CLIENT_READABLE: {
             print_debug("Received on client socket");
             std::vector<std::byte> packet = read_client_packet();
+            message_manager->receive(packet);
             break;
         }
         case EPOLL_EVENT_HANDSHAKE_READABLE: {
             print_debug("Received on handshake socket");
             std::vector<std::byte> packet = read_handshake_packet();
-            connect_client_socket();
+            message_manager->receive_handshake(packet);
             break;
         }
         default:
@@ -194,7 +195,7 @@ void Connection::stop() {
     }
 }
 
-Connection::Connection() {
+Connection::Connection(struct Message_Manager* message_manager): message_manager(message_manager) {
     auto do_epoll_create1 = [](int &epoll_instance) {
         if ((epoll_instance = epoll_create1(0)) == -1) {
             throw_linux("epoll_create");
@@ -318,6 +319,5 @@ void Connection::connect_to_client() {
 }
 
 uint16_t Connection::get_port() {
-    // TODO.
-    return 0;
+    throw std::runtime_error("Connection::get_port: Unimplemented");
 }

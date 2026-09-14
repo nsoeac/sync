@@ -8,7 +8,8 @@
 #include "utility.hpp"
 
 Application::Application(JNIEnv *env, jobject sync_application_, jobject application_) :
-    message_manager(this, &connection) {
+    message_manager(this, &connection),
+    connection(&message_manager) {
     java_vm = get_java_vm(env);
     sync_application = env->NewGlobalRef(sync_application_);
     application = env->NewGlobalRef(application_);
@@ -176,7 +177,7 @@ struct Video_Frame_Handler {
         print_debug("Video Frame Handler got a config frame with %zu bytes", buffer.size());
         Video_Frame video_frame = create_video_frame(std::move(buffer));
 
-        sync->message_manager.send_application_data(std::move(video_frame.message_buffer));
+        sync->message_manager.send(std::move(video_frame.message_buffer));
 
         last_config_frame = std::move(video_frame);
     }
@@ -184,7 +185,7 @@ struct Video_Frame_Handler {
     void handle_video_frame(std::vector<std::byte> &&buffer) {
         print_debug("Video Frame Handler got a video frame with %zu bytes", buffer.size());
         Video_Frame video_frame = create_video_frame(std::move(buffer));
-        sync->message_manager.send_application_data(std::move(video_frame.message_buffer));
+        sync->message_manager.send(std::move(video_frame.message_buffer));
     }
 };
 

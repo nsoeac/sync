@@ -17,7 +17,7 @@
 #include <cassert>
 
 struct Connection {
-    Connection();
+    Connection(struct Message_Manager* message_manager);
     ~Connection();
     void start(Connection_Settings connection_settings);
     void send(std::span<const std::byte> packet_buffer);
@@ -31,6 +31,7 @@ struct Connection {
     bool connected = false;
     bool is_server = false;
 private:
+    struct Message_Manager* message_manager = nullptr;
     static constexpr addrinfo handshake_hints = { .ai_family = AF_INET, .ai_socktype = SOCK_DGRAM, .ai_protocol = IPPROTO_UDP, .ai_flags = AI_PASSIVE };
     static constexpr addrinfo client_hints = { .ai_family = AF_INET, .ai_socktype = SOCK_DGRAM, .ai_protocol = IPPROTO_UDP };
 
@@ -59,7 +60,6 @@ private:
     void cleanup() noexcept;
     sockaddr client_address = {};
     void thread_function();
-    void connect_client_socket();
     [[nodiscard]] std::vector<std::byte> read_handshake_packet();
     [[nodiscard]] std::vector<std::byte> read_client_packet();
 };

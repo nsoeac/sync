@@ -1,7 +1,5 @@
 #pragma once
 
-#include "sync.hpp"
-
 #include "types.hpp"
 
 #include <span>

@@ -1,5 +1,7 @@
 #include "message_manager.hpp"
 
+#include "sync.hpp"
+
 Outbound_Message::Outbound_Message(uint64_t message_index, MESSAGE_TYPE message_type, MESSAGE_FLAGS message_flags) :
     Message_Info(message_index, message_type, message_flags) {
     packet_count = 1;
