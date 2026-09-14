@@ -53,6 +53,9 @@ std::vector<std::byte> Outbound_Message::get_packet(uint64_t packet_index) {
     size_t byte_count = read_end - read_start;
 
     writer.put(payload.data() + read_start, byte_count);
+    buffer.resize(writer.position());
+
+    print_debug("Outbound_Message::get_packet: packet_index: %llu -> %zu bytes", packet_index, buffer.size());
 
     return buffer;
 }
@@ -148,7 +151,7 @@ void Message_Manager::send_handshake() {
     reset();
 
     Outbound_Message outbound_message(get_next_message_index(), MESSAGE_TYPE_HANDSHAKE, {});
-    connection->send(outbound_message.get_packet(0));
+    connection->send_handshake(outbound_message.get_packet(0));
     outbound_messages.push_back(std::move(outbound_message));
 }
 
@@ -189,7 +192,7 @@ void Message_Manager::receive_handshake(std::span<const std::byte> packet_buffer
             payload.resize(writer.position());
             Outbound_Message outbound_message(get_next_message_index(), MESSAGE_TYPE_HANDSHAKE, MESSAGE_FLAG_RESPONSE, std::move(payload));
             std::vector<std::byte> outbound_packet_buffer = outbound_message.get_packet(0);
-            connection->send(outbound_packet_buffer);
+            connection->send_handshake(outbound_packet_buffer);
             inbound_indices.handle(header.message_index);
         } else {
             throw std::runtime_error("Message_Manager::receive_handshake: Unexpected handshake message on client");

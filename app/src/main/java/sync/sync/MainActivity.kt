@@ -50,6 +50,10 @@ class MainActivity : ComponentActivity() {
         bindProjectionService()
 
         permissionsStatus.value = permissions.all { checkSelfPermission(it) == PERMISSION_GRANTED }
+        if (permissionsStatus.value) {
+            application.initialiseNativeResources()
+        }
+
         val encoderConfig = getEncoderConfig()
 
         enableEdgeToEdge()
@@ -115,6 +119,10 @@ class MainActivity : ComponentActivity() {
 
     fun permissionCallback() {
         permissionsStatus.value = permissions.all { checkSelfPermission(it) == PERMISSION_GRANTED }
+
+        if (permissionsStatus.value) {
+            application.initialiseNativeResources()
+        }
     }
 
     fun captureCallback(result: ActivityResult) {
