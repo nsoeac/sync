@@ -230,35 +230,15 @@ void Message_Manager::receive(std::span<const std::byte> packet_buffer) {
     reader.get(&header, sizeof(decltype(header)));
 
     switch (header.message_type) {
-    case MESSAGE_TYPE_HANDSHAKE: {
-        if (!(header.message_flags & MESSAGE_FLAG_RESPONSE)) {
-            throw std::runtime_error("Message_Manager::receive: This is a client so expecting a handshake message to also be a response");
-        }
-
-        auto it = std::ranges::find(outbound_messages, MESSAGE_TYPE_HANDSHAKE, [](const auto &m) { return m.message_type; });
-        if (it != outbound_messages.end()) {
-            outbound_messages.erase(it);
-
-            uint16_t port = reader.get<uint16_t>();
-            connection->connect_to_server(port);
-
-            // Send the server a 'CLIENT_READY' message on the port it provided so it can send any initial info.
-
-            Outbound_Message outbound_message(get_next_message_index(), MESSAGE_TYPE_CLIENT_READY, {});
-            std::vector<std::byte> outbound_packet_buffer = outbound_message.get_packet(0);
-            connection->send(outbound_packet_buffer);
-            outbound_indices.handle(outbound_message.message_index);
-        } else {
-            throw std::runtime_error("Message_Manager::receive: Server sent port to client socket");
-        }
-
-        break;
-    }
+    case MESSAGE_TYPE_HANDSHAKE:
+        throw std::runtime_error("Message_Manager::receive: Handshake messages should only be on the handshake socket");
     case MESSAGE_TYPE_CLIENT_READY:
         if (connection->is_server) {
             if (client_ready_received) {
                 throw std::runtime_error("Message_Manager::receive: Multiple CLIENT_READY messages received");
             }
+
+            print_info("Client ready received");
 
             client_ready_received = true;
             application->on_connect();

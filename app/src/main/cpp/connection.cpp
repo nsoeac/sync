@@ -104,17 +104,18 @@ void Connection::start(Connection_Settings connection_settings) {
 [[nodiscard]] std::vector<std::byte> Connection::read_client_packet() {
     std::vector<std::byte> buffer(PACKET_SIZE);
     while (true) {
-        int bytes_read = recv(client_socket, buffer.data() + buffer.size(), PACKET_SIZE - buffer.size(), 0);
+        int bytes_read = recv(client_socket, buffer.data(), buffer.size(), 0);
         if (bytes_read > 0) {
             print_debug("Received %d bytes from packet for client socket", bytes_read);
             buffer.resize(bytes_read);
         } else if (bytes_read == 0) {
+            print_debug("Received 0 bytes on client socket");
             goto FINISHED;
         } else if (bytes_read == -1) {
             switch (errno) {
             case EAGAIN:
+                print_debug("Nothing to receive on client socket");
                 goto FINISHED;
-                break;
             default:
                 throw_linux("recv");
             }
@@ -325,7 +326,7 @@ void Connection::connect_to_client() {
         throw_linux("inet_ntop");
     }
 
-    local_port = ntohs(sockname.sin_port);
+    local_port = sockname.sin_port;
     print_debug("Client socket local address is %s:%hu", sockname_string.data(), local_port);
 }
 
