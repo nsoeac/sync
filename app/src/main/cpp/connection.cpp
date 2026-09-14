@@ -83,6 +83,8 @@ void Connection::start(Connection_Settings connection_settings) {
         started = true;
     }
     port = connection_settings.port;
+    is_server = connection_settings.server;
+    assert(is_server);
     thread = std::thread(&Connection::thread_function, this);
 }
 
