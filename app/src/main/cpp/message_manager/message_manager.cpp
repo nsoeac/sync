@@ -192,10 +192,28 @@ void Message_Manager::receive_handshake(std::span<const std::byte> packet_buffer
             payload.resize(writer.position());
             Outbound_Message outbound_message(get_next_message_index(), MESSAGE_TYPE_HANDSHAKE, MESSAGE_FLAG_RESPONSE, std::move(payload));
             std::vector<std::byte> outbound_packet_buffer = outbound_message.get_packet(0);
-            connection->send(outbound_packet_buffer);
+            connection->send_handshake(outbound_packet_buffer); // The client still doesn't know what the port to use is so it'll be listening on the handshake port.
             inbound_indices.handle(header.message_index);
         } else {
-            throw std::runtime_error("Message_Manager::receive_handshake: Unexpected handshake message on client");
+            if (!(header.message_flags & MESSAGE_FLAG_RESPONSE)) {
+                throw std::runtime_error("Message_Manager::receive: This is a client so expecting a handshake message to also be a response");
+            }
+
+            auto it = std::ranges::find(outbound_messages, MESSAGE_TYPE_HANDSHAKE, [](const auto &m) { return m.message_type; });
+            if (it == outbound_messages.end()) {
+                throw std::runtime_error("Message_Manager::receive_handshake: Multiple handshake responses?"); // This should be impossible because the flag routes subsequent packets to the client receive function?
+            }
+            outbound_messages.erase(it);
+
+            uint16_t port = reader.get<uint16_t>();
+            connection->connect_to_server(port);
+
+            // Send the server a 'CLIENT_READY' message on the port it provided so it can send any initial info.
+
+            Outbound_Message outbound_message(get_next_message_index(), MESSAGE_TYPE_CLIENT_READY, {});
+            std::vector<std::byte> outbound_packet_buffer = outbound_message.get_packet(0);
+            connection->send(outbound_packet_buffer);
+            outbound_indices.handle(outbound_message.message_index);
         }
 
         break;

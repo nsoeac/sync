@@ -15,6 +15,8 @@ void Connection::send_handshake(std::span<const std::byte> packet_buffer) {
         throw std::runtime_error("Connection::send_handshake: Socket not initialised");
     }
 
+    print_info("Sending %zu bytes on handshake socket", packet_buffer.size());
+
     while (true) {
         epoll_event event = {};
         if (epoll_wait(handshake_send_epoll, &event, 1, -1) == -1) {
@@ -56,6 +58,8 @@ void Connection::send(std::span<const std::byte> packet_buffer) {
         print_warn("Connection::send: Socket has not been initialised yet; dropping payload of %zu bytes", packet_buffer.size());
         return;
     }
+
+    print_info("Sending %zu bytes on client socket", packet_buffer.size());
 
     std::scoped_lock lock(send_mutex);
     while (true) {
@@ -296,7 +300,7 @@ void Connection::connect_to_server(uint16_t server_port) {
 void Connection::connect_to_client() {
     assert(is_server);
 
-    print_debug("Connecting client socket");
+    print_debug("Connecting client socket to client remote address");
 
     if (::connect(client_socket, &client_address, sizeof(client_address)) == -1) {
         throw_linux("connect");
