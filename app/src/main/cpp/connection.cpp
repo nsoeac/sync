@@ -8,33 +8,35 @@
 
 #include "utility.hpp"
 
+// TODO: Make these call into one function.
+
 void Connection::send_handshake(std::span<const std::byte> packet_buffer) {
     if (handshake_socket == -1) {
-        throw std::runtime_error("Handshake socket has not been initialised yet");
+        throw std::runtime_error("Connection::send_handshake: Socket not initialised");
     }
 
     while (true) {
         epoll_event event = {};
-        if (epoll_wait(send_epoll, &event, 1, -1) == -1) {
+        if (epoll_wait(handshake_send_epoll, &event, 1, -1) == -1) {
             throw_linux("epoll_wait");
         }
         switch (event.data.u32) {
         case EPOLL_EVENT_SHUTDOWN:
-            print_debug("Shutdown event received while writing");
+            print_debug("Connection::send_handshake: Shutdown received");
             goto FINISHED;
-        case EPOLL_EVENT_CLIENT_WRITABLE: {
-            size_t bytes_written = write(client_socket, packet_buffer.data(), packet_buffer.size());
+        case EPOLL_EVENT_HANDSHAKE_WRITABLE: {
+            size_t bytes_written = write(handshake_socket, packet_buffer.data(), packet_buffer.size());
             if (bytes_written == -1) {
                 throw_linux("write");
             } else if (bytes_written < packet_buffer.size()) {
-                throw std::runtime_error(std::format("Expected to write {} bytes but wrote {} instead", packet_buffer.size(), bytes_written));
+                throw std::runtime_error(std::format("Connection::send_handshake: Expected to write {} bytes but wrote {} instead", packet_buffer.size(), bytes_written));
             } else if (bytes_written > packet_buffer.size()) {
-                throw std::runtime_error(std::format("Unidentified return value from write: {}", bytes_written));
+                throw std::runtime_error(std::format("Connection::send_handshake: Unidentified return value from write: {}", bytes_written));
             }
             goto FINISHED;
         }
         default:
-            throw std::runtime_error(std::format("Unexpected epoll event user data: {}", event.data.u32));
+            throw std::runtime_error(std::format("Connection::send_handshake: Unexpected epoll event user data: {}", event.data.u32));
         }
     }
 FINISHED:;
@@ -42,33 +44,33 @@ FINISHED:;
 
 void Connection::send(std::span<const std::byte> packet_buffer) {
     if (client_socket == -1) {
-        print_warn("Client socket has not been initialised yet; dropping payload of %zu bytes", packet_buffer.size());
+        print_warn("Connection::send: Socket has not been initialised yet; dropping payload of %zu bytes", packet_buffer.size());
         return;
     }
 
     std::scoped_lock lock(send_mutex);
     while (true) {
         epoll_event event = {};
-        if (epoll_wait(send_epoll, &event, 1, -1) == -1) {
+        if (epoll_wait(client_send_epoll, &event, 1, -1) == -1) {
             throw_linux("epoll_wait");
         }
         switch (event.data.u32) {
         case EPOLL_EVENT_SHUTDOWN:
-            print_debug("Shutdown event received while writing");
+            print_debug("Connection::send: Shutdown received");
             goto FINISHED;
         case EPOLL_EVENT_CLIENT_WRITABLE: {
             size_t bytes_written = write(client_socket, packet_buffer.data(), packet_buffer.size());
             if (bytes_written == -1) {
                 throw_linux("write");
             } else if (bytes_written < packet_buffer.size()) {
-                throw std::runtime_error(std::format("Expected to write {} bytes but wrote {} instead", packet_buffer.size(), bytes_written));
+                throw std::runtime_error(std::format("Connection::send: Expected to write {} bytes but wrote {} instead", packet_buffer.size(), bytes_written));
             } else if (bytes_written > packet_buffer.size()) {
-                throw std::runtime_error(std::format("Unidentified return value from write: {}", bytes_written));
+                throw std::runtime_error(std::format("Connection::send: Unidentified return value from write: {}", bytes_written));
             }
             goto FINISHED;
         }
         default:
-            throw std::runtime_error(std::format("Unexpected epoll event user data: {}", event.data.u32));
+            throw std::runtime_error(std::format("Connection::send_handshake: Unexpected epoll event user data: {}", event.data.u32));
         }
     }
 FINISHED:;
@@ -266,8 +268,7 @@ void Connection::cleanup() noexcept {
 
     do_close(shutdown_eventfd);
     do_close(recv_epoll);
-    do_close(send_epoll);
-    do_close(handshake_recv_epoll);
+    do_close(client_send_epoll);
     do_close(handshake_send_epoll);
     do_close(client_socket);
     do_close(handshake_socket);
