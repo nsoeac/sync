@@ -30,6 +30,8 @@ struct Frame_Manager {
     uint64_t get_next_frame_index();
     Frame_Manager(struct Application *sync);
     Video_Frame create_video_frame(const std::vector <std::byte> &payload);
+    bool has_config_and_video_frame() const;
+    void send_config_and_video_frames();
     void handle_config_frame(std::vector<std::byte> &&buffer);
     void handle_video_frame(std::vector<std::byte> &&buffer);
 };

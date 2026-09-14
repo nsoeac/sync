@@ -1,6 +1,7 @@
 #pragma once
 
 #include "connection.hpp"
+#include "frame_manager.hpp"
 
 #include "message_manager/message_manager.hpp"
 #include "message_manager/concepts.hpp"
@@ -24,6 +25,7 @@ struct Application {
     JNIEnv *thread_env = nullptr;
 
     Connection connection;
+    Frame_Manager frame_manager;
 
     Application(JNIEnv *env, jobject sync_application_, jobject application_);
     ~Application();

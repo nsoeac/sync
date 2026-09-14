@@ -63,3 +63,15 @@ void Frame_Manager::handle_video_frame(std::vector <std::byte> &&buffer) {
         sync->message_manager.send(std::move(frame.message_buffer));
     }
 }
+
+bool Frame_Manager::has_config_and_video_frame() const {
+    return !last_config_frame_buffer.empty() && !last_video_frame_buffer.empty();
+}
+
+void Frame_Manager::send_config_and_video_frames() {
+    assert(sync->connection.connected);
+    Video_Frame config_frame = create_video_frame(last_config_frame_buffer);
+    sync->message_manager.send(std::move(config_frame.message_buffer));
+    Video_Frame video_frame = create_video_frame(last_video_frame_buffer);
+    sync->message_manager.send(std::move(video_frame.message_buffer));
+}

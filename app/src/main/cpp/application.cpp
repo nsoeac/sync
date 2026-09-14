@@ -10,7 +10,8 @@
 
 Application::Application(JNIEnv *env, jobject sync_application_, jobject application_) :
     message_manager(this, &connection),
-    connection(&message_manager) {
+    connection(&message_manager),
+    frame_manager(this) {
     java_vm = get_java_vm(env);
     sync_application = env->NewGlobalRef(sync_application_);
     application = env->NewGlobalRef(application_);
@@ -141,16 +142,16 @@ extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_allocateObjects
     env->SetLongField(sync_application, video_frame_handler_pointer_field_id, reinterpret_cast<jlong>(video_frame_handler));
 }
 
-Frame_Manager *get_video_frame_handler(JNIEnv *env, jobject sync_application) {
+Application *get_native_application(JNIEnv *env, jobject sync_application) {
     jclass sync_application_class = env->GetObjectClass(sync_application);
-    jfieldID video_frame_handler_pointer_field_id = env->GetFieldID(sync_application_class, "videoFrameHandlerPointer", "J");
-    Frame_Manager *frame_manager = reinterpret_cast<Frame_Manager *>(env->GetLongField(sync_application, video_frame_handler_pointer_field_id));
+    jfieldID application_pointer_field_id = env->GetFieldID(sync_application_class, "syncNativePointer", "J");
+    Application *sync = reinterpret_cast<Application *>(env->GetLongField(sync_application, application_pointer_field_id));
 
-    if (frame_manager == nullptr) {
-        throw std::runtime_error("frame_manager is nullptr");
+    if (sync == nullptr) {
+        throw std::runtime_error("sync is nullptr");
     }
 
-    return frame_manager;
+    return sync;
 }
 
 void Application::handle_payload(std::span<const std::byte> message_payload) {
@@ -159,8 +160,8 @@ void Application::handle_payload(std::span<const std::byte> message_payload) {
 }
 
 void Application::on_connect() {
-    throw std::runtime_error("Application::on_connect: Unimplemented");
-    // TODO: Send parameter sets and a frame.
+    assert(connection.connected);
+
 }
 
 // TODO: There should be some intermediate object that handles keeping the config frames and resending them when there's a disconnect.
@@ -170,9 +171,9 @@ extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_handleConfigFra
 
     std::byte *buffer = (std::byte *) env->GetDirectBufferAddress(byte_buffer);
 
-    Frame_Manager *fm = get_video_frame_handler(env, sync_application);
+    Application *sync = get_native_application(env, sync_application);
     std::vector<std::byte> bytes = { buffer, buffer + size };
-    fm->handle_config_frame(std::move(bytes));
+    sync->frame_manager.handle_config_frame(std::move(bytes));
 }
 
 extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_handleVideoFrame(JNIEnv *env, jobject sync_application, jobject byte_buffer, jint size) {
@@ -180,7 +181,7 @@ extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_handleVideoFram
 
     std::byte *buffer = (std::byte *) env->GetDirectBufferAddress(byte_buffer);
 
-    Frame_Manager *fm = get_video_frame_handler(env, sync_application);
+    Application *sync = get_native_application(env, sync_application);
     std::vector<std::byte> bytes = { buffer, buffer + size };
-    fm->handle_video_frame(std::move(bytes));
+    sync->frame_manager.handle_video_frame(std::move(bytes));
 }
