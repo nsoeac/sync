@@ -45,10 +45,9 @@ private:
     std::mutex send_mutex;
 
     int shutdown_eventfd = -1;
-    int handshake_recv_epoll = -1;
-    int handshake_send_epoll = -1;
     int recv_epoll = -1;
-    int send_epoll = -1;
+    int client_send_epoll = -1;
+    int handshake_send_epoll = -1;
 
     std::thread thread;
     int handshake_socket = -1;

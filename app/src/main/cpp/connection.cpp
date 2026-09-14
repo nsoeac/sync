@@ -222,8 +222,7 @@ Connection::Connection() {
         }
 
         do_epoll_create1(recv_epoll);
-        do_epoll_create1(send_epoll);
-        do_epoll_create1(handshake_recv_epoll);
+        do_epoll_create1(client_send_epoll);
         do_epoll_create1(handshake_send_epoll);
 
         print_debug("Registering synchronisation objects");
@@ -232,25 +231,20 @@ Connection::Connection() {
 
         {
             epoll_event shutdown_event = { .data.u32 = EPOLL_EVENT_SHUTDOWN };
-            epoll_ctl_add(send_epoll, shutdown_eventfd, shutdown_event);
             epoll_ctl_add(recv_epoll, shutdown_eventfd, shutdown_event);
+            epoll_ctl_add(client_send_epoll, shutdown_eventfd, shutdown_event);
             epoll_ctl_add(handshake_send_epoll, shutdown_eventfd, shutdown_event);
-            epoll_ctl_add(handshake_recv_epoll, shutdown_eventfd, shutdown_event);
         }
-
-        // Each socket needs its own readable and writable event.
 
         {
             epoll_event client_readable = { .events = EPOLLIN | EPOLLET, .data.u32 = EPOLL_EVENT_CLIENT_READABLE };
-            epoll_ctl_add(recv_epoll, client_socket, client_readable);
-        }
-        {
             epoll_event handshake_readable = { .events = EPOLLIN | EPOLLET, .data.u32 = EPOLL_EVENT_HANDSHAKE_READABLE };
-            epoll_ctl_add(handshake_recv_epoll, handshake_socket, handshake_readable);
+            epoll_ctl_add(recv_epoll, client_socket, client_readable);
+            epoll_ctl_add(recv_epoll, handshake_socket, handshake_readable);
         }
         {
             epoll_event client_writable = { .events = EPOLLOUT | EPOLLET, .data.u32 = EPOLL_EVENT_CLIENT_WRITABLE };
-            epoll_ctl_add(send_epoll, client_socket, client_writable);
+            epoll_ctl_add(client_send_epoll, client_socket, client_writable);
         }
         {
             epoll_event handshake_writable = { .events = EPOLLOUT | EPOLLET, .data.u32 = EPOLL_EVENT_HANDSHAKE_WRITABLE };
