@@ -15,11 +15,16 @@ Frame_Header Video_Frame::header() const {
 }
 
 Video_Frame::Video_Frame(uint64_t frame_index, int64_t timestamp, const std::vector <std::byte> &payload) {
+    // TODO: Use a Writer.
+
     Frame_Header header(frame_index, timestamp);
     size_t message_buffer_size = sizeof(Frame_Header) + payload.size();
     message_buffer.resize(message_buffer_size);
     std::memcpy(message_buffer.data(), &header, sizeof(Frame_Header));
     std::ranges::copy(payload, message_buffer.begin() + sizeof(Frame_Header));
+}
+Video_Frame::operator bool() const {
+    return !message_buffer.empty();
 }
 
 uint64_t Frame_Manager::get_next_frame_index() {
@@ -30,24 +35,31 @@ uint64_t Frame_Manager::get_next_frame_index() {
 
 Frame_Manager::Frame_Manager(Application *sync) : sync(sync) {}
 
-Video_Frame Frame_Manager::create_video_frame(std::vector <std::byte> &&payload) {
+Video_Frame Frame_Manager::create_video_frame(const std::vector <std::byte> &payload) {
     auto time = std::chrono::high_resolution_clock::now().time_since_epoch();
     int64_t timestamp = std::chrono::duration_cast<std::chrono::nanoseconds>(time).count();
-    Video_Frame video_frame = Video_Frame(get_next_frame_index(), timestamp, std::move(payload));
+    Video_Frame video_frame = Video_Frame(get_next_frame_index(), timestamp, payload);
     return video_frame;
 }
 
 void Frame_Manager::handle_config_frame(std::vector <std::byte> &&buffer) {
     print_debug("Video Frame Handler got a config frame with %zu bytes", buffer.size());
-    Video_Frame video_frame = create_video_frame(std::move(buffer));
 
-    sync->message_manager.send(std::move(video_frame.message_buffer));
-
-    last_config_frame = std::move(video_frame);
+    std::scoped_lock lock(frame_mutex);
+    last_config_frame_buffer = std::move(buffer);
+    if (sync->connection.connected) {
+        Video_Frame frame = create_video_frame(last_config_frame_buffer);
+        sync->message_manager.send(std::move(frame.message_buffer));
+    }
 }
 
 void Frame_Manager::handle_video_frame(std::vector <std::byte> &&buffer) {
     print_debug("Video Frame Handler got a video frame with %zu bytes", buffer.size());
-    Video_Frame video_frame = create_video_frame(std::move(buffer));
-    sync->message_manager.send(std::move(video_frame.message_buffer));
+
+    std::scoped_lock lock(frame_mutex);
+    last_video_frame_buffer = std::move(buffer);
+    if (sync->connection.connected) {
+        Video_Frame frame = create_video_frame(last_video_frame_buffer);
+        sync->message_manager.send(std::move(frame.message_buffer));
+    }
 }
