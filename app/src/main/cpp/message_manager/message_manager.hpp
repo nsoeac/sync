@@ -6,103 +6,43 @@
 #include <vector>
 #include <format>
 #include <algorithm>
+#include <variant>
+#include <cassert>
 
-#ifndef PACKET_HANDLING_PLATFORM_WINDOWS
-#ifndef PACKET_HANDLING_PLATFORM_ANDROID
-#define PACKET_HANDLING_PLATFORM_NONE
-#endif
-#endif
-
-#ifdef PACKET_HANDLING_PLATFORM_WINDOWS
+#if defined(PACKET_HANDLING_PLATFORM_WINDOWS) || defined(PACKET_HANDLING_PLATFORM_ANDROID)
 struct Application;
 struct Connection;
 using Application_t = struct Application;
 using Connection_t = struct Connection;
-#endif
-
-#ifdef PACKET_HANDLING_PLATFORM_ANDROID
-struct Application;
-struct Connection;
-using Application_t = struct Application;
-using Connection_t = struct Connection;
-#endif
-
-#ifdef PACKET_HANDLING_PLATFORM_NONE
+#elif defined(PACKET_HANDLING_PLATFORM_NONE)
 struct Application_Example {
-    void handle_payload(std::span<const std::byte> message_payload);
-    void on_connect();
+    void handle_payload(std::span<const std::byte> message_payload) { std::ignore = message_payload; }
+    void on_connect() {}
 };
 
 struct Connection_Example {
     bool connected = false;
     bool is_server = false;
-    void start(Connection_Settings connection_settings);
-    void connect_to_server(uint16_t port);
-    void connect_to_client();
-    void send(std::span<const std::byte> packet_buffer);
-    void send_handshake(std::span<const std::byte> packet_buffer);
-    uint16_t get_port();
+    void start(Connection_Settings connection_settings) { std::ignore = connection_settings; }
+    void connect_to_server(uint16_t port) { std::ignore = port; }
+    void connect_to_client() {}
+    void send(std::span<const std::byte> packet_buffer) { std::ignore = packet_buffer; }
+    void send_handshake(std::span<const std::byte> packet_buffer) { std::ignore = packet_buffer; }
+    uint16_t get_port() { return 0; }
 };
 
 using Application_t = Application_Example;
 using Connection_t = Connection_Example;
+#else
+#error "Expected a packet handling platform define
 #endif
-
-#pragma region Utility
-struct Writer {
-private:
-    std::span<std::byte> buffer;
-    std::span<std::byte>::iterator head;
-public:
-    Writer(std::span<std::byte> buffer);
-    void put(void *data, size_t byte_count);
-    size_t remaining() const;
-    bool can_put(size_t byte_count) const;
-    size_t position() const;
-
-    template <typename T>
-    requires(std::is_arithmetic_v<T>)
-    void put(T arithmetic_value) {
-        if (!can_put(sizeof(T))) {
-            throw std::runtime_error(std::format("Writer::put: Can't put value {} ({} bytes) in buffer with {} bytes remaining", arithmetic_value, sizeof(T), remaining()));
-        }
-
-        std::memcpy(head.operator->(), &arithmetic_value, sizeof(T));
-        head += sizeof(T);
-    }
-};
-
-struct Reader {
-private:
-    std::span<const std::byte> buffer;
-    std::span<const std::byte>::iterator head;
-public:
-    Reader(std::span<const std::byte> buffer);
-    void get(void *data, size_t byte_count);
-    size_t position() const;
-    size_t remaining() const;
-    bool can_get(size_t byte_count) const;
-
-    template <typename T>
-    requires(std::is_arithmetic_v<T>)
-    T get() {
-        if (!can_get(sizeof(T))) {
-            throw std::runtime_error(std::format("Reader::get: Can't get {} in buffer with {} bytes remaining", sizeof(T), remaining()));
-        }
-
-        T value = 0;
-        std::memcpy(&value, head.operator->(), sizeof(T));
-        head += sizeof(T);
-        return value;
-    }
-};
-#pragma endregion
 
 enum MESSAGE_TYPE : uint32_t {
     MESSAGE_TYPE_HANDSHAKE = 1, // From the client to the server. The server responds with a port in the payload.
     MESSAGE_TYPE_CLIENT_READY = 2, // No response.
     MESSAGE_TYPE_APPLICATION_DATA = 3, // Responses are acknowledgements.
 };
+
 enum MESSAGE_FLAGS : uint32_t {
     MESSAGE_FLAG_RESPONSE = 0x1,
 };
@@ -175,3 +115,99 @@ struct Message_Manager {
     void receive(std::span<const std::byte> packet_buffer);
     void receive_handshake(std::span<const std::byte> packet_buffer);
 };
+
+#pragma region Formatters
+template <>
+struct std::formatter<MESSAGE_FLAGS> {
+    constexpr auto parse(auto &context) {
+        return context.begin();
+    }
+
+    auto format(MESSAGE_FLAGS message_flags, auto &context) const {
+        std::variant<std::string, std::string_view> variant = stringify(message_flags);
+        if (std::holds_alternative<std::string>(variant)) {
+            return std::format_to(context.out(), "{}", std::get<std::string>(variant));
+        } else {
+            assert(std::holds_alternative<std::string_view>(variant));
+            return std::format_to(context.out(), "{}", std::get<std::string_view>(variant));
+        }
+    }
+
+    static std::string_view stringify_single(MESSAGE_FLAGS individual_message_flag) {
+        assert(std::popcount(static_cast<std::underlying_type_t<decltype(individual_message_flag)>>(individual_message_flag)) == 1);
+        switch (individual_message_flag) {
+        case MESSAGE_FLAG_RESPONSE: return "Response";
+        default:
+            auto value = static_cast<std::underlying_type_t<decltype(individual_message_flag)>>(individual_message_flag);
+            throw std::runtime_error(std::format("Attempting to stringify unexpected message flag {}", value));
+        }
+    }
+
+    static std::variant<std::string, std::string_view> stringify(MESSAGE_FLAGS message_flags) {
+        int bits_set = std::popcount(static_cast<std::underlying_type_t<decltype(message_flags)>>(message_flags));
+        if (bits_set == 0) {
+            return std::string_view("None");
+        } else if (bits_set == 1) {
+            return stringify_single(message_flags);
+        } else {
+            std::string string;
+            for (unsigned bit_index = 0; bit_index < (sizeof(MESSAGE_FLAGS) * CHAR_BIT); bit_index++) {
+                std::underlying_type_t<MESSAGE_FLAGS> selector = 1 << bit_index;
+                if (static_cast<std::underlying_type_t<decltype(message_flags)>>(message_flags) & selector) {
+                    if (string.empty()) {
+                        string.append(stringify_single(static_cast<MESSAGE_FLAGS>(selector)));
+                    } else {
+                        string.append(", ").append(stringify_single(static_cast<MESSAGE_FLAGS>(selector)));
+                    }
+                }
+            }
+            return string;
+        }
+    }
+};
+
+template <>
+struct std::formatter<MESSAGE_TYPE> {
+    constexpr auto parse(auto &context) {
+        return context.begin();
+    }
+
+    auto format(MESSAGE_TYPE message_type, auto &context) const {
+        return std::format_to(context.out(), "{}", stringify(message_type));
+    }
+
+    static std::string_view stringify(MESSAGE_TYPE message_type) {
+        switch (message_type) {
+        case MESSAGE_TYPE_HANDSHAKE: return "Handshake";
+        case MESSAGE_TYPE_CLIENT_READY: return "Client Ready";
+        case MESSAGE_TYPE_APPLICATION_DATA: return "Application Data";
+        default: {
+            auto value = static_cast<std::underlying_type_t<decltype(message_type)>>(message_type);
+            throw std::runtime_error(std::format("Attempting to stringify unexpected message type {}", value));
+        }
+        }
+    }
+};
+
+template <>
+struct std::formatter<Message_Info> {
+    constexpr auto parse(auto &context) {
+        return context.begin();
+    }
+
+    auto format(const Message_Info &message_info, auto &context) const {
+        return std::format_to(context.out(), "{{ message_index: {}, message_type: {}, message_flags: {} }}", message_info.message_index, message_info.message_type, message_info.message_flags);
+    }
+};
+
+template <>
+struct std::formatter<Packet_Info> {
+    constexpr auto parse(auto &context) {
+        return context.begin();
+    }
+
+    auto format(const Packet_Info &packet_info, auto &context) const {
+        return std::format_to(context.out(), "{{ packet_index: {}, packet_count: {} }}", packet_info.packet_index, packet_info.packet_count);
+    }
+};
+#pragma endregion

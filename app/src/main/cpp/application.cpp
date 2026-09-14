@@ -244,7 +244,7 @@ extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_handleConfigFra
 }
 
 extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_handleVideoFrame(JNIEnv *env, jobject sync_application, jobject byte_buffer, jint size) {
-    print_info("Got %d video frame bytes", size);
+    // print_info("Got %d video frame bytes", size);
 
     std::byte *buffer = (std::byte *) env->GetDirectBufferAddress(byte_buffer);
 

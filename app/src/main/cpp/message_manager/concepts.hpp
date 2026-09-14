@@ -3,6 +3,7 @@
 #include "types.hpp"
 
 #include <span>
+#include <vector>
 
 template <typename T>
 concept Message_Manager_Type = requires(T message_manager, std::span<const std::byte> packet_buffer, std::vector<std::byte> application_data_buffer) {

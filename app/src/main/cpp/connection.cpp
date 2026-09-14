@@ -88,12 +88,11 @@ void Connection::start(Connection_Settings connection_settings) {
 
 [[nodiscard]] std::vector<std::byte> Connection::read_client_packet() {
     std::vector<std::byte> buffer(PACKET_SIZE);
-    buffer.resize(0);
     while (true) {
         int bytes_read = recv(client_socket, buffer.data() + buffer.size(), PACKET_SIZE - buffer.size(), 0);
         if (bytes_read > 0) {
             print_debug("Received %d bytes from packet for client socket", bytes_read);
-            buffer.resize(buffer.size() + bytes_read);
+            buffer.resize(bytes_read);
         } else if (bytes_read == 0) {
             goto FINISHED;
         } else if (bytes_read == -1) {
@@ -116,12 +115,11 @@ FINISHED:
 [[nodiscard]] std::vector<std::byte> Connection::read_handshake_packet() {
     socklen_t source_address_size = sizeof(client_address);
     std::vector<std::byte> buffer(PACKET_SIZE);
-    buffer.resize(0);
     while (true) {
         int bytes_read = recvfrom(handshake_socket, buffer.data(), buffer.size(), 0, &client_address, &source_address_size);
         if (bytes_read > 0) {
             print_debug("Received %d bytes from packet for handshake socket", bytes_read);
-            buffer.resize(buffer.size() + bytes_read);
+            buffer.resize(bytes_read);
         } else if (bytes_read == 0) {
             goto FINISHED;
         } else if (bytes_read == -1) {
