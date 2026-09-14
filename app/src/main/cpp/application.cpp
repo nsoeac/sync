@@ -1,11 +1,12 @@
 #include "application.hpp"
 
+#include "connection.hpp"
+#include "utility.hpp"
+#include "frame_manager.hpp"
+
 #include <thread>
 #include <format>
 #include <chrono>
-
-#include "connection.hpp"
-#include "utility.hpp"
 
 Application::Application(JNIEnv *env, jobject sync_application_, jobject application_) :
     message_manager(this, &connection),
@@ -118,77 +119,6 @@ void Application::stop() {
     print_debug("Thread joined");
 }
 
-struct Frame_Header {
-    uint64_t frame_index = 0;
-    int64_t timestamp = 0;
-
-    Frame_Header() = default;
-
-    Frame_Header(uint64_t frame_index, int64_t timestamp) :
-        frame_index(frame_index),
-        timestamp(timestamp) {}
-};
-
-struct Video_Frame {
-    std::vector<std::byte> message_buffer;
-
-    Frame_Header header() const {
-        if (message_buffer.size() < sizeof(Frame_Header)) {
-            throw std::runtime_error("Can't get Frame_Header from a message_buffer that's smaller than it");
-        }
-
-        Frame_Header header;
-        std::memcpy(&header, message_buffer.data(), sizeof(Frame_Header));
-        return header;
-    }
-
-    Video_Frame(uint64_t frame_index, int64_t timestamp, const std::vector<std::byte> &payload) {
-        Frame_Header header(frame_index, timestamp);
-        size_t message_buffer_size = sizeof(Frame_Header) + payload.size();
-        message_buffer.resize(message_buffer_size);
-        std::memcpy(message_buffer.data(), &header, sizeof(Frame_Header));
-        std::ranges::copy(payload, message_buffer.begin() + sizeof(Frame_Header));
-    }
-
-    Video_Frame() = default;
-};
-
-struct Video_Frame_Handler {
-    Application *sync = nullptr;
-    uint64_t next_frame_index = 0;
-    Video_Frame last_config_frame;
-
-    uint64_t get_next_frame_index() {
-        uint64_t frame_index = next_frame_index;
-        next_frame_index++;
-        return frame_index;
-    }
-
-    Video_Frame_Handler(Application *sync) : sync(sync) {}
-
-    Video_Frame create_video_frame(std::vector<std::byte> &&payload) {
-        auto time = std::chrono::high_resolution_clock::now().time_since_epoch();
-        int64_t timestamp = std::chrono::duration_cast<std::chrono::nanoseconds>(time).count();
-        Video_Frame video_frame = Video_Frame(get_next_frame_index(), timestamp, std::move(payload));
-        return video_frame;
-    }
-
-    void handle_config_frame(std::vector<std::byte> &&buffer) {
-        print_debug("Video Frame Handler got a config frame with %zu bytes", buffer.size());
-        Video_Frame video_frame = create_video_frame(std::move(buffer));
-
-        sync->message_manager.send(std::move(video_frame.message_buffer));
-
-        last_config_frame = std::move(video_frame);
-    }
-
-    void handle_video_frame(std::vector<std::byte> &&buffer) {
-        print_debug("Video Frame Handler got a video frame with %zu bytes", buffer.size());
-        Video_Frame video_frame = create_video_frame(std::move(buffer));
-        sync->message_manager.send(std::move(video_frame.message_buffer));
-    }
-};
-
 // TODO: Repurpose this when making the first call into managed code.
 extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_callIntoManagedCode(JNIEnv *env, jobject wrapper) {
     auto object_class = env->GetObjectClass(wrapper);
@@ -203,7 +133,7 @@ extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_allocateObjects
     jfieldID application_field = env->GetFieldID(sync_application_class, "application", "Landroid/app/Application;");
     jobject application = env->GetObjectField(sync_application, application_field);
     Application *sync = new Application(env, sync_application, application);
-    Video_Frame_Handler *video_frame_handler = new Video_Frame_Handler(sync);
+    Frame_Manager *video_frame_handler = new Frame_Manager(sync);
 
     jfieldID sync_native_pointer_field_id = env->GetFieldID(sync_application_class, "syncNativePointer", "J");
     env->SetLongField(sync_application, sync_native_pointer_field_id, reinterpret_cast<jlong>(sync));
@@ -211,23 +141,25 @@ extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_allocateObjects
     env->SetLongField(sync_application, video_frame_handler_pointer_field_id, reinterpret_cast<jlong>(video_frame_handler));
 }
 
-Video_Frame_Handler *get_video_frame_handler(JNIEnv *env, jobject sync_application) {
+Frame_Manager *get_video_frame_handler(JNIEnv *env, jobject sync_application) {
     jclass sync_application_class = env->GetObjectClass(sync_application);
     jfieldID video_frame_handler_pointer_field_id = env->GetFieldID(sync_application_class, "videoFrameHandlerPointer", "J");
-    Video_Frame_Handler *video_frame_handler = reinterpret_cast<Video_Frame_Handler *>(env->GetLongField(sync_application, video_frame_handler_pointer_field_id));
+    Frame_Manager *frame_manager = reinterpret_cast<Frame_Manager *>(env->GetLongField(sync_application, video_frame_handler_pointer_field_id));
 
-    if (video_frame_handler == nullptr) {
-        throw std::runtime_error("video_frame_handler is nullptr");
+    if (frame_manager == nullptr) {
+        throw std::runtime_error("frame_manager is nullptr");
     }
 
-    return video_frame_handler;
+    return frame_manager;
 }
 
 void Application::handle_payload(std::span<const std::byte> message_payload) {
+    throw std::runtime_error("Application::handle_payload: Unimplemented");
     // TODO.
 }
 
 void Application::on_connect() {
+    throw std::runtime_error("Application::on_connect: Unimplemented");
     // TODO: Send parameter sets and a frame.
 }
 
@@ -238,9 +170,9 @@ extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_handleConfigFra
 
     std::byte *buffer = (std::byte *) env->GetDirectBufferAddress(byte_buffer);
 
-    Video_Frame_Handler *vfh = get_video_frame_handler(env, sync_application);
+    Frame_Manager *fm = get_video_frame_handler(env, sync_application);
     std::vector<std::byte> bytes = { buffer, buffer + size };
-    vfh->handle_config_frame(std::move(bytes));
+    fm->handle_config_frame(std::move(bytes));
 }
 
 extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_handleVideoFrame(JNIEnv *env, jobject sync_application, jobject byte_buffer, jint size) {
@@ -248,7 +180,7 @@ extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_handleVideoFram
 
     std::byte *buffer = (std::byte *) env->GetDirectBufferAddress(byte_buffer);
 
-    Video_Frame_Handler *vfh = get_video_frame_handler(env, sync_application);
+    Frame_Manager *fm = get_video_frame_handler(env, sync_application);
     std::vector<std::byte> bytes = { buffer, buffer + size };
-    vfh->handle_video_frame(std::move(bytes));
+    fm->handle_video_frame(std::move(bytes));
 }

@@ -6,6 +6,7 @@ add_library(${CMAKE_PROJECT_NAME} SHARED
   application.cpp
   utility.cpp
   connection.cpp
+  frame_manager.cpp
 )
 target_link_libraries(${CMAKE_PROJECT_NAME}
   android
