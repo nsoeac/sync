@@ -16,7 +16,7 @@ Outbound_Message::Outbound_Message(uint64_t message_index, MESSAGE_TYPE message_
 Outbound_Message::Outbound_Message(uint64_t message_index, MESSAGE_TYPE message_type, MESSAGE_FLAGS message_flags, std::vector<std::byte> &&payload) :
     Message_Info(message_index, message_type, message_flags),
     payload(std::move(payload)) {
-    if (payload.size() == 0) {
+    if (this->payload.size() == 0) {
         throw std::runtime_error("Outbound_Message::Outbound_Message: Payload size should not be zero");
     }
 
