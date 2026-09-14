@@ -25,9 +25,18 @@ void Connection::send_handshake(std::span<const std::byte> packet_buffer) {
             print_debug("Connection::send_handshake: Shutdown received");
             goto FINISHED;
         case EPOLL_EVENT_HANDSHAKE_WRITABLE: {
-            size_t bytes_written = write(handshake_socket, packet_buffer.data(), packet_buffer.size());
+            size_t bytes_written = 0;
+            if (connected) {
+                bytes_written = sendto(handshake_socket, packet_buffer.data(), packet_buffer.size(), 0, &client_address, sizeof(client_address));
+            } else {
+                bytes_written = write(handshake_socket, packet_buffer.data(), packet_buffer.size());
+            }
             if (bytes_written == -1) {
-                throw_linux("write");
+                if (connected) {
+                    throw_linux("sendto");
+                } else {
+                    throw_linux("write");
+                }
             } else if (bytes_written < packet_buffer.size()) {
                 throw std::runtime_error(std::format("Connection::send_handshake: Expected to write {} bytes but wrote {} instead", packet_buffer.size(), bytes_written));
             } else if (bytes_written > packet_buffer.size()) {
@@ -195,7 +204,7 @@ void Connection::stop() {
     }
 }
 
-Connection::Connection(struct Message_Manager* message_manager): message_manager(message_manager) {
+Connection::Connection(struct Message_Manager *message_manager) : message_manager(message_manager) {
     auto do_epoll_create1 = [](int &epoll_instance) {
         if ((epoll_instance = epoll_create1(0)) == -1) {
             throw_linux("epoll_create");
@@ -293,6 +302,8 @@ void Connection::connect_to_client() {
         throw_linux("connect");
     }
 
+    connected = true;
+
     print_debug("Getting client socket local address");
 
     sockaddr_in sockname = {};
@@ -310,14 +321,10 @@ void Connection::connect_to_client() {
         throw_linux("inet_ntop");
     }
 
-    uint16_t local_port = ntohs(sockname.sin_port);
-    print_debug("Client socket local address is %s:%hu; sending port to client", sockname_string.data(), local_port);
-
-    if (sendto(handshake_socket, &local_port, sizeof(local_port), 0, &client_address, sizeof(client_address)) == -1) {
-        throw_linux("send");
-    }
+    local_port = ntohs(sockname.sin_port);
+    print_debug("Client socket local address is %s:%hu", sockname_string.data(), local_port);
 }
 
 uint16_t Connection::get_port() {
-    throw std::runtime_error("Connection::get_port: Unimplemented");
+    return local_port;
 }

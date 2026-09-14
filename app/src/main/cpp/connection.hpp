@@ -53,6 +53,7 @@ private:
     std::thread thread;
     int handshake_socket = -1;
     int client_socket = -1;
+    uint16_t local_port = 0;
 
     bool started = false;
     std::string port;
