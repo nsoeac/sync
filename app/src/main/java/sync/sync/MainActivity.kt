@@ -41,9 +41,17 @@ class MainActivity : ComponentActivity() {
     val captureStatus = MutableStateFlow(false)
     val captureLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result -> captureCallback(result) }
     lateinit var application: SyncApplication
+    lateinit var applicationParameters: SyncApplicationParameters
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        applicationParameters = SyncApplicationParameters(
+            windowManager.currentWindowMetrics.bounds.width(),
+            windowManager.currentWindowMetrics.bounds.height(),
+            resources.configuration.densityDpi
+        )
+
         application = applicationContext as SyncApplication
         viewModel = SyncViewModel(application.videoHandler)
 
@@ -51,7 +59,7 @@ class MainActivity : ComponentActivity() {
 
         permissionsStatus.value = permissions.all { checkSelfPermission(it) == PERMISSION_GRANTED }
         if (permissionsStatus.value) {
-            application.initialiseNativeResources()
+            application.initialiseNativeResources(applicationParameters)
         }
 
         val encoderConfig = getEncoderConfig()
@@ -80,7 +88,7 @@ class MainActivity : ComponentActivity() {
                         Button(
                             enabled = connected && !isRecording,
                             onClick = {
-                                application.initialiseNativeResources()
+                                application.initialiseNativeResources(applicationParameters)
                                 viewModel.startRecording(encoderConfig)
                             }
                         ) {
@@ -121,7 +129,7 @@ class MainActivity : ComponentActivity() {
         permissionsStatus.value = permissions.all { checkSelfPermission(it) == PERMISSION_GRANTED }
 
         if (permissionsStatus.value) {
-            application.initialiseNativeResources()
+            application.initialiseNativeResources(applicationParameters)
         }
     }
 

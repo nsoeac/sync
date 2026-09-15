@@ -8,6 +8,20 @@
 #include <format>
 #include <chrono>
 
+Application_Parameters::Application_Parameters(int width, int height, int dpi) : width(width), height(height), dpi(dpi) {
+    if (width <= 0) {
+        throw std::runtime_error(std::format("Invalid width {}", width));
+    }
+
+    if (height <= 0) {
+        throw std::runtime_error(std::format("Invalid width {}", height));
+    }
+
+    if (dpi <= 0) {
+        throw std::runtime_error(std::format("Invalid DPI {}", dpi));
+    }
+}
+
 Application::Application(JNIEnv *env, jobject sync_application_, jobject application_) :
     message_manager(this, &connection),
     connection(&message_manager),
@@ -120,28 +134,6 @@ void Application::stop() {
     print_debug("Thread joined");
 }
 
-// TODO: Repurpose this when making the first call into managed code.
-extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_callIntoManagedCode(JNIEnv *env, jobject wrapper) {
-    auto object_class = env->GetObjectClass(wrapper);
-    auto managed_code_method = env->GetMethodID(object_class, "managedCodeFunction", "()V");
-    env->CallVoidMethod(wrapper, managed_code_method);
-}
-
-extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_allocateObjects(JNIEnv *env, jobject sync_application) {
-    print_info("Creating Sync_Native object");
-
-    jclass sync_application_class = env->GetObjectClass(sync_application);
-    jfieldID application_field = env->GetFieldID(sync_application_class, "application", "Landroid/app/Application;");
-    jobject application = env->GetObjectField(sync_application, application_field);
-    Application *sync = new Application(env, sync_application, application);
-    Frame_Manager *video_frame_handler = new Frame_Manager(sync);
-
-    jfieldID sync_native_pointer_field_id = env->GetFieldID(sync_application_class, "syncNativePointer", "J");
-    env->SetLongField(sync_application, sync_native_pointer_field_id, reinterpret_cast<jlong>(sync));
-    jfieldID video_frame_handler_pointer_field_id = env->GetFieldID(sync_application_class, "videoFrameHandlerPointer", "J");
-    env->SetLongField(sync_application, video_frame_handler_pointer_field_id, reinterpret_cast<jlong>(video_frame_handler));
-}
-
 Application *get_native_application(JNIEnv *env, jobject sync_application) {
     jclass sync_application_class = env->GetObjectClass(sync_application);
     jfieldID application_pointer_field_id = env->GetFieldID(sync_application_class, "syncNativePointer", "J");
@@ -161,7 +153,6 @@ void Application::handle_payload(std::span<const std::byte> message_payload) {
 
 void Application::on_connect() {
     assert(connection.connected);
-
 }
 
 // TODO: There should be some intermediate object that handles keeping the config frames and resending them when there's a disconnect.
@@ -184,4 +175,19 @@ extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_handleVideoFram
     Application *sync = get_native_application(env, sync_application);
     std::vector<std::byte> bytes = { buffer, buffer + size };
     sync->frame_manager.handle_video_frame(std::move(bytes));
+}
+extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_initialise(JNIEnv *env, jobject sync_application, jint width, jint height, jint dpi) {
+    print_info("Creating Sync_Native object");
+
+    jclass sync_application_class = env->GetObjectClass(sync_application);
+    jfieldID application_field = env->GetFieldID(sync_application_class, "application", "Landroid/app/Application;");
+    jobject application = env->GetObjectField(sync_application, application_field);
+    Application_Parameters parameters(width, height, dpi);
+    Application *sync = new Application(env, sync_application, application, parameters);
+    Frame_Manager *video_frame_handler = new Frame_Manager(sync);
+
+    jfieldID sync_native_pointer_field_id = env->GetFieldID(sync_application_class, "syncNativePointer", "J");
+    env->SetLongField(sync_application, sync_native_pointer_field_id, reinterpret_cast<jlong>(sync));
+    jfieldID video_frame_handler_pointer_field_id = env->GetFieldID(sync_application_class, "videoFrameHandlerPointer", "J");
+    env->SetLongField(sync_application, video_frame_handler_pointer_field_id, reinterpret_cast<jlong>(video_frame_handler));
 }

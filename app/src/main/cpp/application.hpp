@@ -10,6 +10,14 @@
 
 #include <jni.h>
 
+struct Application_Parameters {
+    int width;
+    int height;
+    int dpi;
+
+    Application_Parameters(int width, int height, int dpi);
+};
+
 struct Application {
     static constexpr const char *config_asset_path = "config.txt";
 
@@ -27,7 +35,7 @@ struct Application {
     Connection connection;
     Frame_Manager frame_manager;
 
-    Application(JNIEnv *env, jobject sync_application_, jobject application_);
+    Application(JNIEnv *env, jobject sync_application_, jobject application_, Application_Parameters parameters);
     ~Application();
     void init_aasset_manager(JNIEnv *env);
     [[nodiscard]] std::vector<std::string> read_config_asset() const;

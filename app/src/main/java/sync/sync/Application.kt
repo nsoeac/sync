@@ -4,6 +4,18 @@ import android.app.Application
 import java.nio.ByteBuffer
 import java.util.concurrent.locks.ReentrantLock
 
+data class SyncApplicationParameters (
+    val width: Int,
+    val height: Int,
+    val dpi: Int,
+) {
+    init {
+        assert(width >= 0)
+        assert(height >= 0)
+        assert(dpi >= 0)
+    }
+}
+
 class SyncApplication : Application() {
     companion object {
         init {
@@ -16,11 +28,11 @@ class SyncApplication : Application() {
     var videoFrameHandlerPointer = 0L
     val lock = ReentrantLock()
     private var initialisedNativeResources = false
-    external fun allocateObjects()
+    external fun initialise(width: Int, height: Int, dpi: Int)
     external fun handleConfigFrame(buffer: ByteBuffer, size: Int)
     external fun handleVideoFrame(buffer: ByteBuffer, size: Int)
 
-    fun initialiseNativeResources() {
+    fun initialiseNativeResources(parameters: SyncApplicationParameters) {
         lock.lock()
 
         if (!initialisedNativeResources) {
@@ -28,7 +40,7 @@ class SyncApplication : Application() {
 
             assert(syncNativePointer == 0L)
             assert(videoFrameHandlerPointer == 0L)
-            allocateObjects()
+            initialise(parameters.width, parameters.height, parameters.dpi)
         }
 
         lock.unlock()
