@@ -22,10 +22,11 @@ Application_Parameters::Application_Parameters(int width, int height, int dpi) :
     }
 }
 
-Application::Application(JNIEnv *env, jobject sync_application_, jobject application_) :
+Application::Application(JNIEnv *env, jobject sync_application_, jobject application_, Application_Parameters parameters_) :
     message_manager(this, &connection),
     connection(&message_manager),
-    frame_manager(this) {
+    frame_manager(this),
+    parameters(parameters_) {
     java_vm = get_java_vm(env);
     sync_application = env->NewGlobalRef(sync_application_);
     application = env->NewGlobalRef(application_);

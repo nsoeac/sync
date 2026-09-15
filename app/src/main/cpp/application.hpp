@@ -19,6 +19,8 @@ struct Application_Parameters {
 };
 
 struct Application {
+    Application_Parameters parameters;
+
     static constexpr const char *config_asset_path = "config.txt";
 
     // These objects are given global references.
