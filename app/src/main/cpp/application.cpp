@@ -154,6 +154,10 @@ void Application::handle_payload(std::span<const std::byte> message_payload) {
 
 void Application::on_connect() {
     assert(connection.connected);
+
+    if (frame_manager.has_config_and_video_frame()) {
+        frame_manager.send_initial_frames();
+    }
 }
 
 // TODO: There should be some intermediate object that handles keeping the config frames and resending them when there's a disconnect.
