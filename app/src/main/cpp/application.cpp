@@ -161,20 +161,14 @@ void Application::on_connect() {
 }
 
 extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_handleConfigFrame(JNIEnv *env, jobject sync_application, jobject byte_buffer, jint offset, jint size) {
-    print_info("Got %d config frame bytes", size);
-
     std::byte *buffer = (std::byte *) env->GetDirectBufferAddress(byte_buffer);
-
     Application *sync = get_native_application(env, sync_application);
     std::vector<std::byte> bytes = { buffer + offset, buffer + offset + size };
     sync->frame_manager.handle_config_frame(std::move(bytes));
 }
 
 extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_handleVideoFrame(JNIEnv *env, jobject sync_application, jobject byte_buffer, jint offset, jint size) {
-    // print_info("Got %d video frame bytes", size);
-
     std::byte *buffer = (std::byte *) env->GetDirectBufferAddress(byte_buffer);
-
     Application *sync = get_native_application(env, sync_application);
     std::vector<std::byte> bytes = { buffer + offset, buffer + offset + size };
     sync->frame_manager.handle_video_frame(std::move(bytes));

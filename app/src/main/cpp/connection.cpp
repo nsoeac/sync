@@ -103,54 +103,28 @@ void Connection::start(Connection_Settings connection_settings) {
 
 [[nodiscard]] std::vector<std::byte> Connection::read_client_packet() {
     std::vector<std::byte> buffer(PACKET_SIZE);
-    while (true) {
-        int bytes_read = recv(client_socket, buffer.data(), buffer.size(), 0);
-        if (bytes_read > 0) {
-            print_debug("Received %d bytes from packet for client socket", bytes_read);
-            buffer.resize(bytes_read);
-        } else if (bytes_read == 0) {
-            print_debug("Received 0 bytes on client socket");
-            goto FINISHED;
-        } else if (bytes_read == -1) {
-            switch (errno) {
-            case EAGAIN:
-                print_debug("Nothing to receive on client socket");
-                goto FINISHED;
-            default:
-                throw_linux("recv");
-            }
-        }
+    int bytes_read = recv(client_socket, buffer.data(), buffer.size(), 0);
+    if (bytes_read >= 0) {
+        buffer.resize(bytes_read);
+    } else {
+        throw_linux("recv"); // Do not expect this to fail because with EWOULDBLOCK because this function should only be called when a packet is ready.
     }
 
-FINISHED:
-    print_info("Finished reading buffer with %zu bytes for client socket", buffer.size());
-
+    print_verbose("Connection::read_client_packet: %zu bytes received", buffer.size());
     return buffer;
 }
 
 [[nodiscard]] std::vector<std::byte> Connection::read_handshake_packet() {
     socklen_t source_address_size = sizeof(client_address);
     std::vector<std::byte> buffer(PACKET_SIZE);
-    while (true) {
-        int bytes_read = recvfrom(handshake_socket, buffer.data(), buffer.size(), 0, &client_address, &source_address_size);
-        if (bytes_read > 0) {
-            print_debug("Received %d bytes from packet for handshake socket", bytes_read);
-            buffer.resize(bytes_read);
-        } else if (bytes_read == 0) {
-            goto FINISHED;
-        } else if (bytes_read == -1) {
-            switch (errno) {
-            case EAGAIN:
-                goto FINISHED;
-            default:
-                throw_linux("recv");
-            }
-        }
+    int bytes_read = recvfrom(handshake_socket, buffer.data(), buffer.size(), 0, &client_address, &source_address_size);
+    if (bytes_read >= 0) {
+        buffer.resize(bytes_read);
+    } else {
+        throw_linux("recvfrom"); // Do not expect this to fail because with EWOULDBLOCK because this function should only be called when a packet is ready.
     }
 
-FINISHED:
-    print_info("Finished reading buffer with %zu bytes for handshake socket", buffer.size());
-
+    print_debug("Connection::read_handshake_packet: %zu bytes received", buffer.size());
     return buffer;
 }
 

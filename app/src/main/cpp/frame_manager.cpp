@@ -61,17 +61,8 @@ void Frame_Manager::handle_config_frame(std::vector<std::byte> &&buffer) {
     print_debug("Video Frame Handler got a config frame with %zu bytes", buffer.size());
 
     std::scoped_lock lock(frame_mutex);
+
     last_config_frame_buffer = std::move(buffer);
-
-    std::string last_config_frame_bytes;
-    last_config_frame_bytes.reserve(1024);
-    auto out_it = last_config_frame_bytes.begin();
-    for (std::byte b : last_config_frame_buffer) {
-        out_it = std::format_to(out_it, "{:02x} ", std::to_integer<int>(b));
-    }
-
-    print_error("Config frame bytes: %s", last_config_frame_bytes.c_str());
-
     if (sync->connection.connected) {
         Video_Frame frame = create_video_frame(last_config_frame_buffer);
         sync->message_manager.send(std::move(frame.message_buffer));
