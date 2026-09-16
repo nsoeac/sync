@@ -64,6 +64,7 @@ Inbound_Message::Inbound_Message(uint64_t message_index, MESSAGE_TYPE message_ty
     Message_Info(message_index, message_type, message_flags),
     packet_count(packet_count),
     payload(packet_count * PAYLOAD_SIZE) {
+    packet_statuses.resize(packet_count);
     print_info("Inbound_Message::Inbound_Message:: %s", std::format("{} ({} bytes)", static_cast<Message_Info>(*this), this->payload.size()).c_str());
 }
 
@@ -181,6 +182,8 @@ void Message_Manager::receive_handshake(std::span<const std::byte> packet_buffer
                 throw std::runtime_error("Message_Manager::receive: This is a server so not expecting a handshake response");
             }
 
+            reset();
+
             connection->connect_to_client();
 
             // Send the port in response.
@@ -259,6 +262,7 @@ void Message_Manager::receive(std::span<const std::byte> packet_buffer) {
             Inbound_Message inbound_message(header.message_index, header.message_type, header.message_flags, header.packet_count);
             inbound_message.put_packet(header.packet_index, packet_payload);
             if (inbound_message.complete()) {
+                print_debug("Inbound message %llu is complete; %zu messages remain", inbound_message.message_index, inbound_messages.size());
                 application->handle_payload(inbound_message.payload);
                 inbound_indices.handle(header.message_index);
             } else {
@@ -268,6 +272,7 @@ void Message_Manager::receive(std::span<const std::byte> packet_buffer) {
             Inbound_Message &inbound_message = *it;
             inbound_message.put_packet(header.packet_index, packet_payload);
             if (inbound_message.complete()) {
+                print_debug("Inbound message %llu is complete; %zu messages remain", inbound_message.message_index, inbound_messages.size() - 1);
                 application->handle_payload(inbound_message.payload);
                 inbound_messages.erase(it);
                 inbound_indices.handle(header.message_index);
