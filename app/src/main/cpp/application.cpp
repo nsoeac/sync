@@ -160,25 +160,23 @@ void Application::on_connect() {
     }
 }
 
-// TODO: There should be some intermediate object that handles keeping the config frames and resending them when there's a disconnect.
-// This would make it so that there doesn't need to be some callback that asks managed code for a buffer that it needs to keep around.
-extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_handleConfigFrame(JNIEnv *env, jobject sync_application, jobject byte_buffer, jint size) {
+extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_handleConfigFrame(JNIEnv *env, jobject sync_application, jobject byte_buffer, jint offset, jint size) {
     print_info("Got %d config frame bytes", size);
 
     std::byte *buffer = (std::byte *) env->GetDirectBufferAddress(byte_buffer);
 
     Application *sync = get_native_application(env, sync_application);
-    std::vector<std::byte> bytes = { buffer, buffer + size };
+    std::vector<std::byte> bytes = { buffer + offset, buffer + offset + size };
     sync->frame_manager.handle_config_frame(std::move(bytes));
 }
 
-extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_handleVideoFrame(JNIEnv *env, jobject sync_application, jobject byte_buffer, jint size) {
+extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_handleVideoFrame(JNIEnv *env, jobject sync_application, jobject byte_buffer, jint offset, jint size) {
     // print_info("Got %d video frame bytes", size);
 
     std::byte *buffer = (std::byte *) env->GetDirectBufferAddress(byte_buffer);
 
     Application *sync = get_native_application(env, sync_application);
-    std::vector<std::byte> bytes = { buffer, buffer + size };
+    std::vector<std::byte> bytes = { buffer + offset, buffer + offset + size };
     sync->frame_manager.handle_video_frame(std::move(bytes));
 }
 extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_initialise(JNIEnv *env, jobject sync_application, jint width, jint height, jint dpi) {

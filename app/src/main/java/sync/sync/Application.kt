@@ -29,8 +29,8 @@ class SyncApplication : Application() {
     val lock = ReentrantLock()
     private var initialisedNativeResources = false
     external fun initialise(width: Int, height: Int, dpi: Int)
-    external fun handleConfigFrame(buffer: ByteBuffer, size: Int)
-    external fun handleVideoFrame(buffer: ByteBuffer, size: Int)
+    external fun handleConfigFrame(buffer: ByteBuffer, offset: Int, size: Int)
+    external fun handleVideoFrame(buffer: ByteBuffer, offset: Int, size: Int)
 
     fun initialiseNativeResources(parameters: SyncApplicationParameters) {
         lock.lock()
@@ -47,12 +47,12 @@ class SyncApplication : Application() {
     }
 
     val videoHandler = object : VideoHandler {
-        override fun handleConfig(buffer: ByteBuffer, size: Int) {
-            handleConfigFrame(buffer, size)
+        override fun handleConfig(buffer: ByteBuffer, offset: Int, size: Int) {
+            handleConfigFrame(buffer, offset, size)
         }
 
-        override fun handleVideo(buffer: ByteBuffer, size: Int) {
-            handleVideoFrame(buffer, size)
+        override fun handleVideo(buffer: ByteBuffer, offset: Int, size: Int) {
+            handleVideoFrame(buffer, offset, size)
         }
 
     }

@@ -8,8 +8,8 @@ import android.util.Log
 import java.nio.ByteBuffer
 
 interface VideoHandler {
-    fun handleConfig(buffer: ByteBuffer, size: Int)
-    fun handleVideo(buffer: ByteBuffer, size: Int)
+    fun handleConfig(buffer: ByteBuffer, offset: Int, size: Int)
+    fun handleVideo(buffer: ByteBuffer, offset: Int, size: Int)
 }
 
 class EncodingThread(
@@ -20,28 +20,13 @@ class EncodingThread(
         const val TAG = "EncodingThread"
     }
 
-    lateinit var buffer: ByteBuffer
-
-    fun updateBuffer() {
-        val width = encoder.outputFormat.getInteger(KEY_WIDTH)
-        val height = encoder.outputFormat.getInteger(KEY_HEIGHT)
-        val size = width * height
-        if ((this::buffer.isInitialized) && (buffer.capacity() == size)) {
-            Log.i(TAG, "Dimensions are $width * $height, but existing buffer can already store $size bytes")
-        } else {
-            Log.i(TAG, "Dimensions are $width * $height, so allocating a $size-byte buffer")
-        }
-        buffer = ByteBuffer.allocateDirect(size)
-    }
-
     override fun run() {
         val bufferInfo = MediaCodec.BufferInfo()
-        updateBuffer()
         while (true) {
             val outputBufferIndex = encoder.dequeueOutputBuffer(bufferInfo, -1)
             when {
                 outputBufferIndex == MediaCodec.INFO_TRY_AGAIN_LATER -> {}
-                outputBufferIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> updateBuffer()
+                outputBufferIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {}
                 outputBufferIndex >= 0 -> {
                     val encodedData = encoder.getOutputBuffer(outputBufferIndex)
                     if (encodedData == null) {
@@ -50,17 +35,13 @@ class EncodingThread(
                         Log.w(TAG, "Encoded data buffer is empty")
                     } else {
                         val size = encodedData.remaining()
-                        assert(this::buffer.isInitialized)
-                        assert(buffer.capacity() >= size)
-                        ByteBuffer.wrap(buffer.array()).put(encodedData)
-
                         val isConfig = bufferInfo.flags.and(BUFFER_FLAG_CODEC_CONFIG) != 0
                         if (isConfig) {
                             Log.v(TAG, "Handling config frame with $size bytes")
-                            handler.handleConfig(buffer, size)
+                            handler.handleConfig(encodedData, bufferInfo.offset, bufferInfo.size)
                         } else {
                             Log.v(TAG, "Handling video frame with $size bytes")
-                            handler.handleVideo(buffer, size)
+                            handler.handleVideo(encodedData, bufferInfo.offset, bufferInfo.size)
                         }
                     }
 
