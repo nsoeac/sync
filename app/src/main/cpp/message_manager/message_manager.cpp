@@ -64,7 +64,7 @@ Inbound_Message::Inbound_Message(uint64_t message_index, MESSAGE_TYPE message_ty
     Message_Info(message_index, message_type, message_flags),
     packet_count(packet_count),
     payload(packet_count * PAYLOAD_SIZE) {
-    print_info("Inbound_Message::Inbound_Message:: %s", std::format("{}", static_cast<Message_Info>(*this)).c_str(), this->payload.size());
+    print_info("Inbound_Message::Inbound_Message:: %s", std::format("{} ({} bytes)", static_cast<Message_Info>(*this), this->payload.size()).c_str());
 }
 
 void Inbound_Message::put_packet(uint64_t packet_index, std::span<const std::byte> packet_payload) {
@@ -180,8 +180,6 @@ void Message_Manager::receive_handshake(std::span<const std::byte> packet_buffer
             if (header.message_flags & MESSAGE_FLAG_RESPONSE) {
                 throw std::runtime_error("Message_Manager::receive: This is a server so not expecting a handshake response");
             }
-
-            client_ready_received = false;
 
             connection->connect_to_client();
 
