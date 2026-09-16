@@ -181,6 +181,8 @@ void Message_Manager::receive_handshake(std::span<const std::byte> packet_buffer
                 throw std::runtime_error("Message_Manager::receive: This is a server so not expecting a handshake response");
             }
 
+            client_ready_received = false;
+
             connection->connect_to_client();
 
             // Send the port in response.
