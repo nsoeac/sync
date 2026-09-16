@@ -59,7 +59,7 @@ void Connection::send(std::span<const std::byte> packet_buffer) {
         return;
     }
 
-    print_info("Sending %zu bytes on client socket", packet_buffer.size());
+    print_verbose("Sending %zu bytes on client socket", packet_buffer.size());
 
     std::scoped_lock lock(send_mutex);
     while (true) {

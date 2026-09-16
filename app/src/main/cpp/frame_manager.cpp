@@ -53,6 +53,7 @@ Video_Frame Frame_Manager::create_video_frame(const std::vector<std::byte> &payl
     auto time = std::chrono::high_resolution_clock::now().time_since_epoch();
     int64_t timestamp = std::chrono::duration_cast<std::chrono::nanoseconds>(time).count();
     Video_Frame video_frame = Video_Frame(get_next_frame_index(), timestamp, payload);
+    print_debug("%s", std::format("{}", video_frame).c_str());
     return video_frame;
 }
 
@@ -78,7 +79,7 @@ void Frame_Manager::handle_config_frame(std::vector<std::byte> &&buffer) {
 }
 
 void Frame_Manager::handle_video_frame(std::vector<std::byte> &&buffer) {
-    print_debug("Video Frame Handler got a video frame with %zu bytes", buffer.size());
+    print_verbose("Video Frame Handler got a video frame with %zu bytes", buffer.size());
 
     std::scoped_lock lock(frame_mutex);
     last_video_frame_buffer = std::move(buffer);

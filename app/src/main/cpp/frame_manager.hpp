@@ -1,6 +1,7 @@
 #pragma once
 
 #include <vector>
+#include <format>
 
 struct Frame_Header {
     uint64_t frame_index = 0;
@@ -17,6 +18,18 @@ struct Video_Frame {
     Video_Frame(uint64_t frame_index, int64_t timestamp, const std::vector<std::byte> &payload);
     Video_Frame() = default;
     operator bool() const;
+};
+
+template <>
+struct std::formatter<Video_Frame> {
+    constexpr auto parse(auto &context) {
+        return context.begin();
+    }
+
+    auto format(const Video_Frame &vf, auto &context) const {
+        Frame_Header header = vf.header();
+        return std::format_to(context.out(), "{{ frame_index: {}, timestamp: {}, size: {} }}", header.frame_index, header.timestamp, vf.message_buffer.size());
+    }
 };
 
 struct Frame_Manager {
