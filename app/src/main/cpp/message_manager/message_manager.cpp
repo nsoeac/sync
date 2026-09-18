@@ -253,7 +253,7 @@ void Message_Manager::handle_missing_packets_request(Reader &reader) {
 
             for (uint64_t packet_index = 0; packet_index < packet_index_count; packet_index++) {
                 std::vector<std::byte> buffer = message.get_packet(packet_index);
-                send(std::move(buffer));
+                connection->send(std::move(buffer));
             }
 
             print_verbose("%s", std::format("Message_Manager::handle_missing_packets_request: Resent message {} in full", static_cast<Message_Info>(message)).c_str());
@@ -273,7 +273,7 @@ void Message_Manager::handle_missing_packets_request(Reader &reader) {
             for (uint64_t i = 0; i < packet_index_count; i++) {
                 uint64_t packet_index = reader.get<uint64_t>();
                 std::vector<std::byte> buffer = message.get_packet(packet_index);
-                send(std::move(buffer));
+                connection->send(std::move(buffer));
             }
 
             print_verbose("%s", std::format("Message_Manager::handle_missing_packets_request: Resent {} packets for message {} in full", packet_index_count, static_cast<Message_Info>(message)).c_str());
@@ -321,9 +321,9 @@ void Message_Manager::handle_acknowledgement(Reader &reader) {
         auto it = std::ranges::find(outbound.messages, message_index, &Outbound_Message::message_index);
         if (it != outbound.messages.end()) {
             outbound.messages.erase(it);
-            print_warn("Message_Manager::handle_acknowledgement: Removed outbound message index {} but no message data was found", message_index);
+            print_warn("Message_Manager::handle_acknowledgement: Removed outbound message index %llu but no message data was found", message_index);
         } else {
-            print_verbose("Message_Manager::handle_acknowledgement: Removed outbound message index {} and associated message data", message_index);
+            print_verbose("Message_Manager::handle_acknowledgement: Removed outbound message index %llu and associated message data", message_index);
         }
     }
 }
@@ -382,7 +382,7 @@ void Message_Manager::request_missing_packets() {
     auto send_current_buffer = [&]() -> void {
         Outbound_Message outbound_message(get_next_message_index(), MESSAGE_TYPE_REQUEST_MISSING_PACKETS, {}, std::move(out_buffer));
         assert(outbound_message.packet_count == 1);
-        send(outbound_message.get_packet(0));
+        connection->send(outbound_message.get_packet(0));
 
         out_buffer = std::vector<std::byte>(PAYLOAD_SIZE);
         writer = Writer(out_buffer);
@@ -483,7 +483,7 @@ void Message_Manager::acknowledge(uint64_t message_index) {
     auto send_existing = [&]() {
         Outbound_Message outbound_message(get_next_message_index(), MESSAGE_TYPE_ACKNOWLEDGEMENT, {}, std::move(buffer));
         assert(outbound_message.packet_count == 1);
-        send(outbound_message.get_packet(0));
+        connection->send(outbound_message.get_packet(0));
     };
 
     auto ensure_can_put = [&](size_t byte_count) {
@@ -494,6 +494,7 @@ void Message_Manager::acknowledge(uint64_t message_index) {
         }
     };
 
+    print_info("Acknowledging messages %llu through %llu", starting_next_unacknowledged_message_index, ending_next_unacknowledged_message_index);
     assert(starting_next_unacknowledged_message_index != ending_next_unacknowledged_message_index); // To ensure the `return` above isn't changed.
     for (uint64_t unacknowledged_message_index = starting_next_unacknowledged_message_index;
          unacknowledged_message_index < ending_next_unacknowledged_message_index;
