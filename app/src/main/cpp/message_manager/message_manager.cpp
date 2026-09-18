@@ -148,7 +148,9 @@ void Message_Manager::send_handshake() {
 }
 
 void Message_Manager::send(std::vector<std::byte> &&payload) {
-    print_verbose("Message_Manager::send");
+    print_verbose("Message_Manager::send: Sending %zu-byte payload", payload.size());
+
+    std::scoped_lock lock(outbound.mutex);
 
     Outbound_Message outbound_message(get_next_message_index(), MESSAGE_TYPE_APPLICATION_DATA, {}, std::move(payload));
     for (uint64_t i = 0; i < outbound_message.packet_count; i++) {
