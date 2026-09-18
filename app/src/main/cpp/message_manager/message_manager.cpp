@@ -463,7 +463,9 @@ void Message_Manager::request_missing_packets() {
     }
 
     if (packets_sent > 0) {
-        print_verbose("Message_Manager::request_missing_packets: Sent %zu packets in respect of missing packet indices");
+        print_info("Message_Manager::request_missing_packets: Sent %zu packets in respect of missing packet indices");
+    } else {
+        print_info("Message_Manager::request_missing_packets: Sent no packets");
     }
 }
 
