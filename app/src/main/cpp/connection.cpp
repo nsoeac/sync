@@ -149,7 +149,7 @@ void Connection::thread_function() {
     while (true) {
         epoll_event event = {};
 
-        print_debug("Waiting for epoll event");
+        print_verbose("Waiting for epoll event");
         if (epoll_wait(recv_epoll, &event, 1, -1) == -1) {
             throw_linux("epoll_wait");
         }
@@ -158,7 +158,7 @@ void Connection::thread_function() {
             print_debug("Shutdown event received");
             break;
         case EPOLL_EVENT_CLIENT_READABLE: {
-            print_debug("Received on client socket");
+            print_verbose("Received on client socket");
             std::vector<std::byte> packet = read_client_packet();
             message_manager->receive(packet);
             break;

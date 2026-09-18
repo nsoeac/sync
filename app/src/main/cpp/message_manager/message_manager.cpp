@@ -321,9 +321,9 @@ void Message_Manager::handle_acknowledgement(Reader &reader) {
         auto it = std::ranges::find(outbound.messages, message_index, &Outbound_Message::message_index);
         if (it != outbound.messages.end()) {
             outbound.messages.erase(it);
-            print_warn("Message_Manager::handle_acknowledgement: Removed outbound message index %llu but no message data was found", message_index);
-        } else {
             print_verbose("Message_Manager::handle_acknowledgement: Removed outbound message index %llu and associated message data", message_index);
+        } else {
+            print_warn("Message_Manager::handle_acknowledgement: Removed outbound message index %llu but no message data was found", message_index);
         }
     }
 }
@@ -380,6 +380,7 @@ void Message_Manager::request_missing_packets() {
     size_t packets_sent = 0;
 
     auto send_current_buffer = [&]() -> void {
+        out_buffer.resize(writer.position());
         Outbound_Message outbound_message(get_next_message_index(), MESSAGE_TYPE_REQUEST_MISSING_PACKETS, {}, std::move(out_buffer));
         assert(outbound_message.packet_count == 1);
         connection->send(outbound_message.get_packet(0));
@@ -463,9 +464,7 @@ void Message_Manager::request_missing_packets() {
     }
 
     if (packets_sent > 0) {
-        print_info("Message_Manager::request_missing_packets: Sent %zu packets in respect of missing packet indices");
-    } else {
-        print_info("Message_Manager::request_missing_packets: Sent no packets");
+        print_info("Message_Manager::request_missing_packets: Sent %zu packets in respect of missing packet indices", packets_sent);
     }
 }
 
@@ -483,6 +482,7 @@ void Message_Manager::acknowledge(uint64_t message_index) {
     Writer writer(buffer);
 
     auto send_existing = [&]() {
+        buffer.resize(writer.position());
         Outbound_Message outbound_message(get_next_message_index(), MESSAGE_TYPE_ACKNOWLEDGEMENT, {}, std::move(buffer));
         assert(outbound_message.packet_count == 1);
         connection->send(outbound_message.get_packet(0));
@@ -509,5 +509,5 @@ void Message_Manager::acknowledge(uint64_t message_index) {
         send_existing();
     }
 
-    print_verbose("Message_Manager::acknowledge: Acknowledged %zu messages; next unacknowledged message index is %llu", ending_next_unacknowledged_message_index - starting_next_unacknowledged_message_index, inbound.indices.lowest_unhandled);
+    print_verbose("Message_Manager::acknowledge: Acknowledged %llu messages; next unacknowledged message index is %llu", ending_next_unacknowledged_message_index - starting_next_unacknowledged_message_index, inbound.indices.lowest_unhandled);
 }
