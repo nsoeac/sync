@@ -11,6 +11,7 @@ concept Message_Manager_Type = requires(T message_manager, std::span<const std::
     { message_manager.receive_handshake(packet_buffer) } -> std::same_as<void>; // From connection. Calls into connection. Server only.
     { message_manager.send(std::move(application_data_buffer)) } -> std::same_as<void>; // From application. Calls into connection.
     { message_manager.send_handshake() } -> std::same_as<void>; // From connection. Calls into connection. Client only.
+    { message_manager.request_missing_packets() } -> std::same_as<void>; // From connection. Calls into connection.
 };
 
 template <typename T>

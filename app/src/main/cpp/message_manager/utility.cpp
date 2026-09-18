@@ -41,6 +41,10 @@ void Reader::get(void *data, size_t byte_count) {
     head += byte_count;
 }
 
+void Reader::advance(size_t byte_count) {
+    head += byte_count;
+}
+
 size_t Reader::position() const {
     return head - buffer.begin();
 }
@@ -54,4 +58,9 @@ bool Reader::can_get(size_t byte_count) const {
     size_t bytes_remaining = remaining();
     bool valid = bytes_remaining >= byte_count;
     return valid;
+}
+
+std::span<const std::byte> Reader::remaining_span() const {
+    std::span<const std::byte> remaining_span = { head, buffer.end() };
+    return remaining_span;
 }

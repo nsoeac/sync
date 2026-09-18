@@ -1,6 +1,7 @@
 #pragma once
 
 #include "types.hpp"
+#include "utility.hpp"
 
 #include <span>
 #include <vector>
@@ -8,6 +9,7 @@
 #include <algorithm>
 #include <variant>
 #include <cassert>
+#include <mutex>
 
 #if defined(PACKET_HANDLING_PLATFORM_WINDOWS) || defined(PACKET_HANDLING_PLATFORM_ANDROID)
 struct Application;
@@ -40,7 +42,9 @@ using Connection_t = Connection_Example;
 enum MESSAGE_TYPE : uint32_t {
     MESSAGE_TYPE_HANDSHAKE = 1, // From the client to the server. The server responds with a port in the payload.
     MESSAGE_TYPE_CLIENT_READY = 2, // No response.
-    MESSAGE_TYPE_APPLICATION_DATA = 3, // Responses are acknowledgements.
+    MESSAGE_TYPE_APPLICATION_DATA = 3, // No response.
+    MESSAGE_TYPE_REQUEST_MISSING_PACKETS = 4, // No response.
+    MESSAGE_TYPE_ACKNOWLEDGEMENT = 5,
 };
 
 enum MESSAGE_FLAGS : uint32_t {
@@ -71,7 +75,7 @@ struct Outbound_Message : public Message_Info {
 
     Outbound_Message(uint64_t message_index, MESSAGE_TYPE message_type, MESSAGE_FLAGS message_flags);
     Outbound_Message(uint64_t message_index, MESSAGE_TYPE message_type, MESSAGE_FLAGS message_flags, std::vector<std::byte> &&payload);
-    std::vector<std::byte> get_packet(uint64_t packet_index);
+    [[nodiscard]] std::vector<std::byte> get_packet(uint64_t packet_index);
 };
 
 struct Inbound_Message : public Message_Info {
@@ -93,27 +97,42 @@ struct Index_Tracking {
     void handle(uint64_t index);
 };
 
+template <typename T>
+    requires(std::same_as<T, Inbound_Message> || std::same_as<T, Outbound_Message>)
+struct Messages_State {
+    std::mutex mutex;
+    std::vector<T> messages;
+    Index_Tracking indices;
+
+    void reset() {
+        messages.clear();
+        indices.reset();
+    }
+};
+
 struct Message_Manager {
-    Application_t *application = nullptr;
-    Connection_t *connection = nullptr;
-    std::vector<Outbound_Message> outbound_messages;
-    std::vector<Inbound_Message> inbound_messages;
-    uint64_t next_message_index = 0;
-
-    Index_Tracking outbound_indices;
-    Index_Tracking inbound_indices;
-
-    bool client_ready_received = false;
-
     Message_Manager(Application_t *application, Connection_t *connection);
-    uint64_t get_next_message_index();
-    void reset();
     void send_handshake();
-
     void send(std::vector<std::byte> &&application_data_buffer);
-
     void receive(std::span<const std::byte> packet_buffer);
     void receive_handshake(std::span<const std::byte> packet_buffer);
+    void request_missing_packets();
+private:
+    Application_t *application = nullptr;
+    Connection_t *connection = nullptr;
+
+    Messages_State<Inbound_Message> inbound;
+    Messages_State<Outbound_Message> outbound;
+
+    std::atomic<uint64_t> next_message_index = 0;
+    bool client_ready_received = false;
+
+    void acknowledge(uint64_t message_index);
+    uint64_t get_next_message_index();
+    void reset();
+    void handle_missing_packets_request(Reader &reader);
+    void handle_application_data(const Packet_Header &packet_header, std::span<const std::byte> packet_payload);
+    void handle_acknowledgement(Reader &reader);
 };
 
 #pragma region Formatters
@@ -181,6 +200,8 @@ struct std::formatter<MESSAGE_TYPE> {
         case MESSAGE_TYPE_HANDSHAKE: return "Handshake";
         case MESSAGE_TYPE_CLIENT_READY: return "Client Ready";
         case MESSAGE_TYPE_APPLICATION_DATA: return "Application Data";
+        case MESSAGE_TYPE_REQUEST_MISSING_PACKETS: return "Request Missing Packets";
+        case MESSAGE_TYPE_ACKNOWLEDGEMENT: return "Acknowledgement";
         default: {
             auto value = static_cast<std::underlying_type_t<decltype(message_type)>>(message_type);
             throw std::runtime_error(std::format("Attempting to stringify unexpected message type {}", value));

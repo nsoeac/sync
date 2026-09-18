@@ -33,9 +33,11 @@ private:
 public:
     Reader(std::span<const std::byte> buffer);
     void get(void *data, size_t byte_count);
+    void advance(size_t byte_count);
     size_t position() const;
     size_t remaining() const;
     bool can_get(size_t byte_count) const;
+    std::span<const std::byte> remaining_span() const;
 
     template <typename T>
         requires(std::is_arithmetic_v<T>)
