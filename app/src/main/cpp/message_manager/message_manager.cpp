@@ -399,7 +399,9 @@ void Message_Manager::request_missing_packets() {
             continue;
         }
 
-        if (missing_packet_count == message.packet_count) {
+        bool all_packets_missing = missing_packet_count == message.packet_count;
+
+        if (all_packets_missing) {
             size_t size_required = sizeof(uint64_t) + sizeof(uint64_t); // Message index and packet index count (-1).;
 
             if (!writer.can_put(size_required)) {
@@ -419,44 +421,40 @@ void Message_Manager::request_missing_packets() {
             auto send_current_buffer_inner = [&]() {
                 send_current_buffer();
                 indices_written_this_packet = 0;
-                indices_remaining_this_packet = SIZE_MAX;
             };
 
             for (size_t packet_index = 0; packet_index < message.packet_count; packet_index++) {
-                // If all the indices have been written for this packet, create a new one.
-
-                if (indices_remaining_this_packet == 0) {
-                    assert(!writer.can_put(sizeof(uint64_t)));
-                    send_current_buffer_inner();
-                    assert(writer.can_put(size_required));
+                bool packet_is_available = message.packet_statuses[packet_index];
+                if (packet_is_available) {
+                    continue;
                 }
 
-                if (!message.packet_statuses[packet_index]) {
-                    // If the current packet index is missing and it's the first missing packet index from this message for this packet, add the message index and the packet count we intend to associate with this message.
+                // If the current packet index is missing and it's the first missing packet index from this message for this packet, add the header.
+                // The header is the message index and the packet index count we intend to put in this packet specifically.
 
-                    if (indices_written_this_packet == 0) {
-                        if (!writer.can_put(size_required)) {
-                            send_current_buffer_inner();
-                            assert(writer.can_put(size_required));
-                        }
-
-                        writer.put(message.message_index);
-
-                        size_t indices_remaining = missing_packet_count - indices_written;
-                        size_t max_writable_index_count = (writer.remaining() - sizeof(uint64_t)) / sizeof(uint64_t);
-                        indices_remaining_this_packet = std::min(indices_remaining, max_writable_index_count);
-
-                        assert(indices_remaining_this_packet > 0);
-                        writer.put(indices_remaining_this_packet);
+                if ((indices_written_this_packet == 0) || (indices_remaining_this_packet == 0)) {
+                    if (!writer.can_put(size_required)) {
+                        send_current_buffer_inner();
+                        assert(writer.can_put(size_required));
                     }
 
-                    // Write the packet index.
+                    writer.put(message.message_index);
 
-                    assert(writer.can_put(sizeof(uint64_t)));
-                    writer.put(packet_index);
-                    indices_written_this_packet++;
-                    indices_remaining_this_packet--;
+                    size_t indices_remaining = missing_packet_count - indices_written;
+                    size_t max_writable_index_count = (writer.remaining() - sizeof(uint64_t)) / sizeof(uint64_t);
+                    indices_remaining_this_packet = std::min(indices_remaining, max_writable_index_count);
+
+                    assert(indices_remaining_this_packet > 0);
+                    writer.put(indices_remaining_this_packet);
                 }
+
+                // Write the packet index.
+
+                assert(writer.can_put(sizeof(uint64_t)));
+                writer.put(packet_index);
+                indices_written++;
+                indices_written_this_packet++;
+                indices_remaining_this_packet--;
             }
         }
     }
