@@ -54,28 +54,30 @@ struct Adapter {
 };
 
 struct Connection {
-    Connection();
+    Connection(struct Message_Manager* message_manager);
     ~Connection();
 
-    void connect(sockaddr_in address, sockaddr_in peer_address);
+    void connect(sockaddr_in address, sockaddr_in peer_address, uint16_t mtu);
     void disconnect();
     void stop();
     void send(std::span<const std::byte> buffer);
 private:
     void thread_function();
     void cleanup();
-
-    int socket = -1;
-    sockaddr_in address = {};
-    sockaddr_in peer_address = {};
+    void receive(std::span<const std::byte> buffer);
 
     std::mutex mutex;
     std::condition_variable cv;
-    bool connected = false;
-
+    struct Message_Manager* message_manager = nullptr;
+    int socket = -1;
     int epoll = -1;
     int stop_eventfd = -1;
+
+    bool connected = false;
     std::thread thread;
+    uint16_t mtu = 0;
+    sockaddr_in address = {};
+    sockaddr_in peer_address = {};
 
     enum : uint32_t {
         EPOLL_EVENTFD_STOP = 1,
@@ -112,6 +114,7 @@ private:
     int shutdown_eventfd = -1;
     int broadcast_timer = -1;
     int request_missing_packets_timer = -1;
+    int connection_cooldown_timer = -1;
 
     Adapter adapter;
     std::thread thread;

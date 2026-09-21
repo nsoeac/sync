@@ -22,7 +22,29 @@ void epoll_ctl_add(int &epoll, int &fd, epoll_event &event) {
     }
 }
 
-Connection::Connection() {
+void reset_timer(int timerfd) {
+    uint64_t timer_result;
+    if (read(timerfd, &timer_result, sizeof(timer_result)) == -1) {
+        throw_linux("read");
+    }
+}
+
+std::strong_ordering operator<=>(const sockaddr_in &left, const sockaddr_in &right) {
+    uint32_t left_value = bswap_32(left.sin_addr.s_addr);
+    uint32_t right_value = bswap_32(left.sin_addr.s_addr);
+    return left_value <=> right_value;
+}
+
+std::string sockaddr_in_to_string(const sockaddr_in &address) {
+    std::string string(INET_ADDRSTRLEN, '\0');
+    if (inet_ntop(AF_INET, &address, string.data(), string.size()) == nullptr) {
+        throw_linux("inet_ntop");
+    }
+
+    return string;
+}
+
+Connection::Connection(Message_Manager *message_manager) : message_manager(message_manager) {
     if ((socket = ::socket(HINTS.ai_family, HINTS.ai_socktype | SOCK_NONBLOCK, HINTS.ai_protocol)) == -1) {
         throw_linux("socket");
     }
@@ -70,26 +92,59 @@ void Connection::cleanup() {
     close_fd(socket);
 }
 
-void reset_timer(int timerfd) {
-    uint64_t timer_result;
-    if (read(timerfd, &timer_result, sizeof(timer_result)) == -1) {
-        throw_linux("read");
-    }
-}
+void Connection::connect(sockaddr_in address_, sockaddr_in peer_address_, uint16_t mtu_) {
+    mtu = mtu_;
+    address = address_;
+    peer_address = peer_address_;
 
-std::strong_ordering operator<=>(const sockaddr_in &left, const sockaddr_in &right) {
-    uint32_t left_value = bswap_32(left.sin_addr.s_addr);
-    uint32_t right_value = bswap_32(left.sin_addr.s_addr);
-    return left_value <=> right_value;
-}
-
-std::vector<char> sockaddr_in_to_string(const sockaddr_in &address) {
-    std::vector<char> string(INET_ADDRSTRLEN);
-    if (inet_ntop(AF_INET, &address, string.data(), string.size()) == nullptr) {
-        throw_linux("inet_ntop");
+    if (::connect(socket, reinterpret_cast<sockaddr *>(&peer_address), sizeof(peer_address)) == -1) {
+        throw_linux("connect");
     }
 
-    return string;
+    thread = std::thread(&Connection::thread_function, this);
+
+}
+
+void Connection::thread_function() {
+    auto prime_receive = [this](std::vector<std::byte> &buffer) {
+        int result = 0;
+        while (true) {
+            result = recv(socket, receive_buffer.data(), receive_buffer.size(), 0);
+            if (result >= 0) {
+                buffer.resize(result);
+                message_manager->receive(buffer);
+                buffer.clear();
+                buffer.resize(mtu);
+            } else if (result == -1) {
+                if (errno == EWOULDBLOCK) {
+                    break;
+                } else {
+                    throw_linux("recv");
+                }
+            }
+        }
+    };
+
+    std::vector<std::byte> receive_buffer(mtu);
+    prime_receive(receive_buffer);
+    while (true) {
+        epoll_event event = {};
+        if (epoll_wait(epoll, &event, 1, -1) == -1) {
+            throw_linux("epoll_wait");
+        }
+
+        switch (event.data.u32) {
+        case EPOLL_SOCKET_IN:
+            prime_receive(buffer);
+            break;
+        case EPOLL_EVENTFD_STOP:
+          goto STOP;
+        default:
+            throw std::runtime_error(std::format("Unexpected event data {}", event.data.u32));
+        }
+    }
+
+    STOP:;
 }
 
 Connection_Manager::Connection_Manager(struct Message_Manager *message_manager) : message_manager(message_manager) {
@@ -321,11 +376,30 @@ void Connection_Manager::receive(Receive_From_Resources &resources) {
     reader.get(&broadcast, sizeof(broadcast));
 
     if (adapter.address > resources.address) {
-        print_debug("Connecting to peer %s on port %hu", sockaddr_in_to_string(resources.address).data(), broadcast.port);
+        itimerspec current_connection_cooldown = {};
+        if (timerfd_gettime(connection_cooldown_timer, &current_connection_cooldown) == -1) {
+            throw_linux("timerfd_gettime");
+        }
+
+        std::string peer_string = std::format("{{ address: {}, port: {} }}", sockaddr_in_to_string(resources.address), broadcast.port);
+
+        if ((current_connection_cooldown.it_value.tv_nsec != 0) || (current_connection_cooldown.it_value.tv_sec != 0)) {
+            print_debug("Connection cooldown is still ongoing; not connecting to %s", peer_string.c_str());
+        }
+
+        print_debug("Connecting to %s", peer_string.c_str());
         sockaddr_in peer_address = resources.address;
         peer_address.sin_port = htons(broadcast.port);
 
-        throw std::runtime_error("Connection_Manager::receive: TODO: connect."); // TODO.
+        // Set connection cooldown.
+
+        itimerspec connection_cooldown = {};
+        connection_cooldown.it_value.tv_nsec = std::chrono::duration_cast<std::chrono::nanoseconds>(CONNECTION_COOLDOWN).count();
+        if (timerfd_settime(connection_cooldown_timer, 0, &connection_cooldown, nullptr) == -1) {
+            throw_linux("timerfd_settime");
+        }
+
+        connection.connect(adapter.address, peer_address);
     } else {
         print_verbose("Not connecting to peer %s on port %hu as their address is higher", sockaddr_in_to_string(resources.address).data(), broadcast.port);
     }
