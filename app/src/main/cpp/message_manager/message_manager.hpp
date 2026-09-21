@@ -13,7 +13,7 @@
 
 #if defined(PACKET_HANDLING_PLATFORM_WINDOWS) || defined(PACKET_HANDLING_PLATFORM_ANDROID)
 struct Application;
-struct Connection;
+struct Connection_Manager;
 using Application_t = struct Application;
 using Connection_t = struct Connection;
 #elif defined(PACKET_HANDLING_PLATFORM_NONE)

@@ -52,8 +52,30 @@ struct Adapter {
 };
 
 struct Connection {
-    Connection(struct Message_Manager *message_manager);
+    Connection();
     ~Connection();
+
+    void connect(sockaddr_in address, sockaddr_in peer_address);
+    void disconnect();
+    void thread_function();
+    cleanup();
+
+    int socket = -1;
+    sockaddr_in address = {};
+    sockaddr_in peer_address = {};
+
+    std::mutex mutex;
+    std::condition_variable cv;
+    bool connected = false;
+
+    int epoll = -1;
+    int stop_eventfd = -1;
+    std::thread thread;
+};
+
+struct Connection_Manager {
+    Connection_Manager(struct Message_Manager *message_manager);
+    ~Connection_Manager();
     void send(std::span<const std::byte> packet_buffer);
     void connect(std::string_view port);
     bool connected = false;

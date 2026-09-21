@@ -19,9 +19,9 @@ std::strong_ordering operator<=>(const sockaddr_in &left, const sockaddr_in &rig
     return left_value <=> right_value;
 }
 
-std::string sockaddr_in_to_string(const sockaddr_in& address) {
-    char* string = inet_ntop(AF_INET, &address, string.data(), string.size());
-    if (string == nullptr) {
+std::vector<char> sockaddr_in_to_string(const sockaddr_in& address) {
+    std::vector<char> string(INET_ADDRSTRLEN);
+    if (inet_ntop(AF_INET, &address, string.data(), string.size()) == -1) {
         throw_linux("inet_ntop");
     }
 
@@ -29,7 +29,7 @@ std::string sockaddr_in_to_string(const sockaddr_in& address) {
     return result;
 }
 
-Connection::Connection(struct Message_Manager *message_manager) : message_manager(message_manager) {
+Connection_Manager::Connection_Manager(struct Message_Manager *message_manager) : message_manager(message_manager) {
     auto epoll_ctl_add = [](int &epoll_instance, int &socket, epoll_event &event) {
         if (epoll_ctl(epoll_instance, EPOLL_CTL_ADD, socket, &event) == -1) {
             throw_linux("epoll_ctl");
@@ -84,11 +84,11 @@ Connection::Connection(struct Message_Manager *message_manager) : message_manage
     epoll_ctl_add(epoll, request_missing_packets_timer, timer_request_missing_packets_event);
 }
 
-Connection::~Connection() {
+Connection_Manager::~Connection_Manager() {
     cleanup();
 }
 
-void Connection::cleanup() {
+void Connection_Manager::cleanup() {
     auto do_close = [](int &fd) {
         if (fd != -1) {
             close(fd);
@@ -102,15 +102,15 @@ void Connection::cleanup() {
     do_close(socket);
 }
 
-void Connection::connect(std::string_view port_) {
+void Connection_Manager::connect(std::string_view port_) {
     port = std::atoi(port_.data());
 
     connect_socket();
 
-    thread = std::thread(&Connection::thread_function, this);
+    thread = std::thread(&Connection_Manager::thread_function, this);
 }
 
-void Connection::connect_socket() {
+void Connection_Manager::connect_socket() {
     print_debug("Finding broadcast address");
 
     ifaddrs *interface = nullptr;
@@ -188,11 +188,11 @@ void Connection::connect_socket() {
     freeifaddrs(interface);
 }
 
-void Connection::send(std::span<const std::byte> packet_buffer) {
-    throw std::runtime_error("Connection::send: TODO");
+void Connection_Manager::send(std::span<const std::byte> packet_buffer) {
+    throw std::runtime_error("Connection_Manager::send: TODO");
 }
 
-void Connection::thread_function() {
+void Connection_Manager::thread_function() {
     auto prime_receive = [this](Receive_From_Resources &resources) {
         int receive_result = 0;
         while (true) {
@@ -257,7 +257,7 @@ void Connection::thread_function() {
     SHUTDOWN:;
 }
 
-void Connection::receive(Receive_From_Resources& resources) {
+void Connection_Manager::receive(Receive_From_Resources& resources) {
     if (resources.buffer.size() != sizeof(Broadcast)) {
         throw std::runtime_error(std::format("Unexpected buffer size on broadcast socket: {} bytes (expected {})", resources.buffer.size(), sizeof(Broadcast)));
     }
@@ -275,7 +275,7 @@ void Connection::receive(Receive_From_Resources& resources) {
         sockaddr_in peer_address = resources.address;
         peer_address.sin_port = htons(broadcast.port);
 
-        throw std::runtime_error("Connection::receive: TODO: connect."); // TODO.
+        throw std::runtime_error("Connection_Manager::receive: TODO: connect."); // TODO.
     } else {
         print_verbose("Not connecting to peer %s on port %hu as their address is higher", sockaddr_in_to_string(resources.address).c_str(), broadcast.port);
     }

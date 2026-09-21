@@ -34,7 +34,7 @@ struct Application {
     std::thread thread;
     JNIEnv *thread_env = nullptr;
 
-    Connection connection;
+    Connection_Manager connection;
     Frame_Manager frame_manager;
 
     Application(JNIEnv *env, jobject sync_application_, jobject application_, Application_Parameters parameters);
@@ -51,4 +51,4 @@ struct Application {
 };
 
 static_assert(Application_Type<Application>);
-static_assert(Connection_Type<Connection>);
+static_assert(Connection_Type<Connection_Manager>);
