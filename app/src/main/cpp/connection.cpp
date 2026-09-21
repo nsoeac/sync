@@ -91,6 +91,12 @@ std::string stringify_siocgifflags(unsigned flags) {
     return string;
 }
 
+struct Network_Interface {
+    sockaddr_in address;
+    sockaddr_in broadcast_address;
+    int mtu;
+};
+
 Connection::Connection(struct Message_Manager *message_manager) : message_manager(message_manager) {
     auto do_epoll_create1 = [](int &epoll_instance) {
         if ((epoll_instance = epoll_create1(0)) == -1) {
@@ -104,16 +110,19 @@ Connection::Connection(struct Message_Manager *message_manager) : message_manage
         }
     };
 
-    initialise_addresses();
-
     print_debug("Creating sockets");
 
-    if ((handshake_socket = socket(handshake_hints.ai_family, handshake_hints.ai_socktype | SOCK_NONBLOCK, handshake_hints.ai_protocol)) == -1) {
+    if ((broadcast_socket = socket(HINTS.ai_family, HINTS.ai_socktype | SOCK_NONBLOCK, HINTS.ai_protocol)) == -1) {
         throw_linux("socket");
     }
-    if ((client_socket = socket(client_hints.ai_family, client_hints.ai_socktype | SOCK_NONBLOCK, client_hints.ai_protocol)) == -1) {
+    if ((handshake_socket = socket(HINTS.ai_family, HINTS.ai_socktype | SOCK_NONBLOCK, HINTS.ai_protocol)) == -1) {
         throw_linux("socket");
     }
+    if ((client_socket = socket(HINTS.ai_family, HINTS.ai_socktype | SOCK_NONBLOCK, HINTS.ai_protocol)) == -1) {
+        throw_linux("socket");
+    }
+
+    initialise_addresses();
 
     print_debug("Creating synchronisation objects");
 
@@ -170,9 +179,12 @@ void Connection::cleanup() noexcept {
     do_close(handshake_send_epoll);
     do_close(client_socket);
     do_close(handshake_socket);
+    do_close(broadcast_socket);
 }
 
 void Connection::initialise_addresses() {
+    uint16_t port_short = std::atoi(port.c_str());
+
     print_debug("Finding broadcast address");
 
     ifaddrs *interface = nullptr;
@@ -206,6 +218,29 @@ void Connection::initialise_addresses() {
 
             std::string interface_flags = stringify_siocgifflags(interface->ifa_flags);
             print_debug("\tFlags: %s", interface_flags.c_str());
+
+            sockaddr_in mask_address = {};
+            std::memcpy(&mask_address, interface->ifa_netmask, sizeof(sockaddr_in));
+            sockaddr_in broadcast_address = address;
+            broadcast_address.sin_port = htons(port_short);
+            uint32_t mask = 0;
+            std::memcpy(&mask, &mask_address.sin_addr, sizeof(mask));
+            broadcast_address.sin_addr.s_addr |= ~mask;
+
+            std::vector<char> sockname_string(INET_ADDRSTRLEN);
+            if (inet_ntop(HINTS.ai_family, &broadcast_address.sin_addr, sockname_string.data(), static_cast<socklen_t>(sockname_string.size())) == NULL) {
+                throw_linux("inet_ntop");
+            }
+
+            print_debug("\tConnecting to %s", sockname_string.data());
+
+            if (::connect(broadcast_socket, &client_address, sizeof(client_address)) == -1) {
+                throw_linux("connect");
+            }
+
+            print_debug("\tConnected");
+
+            break;
         }
 
     NEXT_INTERFACE:;
@@ -335,7 +370,7 @@ void Connection::thread_function() {
     print_debug("Getting address info");
 
     addrinfo *address_info = nullptr;
-    if (getaddrinfo(nullptr, port.c_str(), &handshake_hints, &address_info) != 0) {
+    if (getaddrinfo(nullptr, port.c_str(), &HINTS, &address_info) != 0) {
         throw_linux("getaddrinfo");
     }
 
@@ -415,7 +450,7 @@ void Connection::connect_to_client() {
     }
 
     std::vector<char> sockname_string(INET_ADDRSTRLEN);
-    if (inet_ntop(client_hints.ai_family, &sockname.sin_addr, sockname_string.data(), static_cast<socklen_t>(sockname_string.size())) == NULL) {
+    if (inet_ntop(HINTS.ai_family, &sockname.sin_addr, sockname_string.data(), static_cast<socklen_t>(sockname_string.size())) == NULL) {
         throw_linux("inet_ntop");
     }
 

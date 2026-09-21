@@ -32,8 +32,7 @@ struct Connection {
     bool is_server = false;
 private:
     struct Message_Manager* message_manager = nullptr;
-    static constexpr addrinfo handshake_hints = { .ai_family = AF_INET, .ai_socktype = SOCK_DGRAM, .ai_protocol = IPPROTO_UDP, .ai_flags = AI_PASSIVE };
-    static constexpr addrinfo client_hints = { .ai_family = AF_INET, .ai_socktype = SOCK_DGRAM, .ai_protocol = IPPROTO_UDP };
+    static constexpr addrinfo HINTS = { .ai_family = AF_INET, .ai_socktype = SOCK_DGRAM, .ai_protocol = IPPROTO_UDP };
 
     enum : uint32_t {
         EPOLL_EVENT_SHUTDOWN = 1,
@@ -51,7 +50,8 @@ private:
     int handshake_send_epoll = -1;
 
     std::thread thread;
-    int handshake_socket = -1;
+    int broadcast_socket = -1;
+    int handshake_socket = -1; // TODO: Remove.
     int client_socket = -1;
     uint16_t local_port = 0;
 
