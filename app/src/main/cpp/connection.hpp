@@ -61,6 +61,7 @@ private:
     void cleanup() noexcept;
     sockaddr client_address = {};
     void thread_function();
+    void initialise_addresses();
     [[nodiscard]] std::vector<std::byte> read_handshake_packet();
     [[nodiscard]] std::vector<std::byte> read_client_packet();
 };
