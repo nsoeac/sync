@@ -2,13 +2,6 @@
 
 #include "message_manager/message_manager.hpp"
 
-#include <arpa/inet.h>
-#include <unistd.h>
-#include <sys/eventfd.h>
-#include <ifaddrs.h>
-#include <net/if.h>
-#include <sys/timerfd.h>
-
 #include "utility.hpp"
 
 Connection::Connection(struct Message_Manager *message_manager) : message_manager(message_manager) {
@@ -70,7 +63,7 @@ Connection::~Connection() {
     cleanup();
 }
 
-void Connection::cleanup() noexcept {
+void Connection::cleanup() {
     auto do_close = [](int &fd) {
         if (fd != -1) {
             close(fd);
@@ -156,9 +149,9 @@ void Connection::connect_socket() {
 
             print_debug("\tMTU is %d", broadcast_socket_info.ifr_ifru.ifru_mtu);
 
-            network_interface.address = address;
-            network_interface.broadcast_address = broadcast_address;
-            network_interface.mtu = broadcast_socket_info.ifr_ifru.ifru_mtu;
+            adapter.address = address;
+            adapter.broadcast_address = broadcast_address;
+            adapter.mtu = broadcast_socket_info.ifr_ifru.ifru_mtu;
 
             break;
         }
@@ -175,11 +168,63 @@ void Connection::send(std::span<const std::byte> packet_buffer) {
 }
 
 void Connection::thread_function() {
-    throw std::runtime_error("Connection::thread_function: TODO");
+    auto prime_receive = [this](Receive_From_Resources &resources) {
+        int receive_result = 0;
+        while (true) {
+            receive_result = recvfrom(socket, resources.buffer.data(), resources.buffer.size(), 0, reinterpret_cast<sockaddr *>(&resources.address), &resources.address_length);
+            if (receive_result >= 0) {
+                resources.buffer.resize(receive_result);
+                handle_receive(resources.buffer);
+                resources = Receive_From_Resources(adapter.mtu); // TODO: Wasteful.
+            } else {
+                if (errno == EWOULDBLOCK) {
+                    break;
+                } else {
+                    throw_linux("recvfrom");
+                }
+            }
+        }
+    };
+
+    Receive_From_Resources resources(adapter.mtu);
+
+    while (true) {
+        epoll_event event = {};
+        if (epoll_wait(epoll, &event, 1, -1) == -1) {
+            throw_linux("epoll_wait");
+        }
+
+        switch (event.data.u32) {
+        case EPOLL_EVENT_SHUTDOWN:
+            goto SHUTDOWN;
+        case EPOLL_SOCKET_READABLE:
+            prime_receive(resources);
+            break;
+        case EPOLL_TIMER_BROADCAST: {
+            Broadcast broadcast;
+            broadcast.port = port;
+            broadcast.mtu = adapter.mtu;
+
+            std::vector<std::byte> buffer(sizeof(Broadcast));
+            Writer writer(buffer);
+            writer.put(&broadcast, sizeof(broadcast));
+
+            print_debug("Sending broadcast (port: %hu; MTU: %hu", broadcast.port, broadcast.mtu);
+
+            send(buffer);
+
+            break;
+        }
+        case EPOLL_TIMER_REQUEST_MISSING_PACKETS:
+            break;
+        default:
+            throw std::runtime_error(std::format("Unrecognised epoll data: {}", event.data.u32));
+        }
+    }
+
+    SHUTDOWN:;
 }
 
-void Connection::stop() {
-    if (thread.joinable()) {
-        thread.join();
-    }
+void Connection::handle_receive(std::span<const std::byte> buffer) {
+    throw std::runtime_error("Connection::handle_received: Unimplemented"); // TODO.
 }
