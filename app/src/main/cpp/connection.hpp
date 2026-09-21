@@ -16,6 +16,12 @@
 #include <numeric>
 #include <cassert>
 
+struct Network_Interface {
+    sockaddr_in address = {};
+    sockaddr_in broadcast_address = {};
+    int mtu = 0;
+};
+
 struct Connection {
     Connection(struct Message_Manager* message_manager);
     ~Connection();
@@ -57,6 +63,8 @@ private:
 
     bool started = false;
     std::string port;
+
+    Network_Interface network_interface;
 
     void cleanup() noexcept;
     sockaddr client_address = {};

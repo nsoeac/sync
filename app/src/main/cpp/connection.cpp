@@ -10,93 +10,6 @@
 
 #include "utility.hpp"
 
-std::string stringify_siocgifflags(unsigned flags) {
-    std::string string;
-    if (flags & IFF_UP) {
-        if (string.empty()) string = "IFF_UP"; else string += std::format(", {}", "IFF_UP");
-        flags &= ~IFF_UP;
-    }
-    if (flags & IFF_BROADCAST) {
-        if (string.empty()) string = "IFF_BROADCAST"; else string += std::format(", {}", "IFF_BROADCAST");
-        flags &= ~IFF_BROADCAST;
-    }
-    if (flags & IFF_DEBUG) {
-        if (string.empty()) string = "IFF_DEBUG"; else string += std::format(", {}", "IFF_DEBUG");
-        flags &= ~IFF_DEBUG;
-    }
-    if (flags & IFF_LOOPBACK) {
-        if (string.empty()) string = "IFF_LOOPBACK"; else string += std::format(", {}", "IFF_LOOPBACK");
-        flags &= ~IFF_LOOPBACK;
-    }
-    if (flags & IFF_POINTOPOINT) {
-        if (string.empty()) string = "IFF_POINTOPOINT"; else string += std::format(", {}", "IFF_POINTOPOINT");
-        flags &= ~IFF_POINTOPOINT;
-    }
-    if (flags & IFF_RUNNING) {
-        if (string.empty()) string = "IFF_RUNNING"; else string += std::format(", {}", "IFF_RUNNING");
-        flags &= ~IFF_RUNNING;
-    }
-    if (flags & IFF_NOARP) {
-        if (string.empty()) string = "IFF_NOARP"; else string += std::format(", {}", "IFF_NOARP");
-        flags &= ~IFF_NOARP;
-    }
-    if (flags & IFF_PROMISC) {
-        if (string.empty()) string = "IFF_PROMISC"; else string += std::format(", {}", "IFF_PROMISC");
-        flags &= ~IFF_PROMISC;
-    }
-    if (flags & IFF_NOTRAILERS) {
-        if (string.empty()) string = "IFF_NOTRAILERS"; else string += std::format(", {}", "IFF_NOTRAILERS");
-        flags &= ~IFF_NOTRAILERS;
-    }
-    if (flags & IFF_ALLMULTI) {
-        if (string.empty()) string = "IFF_ALLMULTI"; else string += std::format(", {}", "IFF_ALLMULTI");
-        flags &= ~IFF_ALLMULTI;
-    }
-    if (flags & IFF_MASTER) {
-        if (string.empty()) string = "IFF_MASTER"; else string += std::format(", {}", "IFF_MASTER");
-        flags &= ~IFF_MASTER;
-    }
-    if (flags & IFF_SLAVE) {
-        if (string.empty()) string = "IFF_SLAVE"; else string += std::format(", {}", "IFF_SLAVE");
-        flags &= ~IFF_SLAVE;
-    }
-    if (flags & IFF_MULTICAST) {
-        if (string.empty()) string = "IFF_MULTICAST"; else string += std::format(", {}", "IFF_MULTICAST");
-        flags &= ~IFF_MULTICAST;
-    }
-    if (flags & IFF_PORTSEL) {
-        if (string.empty()) string = "IFF_PORTSEL"; else string += std::format(", {}", "IFF_PORTSEL");
-        flags &= ~IFF_PORTSEL;
-    }
-    if (flags & IFF_AUTOMEDIA) {
-        if (string.empty()) string = "IFF_AUTOMEDIA"; else string += std::format(", {}", "IFF_AUTOMEDIA");
-        flags &= ~IFF_AUTOMEDIA;
-    }
-    if (flags & IFF_DYNAMIC) {
-        if (string.empty()) string = "IFF_DYNAMIC"; else string += std::format(", {}", "IFF_DYNAMIC");
-        flags &= ~IFF_DYNAMIC;
-    }
-    if (flags & IFF_LOWER_UP) {
-        if (string.empty()) string = "IFF_LOWER_UP"; else string += std::format(", {}", "IFF_LOWER_UP");
-        flags &= ~IFF_LOWER_UP;
-    }
-    if (flags & IFF_DORMANT) {
-        if (string.empty()) string = "IFF_DORMANT"; else string += std::format(", {}", "IFF_DORMANT");
-        flags &= ~IFF_DORMANT;
-    }
-    if (flags & IFF_ECHO) {
-        if (string.empty()) string = "IFF_ECHO"; else string += std::format(", {}", "IFF_ECHO");
-        flags &= ~IFF_ECHO;
-    }
-    return string;
-}
-
-struct Network_Interface {
-    sockaddr_in address;
-    sockaddr_in broadcast_address;
-    int mtu;
-};
-
 Connection::Connection(struct Message_Manager *message_manager) : message_manager(message_manager) {
     auto do_epoll_create1 = [](int &epoll_instance) {
         if ((epoll_instance = epoll_create1(0)) == -1) {
@@ -238,7 +151,19 @@ void Connection::initialise_addresses() {
                 throw_linux("connect");
             }
 
-            print_debug("\tConnected");
+            print_debug("\tConnected; getting MTU");
+
+            ifreq broadcast_socket_info = {};
+            std::memcpy(broadcast_socket_info.ifr_ifrn.ifrn_name, interface->ifa_name, strlen(interface->ifa_name));
+            if (ioctl(broadcast_socket, SIOCGIFMTU, &broadcast_socket_info) == -1) {
+                throw_linux("ioctl");
+            }
+
+            print_debug("\tMTU is %d", broadcast_socket_info.ifr_ifru.ifru_mtu);
+
+            network_interface.address = address;
+            network_interface.broadcast_address = broadcast_address;
+            network_interface.mtu = broadcast_socket_info.ifr_ifru.ifru_mtu;
 
             break;
         }
