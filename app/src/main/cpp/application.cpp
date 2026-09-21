@@ -4,10 +4,6 @@
 #include "utility.hpp"
 #include "frame_manager.hpp"
 
-#include <thread>
-#include <format>
-#include <chrono>
-
 Application_Parameters::Application_Parameters(int width, int height, int dpi) : width(width), height(height), dpi(dpi) {
     if (width <= 0) {
         throw std::runtime_error(std::format("Invalid width {}", width));

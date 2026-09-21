@@ -4,8 +4,6 @@
 
 #include "utility.hpp"
 
-#include <byteswap.h>
-
 void close_fd(int &fd) {
     if (fd != -1) {
         if (close(fd) == -1) {
@@ -109,7 +107,7 @@ void Connection::thread_function() {
     auto prime_receive = [this](std::vector<std::byte> &buffer) {
         int result = 0;
         while (true) {
-            result = recv(socket, receive_buffer.data(), receive_buffer.size(), 0);
+            result = recv(socket, buffer.data(), buffer.size(), 0);
             if (result >= 0) {
                 buffer.resize(result);
                 message_manager->receive(buffer);
@@ -125,8 +123,8 @@ void Connection::thread_function() {
         }
     };
 
-    std::vector<std::byte> receive_buffer(mtu);
-    prime_receive(receive_buffer);
+    std::vector<std::byte> buffer(mtu);
+    prime_receive(buffer);
     while (true) {
         epoll_event event = {};
         if (epoll_wait(epoll, &event, 1, -1) == -1) {
@@ -147,7 +145,7 @@ void Connection::thread_function() {
     STOP:;
 }
 
-Connection_Manager::Connection_Manager(struct Message_Manager *message_manager) : message_manager(message_manager) {
+Connection_Manager::Connection_Manager(struct Message_Manager *message_manager) : message_manager(message_manager), connection(message_manager) {
     print_debug("Creating socket");
 
     if ((socket = ::socket(HINTS.ai_family, HINTS.ai_socktype | SOCK_NONBLOCK, HINTS.ai_protocol)) == -1) {
@@ -399,7 +397,7 @@ void Connection_Manager::receive(Receive_From_Resources &resources) {
             throw_linux("timerfd_settime");
         }
 
-        connection.connect(adapter.address, peer_address);
+        connection.connect(adapter.address, peer_address, adapter.mtu);
     } else {
         print_verbose("Not connecting to peer %s on port %hu as their address is higher", sockaddr_in_to_string(resources.address).data(), broadcast.port);
     }

@@ -3,33 +3,6 @@
 #include "utility.hpp"
 #include "message_manager/types.hpp"
 
-#include <arpa/inet.h>
-
-#include <sys/epoll.h>
-#include <sys/eventfd.h>
-#include <sys/socket.h>
-#include <sys/timerfd.h>
-
-#include <semaphore.h>
-
-#include <linux/in.h>
-
-#include <netdb.h>
-
-#include <unistd.h>
-
-#include <net/if.h>
-
-#include <ifaddrs.h>
-
-#include <thread>
-#include <span>
-#include <algorithm>
-#include <bit>
-#include <numeric>
-#include <cassert>
-#include <chrono>
-
 static constexpr addrinfo HINTS = { .ai_family = AF_INET, .ai_socktype = SOCK_DGRAM, .ai_protocol = IPPROTO_UDP };
 
 struct Receive_From_Resources {

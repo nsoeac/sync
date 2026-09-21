@@ -2,10 +2,7 @@
 
 #include <jni.h>
 
-#include <android/log.h>
 
-#include <string>
-#include <span>
 
 template <android_LogPriority priority, typename... Ts>
 __attribute__((format(printf, 1, 2)))

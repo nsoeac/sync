@@ -6,10 +6,6 @@
 #include "message_manager/message_manager.hpp"
 #include "message_manager/concepts.hpp"
 
-#include <android/asset_manager_jni.h>
-
-#include <jni.h>
-
 struct Application_Parameters {
     int width;
     int height;

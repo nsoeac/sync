@@ -1,12 +1,5 @@
 #include "utility.hpp"
 
-#include <android/log.h>
-#include <media/NdkMediaCodecStore.h>
-
-#include <net/if.h>
-
-#include <format>
-
 static jclass get_runtime_exception_class(JNIEnv* env) {
     jclass clazz = env->FindClass("java/lang/RuntimeException");
 
