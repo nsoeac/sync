@@ -180,8 +180,8 @@ void Connection::initialise_addresses() {
         throw_linux("getifaddrs");
     }
 
-    int required_flags = IFF_UP;
-    int invalid_flags = IFF_LOOPBACK;
+    int required_flags = IFF_UP | IFF_RUNNING | IFF_BROADCAST;
+    int invalid_flags = IFF_LOOPBACK | IFF_NOARP;
 
     while (interface != nullptr) {
         bool is_ipv4 = interface->ifa_addr->sa_family == AF_INET;
