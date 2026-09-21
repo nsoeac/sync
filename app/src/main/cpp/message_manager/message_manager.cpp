@@ -10,17 +10,17 @@
 #include "application.hpp"
 #endif
 
-Outbound_Message::Outbound_Message(uint64_t message_index, MESSAGE_TYPE message_type, MESSAGE_FLAGS message_flags) :
-    Message_Info(message_index, message_type, message_flags) {
-    print_verbose("Outbound_Message::Outbound_Message: %s (no data)", std::format("{}", static_cast<Message_Info>(*this)).c_str());
+Outbound_Message::Outbound_Message(uint64_t message_index, MESSAGE_TYPE message_type) :
+    info({ .index = message_index, .type = message_type }) {
+    print_verbose("Outbound_Message::Outbound_Message: %s (no data)", std::format("{}", info).c_str());
 
     packet_count = 1;
 }
 
-Outbound_Message::Outbound_Message(uint64_t message_index, MESSAGE_TYPE message_type, MESSAGE_FLAGS message_flags, std::vector<std::byte> &&payload) :
-    Message_Info(message_index, message_type, message_flags),
-    payload(std::move(payload)) {
-    print_verbose("Outbound_Message::Outbound_Message: %s (%zu bytes of data)", std::format("{}", static_cast<Message_Info>(*this)).c_str(), this->payload.size());
+Outbound_Message::Outbound_Message(uint64_t message_index, MESSAGE_TYPE message_type, std::span<const std::byte> payload) :
+    info({ .index = message_index, .type = message_type }),
+    payload(std::vector<std::byte>(payload.begin(), payload.end())) {
+    print_verbose("Outbound_Message::Outbound_Message: %s (%zu bytes of data)", std::format("{}", info).c_str(), payload.size());
 
     if (this->payload.size() == 0) {
         throw std::runtime_error("Outbound_Message::Outbound_Message: Payload size should not be zero");
@@ -37,11 +37,9 @@ Outbound_Message::Outbound_Message(uint64_t message_index, MESSAGE_TYPE message_
     std::vector<std::byte> buffer(PACKET_SIZE);
     Writer writer(buffer);
     Packet_Header header;
-    header.message_index = message_index;
-    header.message_type = message_type;
-    header.message_flags = message_flags;
-    header.packet_index = packet_index;
-    header.packet_count = packet_count;
+    header.message = info;
+    header.packet.index = packet_index;
+    header.packet.count = packet_count;
 
     writer.put(&header, sizeof(decltype(header)));
 
@@ -56,12 +54,12 @@ Outbound_Message::Outbound_Message(uint64_t message_index, MESSAGE_TYPE message_
     return buffer;
 }
 
-Inbound_Message::Inbound_Message(uint64_t message_index, MESSAGE_TYPE message_type, MESSAGE_FLAGS message_flags, uint64_t packet_count) :
-    Message_Info(message_index, message_type, message_flags),
+Inbound_Message::Inbound_Message(uint64_t message_index, MESSAGE_TYPE message_type, uint64_t packet_count) :
+    info({ .index = message_index, .type = message_type }),
     packet_count(packet_count),
     payload(packet_count * PAYLOAD_SIZE) {
     packet_statuses.resize(packet_count);
-    print_verbose("Inbound_Message::Inbound_Message:: %s", std::format("{} ({} bytes)", static_cast<Message_Info>(*this), this->payload.size()).c_str());
+    print_verbose("Inbound_Message::Inbound_Message:: %s", std::format("{} ({} bytes)", info, this->payload.size()).c_str());
 }
 
 void Inbound_Message::put_packet(uint64_t packet_index, std::span<const std::byte> packet_payload) {
@@ -137,87 +135,18 @@ void Message_Manager::reset() {
     client_ready_received = false;
 }
 
-void Message_Manager::send_handshake() {
-    print_info("Message_Manager::send_handshake");
-
-    reset();
-
-    Outbound_Message outbound_message(get_next_message_index(), MESSAGE_TYPE_HANDSHAKE, {});
-    connection->send_handshake(outbound_message.get_packet(0));
-    outbound.messages.push_back(std::move(outbound_message));
-}
-
-void Message_Manager::send(std::vector<std::byte> &&payload) {
-    print_verbose("Message_Manager::send: Sending %zu-byte payload", payload.size());
+void Message_Manager::send(std::span<const std::byte> buffer) {
+    print_verbose("Message_Manager::send: Sending %zu-byte payload", buffer.size());
 
     std::scoped_lock lock(outbound.mutex);
 
-    Outbound_Message outbound_message(get_next_message_index(), MESSAGE_TYPE_APPLICATION_DATA, {}, std::move(payload));
+    Outbound_Message outbound_message(get_next_message_index(), MESSAGE_TYPE_APPLICATION_DATA, buffer);
     for (uint64_t i = 0; i < outbound_message.packet_count; i++) {
         std::vector<std::byte> packet_data = outbound_message.get_packet(i);
         connection->send(packet_data);
     }
 
     outbound.messages.push_back(std::move(outbound_message));
-}
-
-void Message_Manager::receive_handshake(std::span<const std::byte> packet_buffer) {
-    Reader reader(packet_buffer);
-    Packet_Header header;
-    reader.get(&header, sizeof(decltype(header)));
-
-    switch (header.message_type) {
-    case MESSAGE_TYPE_HANDSHAKE:
-        if (connection->is_server) {
-            if (header.message_flags & MESSAGE_FLAG_RESPONSE) {
-                throw std::runtime_error("Message_Manager::receive: This is a server so not expecting a handshake response");
-            } else {
-                print_info("Message_Manager::receive_handshake: Handshake received");
-            }
-
-            reset();
-
-            connection->connect_to_client();
-
-            // Send the port in response.
-
-            uint16_t port = connection->get_port();
-            std::vector<std::byte> payload(PACKET_SIZE);
-            Writer writer(payload);
-            writer.put(port);
-            payload.resize(writer.position());
-            Outbound_Message outbound_message(header.message_index, MESSAGE_TYPE_HANDSHAKE, MESSAGE_FLAG_RESPONSE, std::move(payload));
-            std::vector<std::byte> outbound_packet_buffer = outbound_message.get_packet(0);
-            connection->send_handshake(outbound_packet_buffer); // The client still doesn't know what the port to use is so it'll be listening on the handshake port.
-            inbound.indices.handle(header.message_index);
-        } else {
-            if (header.message_flags & MESSAGE_FLAG_RESPONSE) {
-                print_info("Message_Manager::receive_handshake: Response received");
-            } else {
-                throw std::runtime_error("Message_Manager::receive: This is a client so expecting a handshake message to also be a response");
-            }
-
-            auto it = std::ranges::find(outbound.messages, MESSAGE_TYPE_HANDSHAKE, [](const auto &m) { return m.message_type; });
-            if (it == outbound.messages.end()) {
-                throw std::runtime_error("Message_Manager::receive_handshake: Multiple handshake responses?"); // This should be impossible because the flag routes subsequent packets to the client receive function?
-            }
-            outbound.messages.erase(it);
-
-            uint16_t port = reader.get<uint16_t>();
-            connection->connect_to_server(port);
-
-            // Send the server a 'CLIENT_READY' message on the port it provided so it can send any initial info.
-
-            Outbound_Message outbound_message(get_next_message_index(), MESSAGE_TYPE_CLIENT_READY, {});
-            std::vector<std::byte> outbound_packet_buffer = outbound_message.get_packet(0);
-            connection->send(outbound_packet_buffer);
-            outbound.indices.handle(outbound_message.message_index);
-        }
-
-        break;
-    default:
-        throw std::runtime_error(std::format("Message_Manager::receive_handshake: Unexpected message type {}", static_cast<std::underlying_type_t<decltype(header.message_type)>>(header.message_type)));
-    }
 }
 
 void Message_Manager::handle_missing_packets_request(Reader &reader) {
@@ -228,7 +157,7 @@ void Message_Manager::handle_missing_packets_request(Reader &reader) {
     };
 
     auto get_valid_message_iterator = [&](uint64_t message_index) -> std::vector<Outbound_Message>::iterator {
-        auto message_it = std::ranges::find(outbound.messages, message_index, &Outbound_Message::message_index);
+        auto message_it = std::ranges::find(outbound.messages, message_index, [](const Outbound_Message &o) { return o.info.index; });
 
         if (message_it == outbound.messages.end()) {
             throw std::runtime_error(std::format("Message_Manager::handle_missing_packets_request: Outbound message {} is missing", message_index));
@@ -258,7 +187,7 @@ void Message_Manager::handle_missing_packets_request(Reader &reader) {
                 connection->send(std::move(buffer));
             }
 
-            print_verbose("%s", std::format("Message_Manager::handle_missing_packets_request: Resent message {} in full", static_cast<Message_Info>(message)).c_str());
+            print_verbose("%s", std::format("Message_Manager::handle_missing_packets_request: Resent message {} in full", message.info).c_str());
         } else {
             size_t read_size = sizeof(uint64_t) * packet_index_count;
             ensure_can_read(read_size, std::format("Not enough data for packet index count {}", packet_index_count));
@@ -278,34 +207,34 @@ void Message_Manager::handle_missing_packets_request(Reader &reader) {
                 connection->send(std::move(buffer));
             }
 
-            print_verbose("%s", std::format("Message_Manager::handle_missing_packets_request: Resent {} packets for message {} in full", packet_index_count, static_cast<Message_Info>(message)).c_str());
+            print_verbose("%s", std::format("Message_Manager::handle_missing_packets_request: Resent {} packets for message {} in full", packet_index_count, message.info).c_str());
         }
     }
 }
 
 void Message_Manager::handle_application_data(const Packet_Header &header, std::span<const std::byte> payload) {
-    auto it = std::ranges::find(inbound.messages, header.message_index, &Inbound_Message::message_index);
+    auto it = std::ranges::find(inbound.messages, header.message.index, [](const Inbound_Message &m) { return m.info.index; });
     if (it == inbound.messages.end()) {
-        if (inbound.indices.is_handled(header.message_index)) {
+        if (inbound.indices.is_handled(header.message.index)) {
             print_verbose("Message_Manager::handle_application_data: Client ready received");
             return;
         }
 
-        Inbound_Message inbound_message(header.message_index, header.message_type, header.message_flags, header.packet_count);
-        inbound_message.put_packet(header.packet_index, payload);
+        Inbound_Message inbound_message(header.message.index, header.message.type, header.packet.count);
+        inbound_message.put_packet(header.packet.index, payload);
         if (inbound_message.complete()) {
-            acknowledge(inbound_message.message_index);
-            application->handle_payload(inbound_message.payload);
+            acknowledge(inbound_message.info.index);
+            application->receive(inbound_message.payload);
         } else {
-            auto insert_it = std::ranges::lower_bound(inbound.messages, header.message_index, std::less<>(), &Inbound_Message::message_index);
+            auto insert_it = std::ranges::lower_bound(inbound.messages, header.message.index, std::less<>(), [](const Inbound_Message &m) { return m.info.index; });
             inbound.messages.insert(insert_it, std::move(inbound_message));
         }
     } else {
         Inbound_Message &inbound_message = *it;
-        inbound_message.put_packet(header.packet_index, payload);
+        inbound_message.put_packet(header.packet.index, payload);
         if (inbound_message.complete()) {
-            acknowledge(inbound_message.message_index);
-            application->handle_payload(inbound_message.payload);
+            acknowledge(inbound_message.info.index);
+            application->receive(inbound_message.payload);
             inbound.messages.erase(it);
         }
     }
@@ -320,7 +249,7 @@ void Message_Manager::handle_acknowledgement(Reader &reader) {
         uint64_t message_index = reader.get<uint64_t>();
         outbound.indices.handle(message_index);
 
-        auto it = std::ranges::find(outbound.messages, message_index, &Outbound_Message::message_index);
+        auto it = std::ranges::find(outbound.messages, message_index, [](const Outbound_Message &m) { return m.info.index; });
         if (it != outbound.messages.end()) {
             outbound.messages.erase(it);
             print_verbose("Message_Manager::handle_acknowledgement: Removed outbound message index %llu and associated message data", message_index);
@@ -335,24 +264,7 @@ void Message_Manager::receive(std::span<const std::byte> packet_buffer) {
     Packet_Header header;
     reader.get(&header, sizeof(decltype(header)));
 
-    switch (header.message_type) {
-    case MESSAGE_TYPE_HANDSHAKE:
-        throw std::runtime_error("Message_Manager::receive: Handshake messages should only be on the handshake socket");
-    case MESSAGE_TYPE_CLIENT_READY:
-        if (connection->is_server) {
-            if (client_ready_received) {
-                throw std::runtime_error("Message_Manager::receive: Multiple CLIENT_READY messages received");
-            } else {
-                print_info("Message_Manager::receive: Client ready received");
-            }
-
-            client_ready_received = true;
-            application->on_connect();
-        } else {
-            throw std::runtime_error("Message_Manager::receive: Client received CLIENT_READY message");
-        }
-
-        break;
+    switch (header.message.type) {
     case MESSAGE_TYPE_APPLICATION_DATA: {
         std::scoped_lock lock(inbound.mutex);
         handle_application_data(header, reader.remaining_span());
@@ -369,7 +281,7 @@ void Message_Manager::receive(std::span<const std::byte> packet_buffer) {
         break;
     }
     default:
-        throw std::runtime_error(std::format("Message_Manager::receive: Unidentified message type {}", static_cast<std::underlying_type_t<decltype(header.message_type)>>(header.message_type)));
+        throw std::runtime_error(std::format("Message_Manager::receive: Unidentified message type {}", static_cast<std::underlying_type_t<decltype(header.message.type)>>(header.message.type)));
     }
 }
 
@@ -383,7 +295,7 @@ void Message_Manager::request_missing_packets() {
 
     auto send_current_buffer = [&]() -> void {
         out_buffer.resize(writer.position());
-        Outbound_Message outbound_message(get_next_message_index(), MESSAGE_TYPE_REQUEST_MISSING_PACKETS, {}, std::move(out_buffer));
+        Outbound_Message outbound_message(get_next_message_index(), MESSAGE_TYPE_REQUEST_MISSING_PACKETS, std::move(out_buffer));
         assert(outbound_message.packet_count == 1);
         connection->send(outbound_message.get_packet(0));
 
@@ -410,7 +322,7 @@ void Message_Manager::request_missing_packets() {
 
             assert(writer.can_put(size_required));
 
-            writer.put(message.message_index);
+            writer.put(message.info.index);
             writer.put(static_cast<uint64_t>(-1));
         } else {
             const size_t size_required = sizeof(uint64_t) + sizeof(uint64_t) + sizeof(uint64_t); // Message index and packet index count of at least 1 and packet indices.
@@ -438,7 +350,7 @@ void Message_Manager::request_missing_packets() {
                         assert(writer.can_put(size_required));
                     }
 
-                    writer.put(message.message_index);
+                    writer.put(message.info.index);
 
                     size_t indices_remaining = missing_packet_count - indices_written;
                     size_t max_writable_index_count = (writer.remaining() - sizeof(uint64_t)) / sizeof(uint64_t);
@@ -483,7 +395,7 @@ void Message_Manager::acknowledge(uint64_t message_index) {
 
     auto send_existing = [&]() {
         buffer.resize(writer.position());
-        Outbound_Message outbound_message(get_next_message_index(), MESSAGE_TYPE_ACKNOWLEDGEMENT, {}, std::move(buffer));
+        Outbound_Message outbound_message(get_next_message_index(), MESSAGE_TYPE_ACKNOWLEDGEMENT, buffer);
         assert(outbound_message.packet_count == 1);
         connection->send(outbound_message.get_packet(0));
     };
@@ -510,4 +422,9 @@ void Message_Manager::acknowledge(uint64_t message_index) {
     }
 
     print_verbose("Message_Manager::acknowledge: Acknowledged %llu messages; next unacknowledged message index is %llu", ending_next_unacknowledged_message_index - starting_next_unacknowledged_message_index, inbound.indices.lowest_unhandled);
+}
+
+void Message_Manager::on_connect() {
+    reset();
+    application->on_connect();
 }

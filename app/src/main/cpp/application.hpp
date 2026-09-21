@@ -46,7 +46,7 @@ struct Application {
 
     // Packet_Handling::Message_Manager interface.
     Message_Manager message_manager;
-    void handle_payload(std::span<const std::byte> message_payload);
+    void receive(std::span<const std::byte> buffer);
     void on_connect();
 };
 

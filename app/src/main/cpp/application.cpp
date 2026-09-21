@@ -113,7 +113,7 @@ void Application::thread_function() {
     Connection_Settings connection_settings;
     connection_settings.server = true;
     connection_settings.port = port;
-    connection.start(connection_settings);
+    connection.connect(connection_settings.port);
 
     if (java_vm->DetachCurrentThread() == JNI_OK) {
         print_debug("Thread detached");
@@ -147,8 +147,8 @@ Application *get_native_application(JNIEnv *env, jobject sync_application) {
     return sync;
 }
 
-void Application::handle_payload(std::span<const std::byte> message_payload) {
-    throw std::runtime_error("Application::handle_payload: Unimplemented");
+void Application::receive(std::span<const std::byte> buffer) {
+    throw std::runtime_error("Application::receive: Unimplemented");
     // TODO.
 }
 

@@ -35,6 +35,7 @@ struct Connection {
     void connect_socket();
     std::thread thread;
     void thread_function();
+    bool connected = false;
 private:
     struct Message_Manager *message_manager = nullptr;
     static constexpr addrinfo HINTS = { .ai_family = AF_INET, .ai_socktype = SOCK_DGRAM, .ai_protocol = IPPROTO_UDP };
@@ -55,7 +56,6 @@ private:
     int shutdown_eventfd = -1;
     int broadcast_timer = -1;
     int request_missing_packets_timer = -1;
-    bool connected = false;
 
     Network_Interface network_interface;
 
