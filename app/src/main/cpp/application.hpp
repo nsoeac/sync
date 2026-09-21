@@ -34,7 +34,7 @@ struct Application {
     std::thread thread;
     JNIEnv *thread_env = nullptr;
 
-    Connection_Manager connection;
+    Connection_Manager connection_manager;
     Frame_Manager frame_manager;
 
     Application(JNIEnv *env, jobject sync_application_, jobject application_, Application_Parameters parameters);

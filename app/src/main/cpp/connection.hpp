@@ -30,12 +30,14 @@
 #include <cassert>
 #include <chrono>
 
+static constexpr addrinfo HINTS = { .ai_family = AF_INET, .ai_socktype = SOCK_DGRAM, .ai_protocol = IPPROTO_UDP };
+
 struct Receive_From_Resources {
     sockaddr_in address = {};
     socklen_t address_length = sizeof(address);
     std::vector<std::byte> buffer;
 
-    Receive_From_Result(size_t size) : buffer(size) {}
+    Receive_From_Resources(size_t size) : buffer(size) {}
 };
 
 struct Broadcast {
@@ -57,8 +59,11 @@ struct Connection {
 
     void connect(sockaddr_in address, sockaddr_in peer_address);
     void disconnect();
+    void stop();
+    void send(std::span<const std::byte> buffer);
+private:
     void thread_function();
-    cleanup();
+    void cleanup();
 
     int socket = -1;
     sockaddr_in address = {};
@@ -71,6 +76,11 @@ struct Connection {
     int epoll = -1;
     int stop_eventfd = -1;
     std::thread thread;
+
+    enum : uint32_t {
+        EPOLL_EVENTFD_STOP = 1,
+        EPOLL_SOCKET_IN,
+    };
 };
 
 struct Connection_Manager {
@@ -79,21 +89,21 @@ struct Connection_Manager {
     void send(std::span<const std::byte> packet_buffer);
     void connect(std::string_view port);
     bool connected = false;
+    Connection connection;
 private:
     void thread_function();
     void receive(Receive_From_Resources& resources);
     void connect_socket();
     struct Message_Manager *message_manager = nullptr;
-    static constexpr addrinfo HINTS = { .ai_family = AF_INET, .ai_socktype = SOCK_DGRAM, .ai_protocol = IPPROTO_UDP };
     static constexpr std::chrono::milliseconds REQUEST_MISSING_PACKETS_PERIOD = 50ms;
     static constexpr std::chrono::seconds CONNECTION_COOLDOWN = 1s;
     static constexpr std::chrono::milliseconds BROADCAST_TIMER_PERIOD = 100ms;
 
     enum : uint32_t {
         EPOLL_EVENT_SHUTDOWN = 1,
-        EPOLL_SOCKET_READABLE = 2,
-        EPOLL_TIMER_BROADCAST = 3,
-        EPOLL_TIMER_REQUEST_MISSING_PACKETS = 4,
+        EPOLL_SOCKET_READABLE,
+        EPOLL_TIMER_BROADCAST,
+        EPOLL_TIMER_REQUEST_MISSING_PACKETS,
     };
 
     uint16_t port = 0;

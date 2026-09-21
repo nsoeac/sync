@@ -6,6 +6,70 @@
 
 #include <byteswap.h>
 
+void close_fd(int &fd) {
+    if (fd != -1) {
+        if (close(fd) == -1) {
+            throw_linux("close");
+        }
+
+        fd = -1;
+    }
+}
+
+void epoll_ctl_add(int &epoll, int &fd, epoll_event &event) {
+    if (epoll_ctl(epoll, EPOLL_CTL_ADD, fd, &event) == -1) {
+        throw_linux("epoll_ctl");
+    }
+}
+
+Connection::Connection() {
+    if ((socket = ::socket(HINTS.ai_family, HINTS.ai_socktype | SOCK_NONBLOCK, HINTS.ai_protocol)) == -1) {
+        throw_linux("socket");
+    }
+
+    if ((stop_eventfd = eventfd(0, 0)) == -1) {
+        throw_linux("eventfd");
+    }
+
+    if ((epoll = epoll_create1(0)) == -1) {
+        throw_linux("epoll_create");
+    }
+
+    epoll_event stop = { .events = EPOLLIN, .data.u32 = EPOLL_EVENTFD_STOP };
+    epoll_ctl_add(epoll, stop_eventfd, stop);
+    epoll_event socket_receive = { .events = EPOLLIN | EPOLLET, .data.u32 = EPOLL_SOCKET_IN };
+    epoll_ctl_add(epoll, socket, socket_receive);
+}
+
+Connection::~Connection() {
+    cleanup();
+}
+
+void Connection::stop() {
+    if (!thread.joinable()) {
+        return;
+    }
+
+    assert((epoll != -1) && (stop_eventfd != -1));
+
+    uint64_t signal = 1;
+    if (write(stop_eventfd, &signal, sizeof(signal)) == -1) {
+        throw_linux("write");
+    }
+
+    epoll_event event = {};
+    if (epoll_wait(epoll, &event, 1, -1) == -1) {
+        throw_linux("epoll_wait");
+    }
+}
+
+void Connection::cleanup() {
+    stop();
+    close_fd(epoll);
+    close_fd(stop_eventfd);
+    close_fd(socket);
+}
+
 void reset_timer(int timerfd) {
     uint64_t timer_result;
     if (read(timerfd, &timer_result, sizeof(timer_result)) == -1) {
@@ -19,23 +83,16 @@ std::strong_ordering operator<=>(const sockaddr_in &left, const sockaddr_in &rig
     return left_value <=> right_value;
 }
 
-std::vector<char> sockaddr_in_to_string(const sockaddr_in& address) {
+std::vector<char> sockaddr_in_to_string(const sockaddr_in &address) {
     std::vector<char> string(INET_ADDRSTRLEN);
-    if (inet_ntop(AF_INET, &address, string.data(), string.size()) == -1) {
+    if (inet_ntop(AF_INET, &address, string.data(), string.size()) == nullptr) {
         throw_linux("inet_ntop");
     }
 
-    std::string result(string);
-    return result;
+    return string;
 }
 
 Connection_Manager::Connection_Manager(struct Message_Manager *message_manager) : message_manager(message_manager) {
-    auto epoll_ctl_add = [](int &epoll_instance, int &socket, epoll_event &event) {
-        if (epoll_ctl(epoll_instance, EPOLL_CTL_ADD, socket, &event) == -1) {
-            throw_linux("epoll_ctl");
-        }
-    };
-
     print_debug("Creating socket");
 
     if ((socket = ::socket(HINTS.ai_family, HINTS.ai_socktype | SOCK_NONBLOCK, HINTS.ai_protocol)) == -1) {
@@ -74,7 +131,7 @@ Connection_Manager::Connection_Manager(struct Message_Manager *message_manager) 
         throw_linux("timerfd_settime");
     }
 
-    epoll_event shutdown_event = { .data.u32 = EPOLL_EVENT_SHUTDOWN };
+    epoll_event shutdown_event = { .events = EPOLLIN, .data.u32 = EPOLL_EVENT_SHUTDOWN };
     epoll_ctl_add(epoll, shutdown_eventfd, shutdown_event);
     epoll_event socket_readable_event = { .events = EPOLLIN | EPOLLET, .data.u32 = EPOLL_SOCKET_READABLE };
     epoll_ctl_add(epoll, socket, socket_readable_event);
@@ -89,17 +146,10 @@ Connection_Manager::~Connection_Manager() {
 }
 
 void Connection_Manager::cleanup() {
-    auto do_close = [](int &fd) {
-        if (fd != -1) {
-            close(fd);
-            fd = -1;
-        }
-    };
-
-    do_close(broadcast_timer);
-    do_close(request_missing_packets_timer);
-    do_close(shutdown_eventfd);
-    do_close(socket);
+    close_fd(broadcast_timer);
+    close_fd(request_missing_packets_timer);
+    close_fd(shutdown_eventfd);
+    close_fd(socket);
 }
 
 void Connection_Manager::connect(std::string_view port_) {
@@ -254,10 +304,10 @@ void Connection_Manager::thread_function() {
         }
     }
 
-    SHUTDOWN:;
+SHUTDOWN:;
 }
 
-void Connection_Manager::receive(Receive_From_Resources& resources) {
+void Connection_Manager::receive(Receive_From_Resources &resources) {
     if (resources.buffer.size() != sizeof(Broadcast)) {
         throw std::runtime_error(std::format("Unexpected buffer size on broadcast socket: {} bytes (expected {})", resources.buffer.size(), sizeof(Broadcast)));
     }
@@ -271,12 +321,16 @@ void Connection_Manager::receive(Receive_From_Resources& resources) {
     reader.get(&broadcast, sizeof(broadcast));
 
     if (adapter.address > resources.address) {
-        print_debug("Connecting to peer %s on port %hu", sockaddr_in_to_string(resources.address).c_str(), broadcast.port);
+        print_debug("Connecting to peer %s on port %hu", sockaddr_in_to_string(resources.address).data(), broadcast.port);
         sockaddr_in peer_address = resources.address;
         peer_address.sin_port = htons(broadcast.port);
 
         throw std::runtime_error("Connection_Manager::receive: TODO: connect."); // TODO.
     } else {
-        print_verbose("Not connecting to peer %s on port %hu as their address is higher", sockaddr_in_to_string(resources.address).c_str(), broadcast.port);
+        print_verbose("Not connecting to peer %s on port %hu as their address is higher", sockaddr_in_to_string(resources.address).data(), broadcast.port);
     }
+}
+
+void Connection::send(std::span<const std::byte> buffer) {
+    throw std::runtime_error("Connection::send: To be implemented"); // TODO.
 }

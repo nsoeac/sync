@@ -23,8 +23,8 @@ Application_Parameters::Application_Parameters(int width, int height, int dpi) :
 }
 
 Application::Application(JNIEnv *env, jobject sync_application_, jobject application_, Application_Parameters parameters_) :
-    message_manager(this, &connection),
-    connection(&message_manager),
+    message_manager(this, &connection_manager.connection),
+    connection_manager(&message_manager),
     frame_manager(this),
     parameters(parameters_) {
     java_vm = get_java_vm(env);
@@ -113,7 +113,7 @@ void Application::thread_function() {
     Connection_Settings connection_settings;
     connection_settings.server = true;
     connection_settings.port = port;
-    connection.connect(connection_settings.port);
+    connection_manager.connect(connection_settings.port);
 
     if (java_vm->DetachCurrentThread() == JNI_OK) {
         print_debug("Thread detached");
@@ -153,7 +153,7 @@ void Application::receive(std::span<const std::byte> buffer) {
 }
 
 void Application::on_connect() {
-    assert(connection.connected);
+    assert(connection_manager.connected);
 
     if (frame_manager.has_config_and_video_frame()) {
         frame_manager.send_initial_frames();
