@@ -1,19 +1,28 @@
 #pragma once
 
-#include "types.hpp"
 #include "utility.hpp"
 
-#include <span>
-#include <vector>
-#include <format>
-#include <algorithm>
-#include <variant>
-#include <cassert>
-#include <mutex>
+template <typename T>
+concept Message_Manager_Type = requires(T message_manager, std::span<const std::byte> buffer) {
+    { message_manager.receive(buffer) } -> std::same_as<void>; // From connection.
+    { message_manager.send(buffer) } -> std::same_as<void>; // From application.
+    { message_manager.on_connect() } -> std::same_as<void>; // From connection.
+};
+
+template <typename T>
+concept Application_Type = requires(T application, std::span<const std::byte> buffer) {
+    { application.receive(buffer) } -> std::same_as<void>; // From message manager.
+    { application.on_connect() } -> std::same_as<void>; // From message manager.
+};
+
+template <typename T>
+concept Connection_Type = requires(T connection, std::span<const std::byte> buffer) {
+    { connection.send(buffer) } -> std::same_as<void>; // From message manager.
+};
 
 #if defined(PACKET_HANDLING_PLATFORM_WINDOWS) || defined(PACKET_HANDLING_PLATFORM_ANDROID)
 struct Application;
-struct Connection_Manager;
+struct Connection;
 using Application_t = struct Application;
 using Connection_t = struct Connection;
 #elif defined(PACKET_HANDLING_PLATFORM_NONE)
@@ -29,7 +38,7 @@ struct Connection_Example {
 using Application_t = Application_Example;
 using Connection_t = Connection_Example;
 #else
-#error "Expected a packet handling platform define
+#error Expected a packet handling platform define
 #endif
 
 enum MESSAGE_TYPE : uint64_t {

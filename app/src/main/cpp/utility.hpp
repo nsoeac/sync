@@ -1,9 +1,5 @@
 #pragma once
 
-#include <jni.h>
-
-
-
 template <android_LogPriority priority, typename... Ts>
 __attribute__((format(printf, 1, 2)))
 void log_print(const char* format, Ts... args) {

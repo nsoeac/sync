@@ -1,9 +1,6 @@
 #pragma once
 
 #if defined(PACKET_HANDLING_PLATFORM_WINDOWS)
-
-#include <cstdio>
-
 template <typename... Ts>
 void print_any(const char *colour, const char *format, Ts... args) {
     printf("\x1B[%sm", colour);
@@ -37,7 +34,7 @@ void print_verbose(const char *format, Ts... args) {
     printf("\n");
 }
 #elif defined(PACKET_HANDLING_PLATFORM_ANDROID)
-#include "utility.hpp"
+#include <utility.hpp>
 #elif defined(PACKET_HANDLING_PLATFORM_NONE)
 template <typename... Ts>
 void print_error(const char *format, Ts... args) {

@@ -428,3 +428,7 @@ void Message_Manager::on_connect() {
     reset();
     application->on_connect();
 }
+
+static_assert(Application_Type<Application_t>);
+static_assert(Connection_Type<Connection_t>);
+static_assert(Message_Manager_Type<Message_Manager>);

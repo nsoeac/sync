@@ -4,7 +4,6 @@
 #include "frame_manager.hpp"
 
 #include "message_manager/message_manager.hpp"
-#include "message_manager/concepts.hpp"
 
 struct Application_Parameters {
     int width;
@@ -45,6 +44,3 @@ struct Application {
     void receive(std::span<const std::byte> buffer);
     void on_connect();
 };
-
-static_assert(Application_Type<Application>);
-static_assert(Connection_Type<Connection_Manager>);

@@ -1,8 +1,5 @@
 #pragma once
 
-#include <span>
-#include <format>
-
 struct Writer {
 private:
     std::span<std::byte> buffer;

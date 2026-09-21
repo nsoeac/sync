@@ -1,6 +1,7 @@
 #include "frame_manager.hpp"
 
 #include "application.hpp"
+#include "utility.hpp"
 
 struct Init_Frame_Data {
     int width;

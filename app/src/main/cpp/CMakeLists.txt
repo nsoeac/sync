@@ -21,4 +21,5 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
 )
 target_precompile_headers(${CMAKE_PROJECT_NAME} PRIVATE
   pch.hpp
+  message_manager/pch.hpp
 )
