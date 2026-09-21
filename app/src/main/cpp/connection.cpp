@@ -7,6 +7,7 @@
 #include <sys/eventfd.h>
 #include <ifaddrs.h>
 #include <net/if.h>
+#include <sys/timerfd.h>
 
 #include "utility.hpp"
 
@@ -35,7 +36,27 @@ Connection::Connection(struct Message_Manager *message_manager) : message_manage
         throw_linux("socket");
     }
 
-    initialise_addresses();
+    if ((broadcast_timer = timerfd_create(CLOCK_MONOTONIC, TFD_NONBLOCK)) == -1) {
+        throw_linux("timerfd_create");
+    }
+    if ((request_missing_packets_timer = timerfd_create(CLOCK_MONOTONIC, TFD_NONBLOCK)) == -1) {
+        throw_linux("timerfd_create");
+    }
+
+    itimerspec broadcast_timer_spec = {};
+    broadcast_timer_spec.it_value.tv_sec = UINT32_MAX;
+    broadcast_timer_spec.it_interval.tv_nsec = std::chrono::duration_cast<std::chrono::nanoseconds>(BROADCAST_TIMER_PERIOD).count();
+    if (timerfd_settime(broadcast_timer, 0, &broadcast_timer_spec, nullptr) == -1) {
+        throw_linux("timerfd_settime");
+    }
+    itimerspec request_missing_packets_timer_spec = {};
+    request_missing_packets_timer_spec.it_value.tv_sec = UINT32_MAX;
+    request_missing_packets_timer_spec.it_interval.tv_nsec = std::chrono::duration_cast<std::chrono::nanoseconds>(REQUEST_MISSING_PACKETS_PERIOD).count();
+    if (timerfd_settime(request_missing_packets_timer, 0, &request_missing_packets_timer_spec, nullptr) == -1) {
+        throw_linux("timerfd_settime");
+    }
+
+    initialise_broadcast_socket();
 
     print_debug("Creating synchronisation objects");
 
@@ -86,6 +107,8 @@ void Connection::cleanup() noexcept {
         }
     };
 
+    do_close(broadcast_timer);
+    do_close(request_missing_packets_timer);
     do_close(shutdown_eventfd);
     do_close(recv_epoll);
     do_close(client_send_epoll);
@@ -95,7 +118,7 @@ void Connection::cleanup() noexcept {
     do_close(broadcast_socket);
 }
 
-void Connection::initialise_addresses() {
+void Connection::initialise_broadcast_socket() {
     uint16_t port_short = std::atoi(port.c_str());
 
     print_debug("Finding broadcast address");

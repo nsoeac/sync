@@ -15,6 +15,9 @@
 #include <bit>
 #include <numeric>
 #include <cassert>
+#include <chrono>
+
+using namespace std::chrono_literals;
 
 struct Network_Interface {
     sockaddr_in address = {};
@@ -23,7 +26,7 @@ struct Network_Interface {
 };
 
 struct Connection {
-    Connection(struct Message_Manager* message_manager);
+    Connection(struct Message_Manager *message_manager);
     ~Connection();
     void start(Connection_Settings connection_settings);
     void send(std::span<const std::byte> packet_buffer);
@@ -37,8 +40,11 @@ struct Connection {
     bool connected = false;
     bool is_server = false;
 private:
-    struct Message_Manager* message_manager = nullptr;
+    struct Message_Manager *message_manager = nullptr;
     static constexpr addrinfo HINTS = { .ai_family = AF_INET, .ai_socktype = SOCK_DGRAM, .ai_protocol = IPPROTO_UDP };
+    static constexpr std::chrono::milliseconds REQUEST_MISSING_PACKETS_PERIOD = 50ms;
+    static constexpr std::chrono::seconds CONNECTION_COOLDOWN = 1s;
+    static constexpr std::chrono::milliseconds BROADCAST_TIMER_PERIOD = 100ms;
 
     enum : uint32_t {
         EPOLL_EVENT_SHUTDOWN = 1,
@@ -57,6 +63,8 @@ private:
 
     std::thread thread;
     int broadcast_socket = -1;
+    int broadcast_timer = -1;
+    int request_missing_packets_timer = -1;
     int handshake_socket = -1; // TODO: Remove.
     int client_socket = -1;
     uint16_t local_port = 0;
@@ -69,7 +77,7 @@ private:
     void cleanup() noexcept;
     sockaddr client_address = {};
     void thread_function();
-    void initialise_addresses();
+    void initialise_broadcast_socket();
     [[nodiscard]] std::vector<std::byte> read_handshake_packet();
     [[nodiscard]] std::vector<std::byte> read_client_packet();
 };
