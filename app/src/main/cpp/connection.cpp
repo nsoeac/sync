@@ -12,29 +12,19 @@
 #include "utility.hpp"
 
 Connection::Connection(struct Message_Manager *message_manager) : message_manager(message_manager) {
-    auto do_epoll_create1 = [](int &epoll_instance) {
-        if ((epoll_instance = epoll_create1(0)) == -1) {
-            throw_linux("epoll_create");
-        }
-    };
-
     auto epoll_ctl_add = [](int &epoll_instance, int &socket, epoll_event &event) {
         if (epoll_ctl(epoll_instance, EPOLL_CTL_ADD, socket, &event) == -1) {
             throw_linux("epoll_ctl");
         }
     };
 
-    print_debug("Creating sockets");
+    print_debug("Creating socket");
 
-    if ((broadcast_socket = socket(HINTS.ai_family, HINTS.ai_socktype | SOCK_NONBLOCK, HINTS.ai_protocol)) == -1) {
+    if ((socket = socket(HINTS.ai_family, HINTS.ai_socktype | SOCK_NONBLOCK, HINTS.ai_protocol)) == -1) {
         throw_linux("socket");
     }
-    if ((handshake_socket = socket(HINTS.ai_family, HINTS.ai_socktype | SOCK_NONBLOCK, HINTS.ai_protocol)) == -1) {
-        throw_linux("socket");
-    }
-    if ((client_socket = socket(HINTS.ai_family, HINTS.ai_socktype | SOCK_NONBLOCK, HINTS.ai_protocol)) == -1) {
-        throw_linux("socket");
-    }
+
+    print_debug("Creating synchronisation objects");
 
     if ((broadcast_timer = timerfd_create(CLOCK_MONOTONIC, TFD_NONBLOCK)) == -1) {
         throw_linux("timerfd_create");
@@ -42,6 +32,16 @@ Connection::Connection(struct Message_Manager *message_manager) : message_manage
     if ((request_missing_packets_timer = timerfd_create(CLOCK_MONOTONIC, TFD_NONBLOCK)) == -1) {
         throw_linux("timerfd_create");
     }
+
+    if ((shutdown_eventfd = eventfd(0, 0)) == -1) {
+        throw_linux("eventfd");
+    }
+
+    if ((epoll = epoll_create1(0)) == -1) {
+        throw_linux("epoll_create");
+    }
+
+    print_debug("Setting synchronisation object state");
 
     itimerspec broadcast_timer_spec = {};
     broadcast_timer_spec.it_value.tv_sec = UINT32_MAX;
@@ -56,43 +56,14 @@ Connection::Connection(struct Message_Manager *message_manager) : message_manage
         throw_linux("timerfd_settime");
     }
 
-    initialise_broadcast_socket();
-
-    print_debug("Creating synchronisation objects");
-
-    if ((shutdown_eventfd = eventfd(0, 0)) == -1) {
-        throw_linux("eventfd");
-    }
-
-    do_epoll_create1(recv_epoll);
-    do_epoll_create1(client_send_epoll);
-    do_epoll_create1(handshake_send_epoll);
-
-    print_debug("Registering synchronisation objects");
-
-    // Apply the shutdown event to all epoll instances.
-
-    {
-        epoll_event shutdown_event = { .data.u32 = EPOLL_EVENT_SHUTDOWN };
-        epoll_ctl_add(recv_epoll, shutdown_eventfd, shutdown_event);
-        epoll_ctl_add(client_send_epoll, shutdown_eventfd, shutdown_event);
-        epoll_ctl_add(handshake_send_epoll, shutdown_eventfd, shutdown_event);
-    }
-
-    {
-        epoll_event client_readable = { .events = EPOLLIN | EPOLLET, .data.u32 = EPOLL_EVENT_CLIENT_READABLE };
-        epoll_event handshake_readable = { .events = EPOLLIN | EPOLLET, .data.u32 = EPOLL_EVENT_HANDSHAKE_READABLE };
-        epoll_ctl_add(recv_epoll, client_socket, client_readable);
-        epoll_ctl_add(recv_epoll, handshake_socket, handshake_readable);
-    }
-    {
-        epoll_event client_writable = { .events = EPOLLOUT | EPOLLET, .data.u32 = EPOLL_EVENT_CLIENT_WRITABLE };
-        epoll_ctl_add(client_send_epoll, client_socket, client_writable);
-    }
-    {
-        epoll_event handshake_writable = { .events = EPOLLOUT | EPOLLET, .data.u32 = EPOLL_EVENT_HANDSHAKE_WRITABLE };
-        epoll_ctl_add(handshake_send_epoll, handshake_socket, handshake_writable);
-    }
+    epoll_event shutdown_event = { .data.u32 = EPOLL_EVENT_SHUTDOWN };
+    epoll_ctl_add(epoll, shutdown_eventfd, shutdown_event);
+    epoll_event socket_readable_event = { .events = EPOLLIN | EPOLLET, .data.u32 = EPOLL_SOCKET_READABLE };
+    epoll_ctl_add(epoll, socket, socket_readable_event);
+    epoll_event timer_broadcast_event = { .events = EPOLLIN, .data.u32 = EPOLL_TIMER_BROADCAST };
+    epoll_ctl_add(epoll, broadcast_timerfd, timer_broadcast_event);
+    epoll_event timer_request_missing_packets_event = { .events = EPOLLIN, .data.u32 = EPOLL_TIMER_REQUEST_MISSING_PAKCETS };
+    epoll_ctl_add(epoll, request_missing_packets_timer, timer_request_missing_packets_event);
 }
 
 Connection::~Connection() {
@@ -115,12 +86,18 @@ void Connection::cleanup() noexcept {
     do_close(handshake_send_epoll);
     do_close(client_socket);
     do_close(handshake_socket);
-    do_close(broadcast_socket);
+    do_close(socket);
 }
 
-void Connection::initialise_broadcast_socket() {
-    uint16_t port_short = std::atoi(port.c_str());
+void Connection::connect(std::string_view port_) {
+    port = std::atoi(port_.data());
 
+    connect_socket();
+
+    thread = std::thread(&Connection::thread_function, this);
+}
+
+void Connection::connect_socket() {
     print_debug("Finding broadcast address");
 
     ifaddrs *interface = nullptr;
@@ -158,7 +135,7 @@ void Connection::initialise_broadcast_socket() {
             sockaddr_in mask_address = {};
             std::memcpy(&mask_address, interface->ifa_netmask, sizeof(sockaddr_in));
             sockaddr_in broadcast_address = address;
-            broadcast_address.sin_port = htons(port_short);
+            broadcast_address.sin_port = htons(port);
             uint32_t mask = 0;
             std::memcpy(&mask, &mask_address.sin_addr, sizeof(mask));
             broadcast_address.sin_addr.s_addr |= ~mask;
