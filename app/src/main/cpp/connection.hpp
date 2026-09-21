@@ -55,13 +55,11 @@ struct Connection {
     Connection(struct Message_Manager *message_manager);
     ~Connection();
     void send(std::span<const std::byte> packet_buffer);
-
     void connect(std::string_view port);
-    std::thread thread;
-    void thread_function();
     bool connected = false;
 private:
-    void handle_receive(std::span<const std::byte> buffer);
+    void thread_function();
+    void receive(Receive_From_Resources& resources);
     void connect_socket();
     struct Message_Manager *message_manager = nullptr;
     static constexpr addrinfo HINTS = { .ai_family = AF_INET, .ai_socktype = SOCK_DGRAM, .ai_protocol = IPPROTO_UDP };
@@ -84,6 +82,7 @@ private:
     int request_missing_packets_timer = -1;
 
     Adapter adapter;
+    std::thread thread;
 
     void cleanup();
     sockaddr client_address = {};

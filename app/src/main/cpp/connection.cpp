@@ -4,6 +4,31 @@
 
 #include "utility.hpp"
 
+#include <byteswap.h>
+
+void reset_timer(int timerfd) {
+    uint64_t timer_result;
+    if (read(timerfd, &timer_result, sizeof(timer_result)) == -1) {
+        throw_linux("read");
+    }
+}
+
+std::strong_ordering operator<=>(const sockaddr_in &left, const sockaddr_in &right) {
+    uint32_t left_value = bswap_32(left.sin_addr.s_addr);
+    uint32_t right_value = bswap_32(left.sin_addr.s_addr);
+    return left_value <=> right_value;
+}
+
+std::string sockaddr_in_to_string(const sockaddr_in& address) {
+    char* string = inet_ntop(AF_INET, &address, string.data(), string.size());
+    if (string == nullptr) {
+        throw_linux("inet_ntop");
+    }
+
+    std::string result(string);
+    return result;
+}
+
 Connection::Connection(struct Message_Manager *message_manager) : message_manager(message_manager) {
     auto epoll_ctl_add = [](int &epoll_instance, int &socket, epoll_event &event) {
         if (epoll_ctl(epoll_instance, EPOLL_CTL_ADD, socket, &event) == -1) {
@@ -174,7 +199,7 @@ void Connection::thread_function() {
             receive_result = recvfrom(socket, resources.buffer.data(), resources.buffer.size(), 0, reinterpret_cast<sockaddr *>(&resources.address), &resources.address_length);
             if (receive_result >= 0) {
                 resources.buffer.resize(receive_result);
-                handle_receive(resources.buffer);
+                receive(resources);
                 resources = Receive_From_Resources(adapter.mtu); // TODO: Wasteful.
             } else {
                 if (errno == EWOULDBLOCK) {
@@ -187,6 +212,8 @@ void Connection::thread_function() {
     };
 
     Receive_From_Resources resources(adapter.mtu);
+
+    prime_receive(resources);
 
     while (true) {
         epoll_event event = {};
@@ -201,6 +228,8 @@ void Connection::thread_function() {
             prime_receive(resources);
             break;
         case EPOLL_TIMER_BROADCAST: {
+            reset_timer(broadcast_timer);
+
             Broadcast broadcast;
             broadcast.port = port;
             broadcast.mtu = adapter.mtu;
@@ -216,6 +245,9 @@ void Connection::thread_function() {
             break;
         }
         case EPOLL_TIMER_REQUEST_MISSING_PACKETS:
+            reset_timer(request_missing_packets_timer);
+
+            message_manager->request_missing_packets();
             break;
         default:
             throw std::runtime_error(std::format("Unrecognised epoll data: {}", event.data.u32));
@@ -225,6 +257,26 @@ void Connection::thread_function() {
     SHUTDOWN:;
 }
 
-void Connection::handle_receive(std::span<const std::byte> buffer) {
-    throw std::runtime_error("Connection::handle_received: Unimplemented"); // TODO.
+void Connection::receive(Receive_From_Resources& resources) {
+    if (resources.buffer.size() != sizeof(Broadcast)) {
+        throw std::runtime_error(std::format("Unexpected buffer size on broadcast socket: {} bytes (expected {})", resources.buffer.size(), sizeof(Broadcast)));
+    }
+
+    if (resources.address.sin_family != AF_INET) {
+        throw std::runtime_error("Non-IPv4 broadcast received?");
+    }
+
+    Reader reader(resources.buffer);
+    Broadcast broadcast;
+    reader.get(&broadcast, sizeof(broadcast));
+
+    if (adapter.address > resources.address) {
+        print_debug("Connecting to peer %s on port %hu", sockaddr_in_to_string(resources.address).c_str(), broadcast.port);
+        sockaddr_in peer_address = resources.address;
+        peer_address.sin_port = htons(broadcast.port);
+
+        throw std::runtime_error("Connection::receive: TODO: connect."); // TODO.
+    } else {
+        print_verbose("Not connecting to peer %s on port %hu as their address is higher", sockaddr_in_to_string(resources.address).c_str(), broadcast.port);
+    }
 }
