@@ -407,15 +407,20 @@ void Connection_Manager::connect_socket() {
             std::memcpy(&mask, &mask_address.sin_addr, sizeof(mask));
             adapter_broadcast_address.sin_addr.s_addr |= ~mask;
 
+            sockaddr_in bind_address = {};
+            bind_address.sin_family = AF_INET;
+            bind_address.sin_addr.s_addr = INADDR_ANY;
+            bind_address.sin_port = htons(port);
+
             std::vector<char> sockname_string(INET_ADDRSTRLEN);
-            if (inet_ntop(HINTS.ai_family, &adapter_broadcast_address.sin_addr, sockname_string.data(), static_cast<socklen_t>(sockname_string.size())) == NULL) {
+            if (inet_ntop(adapter_broadcast_address.sin_family, &adapter_broadcast_address.sin_addr, sockname_string.data(), static_cast<socklen_t>(sockname_string.size())) == NULL) {
                 throw_linux("inet_ntop");
             }
 
-            print_debug(std::format("\tConnecting to {}", sockname_string.data()));
+            print_debug(std::format("\tBinding to all local interfaces to use broadcast address {}", sockname_string.data()));
 
-            if (::connect(socket, reinterpret_cast<sockaddr *>(&adapter_broadcast_address), sizeof(adapter_broadcast_address)) == -1) {
-                throw_linux("connect");
+            if (bind(socket, reinterpret_cast<sockaddr *>(&bind_address), sizeof(bind_address)) == -1) {
+                throw_linux("bind");
             }
 
             print_debug("\tConnected; getting MTU");
