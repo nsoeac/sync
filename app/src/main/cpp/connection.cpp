@@ -162,6 +162,24 @@ void Connection::connect(sockaddr_in peer_address_, uint16_t mtu_) {
     }
 
     thread = std::thread(&Connection::thread_function, this);
+
+    Broadcast connection_payload;
+    connection_payload.port = address.sin_port;
+    connection_payload.mtu = mtu;
+
+    // Send the connection's local port and shared MTU to the other client's connection socket.
+
+    int result = 0;
+    while (true) {
+        if ((result = write(socket, reinterpret_cast<sockaddr *>(&connection_payload), sizeof(connection_payload))) == sizeof(connection_payload)) {
+            print_verbose("Sent connection request to peer");
+            break;
+        } else if ((result == -1) && (errno != EWOULDBLOCK)) {
+            throw_linux("write");
+        } else {
+            throw std::runtime_error(std::format("write wrote {} bytes out of {} bytes", result, sizeof(connection_payload)));
+        }
+    }
 }
 
 void Connection::thread_function() {
@@ -456,28 +474,6 @@ void Connection_Manager::receive(Receive_From_Resources &resources) {
 
         uint16_t minimum_mtu = std::min(broadcast.mtu, mtu);
         connection.connect(peer_address, minimum_mtu);
-
-        Broadcast connection_broadcast;
-        connection_broadcast.port = connection.address.sin_port;
-        connection_broadcast.mtu = minimum_mtu;
-
-        // Send the connection's local port and shared MTU to the other client's connection socket.
-
-        {
-            std::scoped_lock lock(send_mutex);
-
-            int result = 0;
-            while (true) {
-                if ((result = sendto(socket, reinterpret_cast<sockaddr *>(&connection_broadcast), sizeof(connection_broadcast), 0, reinterpret_cast<sockaddr *>(&peer_address), sizeof(peer_address))) == sizeof(connection_broadcast)) {
-                    print_verbose(std::format("Sent connection request to peer {}", peer_string.c_str()));
-                    break;
-                } else if ((result == -1) && (errno != EWOULDBLOCK)) {
-                    throw_linux("sendto");
-                } else {
-                    throw std::runtime_error(std::format("sendto sent {} bytes out of {} bytes", result, sizeof(connection_broadcast)));
-                }
-            }
-        }
     } else {
         print_verbose(std::format("Not connecting to peer {} on port {} as their address is higher", sockaddr_in_to_string(resources.address).data(), broadcast.port));
     }
