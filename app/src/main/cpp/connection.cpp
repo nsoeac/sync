@@ -100,7 +100,6 @@ void Connection::connect(sockaddr_in address_, sockaddr_in peer_address_, uint16
     }
 
     thread = std::thread(&Connection::thread_function, this);
-
 }
 
 void Connection::thread_function() {
@@ -136,13 +135,13 @@ void Connection::thread_function() {
             prime_receive(buffer);
             break;
         case EPOLL_EVENTFD_STOP:
-          goto STOP;
+            goto STOP;
         default:
             throw std::runtime_error(std::format("Unexpected event data {}", event.data.u32));
         }
     }
 
-    STOP:;
+STOP:;
 }
 
 Connection_Manager::Connection_Manager(struct Message_Manager *message_manager) : message_manager(message_manager), connection(message_manager) {
@@ -252,7 +251,7 @@ void Connection_Manager::connect_socket() {
 
             sockaddr_in mask_address = {};
             std::memcpy(&mask_address, interface->ifa_netmask, sizeof(sockaddr_in));
-            sockaddr_in broadcast_address = address;
+            broadcast_address = address;
             broadcast_address.sin_port = htons(port);
             uint32_t mask = 0;
             std::memcpy(&mask, &mask_address.sin_addr, sizeof(mask));
@@ -265,7 +264,7 @@ void Connection_Manager::connect_socket() {
 
             print_debug("\tConnecting to %s", sockname_string.data());
 
-            if (::connect(socket, &client_address, sizeof(client_address)) == -1) {
+            if (::connect(socket, reinterpret_cast<sockaddr *>(&broadcast_address), sizeof(broadcast_address)) == -1) {
                 throw_linux("connect");
             }
 

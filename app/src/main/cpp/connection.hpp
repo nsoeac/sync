@@ -92,5 +92,5 @@ private:
     std::thread thread;
 
     void cleanup();
-    sockaddr client_address = {};
+    sockaddr_in broadcast_address = {};
 };
