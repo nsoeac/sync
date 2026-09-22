@@ -42,6 +42,49 @@ std::string sockaddr_in_to_string(const sockaddr_in &address) {
     return string;
 }
 
+template<typename Receive_Function>
+void prime_recvfrom(int socket, uint16_t mtu, Receive_From_Resources &resources, Receive_Function receive) {
+    int result = 0;
+    while (true) {
+        result = ::recvfrom(socket, resources.buffer.data(), resources.buffer.size(), 0, reinterpret_cast<sockaddr *>(&resources.address), &resources.address_length);
+        if (result >= 0) {
+            print_debug(std::format("recvfrom received {} bytes", result));
+            resources.buffer.resize(result);
+            receive(resources);
+            resources.reset();
+        } else {
+            if (errno == EWOULDBLOCK) {
+                print_debug("recvfrom is pending");
+                break;
+            } else {
+                throw_linux("recvfrom");
+            }
+        }
+    }
+}
+
+template<typename Receive_Function>
+void prime_recv(int socket, uint16_t mtu, std::vector<std::byte> &buffer, Receive_Function receive) {
+    int result = 0;
+    while (true) {
+        result = recv(socket, buffer.data(), buffer.size(), 0);
+        if (result >= 0) {
+            print_debug(std::format("recv received {} bytes", result));
+            buffer.resize(result);
+            receive(buffer);
+            buffer.clear();
+            buffer.resize(mtu);
+        } else if (result == -1) {
+            if (errno == EWOULDBLOCK) {
+                print_debug("recv is pending");
+                break;
+            } else {
+                throw_linux("recv");
+            }
+        }
+    }
+}
+
 void Connection::bind(sockaddr_in address_) {
     address = address_;
 
@@ -122,27 +165,8 @@ void Connection::connect(sockaddr_in peer_address_, uint16_t mtu_) {
 }
 
 void Connection::thread_function() {
-    auto prime_receive = [this](std::vector<std::byte> &buffer) {
-        int result = 0;
-        while (true) {
-            result = recv(socket, buffer.data(), buffer.size(), 0);
-            if (result >= 0) {
-                buffer.resize(result);
-                message_manager->receive(buffer);
-                buffer.clear();
-                buffer.resize(mtu);
-            } else if (result == -1) {
-                if (errno == EWOULDBLOCK) {
-                    break;
-                } else {
-                    throw_linux("recv");
-                }
-            }
-        }
-    };
-
     std::vector<std::byte> buffer(mtu);
-    prime_receive(buffer);
+    prime_recv(socket, mtu, buffer, [this](std::vector<std::byte> &buffer) { message_manager->receive(buffer); });
     while (true) {
         epoll_event event = {};
         if (epoll_wait(epoll, &event, 1, -1) == -1) {
@@ -151,7 +175,7 @@ void Connection::thread_function() {
 
         switch (event.data.u32) {
         case EPOLL_SOCKET_IN:
-            prime_receive(buffer);
+            prime_recv(socket, mtu, buffer, [this](std::vector<std::byte> &buffer) { message_manager->receive(buffer); });
             break;
         case EPOLL_EVENTFD_STOP:
             goto STOP;
@@ -246,7 +270,7 @@ void Connection_Manager::connect(std::string_view port_) {
     print_debug(std::format("Connection_Manager::connect: Port set to {}", port));
 
     connect_socket();
-    connection.bind(adapter.address);
+    connection.bind(address);
 
     thread = std::thread(&Connection_Manager::thread_function, this);
 }
@@ -277,10 +301,10 @@ void Connection_Manager::connect_socket() {
         }
 
         {
-            sockaddr_in address = {};
-            std::memcpy(&address, interface->ifa_addr, sizeof(sockaddr_in));
+            sockaddr_in adapter_address = {};
+            std::memcpy(&adapter_address, interface->ifa_addr, sizeof(sockaddr_in));
 
-            char *address_string = inet_ntoa(address.sin_addr);
+            char *address_string = inet_ntoa(adapter_address.sin_addr);
             print_debug(std::format("\tAddress: {}", address_string));
 
             std::string interface_flags = stringify_siocgifflags(interface->ifa_flags);
@@ -288,20 +312,20 @@ void Connection_Manager::connect_socket() {
 
             sockaddr_in mask_address = {};
             std::memcpy(&mask_address, interface->ifa_netmask, sizeof(sockaddr_in));
-            broadcast_address = address;
-            broadcast_address.sin_port = htons(port);
+            sockaddr_in adapter_broadcast_address = adapter_address;
+            adapter_broadcast_address.sin_port = htons(port);
             uint32_t mask = 0;
             std::memcpy(&mask, &mask_address.sin_addr, sizeof(mask));
-            broadcast_address.sin_addr.s_addr |= ~mask;
+            adapter_broadcast_address.sin_addr.s_addr |= ~mask;
 
             std::vector<char> sockname_string(INET_ADDRSTRLEN);
-            if (inet_ntop(HINTS.ai_family, &broadcast_address.sin_addr, sockname_string.data(), static_cast<socklen_t>(sockname_string.size())) == NULL) {
+            if (inet_ntop(HINTS.ai_family, &adapter_broadcast_address.sin_addr, sockname_string.data(), static_cast<socklen_t>(sockname_string.size())) == NULL) {
                 throw_linux("inet_ntop");
             }
 
             print_debug(std::format("\tConnecting to {}", sockname_string.data()));
 
-            if (::connect(socket, reinterpret_cast<sockaddr *>(&broadcast_address), sizeof(broadcast_address)) == -1) {
+            if (::connect(socket, reinterpret_cast<sockaddr *>(&adapter_broadcast_address), sizeof(adapter_broadcast_address)) == -1) {
                 throw_linux("connect");
             }
 
@@ -315,9 +339,9 @@ void Connection_Manager::connect_socket() {
 
             print_debug(std::format("\tMTU is {}", broadcast_socket_info.ifr_ifru.ifru_mtu));
 
-            adapter.address = address;
-            adapter.broadcast_address = broadcast_address;
-            adapter.mtu = broadcast_socket_info.ifr_ifru.ifru_mtu;
+            address = adapter_address;
+            broadcast_address = adapter_broadcast_address;
+            mtu = broadcast_socket_info.ifr_ifru.ifru_mtu;
 
             break;
         }
@@ -347,32 +371,8 @@ void Connection_Manager::send(std::span<const std::byte> packet_buffer) {
 
 void Connection_Manager::thread_function() {
     print_debug("Connection_Manager::thread_function");
-
-    auto prime_receive = [this](Receive_From_Resources &resources) {
-        print_debug("Connection_Manager::thread_function: Priming receive");
-        int receive_result = 0;
-        while (true) {
-            receive_result = recvfrom(socket, resources.buffer.data(), resources.buffer.size(), 0, reinterpret_cast<sockaddr *>(&resources.address), &resources.address_length);
-            if (receive_result >= 0) {
-                print_debug(std::format("Connection_Manager::thread_function: Received {} bytes", receive_result));
-                resources.buffer.resize(receive_result);
-                receive(resources);
-                resources = Receive_From_Resources(adapter.mtu); // TODO: Wasteful.
-            } else {
-                if (errno == EWOULDBLOCK) {
-                    print_debug("Connection_Manager::thread_function: Did not receive anything");
-                    break;
-                } else {
-                    throw_linux("recvfrom");
-                }
-            }
-        }
-    };
-
-    Receive_From_Resources resources(adapter.mtu);
-
-    prime_receive(resources);
-
+    Receive_From_Resources resources(mtu);
+    prime_recvfrom(socket, mtu, resources, [this](Receive_From_Resources &resources) { receive(resources); });
     while (true) {
         epoll_event event = {};
         if (epoll_wait(epoll, &event, 1, -1) == -1) {
@@ -383,14 +383,14 @@ void Connection_Manager::thread_function() {
         case EPOLL_EVENT_SHUTDOWN:
             goto SHUTDOWN;
         case EPOLL_SOCKET_READABLE:
-            prime_receive(resources);
+            prime_recvfrom(socket, mtu, resources, [this](Receive_From_Resources &resources) { receive(resources); });
             break;
         case EPOLL_TIMER_BROADCAST: {
             reset_timer(broadcast_timer);
 
             Broadcast broadcast;
             broadcast.port = port;
-            broadcast.mtu = adapter.mtu;
+            broadcast.mtu = mtu;
 
             std::vector<std::byte> buffer(sizeof(Broadcast));
             Writer writer(buffer);
@@ -427,7 +427,7 @@ void Connection_Manager::receive(Receive_From_Resources &resources) {
     Broadcast broadcast;
     reader.get(&broadcast, sizeof(broadcast));
 
-    if (adapter.address > resources.address) {
+    if (address > resources.address) {
         itimerspec current_connection_cooldown = {};
         if (timerfd_gettime(connection_cooldown_timer, &current_connection_cooldown) == -1) {
             throw_linux("timerfd_gettime");
@@ -454,7 +454,7 @@ void Connection_Manager::receive(Receive_From_Resources &resources) {
 
         // Connect.
 
-        uint16_t minimum_mtu = std::min(broadcast.mtu, adapter.mtu);
+        uint16_t minimum_mtu = std::min(broadcast.mtu, mtu);
         connection.connect(peer_address, minimum_mtu);
 
         Broadcast connection_broadcast;

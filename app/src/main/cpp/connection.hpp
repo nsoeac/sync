@@ -7,7 +7,16 @@ struct Receive_From_Resources {
     socklen_t address_length = sizeof(address);
     std::vector<std::byte> buffer;
 
-    Receive_From_Resources(size_t size) : buffer(size) {}
+    Receive_From_Resources(size_t size) : buffer(size), size(size) {}
+
+    void reset() {
+        address = {};
+        address_length = sizeof(address);
+        buffer.clear();
+        buffer.resize(size);
+    }
+private:
+    size_t size = -1;
 };
 
 struct Broadcast {
@@ -16,12 +25,6 @@ struct Broadcast {
 };
 
 using namespace std::chrono_literals;
-
-struct Adapter {
-    sockaddr_in address = {};
-    sockaddr_in broadcast_address = {};
-    uint16_t mtu = 0;
-};
 
 struct Connection {
     Connection(struct Message_Manager* message_manager);
@@ -57,6 +60,7 @@ private:
 };
 
 struct Connection_Manager {
+    friend struct Receiver_Proxy;
     Connection_Manager(struct Message_Manager *message_manager);
     ~Connection_Manager();
     void send(std::span<const std::byte> packet_buffer);
@@ -67,6 +71,7 @@ private:
     void thread_function();
     void receive(Receive_From_Resources& resources);
     void connect_socket();
+    void cleanup();
     struct Message_Manager *message_manager = nullptr;
     static constexpr std::chrono::milliseconds REQUEST_MISSING_PACKETS_PERIOD = 50ms;
     static constexpr std::chrono::seconds CONNECTION_COOLDOWN = 1s;
@@ -87,10 +92,9 @@ private:
     int request_missing_packets_timer = -1;
     int connection_cooldown_timer = -1;
 
-    Adapter adapter;
+    sockaddr_in address = {};
+    sockaddr_in broadcast_address = {};
+    uint16_t mtu = 0;
     std::thread thread;
     std::mutex send_mutex;
-
-    void cleanup();
-    sockaddr_in broadcast_address = {};
 };
