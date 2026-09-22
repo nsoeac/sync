@@ -22,14 +22,16 @@ using namespace std::chrono_literals;
 struct Adapter {
     sockaddr_in address = {};
     sockaddr_in broadcast_address = {};
-    int mtu = 0;
+    uint16_t mtu = 0;
 };
 
 struct Connection {
     Connection(struct Message_Manager* message_manager);
     ~Connection();
 
-    void connect(sockaddr_in address, sockaddr_in peer_address, uint16_t mtu);
+    sockaddr_in address = {};
+    void bind(sockaddr_in address);
+    void connect(sockaddr_in peer_address, uint16_t mtu);
     void disconnect();
     void stop();
     void send(std::span<const std::byte> buffer);
@@ -48,7 +50,6 @@ private:
     bool connected = false;
     std::thread thread;
     uint16_t mtu = 0;
-    sockaddr_in address = {};
     sockaddr_in peer_address = {};
 
     enum : uint32_t {
@@ -90,6 +91,7 @@ private:
 
     Adapter adapter;
     std::thread thread;
+    std::mutex send_mutex;
 
     void cleanup();
     sockaddr_in broadcast_address = {};

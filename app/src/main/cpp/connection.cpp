@@ -42,6 +42,22 @@ std::string sockaddr_in_to_string(const sockaddr_in &address) {
     return string;
 }
 
+void Connection::bind(sockaddr_in address_) {
+    address = address_;
+
+    address.sin_port = 0;
+    if (::bind(socket, reinterpret_cast<sockaddr *>(&address), sizeof(address)) == -1) {
+        throw_linux("bind");
+    }
+
+    socklen_t address_length = sizeof(address);
+    if (getsockname(socket, reinterpret_cast<sockaddr *>(&address), &address_length) == -1) {
+        throw_linux("getsockname");
+    }
+
+    print_info("Bound connection socket to %s", sockaddr_in_to_string(address).c_str());
+}
+
 Connection::Connection(Message_Manager *message_manager) : message_manager(message_manager) {
     if ((socket = ::socket(HINTS.ai_family, HINTS.ai_socktype | SOCK_NONBLOCK, HINTS.ai_protocol)) == -1) {
         throw_linux("socket");
@@ -90,9 +106,8 @@ void Connection::cleanup() {
     close_fd(socket);
 }
 
-void Connection::connect(sockaddr_in address_, sockaddr_in peer_address_, uint16_t mtu_) {
+void Connection::connect(sockaddr_in peer_address_, uint16_t mtu_) {
     mtu = mtu_;
-    address = address_;
     peer_address = peer_address_;
 
     if (::connect(socket, reinterpret_cast<sockaddr *>(&peer_address), sizeof(peer_address)) == -1) {
@@ -142,6 +157,10 @@ void Connection::thread_function() {
     }
 
 STOP:;
+}
+
+void Connection::send(std::span<const std::byte> buffer) {
+    throw std::runtime_error("Connection::send: To be implemented"); // TODO.
 }
 
 Connection_Manager::Connection_Manager(struct Message_Manager *message_manager) : message_manager(message_manager), connection(message_manager) {
@@ -215,6 +234,7 @@ void Connection_Manager::connect(std::string_view port_) {
     print_debug("Connection_Manager::connect: Port set to %hu", port);
 
     connect_socket();
+    connection.bind(adapter.address);
 
     thread = std::thread(&Connection_Manager::thread_function, this);
 }
@@ -298,6 +318,8 @@ void Connection_Manager::connect_socket() {
 }
 
 void Connection_Manager::send(std::span<const std::byte> packet_buffer) {
+    std::scoped_lock lock(send_mutex);
+
     int result = 0;
     while (true) {
         if ((result = write(socket, packet_buffer.data(), packet_buffer.size())) == packet_buffer.size()) {
@@ -340,8 +362,6 @@ void Connection_Manager::thread_function() {
     prime_receive(resources);
 
     while (true) {
-        print_verbose("Connection_Manager::thread_function: Waiting");
-
         epoll_event event = {};
         if (epoll_wait(epoll, &event, 1, -1) == -1) {
             throw_linux("epoll_wait");
@@ -354,8 +374,6 @@ void Connection_Manager::thread_function() {
             prime_receive(resources);
             break;
         case EPOLL_TIMER_BROADCAST: {
-            print_verbose("Connection_Manager::thread_function: Broadcast timer triggered; resetting");
-
             reset_timer(broadcast_timer);
 
             Broadcast broadcast;
@@ -366,15 +384,11 @@ void Connection_Manager::thread_function() {
             Writer writer(buffer);
             writer.put(&broadcast, sizeof(broadcast));
 
-            print_debug("Sending broadcast {{ port: %hu, MTU: %hu }}", broadcast.port, broadcast.mtu);
-
             send(buffer);
 
             break;
         }
         case EPOLL_TIMER_REQUEST_MISSING_PACKETS:
-            print_verbose("Connection_Manager::thread_function: Request missing packets timer triggered; resetting");
-
             reset_timer(request_missing_packets_timer);
 
             message_manager->request_missing_packets();
@@ -411,6 +425,7 @@ void Connection_Manager::receive(Receive_From_Resources &resources) {
 
         if ((current_connection_cooldown.it_value.tv_nsec != 0) || (current_connection_cooldown.it_value.tv_sec != 0)) {
             print_debug("Connection cooldown is still ongoing; not connecting to %s", peer_string.c_str());
+            return;
         }
 
         print_debug("Connecting to %s", peer_string.c_str());
@@ -425,12 +440,33 @@ void Connection_Manager::receive(Receive_From_Resources &resources) {
             throw_linux("timerfd_settime");
         }
 
-        connection.connect(adapter.address, peer_address, adapter.mtu);
+        // Connect.
+
+        uint16_t minimum_mtu = std::min(broadcast.mtu, adapter.mtu);
+        connection.connect(peer_address, minimum_mtu);
+
+        Broadcast connection_broadcast;
+        connection_broadcast.port = connection.address.sin_port;
+        connection_broadcast.mtu = minimum_mtu;
+
+        // Send the connection's local port and shared MTU to the other client's connection socket.
+
+        {
+            std::scoped_lock lock(send_mutex);
+
+            int result = 0;
+            while (true) {
+                if ((result = sendto(socket, reinterpret_cast<sockaddr *>(&connection_broadcast), sizeof(connection_broadcast), 0, reinterpret_cast<sockaddr *>(&peer_address), sizeof(peer_address))) == sizeof(connection_broadcast)) {
+                    print_verbose("Sent connection request to peer %s", peer_string.c_str());
+                    break;
+                } else if ((result == -1) && (errno != EWOULDBLOCK)) {
+                    throw_linux("sendto");
+                } else {
+                    throw std::runtime_error(std::format("sendto sent {} bytes out of {} bytes", result, sizeof(connection_broadcast)));
+                }
+            }
+        }
     } else {
         print_verbose("Not connecting to peer %s on port %hu as their address is higher", sockaddr_in_to_string(resources.address).data(), broadcast.port);
     }
-}
-
-void Connection::send(std::span<const std::byte> buffer) {
-    throw std::runtime_error("Connection::send: To be implemented"); // TODO.
 }
