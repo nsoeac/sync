@@ -151,6 +151,11 @@ Connection_Manager::Connection_Manager(struct Message_Manager *message_manager) 
         throw_linux("socket");
     }
 
+    int broadcast_option = 1;
+    if (setsockopt(socket, SOL_SOCKET, SO_BROADCAST, &broadcast_option, sizeof(broadcast_option)) == -1) {
+        throw_linux("setsockopt");
+    }
+
     print_debug("Creating synchronisation objects");
 
     if ((broadcast_timer = timerfd_create(CLOCK_MONOTONIC, TFD_NONBLOCK)) == -1) {

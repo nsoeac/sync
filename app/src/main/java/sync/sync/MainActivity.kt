@@ -28,10 +28,12 @@ data class EncoderConfig(val width: Int, val height: Int, val dpi: Int)
 
 class MainActivity : ComponentActivity() {
     companion object {
+        const val TAG = "MainActivity"
         val permissions = arrayOf(
             POST_NOTIFICATIONS,
             INTERNET,
-            ACCESS_LOCAL_NETWORK
+            ACCESS_LOCAL_NETWORK,
+            NEARBY_WIFI_DEVICES
         )
     }
 
@@ -58,6 +60,11 @@ class MainActivity : ComponentActivity() {
         bindProjectionService()
 
         permissionsStatus.value = permissions.all { checkSelfPermission(it) == PERMISSION_GRANTED }
+
+        if (!permissionsStatus.value) {
+            Log.w(TAG, "Does not have permissions on startup")
+        }
+
         if (permissionsStatus.value) {
             application.initialiseNativeResources(applicationParameters)
         }

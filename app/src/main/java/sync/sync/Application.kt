@@ -1,6 +1,7 @@
 package sync.sync
 
 import android.app.Application
+import android.util.Log
 import java.nio.ByteBuffer
 import java.util.concurrent.locks.ReentrantLock
 
@@ -18,6 +19,7 @@ data class SyncApplicationParameters (
 
 class SyncApplication : Application() {
     companion object {
+        const val TAG = "SyncApplication"
         init {
             System.loadLibrary("sync_native")
         }
@@ -33,6 +35,8 @@ class SyncApplication : Application() {
     external fun handleVideoFrame(buffer: ByteBuffer, offset: Int, size: Int)
 
     fun initialiseNativeResources(parameters: SyncApplicationParameters) {
+        Log.d(TAG, "Initialising native resources")
+
         lock.lock()
 
         if (!initialisedNativeResources) {
