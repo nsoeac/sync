@@ -294,7 +294,17 @@ void Connection_Manager::connect_socket() {
 }
 
 void Connection_Manager::send(std::span<const std::byte> packet_buffer) {
-    throw std::runtime_error("Connection_Manager::send: TODO");
+    int result = 0;
+    while (true) {
+        if ((result = write(socket, packet_buffer.data(), packet_buffer.size())) == packet_buffer.size()) {
+            print_verbose("Sent %zu bytes", packet_buffer.size());
+            break;
+        } else if ((result == -1) && (errno != EWOULDBLOCK)) {
+            throw_linux("write");
+        } else {
+            throw std::runtime_error(std::format("write sent {} bytes out of {} bytes", result, packet_buffer.size()));
+        }
+    }
 }
 
 void Connection_Manager::thread_function() {
