@@ -29,13 +29,17 @@ void reset_timer(int timerfd) {
 
 std::strong_ordering operator<=>(const sockaddr_in &left, const sockaddr_in &right) {
     uint32_t left_value = bswap_32(left.sin_addr.s_addr);
-    uint32_t right_value = bswap_32(left.sin_addr.s_addr);
+    uint32_t right_value = bswap_32(right.sin_addr.s_addr);
     return left_value <=> right_value;
+}
+
+bool operator==(const sockaddr_in& left, const sockaddr_in& right) {
+    return left.sin_addr.s_addr == right.sin_addr.s_addr;
 }
 
 std::string sockaddr_in_to_string(const sockaddr_in &address) {
     std::string string(INET_ADDRSTRLEN, '\0');
-    if (inet_ntop(AF_INET, &address, string.data(), string.size()) == nullptr) {
+    if (inet_ntop(AF_INET, &address.sin_addr, string.data(), string.size()) == nullptr) {
         throw_linux("inet_ntop");
     }
 
@@ -509,6 +513,10 @@ SHUTDOWN:;
 }
 
 void Connection_Manager::receive(Receive_From_Resources &resources) {
+    if (address == resources.address) {
+        return;
+    }
+
     if (resources.buffer.size() != sizeof(Broadcast)) {
         throw std::runtime_error(std::format("Unexpected buffer size on broadcast socket: {} bytes (expected {})", resources.buffer.size(), sizeof(Broadcast)));
     }
