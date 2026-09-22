@@ -61,27 +61,6 @@ timespec get_timespec(std::chrono::duration<T, U> duration) {
 }
 
 template<typename Receive_Function>
-void prime_recvfrom(int socket, uint16_t mtu, Receive_From_Resources &resources, Receive_Function receive) {
-    int result = 0;
-    while (true) {
-        result = ::recvfrom(socket, resources.buffer.data(), resources.buffer.size(), 0, reinterpret_cast<sockaddr *>(&resources.address), &resources.address_length);
-        if (result >= 0) {
-            print_debug(std::format("recvfrom received {} bytes", result));
-            resources.buffer.resize(result);
-            receive(resources);
-            resources.reset();
-        } else {
-            if (errno == EWOULDBLOCK) {
-                print_debug("recvfrom is pending");
-                break;
-            } else {
-                throw_linux("recvfrom");
-            }
-        }
-    }
-}
-
-template<typename Receive_Function>
 void prime_recv(int socket, uint16_t mtu, std::vector<std::byte> &buffer, Receive_Function receive) {
     int result = 0;
     while (true) {
@@ -94,7 +73,6 @@ void prime_recv(int socket, uint16_t mtu, std::vector<std::byte> &buffer, Receiv
             buffer.resize(mtu);
         } else if (result == -1) {
             if (errno == EWOULDBLOCK) {
-                print_debug("recv is pending");
                 break;
             } else {
                 throw_linux("recv");
@@ -197,6 +175,8 @@ void Connection::connect(sockaddr_in peer_address_, uint16_t mtu_) {
     if (::connect(socket, reinterpret_cast<sockaddr *>(&peer_address), sizeof(peer_address)) == -1) {
         throw_linux("connect");
     }
+
+    print_info(std::format("Connecting to peer: {{ address: {}, port: {} }}", sockaddr_in_to_string(peer_address), peer_address.sin_port));
 
     status = Status::Connected;
 
@@ -485,9 +465,32 @@ void Connection_Manager::send(std::span<const std::byte> packet_buffer) {
 }
 
 void Connection_Manager::thread_function() {
+    auto prime_recvfrom = [this](Receive_From_Resources& resources) {
+        int result = 0;
+        while (true) {
+            result = ::recvfrom(socket, resources.buffer.data(), resources.buffer.size(), 0, reinterpret_cast<sockaddr *>(&resources.address), &resources.address_length);
+            if (result >= 0) {
+                if (resources.address == address) {
+                    continue; // Ignore backwash from broadcasts.
+                }
+
+                print_debug(std::format("recvfrom received {} bytes", result));
+                resources.buffer.resize(result);
+                receive(resources);
+                resources.reset();
+            } else {
+                if (errno == EWOULDBLOCK) {
+                    break;
+                } else {
+                    throw_linux("recvfrom");
+                }
+            }
+        }
+    };
+
     print_debug("Connection_Manager::thread_function");
     Receive_From_Resources resources(mtu);
-    prime_recvfrom(socket, mtu, resources, [this](Receive_From_Resources &resources) { receive(resources); });
+    prime_recvfrom(resources);
     while (true) {
         epoll_event event = {};
         if (epoll_wait(epoll, &event, 1, -1) == -1) {
@@ -498,7 +501,7 @@ void Connection_Manager::thread_function() {
         case EPOLL_EVENT_SHUTDOWN:
             goto SHUTDOWN;
         case EPOLL_SOCKET_READABLE:
-            prime_recvfrom(socket, mtu, resources, [this](Receive_From_Resources &resources) { receive(resources); });
+            prime_recvfrom(resources);
             break;
         case EPOLL_TIMER_BROADCAST: {
             reset_timer(broadcast_timer);
@@ -530,10 +533,6 @@ SHUTDOWN:;
 }
 
 void Connection_Manager::receive(Receive_From_Resources &resources) {
-    if (address == resources.address) {
-        return;
-    }
-
     if (resources.buffer.size() != sizeof(Broadcast)) {
         throw std::runtime_error(std::format("Unexpected buffer size on broadcast socket: {} bytes (expected {})", resources.buffer.size(), sizeof(Broadcast)));
     }
@@ -547,9 +546,6 @@ void Connection_Manager::receive(Receive_From_Resources &resources) {
     reader.get(&broadcast, sizeof(broadcast));
 
     if (address > resources.address) {
-        std::string peer_string = std::format("{{ address: {}, port: {} }}", sockaddr_in_to_string(resources.address), broadcast.port);
-
-        print_debug(std::format("Connecting to {}", peer_string.c_str()));
         sockaddr_in peer_address = resources.address;
         peer_address.sin_port = htons(broadcast.port);
 
