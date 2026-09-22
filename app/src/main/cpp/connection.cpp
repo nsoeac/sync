@@ -171,19 +171,6 @@ Connection_Manager::Connection_Manager(struct Message_Manager *message_manager) 
 
     print_debug("Setting synchronisation object state");
 
-    itimerspec broadcast_timer_spec = {};
-    broadcast_timer_spec.it_value.tv_sec = UINT32_MAX;
-    broadcast_timer_spec.it_interval.tv_nsec = std::chrono::duration_cast<std::chrono::nanoseconds>(BROADCAST_TIMER_PERIOD).count();
-    if (timerfd_settime(broadcast_timer, 0, &broadcast_timer_spec, nullptr) == -1) {
-        throw_linux("timerfd_settime");
-    }
-    itimerspec request_missing_packets_timer_spec = {};
-    request_missing_packets_timer_spec.it_value.tv_sec = UINT32_MAX;
-    request_missing_packets_timer_spec.it_interval.tv_nsec = std::chrono::duration_cast<std::chrono::nanoseconds>(REQUEST_MISSING_PACKETS_PERIOD).count();
-    if (timerfd_settime(request_missing_packets_timer, 0, &request_missing_packets_timer_spec, nullptr) == -1) {
-        throw_linux("timerfd_settime");
-    }
-
     epoll_event shutdown_event = { .events = EPOLLIN, .data.u32 = EPOLL_EVENT_SHUTDOWN };
     epoll_ctl_add(epoll, shutdown_eventfd, shutdown_event);
     epoll_event socket_readable_event = { .events = EPOLLIN | EPOLLET, .data.u32 = EPOLL_SOCKET_READABLE };
@@ -192,6 +179,19 @@ Connection_Manager::Connection_Manager(struct Message_Manager *message_manager) 
     epoll_ctl_add(epoll, broadcast_timer, timer_broadcast_event);
     epoll_event timer_request_missing_packets_event = { .events = EPOLLIN, .data.u32 = EPOLL_TIMER_REQUEST_MISSING_PACKETS };
     epoll_ctl_add(epoll, request_missing_packets_timer, timer_request_missing_packets_event);
+
+    itimerspec broadcast_timer_spec = {};
+    broadcast_timer_spec.it_value.tv_nsec = std::chrono::duration_cast<std::chrono::nanoseconds>(BROADCAST_TIMER_PERIOD).count();
+    broadcast_timer_spec.it_interval.tv_nsec = std::chrono::duration_cast<std::chrono::nanoseconds>(BROADCAST_TIMER_PERIOD).count();
+    if (timerfd_settime(broadcast_timer, 0, &broadcast_timer_spec, nullptr) == -1) {
+        throw_linux("timerfd_settime");
+    }
+    itimerspec request_missing_packets_timer_spec = {};
+    request_missing_packets_timer_spec.it_value.tv_nsec = std::chrono::duration_cast<std::chrono::nanoseconds>(REQUEST_MISSING_PACKETS_PERIOD).count();
+    request_missing_packets_timer_spec.it_interval.tv_nsec = std::chrono::duration_cast<std::chrono::nanoseconds>(REQUEST_MISSING_PACKETS_PERIOD).count();
+    if (timerfd_settime(request_missing_packets_timer, 0, &request_missing_packets_timer_spec, nullptr) == -1) {
+        throw_linux("timerfd_settime");
+    }
 }
 
 Connection_Manager::~Connection_Manager() {
@@ -207,6 +207,8 @@ void Connection_Manager::cleanup() {
 
 void Connection_Manager::connect(std::string_view port_) {
     port = std::atoi(port_.data());
+
+    print_debug("Connection_Manager::connect: Port set to %hu", port);
 
     connect_socket();
 
@@ -296,16 +298,21 @@ void Connection_Manager::send(std::span<const std::byte> packet_buffer) {
 }
 
 void Connection_Manager::thread_function() {
+    print_debug("Connection_Manager::thread_function");
+
     auto prime_receive = [this](Receive_From_Resources &resources) {
+        print_debug("Connection_Manager::thread_function: Priming receive");
         int receive_result = 0;
         while (true) {
             receive_result = recvfrom(socket, resources.buffer.data(), resources.buffer.size(), 0, reinterpret_cast<sockaddr *>(&resources.address), &resources.address_length);
             if (receive_result >= 0) {
+                print_debug("Connection_Manager::thread_function: Received %d bytes", receive_result);
                 resources.buffer.resize(receive_result);
                 receive(resources);
                 resources = Receive_From_Resources(adapter.mtu); // TODO: Wasteful.
             } else {
                 if (errno == EWOULDBLOCK) {
+                    print_debug("Connection_Manager::thread_function: Did not receive anything");
                     break;
                 } else {
                     throw_linux("recvfrom");
@@ -319,6 +326,8 @@ void Connection_Manager::thread_function() {
     prime_receive(resources);
 
     while (true) {
+        print_verbose("Connection_Manager::thread_function: Waiting");
+
         epoll_event event = {};
         if (epoll_wait(epoll, &event, 1, -1) == -1) {
             throw_linux("epoll_wait");
@@ -331,6 +340,8 @@ void Connection_Manager::thread_function() {
             prime_receive(resources);
             break;
         case EPOLL_TIMER_BROADCAST: {
+            print_verbose("Connection_Manager::thread_function: Broadcast timer triggered; resetting");
+
             reset_timer(broadcast_timer);
 
             Broadcast broadcast;
@@ -341,13 +352,15 @@ void Connection_Manager::thread_function() {
             Writer writer(buffer);
             writer.put(&broadcast, sizeof(broadcast));
 
-            print_debug("Sending broadcast (port: %hu; MTU: %hu", broadcast.port, broadcast.mtu);
+            print_debug("Sending broadcast {{ port: %hu, MTU: %hu }}", broadcast.port, broadcast.mtu);
 
             send(buffer);
 
             break;
         }
         case EPOLL_TIMER_REQUEST_MISSING_PACKETS:
+            print_verbose("Connection_Manager::thread_function: Request missing packets timer triggered; resetting");
+
             reset_timer(request_missing_packets_timer);
 
             message_manager->request_missing_packets();
@@ -358,6 +371,7 @@ void Connection_Manager::thread_function() {
     }
 
 SHUTDOWN:;
+    print_warn("Connection_Manager::thread_function: Finished");
 }
 
 void Connection_Manager::receive(Receive_From_Resources &resources) {
