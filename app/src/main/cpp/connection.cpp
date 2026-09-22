@@ -43,6 +43,9 @@ std::string sockaddr_in_to_string(const sockaddr_in &address) {
         throw_linux("inet_ntop");
     }
 
+    auto it = std::ranges::find(string , '\0');
+    string.resize(it - string.begin());
+
     return string;
 }
 
