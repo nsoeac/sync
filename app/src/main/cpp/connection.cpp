@@ -452,11 +452,11 @@ void Connection_Manager::send(std::span<const std::byte> packet_buffer) {
 
     int result = 0;
     while (true) {
-        if ((result = write(socket, packet_buffer.data(), packet_buffer.size())) == packet_buffer.size()) {
+        if ((result = sendto(socket, packet_buffer.data(), packet_buffer.size(), 0, reinterpret_cast<sockaddr *>(&broadcast_address), sizeof(broadcast_address))) == packet_buffer.size()) {
             print_verbose(std::format("Sent {} bytes", packet_buffer.size()));
             break;
         } else if ((result == -1) && (errno != EWOULDBLOCK)) {
-            throw_linux("write");
+            throw_linux("sendto");
         } else {
             throw std::runtime_error(std::format("write sent {} bytes out of {} bytes", result, packet_buffer.size()));
         }
