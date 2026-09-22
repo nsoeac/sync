@@ -46,6 +46,17 @@ std::string sockaddr_in_to_string(const sockaddr_in &address) {
     return string;
 }
 
+template <typename T, typename U>
+timespec get_timespec(std::chrono::duration<T, U> duration) {
+    timespec ts = {};
+    auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(duration);
+    auto s = std::chrono::duration_cast<std::chrono::seconds>(duration);
+    auto ns_only = ns - std::chrono::duration_cast<std::chrono::nanoseconds>(s);
+    ts.tv_sec = s.count();
+    ts.tv_nsec = ns_only.count();
+    return ts;
+}
+
 template<typename Receive_Function>
 void prime_recvfrom(int socket, uint16_t mtu, Receive_From_Resources &resources, Receive_Function receive) {
     int result = 0;
@@ -302,6 +313,9 @@ Connection_Manager::Connection_Manager(struct Message_Manager *message_manager) 
         throw_linux("timerfd_create");
     }
     if ((request_missing_packets_timer = timerfd_create(CLOCK_MONOTONIC, TFD_NONBLOCK)) == -1) {
+        throw_linux("timerfd_create");
+    }
+    if ((connection_cooldown_timer = timerfd_create(CLOCK_MONOTONIC, TFD_NONBLOCK)) == -1) {
         throw_linux("timerfd_create");
     }
 
@@ -563,7 +577,8 @@ bool Connection_Manager::reset_connection_cooldown() {
     // Set connection cooldown.
 
     itimerspec connection_cooldown = {};
-    connection_cooldown.it_value.tv_nsec = std::chrono::duration_cast<std::chrono::nanoseconds>(CONNECTION_COOLDOWN).count();
+    connection_cooldown.it_value = get_timespec(CONNECTION_COOLDOWN);
+    print_debug(std::format("Arming timer with {} ns", connection_cooldown.it_value.tv_nsec));
     if (timerfd_settime(connection_cooldown_timer, 0, &connection_cooldown, nullptr) == -1) {
         throw_linux("timerfd_settime");
     }
