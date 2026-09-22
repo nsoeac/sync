@@ -33,7 +33,7 @@ std::strong_ordering operator<=>(const sockaddr_in &left, const sockaddr_in &rig
     return left_value <=> right_value;
 }
 
-bool operator==(const sockaddr_in& left, const sockaddr_in& right) {
+bool operator==(const sockaddr_in &left, const sockaddr_in &right) {
     return left.sin_addr.s_addr == right.sin_addr.s_addr;
 }
 
@@ -43,13 +43,13 @@ std::string sockaddr_in_to_string(const sockaddr_in &address) {
         throw_linux("inet_ntop");
     }
 
-    auto it = std::ranges::find(string , '\0');
+    auto it = std::ranges::find(string, '\0');
     string.resize(it - string.begin());
 
     return string;
 }
 
-template <typename T, typename U>
+template<typename T, typename U>
 timespec get_timespec(std::chrono::duration<T, U> duration) {
     timespec ts = {};
     auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(duration);
@@ -176,7 +176,7 @@ void Connection::connect(sockaddr_in peer_address_, uint16_t mtu_) {
         throw_linux("connect");
     }
 
-    print_info(std::format("Connecting to peer: {{ address: {}, port: {} }}", sockaddr_in_to_string(peer_address), peer_address.sin_port));
+    print_info(std::format("Connected to peer: {{ address: {}, port: {} }}", sockaddr_in_to_string(peer_address), peer_address.sin_port));
 
     status = Status::Connected;
 
@@ -465,7 +465,7 @@ void Connection_Manager::send(std::span<const std::byte> packet_buffer) {
 }
 
 void Connection_Manager::thread_function() {
-    auto prime_recvfrom = [this](Receive_From_Resources& resources) {
+    auto prime_recvfrom = [this](Receive_From_Resources &resources) {
         int result = 0;
         while (true) {
             result = ::recvfrom(socket, resources.buffer.data(), resources.buffer.size(), 0, reinterpret_cast<sockaddr *>(&resources.address), &resources.address_length);
@@ -504,6 +504,10 @@ void Connection_Manager::thread_function() {
             prime_recvfrom(resources);
             break;
         case EPOLL_TIMER_BROADCAST: {
+            if (connection.status == Connection::Status::Connected) {
+                break;
+            }
+
             reset_timer(broadcast_timer);
 
             Broadcast broadcast;
