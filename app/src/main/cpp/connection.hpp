@@ -27,7 +27,7 @@ struct Broadcast {
 using namespace std::chrono_literals;
 
 struct Connection {
-    Connection(struct Message_Manager* message_manager);
+    Connection(struct Message_Manager* message_manager, struct Connection_Manager* connection_manager);
     ~Connection();
 
     sockaddr_in address = {};
@@ -52,16 +52,16 @@ private:
     std::mutex mutex;
     std::condition_variable cv;
     struct Message_Manager* message_manager = nullptr;
+    struct Connection_Manager* connection_manager = nullptr;
+    Status status = Status::Unbound;
+    std::thread thread;
+    uint16_t mtu = 0;
+    sockaddr_in peer_address = {};
 
     int socket = -1;
     int epoll = -1;
     int stop_eventfd = -1;
     int interrupt_socket_eventfd = -1;
-
-    Status status = Status::Unbound;
-    std::thread thread;
-    uint16_t mtu = 0;
-    sockaddr_in peer_address = {};
 
     enum : uint32_t {
         EPOLL_EVENTFD_STOP = 1,
@@ -71,7 +71,7 @@ private:
 };
 
 struct Connection_Manager {
-    friend struct Receiver_Proxy;
+    friend struct Connection;
     Connection_Manager(struct Message_Manager *message_manager);
     ~Connection_Manager();
     void send(std::span<const std::byte> packet_buffer);
@@ -79,6 +79,7 @@ struct Connection_Manager {
     bool connected = false;
     Connection connection;
 private:
+    bool reset_connection_cooldown(); // Returns `false` if the previous cooldown hadn't expired.
     void thread_function();
     void receive(Receive_From_Resources& resources);
     void connect_socket();

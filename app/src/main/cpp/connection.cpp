@@ -105,7 +105,9 @@ void Connection::bind(sockaddr_in address_) {
     thread = std::thread(&Connection::thread_function, this);
 }
 
-Connection::Connection(Message_Manager *message_manager) : message_manager(message_manager) {
+Connection::Connection(Message_Manager *message_manager, Connection_Manager *connection_manager) :
+    message_manager(message_manager),
+    connection_manager(connection_manager) {
     if ((socket = ::socket(HINTS.ai_family, HINTS.ai_socktype | SOCK_NONBLOCK, HINTS.ai_protocol)) == -1) {
         throw_linux("socket");
     }
@@ -166,6 +168,11 @@ void Connection::cleanup() {
 }
 
 void Connection::connect(sockaddr_in peer_address_, uint16_t mtu_) {
+    if (!connection_manager->reset_connection_cooldown()) {
+        print_warn(std::format("Not connecting to peer {} due to connection cooldown", sockaddr_in_to_string(peer_address_)));
+        return;
+    }
+
     mtu = mtu_;
     peer_address = peer_address_;
 
@@ -273,7 +280,7 @@ void Connection::send(std::span<const std::byte> buffer) {
     throw std::runtime_error("Connection::send: To be implemented"); // TODO.
 }
 
-Connection_Manager::Connection_Manager(struct Message_Manager *message_manager) : message_manager(message_manager), connection(message_manager) {
+Connection_Manager::Connection_Manager(struct Message_Manager *message_manager) : message_manager(message_manager), connection(message_manager, this) {
     print_debug("Creating socket");
 
     if ((socket = ::socket(HINTS.ai_family, HINTS.ai_socktype | SOCK_NONBLOCK, HINTS.ai_protocol)) == -1) {
@@ -510,14 +517,9 @@ void Connection_Manager::receive(Receive_From_Resources &resources) {
     reader.get(&broadcast, sizeof(broadcast));
 
     if (address > resources.address) {
-        itimerspec current_connection_cooldown = {};
-        if (timerfd_gettime(connection_cooldown_timer, &current_connection_cooldown) == -1) {
-            throw_linux("timerfd_gettime");
-        }
-
         std::string peer_string = std::format("{{ address: {}, port: {} }}", sockaddr_in_to_string(resources.address), broadcast.port);
 
-        if ((current_connection_cooldown.it_value.tv_nsec != 0) || (current_connection_cooldown.it_value.tv_sec != 0)) {
+        if (!reset_connection_cooldown()) {
             print_debug(std::format("Connection cooldown is still ongoing; not connecting to {}", peer_string.c_str()));
             return;
         }
@@ -526,14 +528,6 @@ void Connection_Manager::receive(Receive_From_Resources &resources) {
         sockaddr_in peer_address = resources.address;
         peer_address.sin_port = htons(broadcast.port);
 
-        // Set connection cooldown.
-
-        itimerspec connection_cooldown = {};
-        connection_cooldown.it_value.tv_nsec = std::chrono::duration_cast<std::chrono::nanoseconds>(CONNECTION_COOLDOWN).count();
-        if (timerfd_settime(connection_cooldown_timer, 0, &connection_cooldown, nullptr) == -1) {
-            throw_linux("timerfd_settime");
-        }
-
         // Connect.
 
         uint16_t minimum_mtu = std::min(broadcast.mtu, mtu);
@@ -541,4 +535,25 @@ void Connection_Manager::receive(Receive_From_Resources &resources) {
     } else {
         print_verbose(std::format("Not connecting to peer {} on port {} as their address is higher", sockaddr_in_to_string(resources.address).data(), broadcast.port));
     }
+}
+
+bool Connection_Manager::reset_connection_cooldown() {
+    itimerspec current_connection_cooldown = {};
+    if (timerfd_gettime(connection_cooldown_timer, &current_connection_cooldown) == -1) {
+        throw_linux("timerfd_gettime");
+    }
+
+    if ((current_connection_cooldown.it_value.tv_nsec != 0) || (current_connection_cooldown.it_value.tv_sec != 0)) {
+        return false;
+    }
+
+    // Set connection cooldown.
+
+    itimerspec connection_cooldown = {};
+    connection_cooldown.it_value.tv_nsec = std::chrono::duration_cast<std::chrono::nanoseconds>(CONNECTION_COOLDOWN).count();
+    if (timerfd_settime(connection_cooldown_timer, 0, &connection_cooldown, nullptr) == -1) {
+        throw_linux("timerfd_settime");
+    }
+
+    return true;
 }
