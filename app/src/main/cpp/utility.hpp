@@ -3,42 +3,12 @@
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wgcc-compat"
 
-template <android_LogPriority priority, typename... Ts>
-__attribute__((format(printf, 1, 2)))
-void log_print(const char* format, Ts... args) {
-    constexpr const char* tag = "sync_native";
-    __android_log_print(priority, tag, format, args...);
-}
-
-template <typename... Ts>
-__attribute__((format(printf, 1, 2)))
-void print_error(const char* format, Ts... args) {
-    log_print<ANDROID_LOG_DEBUG>(format, args...);
-}
-
-template <typename... Ts>
-__attribute__((format(printf, 1, 2)))
-void print_warn(const char* format, Ts... args) {
-    log_print<ANDROID_LOG_WARN>(format, args...);
-}
-
-template <typename... Ts>
-__attribute__((format(printf, 1, 2)))
-void print_info(const char* format, Ts... args) {
-    log_print<ANDROID_LOG_INFO>(format, args...);
-}
-
-template <typename... Ts>
-__attribute__((format(printf, 1, 2)))
-void print_debug(const char* format, Ts... args) {
-    log_print<ANDROID_LOG_DEBUG>(format, args...);
-}
-
-template <typename... Ts>
-__attribute__((format(printf, 1, 2)))
-void print_verbose(const char* format, Ts... args) {
-    log_print<ANDROID_LOG_VERBOSE>(format, args...);
-}
+void logcat_print(android_LogPriority priority, std::string_view string);
+void print_error(std::string_view string);
+void print_warn(std::string_view string);
+void print_info(std::string_view string);
+void print_debug(std::string_view string);
+void print_verbose(std::string_view string);
 
 void throw_jni(JNIEnv* env, std::string_view function_name);
 void throw_jni_runtime(JNIEnv* env, std::string_view error_message);

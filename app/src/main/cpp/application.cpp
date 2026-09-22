@@ -101,7 +101,7 @@ void Application::thread_function() {
     std::string port;
     if ((port_long > 0) && (port_long < 65536)) {
         port = config_lines[0];
-        print_debug("Configured port is %s", port.c_str());
+        print_debug(std::format("Configured port is {}", port));
     } else {
         throw_jni_runtime(thread_env, std::format("Unexpected port {}", port));
     }

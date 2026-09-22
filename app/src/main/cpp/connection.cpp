@@ -55,7 +55,7 @@ void Connection::bind(sockaddr_in address_) {
         throw_linux("getsockname");
     }
 
-    print_info("Bound connection socket to %s", sockaddr_in_to_string(address).c_str());
+    print_info(std::format("Bound connection socket to {}", sockaddr_in_to_string(address).c_str()));
 }
 
 Connection::Connection(Message_Manager *message_manager) : message_manager(message_manager) {
@@ -231,7 +231,7 @@ void Connection_Manager::cleanup() {
 void Connection_Manager::connect(std::string_view port_) {
     port = std::atoi(port_.data());
 
-    print_debug("Connection_Manager::connect: Port set to %hu", port);
+    print_debug(std::format("Connection_Manager::connect: Port set to {}", port));
 
     connect_socket();
     connection.bind(adapter.address);
@@ -255,13 +255,13 @@ void Connection_Manager::connect_socket() {
         bool has_valid_flags = ((interface->ifa_flags & required_flags) == required_flags) && !(interface->ifa_flags & invalid_flags);
 
         if (!is_ipv4) {
-            print_debug("Interface %s is not IPv4", interface->ifa_name);
+            print_debug(std::format("Interface {} is not IPv4", interface->ifa_name));
             goto NEXT_INTERFACE;
         } else if (!has_valid_flags) {
-            print_debug("Interface %s lacks required flags or has invalid falgs", interface->ifa_name);
+            print_debug(std::format("Interface {} lacks required flags or has invalid flags", interface->ifa_name));
             goto NEXT_INTERFACE;
         } else {
-            print_debug("Interface: %s", interface->ifa_name);
+            print_debug(std::format("Interface: {}", interface->ifa_name));
         }
 
         {
@@ -269,10 +269,10 @@ void Connection_Manager::connect_socket() {
             std::memcpy(&address, interface->ifa_addr, sizeof(sockaddr_in));
 
             char *address_string = inet_ntoa(address.sin_addr);
-            print_debug("\tAddress: %s", address_string);
+            print_debug(std::format("\tAddress: {}", address_string));
 
             std::string interface_flags = stringify_siocgifflags(interface->ifa_flags);
-            print_debug("\tFlags: %s", interface_flags.c_str());
+            print_debug(std::format("\tFlags: {}", interface_flags.c_str()));
 
             sockaddr_in mask_address = {};
             std::memcpy(&mask_address, interface->ifa_netmask, sizeof(sockaddr_in));
@@ -287,7 +287,7 @@ void Connection_Manager::connect_socket() {
                 throw_linux("inet_ntop");
             }
 
-            print_debug("\tConnecting to %s", sockname_string.data());
+            print_debug(std::format("\tConnecting to {}", sockname_string.data()));
 
             if (::connect(socket, reinterpret_cast<sockaddr *>(&broadcast_address), sizeof(broadcast_address)) == -1) {
                 throw_linux("connect");
@@ -301,7 +301,7 @@ void Connection_Manager::connect_socket() {
                 throw_linux("ioctl");
             }
 
-            print_debug("\tMTU is %d", broadcast_socket_info.ifr_ifru.ifru_mtu);
+            print_debug(std::format("\tMTU is {}", broadcast_socket_info.ifr_ifru.ifru_mtu));
 
             adapter.address = address;
             adapter.broadcast_address = broadcast_address;
@@ -323,7 +323,7 @@ void Connection_Manager::send(std::span<const std::byte> packet_buffer) {
     int result = 0;
     while (true) {
         if ((result = write(socket, packet_buffer.data(), packet_buffer.size())) == packet_buffer.size()) {
-            print_verbose("Sent %zu bytes", packet_buffer.size());
+            print_verbose(std::format("Sent {} bytes", packet_buffer.size()));
             break;
         } else if ((result == -1) && (errno != EWOULDBLOCK)) {
             throw_linux("write");
@@ -342,7 +342,7 @@ void Connection_Manager::thread_function() {
         while (true) {
             receive_result = recvfrom(socket, resources.buffer.data(), resources.buffer.size(), 0, reinterpret_cast<sockaddr *>(&resources.address), &resources.address_length);
             if (receive_result >= 0) {
-                print_debug("Connection_Manager::thread_function: Received %d bytes", receive_result);
+                print_debug(std::format("Connection_Manager::thread_function: Received {} bytes", receive_result));
                 resources.buffer.resize(receive_result);
                 receive(resources);
                 resources = Receive_From_Resources(adapter.mtu); // TODO: Wasteful.
@@ -424,11 +424,11 @@ void Connection_Manager::receive(Receive_From_Resources &resources) {
         std::string peer_string = std::format("{{ address: {}, port: {} }}", sockaddr_in_to_string(resources.address), broadcast.port);
 
         if ((current_connection_cooldown.it_value.tv_nsec != 0) || (current_connection_cooldown.it_value.tv_sec != 0)) {
-            print_debug("Connection cooldown is still ongoing; not connecting to %s", peer_string.c_str());
+            print_debug(std::format("Connection cooldown is still ongoing; not connecting to {}", peer_string.c_str()));
             return;
         }
 
-        print_debug("Connecting to %s", peer_string.c_str());
+        print_debug(std::format("Connecting to {}", peer_string.c_str()));
         sockaddr_in peer_address = resources.address;
         peer_address.sin_port = htons(broadcast.port);
 
@@ -457,7 +457,7 @@ void Connection_Manager::receive(Receive_From_Resources &resources) {
             int result = 0;
             while (true) {
                 if ((result = sendto(socket, reinterpret_cast<sockaddr *>(&connection_broadcast), sizeof(connection_broadcast), 0, reinterpret_cast<sockaddr *>(&peer_address), sizeof(peer_address))) == sizeof(connection_broadcast)) {
-                    print_verbose("Sent connection request to peer %s", peer_string.c_str());
+                    print_verbose(std::format("Sent connection request to peer {}", peer_string.c_str()));
                     break;
                 } else if ((result == -1) && (errno != EWOULDBLOCK)) {
                     throw_linux("sendto");
@@ -467,6 +467,6 @@ void Connection_Manager::receive(Receive_From_Resources &resources) {
             }
         }
     } else {
-        print_verbose("Not connecting to peer %s on port %hu as their address is higher", sockaddr_in_to_string(resources.address).data(), broadcast.port);
+        print_verbose(std::format("Not connecting to peer {} on port {} as their address is higher", sockaddr_in_to_string(resources.address).data(), broadcast.port));
     }
 }

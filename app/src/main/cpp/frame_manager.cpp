@@ -54,12 +54,12 @@ Video_Frame Frame_Manager::create_video_frame(const std::vector<std::byte> &payl
     auto time = std::chrono::high_resolution_clock::now().time_since_epoch();
     int64_t timestamp = std::chrono::duration_cast<std::chrono::nanoseconds>(time).count();
     Video_Frame video_frame = Video_Frame(get_next_frame_index(), timestamp, payload);
-    print_debug("%s", std::format("{}", video_frame).c_str());
+    print_debug(std::format("{}", video_frame));
     return video_frame;
 }
 
 void Frame_Manager::handle_config_frame(std::vector<std::byte> &&buffer) {
-    print_debug("Video Frame Handler got a config frame with %zu bytes", buffer.size());
+    print_debug(std::format("Video Frame Handler got a config frame with {} bytes", buffer.size()));
 
     std::scoped_lock lock(frame_mutex);
 
@@ -71,7 +71,7 @@ void Frame_Manager::handle_config_frame(std::vector<std::byte> &&buffer) {
 }
 
 void Frame_Manager::handle_video_frame(std::vector<std::byte> &&buffer) {
-    print_verbose("Video Frame Handler got a video frame with %zu bytes", buffer.size());
+    print_verbose(std::format("Video Frame Handler got a video frame with {} bytes", buffer.size()));
 
     std::scoped_lock lock(frame_mutex);
     last_video_frame_buffer = std::move(buffer);
@@ -89,12 +89,12 @@ void Frame_Manager::send_initial_frames() {
     assert(sync->connection_manager.connected);
     assert(has_config_and_video_frame());
 
-    print_debug("Sending initial frame (%zu bytes)", init_frame.message_buffer.size());
+    print_debug(std::format("Sending initial frame ({} bytes)", init_frame.message_buffer.size()));
     sync->message_manager.send(std::vector<std::byte>(init_frame.message_buffer));
     Video_Frame config_frame = create_video_frame(last_config_frame_buffer);
-    print_debug("Sending config frame (%zu bytes with %zu of data)", config_frame.message_buffer.size(), last_config_frame_buffer.size());
+    print_debug(std::format("Sending config frame ({} bytes with {} of data)", config_frame.message_buffer.size(), last_config_frame_buffer.size()));
     sync->message_manager.send(std::move(config_frame.message_buffer));
     Video_Frame video_frame = create_video_frame(last_video_frame_buffer);
-    print_debug("Sending video frame (%zu bytes with %zu of data)", video_frame.message_buffer.size(), last_video_frame_buffer.size());
+    print_debug(std::format("Sending video frame ({} bytes with {} of data)", video_frame.message_buffer.size(), last_video_frame_buffer.size()));
     sync->message_manager.send(std::move(video_frame.message_buffer));
 }
