@@ -549,11 +549,6 @@ void Connection_Manager::receive(Receive_From_Resources &resources) {
     if (address > resources.address) {
         std::string peer_string = std::format("{{ address: {}, port: {} }}", sockaddr_in_to_string(resources.address), broadcast.port);
 
-        if (!reset_connection_cooldown()) {
-            print_debug(std::format("Connection cooldown is still ongoing; not connecting to {}", peer_string.c_str()));
-            return;
-        }
-
         print_debug(std::format("Connecting to {}", peer_string.c_str()));
         sockaddr_in peer_address = resources.address;
         peer_address.sin_port = htons(broadcast.port);
