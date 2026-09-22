@@ -1,6 +1,5 @@
 #include "message_manager.hpp"
 #include "utility.hpp"
-#include "logging.hpp"
 
 #ifdef PACKET_HANDLING_PLATFORM_WINDOWS
 #include "application.hpp"
@@ -12,7 +11,7 @@
 
 Outbound_Message::Outbound_Message(uint64_t message_index, MESSAGE_TYPE message_type) :
     info({ .index = message_index, .type = message_type }) {
-    print_verbose("Outbound_Message::Outbound_Message: %s (no data)", std::format("{}", info).c_str());
+    print_verbose(std::format("Outbound_Message::Outbound_Message: {} (no data)", info));
 
     packet_count = 1;
 }
@@ -20,7 +19,7 @@ Outbound_Message::Outbound_Message(uint64_t message_index, MESSAGE_TYPE message_
 Outbound_Message::Outbound_Message(uint64_t message_index, MESSAGE_TYPE message_type, std::span<const std::byte> payload) :
     info({ .index = message_index, .type = message_type }),
     payload(std::vector<std::byte>(payload.begin(), payload.end())) {
-    print_verbose("Outbound_Message::Outbound_Message: %s (%zu bytes of data)", std::format("{}", info).c_str(), payload.size());
+    print_verbose(std::format("Outbound_Message::Outbound_Message: {} ({} bytes of data)", info, payload.size()));
 
     if (this->payload.size() == 0) {
         throw std::runtime_error("Outbound_Message::Outbound_Message: Payload size should not be zero");
@@ -59,7 +58,7 @@ Inbound_Message::Inbound_Message(uint64_t message_index, MESSAGE_TYPE message_ty
     packet_count(packet_count),
     payload(packet_count * PAYLOAD_SIZE) {
     packet_statuses.resize(packet_count);
-    print_verbose("Inbound_Message::Inbound_Message:: %s", std::format("{} ({} bytes)", info, this->payload.size()).c_str());
+    print_verbose(std::format("Inbound_Message::Inbound_Message:: {} ({} bytes)", info, this->payload.size()));
 }
 
 void Inbound_Message::put_packet(uint64_t packet_index, std::span<const std::byte> packet_payload) {
@@ -136,7 +135,7 @@ void Message_Manager::reset() {
 }
 
 void Message_Manager::send(std::span<const std::byte> buffer) {
-    print_verbose("Message_Manager::send: Sending %zu-byte payload", buffer.size());
+    print_verbose(std::format("Message_Manager::send: Sending {}-byte payload", buffer.size()));
 
     std::scoped_lock lock(outbound.mutex);
 
@@ -175,7 +174,7 @@ void Message_Manager::handle_missing_packets_request(Reader &reader) {
 
         if (for_entire_message) {
             if (outbound.indices.is_handled(message_index)) {
-                print_warn("Message_Manager::handle_missing_packets_request: Message %llu requested in full but already acknowledged by other party", message_index);
+                print_warn(std::format("Message_Manager::handle_missing_packets_request: Message {} requested in full but already acknowledged by other party", message_index));
                 continue;
             }
 
@@ -187,14 +186,14 @@ void Message_Manager::handle_missing_packets_request(Reader &reader) {
                 connection->send(std::move(buffer));
             }
 
-            print_verbose("%s", std::format("Message_Manager::handle_missing_packets_request: Resent message {} in full", message.info).c_str());
+            print_verbose(std::format("Message_Manager::handle_missing_packets_request: Resent message {} in full", message.info));
         } else {
             size_t read_size = sizeof(uint64_t) * packet_index_count;
             ensure_can_read(read_size, std::format("Not enough data for packet index count {}", packet_index_count));
 
             if (outbound.indices.is_handled(message_index)) {
                 reader.advance(read_size);
-                print_warn("Message_Manager::handle_missing_packets_request: Message %llu requested in full but already acknowledged by other party", message_index);
+                print_warn(std::format("Message_Manager::handle_missing_packets_request: Message {} requested in full but already acknowledged by other party", message_index));
                 continue;
             }
 
@@ -207,7 +206,7 @@ void Message_Manager::handle_missing_packets_request(Reader &reader) {
                 connection->send(std::move(buffer));
             }
 
-            print_verbose("%s", std::format("Message_Manager::handle_missing_packets_request: Resent {} packets for message {} in full", packet_index_count, message.info).c_str());
+            print_verbose(std::format("Message_Manager::handle_missing_packets_request: Resent {} packets for message {} in full", packet_index_count, message.info));
         }
     }
 }
@@ -252,9 +251,9 @@ void Message_Manager::handle_acknowledgement(Reader &reader) {
         auto it = std::ranges::find(outbound.messages, message_index, [](const Outbound_Message &m) { return m.info.index; });
         if (it != outbound.messages.end()) {
             outbound.messages.erase(it);
-            print_verbose("Message_Manager::handle_acknowledgement: Removed outbound message index %llu and associated message data", message_index);
+            print_verbose(std::format("Message_Manager::handle_acknowledgement: Removed outbound message index {} and associated message data", message_index));
         } else {
-            print_warn("Message_Manager::handle_acknowledgement: Removed outbound message index %llu but no message data was found", message_index);
+            print_warn(std::format("Message_Manager::handle_acknowledgement: Removed outbound message index {} but no message data was found", message_index));
         }
     }
 }
@@ -376,7 +375,7 @@ void Message_Manager::request_missing_packets() {
     }
 
     if (packets_sent > 0) {
-        print_info("Message_Manager::request_missing_packets: Sent %zu packets in respect of missing packet indices", packets_sent);
+        print_info(std::format("Message_Manager::request_missing_packets: Sent {} packets in respect of missing packet indices", packets_sent));
     }
 }
 
@@ -386,7 +385,7 @@ void Message_Manager::acknowledge(uint64_t message_index) {
     uint64_t ending_next_unacknowledged_message_index = inbound.indices.lowest_unhandled;
 
     if (starting_next_unacknowledged_message_index == ending_next_unacknowledged_message_index) {
-        print_verbose("Message_Manager::acknowledge: Can't acknowledge message index %llu because the next unacknowledged message index is %llu", message_index, inbound.indices.lowest_unhandled);
+        print_verbose(std::format("Message_Manager::acknowledge: Can't acknowledge message index {} because the next unacknowledged message index is {}", message_index, inbound.indices.lowest_unhandled));
         return;
     }
 
@@ -408,7 +407,7 @@ void Message_Manager::acknowledge(uint64_t message_index) {
         }
     };
 
-    print_info("Acknowledging messages %llu through %llu", starting_next_unacknowledged_message_index, ending_next_unacknowledged_message_index);
+    print_info(std::format("Acknowledging messages {} through {}", starting_next_unacknowledged_message_index, ending_next_unacknowledged_message_index));
     assert(starting_next_unacknowledged_message_index != ending_next_unacknowledged_message_index); // To ensure the `return` above isn't changed.
     for (uint64_t unacknowledged_message_index = starting_next_unacknowledged_message_index;
          unacknowledged_message_index < ending_next_unacknowledged_message_index;
@@ -421,7 +420,7 @@ void Message_Manager::acknowledge(uint64_t message_index) {
         send_existing();
     }
 
-    print_verbose("Message_Manager::acknowledge: Acknowledged %llu messages; next unacknowledged message index is %llu", ending_next_unacknowledged_message_index - starting_next_unacknowledged_message_index, inbound.indices.lowest_unhandled);
+    print_verbose(std::format("Message_Manager::acknowledge: Acknowledged {} messages; next unacknowledged message index is {}", ending_next_unacknowledged_message_index - starting_next_unacknowledged_message_index, inbound.indices.lowest_unhandled));
 }
 
 void Message_Manager::on_connect() {

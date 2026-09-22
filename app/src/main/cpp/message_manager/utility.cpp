@@ -1,5 +1,27 @@
 #include "utility.hpp"
 
+#if defined(PACKET_HANDLING_PLATFORM_WINDOWS) || defined(PACKET_HANDLING_PLATFORM_NONE)
+void print_error(std::string_view string) {
+    std::println("\x1B[31m{}\x1B[m\n", string);
+}
+
+void print_warn(std::string_view string) {
+    std::println("\x1B[33m{}\x1B[m\n", string);
+}
+
+void print_info(std::string_view string) {
+    std::println("\x1B[32m{}\x1B[m\n", string);
+}
+
+void print_debug(std::string_view string) {
+    std::println("\x1B[34m{}\x1B[m\n", string);
+}
+
+void print_verbose(std::string_view string) {
+    std::println("{}\n", string);
+}
+#endif
+
 Writer::Writer(std::span<std::byte> buffer) :
     buffer(buffer),
     head(buffer.begin()) {}
