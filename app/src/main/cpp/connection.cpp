@@ -99,6 +99,10 @@ void Connection::bind(sockaddr_in address_) {
     }
 
     print_info(std::format("Bound connection socket to {}", sockaddr_in_to_string(address).c_str()));
+
+    status = Status::Listening;
+
+    thread = std::thread(&Connection::thread_function, this);
 }
 
 Connection::Connection(Message_Manager *message_manager) : message_manager(message_manager) {
@@ -161,7 +165,7 @@ void Connection::connect(sockaddr_in peer_address_, uint16_t mtu_) {
         throw_linux("connect");
     }
 
-    thread = std::thread(&Connection::thread_function, this);
+    // TODO: Wake the thread up and make it recv rather than recvfrom.
 
     Broadcast connection_payload;
     connection_payload.port = address.sin_port;
@@ -182,9 +186,54 @@ void Connection::connect(sockaddr_in peer_address_, uint16_t mtu_) {
     }
 }
 
+void Connection::do_recvfrom(Receive_From_Resources& resources) {
+    int result = 0;
+    while (true) {
+        result = recvfrom(socket, resources.buffer.data(), resources.buffer.size(), 0, reinterpret_cast<sockaddr *>(&resources.address), &resources.address_length);
+        if (result >= 0) {
+            print_debug(std::format("recvfrom received {} bytes", result));
+            resources.buffer.resize(result);
+            receive(resources);
+            resources.reset();
+        } else {
+            if (errno == EWOULDBLOCK) {
+                print_debug("recvfrom is pending");
+                break;
+            } else {
+                throw_linux("recvfrom");
+            }
+        }
+    }
+}
+
+void Connection::receive(Receive_From_Resources& resources) {
+    if (resources.buffer.size() != sizeof(Broadcast)) {
+        throw std::runtime_error(std::format("Connection::receive: Received {} bytes while unconnected (expected {})", resources.buffer.size(), sizeof(Broadcast)));
+    }
+
+    Reader reader(resources.buffer);
+    Broadcast broadcast;
+    reader.get(&broadcast, sizeof(broadcast));
+
+    peer_address = resources.address;
+    peer_address.sin_port = htons(broadcast.port);
+
+    if (::connect(socket, reinterpret_cast<sockaddr *>(&peer_address), sizeof(peer_address)) == -1) {
+        throw_linux("connect");
+    }
+}
+
 void Connection::thread_function() {
-    std::vector<std::byte> buffer(mtu);
-    prime_recv(socket, mtu, buffer, [this](std::vector<std::byte> &buffer) { message_manager->receive(buffer); });
+    auto do_receive = [this](Receive_From_Resources& resources) {
+        if (status == Status::Connected) {
+            prime_recv(socket, mtu, resources.buffer, [this](std::vector<std::byte> &buffer) { message_manager->receive(buffer); });
+        } else if (status == Status::Listening) {
+            do_recvfrom(resources);
+        }
+    };
+
+    Receive_From_Resources resources(mtu);
+    do_receive(resources);
     while (true) {
         epoll_event event = {};
         if (epoll_wait(epoll, &event, 1, -1) == -1) {
@@ -193,7 +242,7 @@ void Connection::thread_function() {
 
         switch (event.data.u32) {
         case EPOLL_SOCKET_IN:
-            prime_recv(socket, mtu, buffer, [this](std::vector<std::byte> &buffer) { message_manager->receive(buffer); });
+            do_receive(resources);
             break;
         case EPOLL_EVENTFD_STOP:
             goto STOP;

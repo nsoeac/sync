@@ -39,7 +39,15 @@ struct Connection {
 private:
     void thread_function();
     void cleanup();
-    void receive(std::span<const std::byte> buffer);
+    void receive(Receive_From_Resources& resources);
+    void do_recvfrom(Receive_From_Resources& resources);
+    void receive(std::vector<std::byte>& buffer);
+
+    enum class Status {
+        Unbound,
+        Listening,
+        Connected,
+    };
 
     std::mutex mutex;
     std::condition_variable cv;
@@ -48,7 +56,7 @@ private:
     int epoll = -1;
     int stop_eventfd = -1;
 
-    bool connected = false;
+    Status status = Status::Unbound;
     std::thread thread;
     uint16_t mtu = 0;
     sockaddr_in peer_address = {};
