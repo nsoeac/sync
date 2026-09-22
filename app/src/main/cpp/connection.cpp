@@ -176,7 +176,7 @@ void Connection::connect(sockaddr_in peer_address_, uint16_t mtu_) {
         throw_linux("connect");
     }
 
-    print_info(std::format("Connected to peer: {{ address: {}, port: {} }}", sockaddr_in_to_string(peer_address), peer_address.sin_port));
+    print_info(std::format("Connected to peer: {{ address: {}, port: {} }}", sockaddr_in_to_string(peer_address), ntohs(peer_address.sin_port)));
 
     status = Status::Connected;
 
