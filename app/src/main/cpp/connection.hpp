@@ -31,7 +31,7 @@ struct Connection {
     ~Connection();
 
     sockaddr_in address = {};
-    void bind(sockaddr_in address);
+    void bind(uint16_t mtu);
     void connect(sockaddr_in peer_address, uint16_t mtu);
     void disconnect();
     void stop();

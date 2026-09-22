@@ -38,12 +38,13 @@ bool operator==(const sockaddr_in &left, const sockaddr_in &right) {
 }
 
 std::string sockaddr_in_to_string(const sockaddr_in &address) {
-    std::string string(INET_ADDRSTRLEN, '\0');
+    std::string string(INET_ADDRSTRLEN + 6, '\0');
     if (inet_ntop(AF_INET, &address.sin_addr, string.data(), string.size()) == nullptr) {
         throw_linux("inet_ntop");
     }
 
     auto it = std::ranges::find(string, '\0');
+    it = std::format_to(it, ":{}", ntohs(address.sin_port));
     string.resize(it - string.begin());
 
     return string;
@@ -81,8 +82,11 @@ void prime_recv(int socket, uint16_t mtu, std::vector<std::byte> &buffer, Receiv
     }
 }
 
-void Connection::bind(sockaddr_in address_) {
-    address = address_;
+void Connection::bind(uint16_t mtu_) {
+    mtu = mtu_;
+    address = {};
+    address.sin_family = AF_INET;
+    address.sin_addr.s_addr = INADDR_ANY;
 
     address.sin_port = 0;
     if (::bind(socket, reinterpret_cast<sockaddr *>(&address), sizeof(address)) == -1) {
@@ -176,7 +180,7 @@ void Connection::connect(sockaddr_in peer_address_, uint16_t mtu_) {
         throw_linux("connect");
     }
 
-    print_info(std::format("Connected to peer: {{ address: {}, port: {} }}", sockaddr_in_to_string(peer_address), ntohs(peer_address.sin_port)));
+    print_info(std::format("Connected to peer: {}", sockaddr_in_to_string(peer_address)));
 
     status = Status::Connected;
 
@@ -360,7 +364,7 @@ void Connection_Manager::connect(std::string_view port_) {
     print_debug(std::format("Connection_Manager::connect: Port set to {}", port));
 
     connect_socket();
-    connection.bind(address);
+    connection.bind(mtu);
 
     thread = std::thread(&Connection_Manager::thread_function, this);
 }
