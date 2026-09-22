@@ -113,6 +113,9 @@ Connection::Connection(Message_Manager *message_manager) : message_manager(messa
     if ((stop_eventfd = eventfd(0, 0)) == -1) {
         throw_linux("eventfd");
     }
+    if ((interrupt_socket_eventfd = eventfd(0, 0)) == -1) {
+        throw_linux("eventfd");
+    }
 
     if ((epoll = epoll_create1(0)) == -1) {
         throw_linux("epoll_create");
@@ -126,6 +129,10 @@ Connection::Connection(Message_Manager *message_manager) : message_manager(messa
     socket_receive.events = EPOLLIN | EPOLLET;
     socket_receive.data.u32 = EPOLL_SOCKET_IN;
     epoll_ctl_add(epoll, socket, socket_receive);
+    epoll_event interrupt_socket = {};
+    interrupt_socket.events = EPOLLIN;
+    interrupt_socket.data.u32 = EPOLL_EVENTFD_INTERRUPT_SOCKET;
+    epoll_ctl_add(epoll, interrupt_socket_eventfd, interrupt_socket);
 }
 
 Connection::~Connection() {
@@ -154,6 +161,7 @@ void Connection::cleanup() {
     stop();
     close_fd(epoll);
     close_fd(stop_eventfd);
+    close_fd(interrupt_socket_eventfd);
     close_fd(socket);
 }
 
@@ -165,7 +173,12 @@ void Connection::connect(sockaddr_in peer_address_, uint16_t mtu_) {
         throw_linux("connect");
     }
 
-    // TODO: Wake the thread up and make it recv rather than recvfrom.
+    status = Status::Connected;
+
+    uint64_t interrupt_add = 1;
+    if (write(interrupt_socket_eventfd, &interrupt_add, sizeof(interrupt_add)) != sizeof(interrupt_add)) {
+        throw_linux("write");
+    }
 
     Broadcast connection_payload;
     connection_payload.port = address.sin_port;
@@ -186,7 +199,7 @@ void Connection::connect(sockaddr_in peer_address_, uint16_t mtu_) {
     }
 }
 
-void Connection::do_recvfrom(Receive_From_Resources& resources) {
+void Connection::do_recvfrom(Receive_From_Resources &resources) {
     int result = 0;
     while (true) {
         result = recvfrom(socket, resources.buffer.data(), resources.buffer.size(), 0, reinterpret_cast<sockaddr *>(&resources.address), &resources.address_length);
@@ -206,7 +219,7 @@ void Connection::do_recvfrom(Receive_From_Resources& resources) {
     }
 }
 
-void Connection::receive(Receive_From_Resources& resources) {
+void Connection::receive(Receive_From_Resources &resources) {
     if (resources.buffer.size() != sizeof(Broadcast)) {
         throw std::runtime_error(std::format("Connection::receive: Received {} bytes while unconnected (expected {})", resources.buffer.size(), sizeof(Broadcast)));
     }
@@ -224,7 +237,7 @@ void Connection::receive(Receive_From_Resources& resources) {
 }
 
 void Connection::thread_function() {
-    auto do_receive = [this](Receive_From_Resources& resources) {
+    auto do_receive = [this](Receive_From_Resources &resources) {
         if (status == Status::Connected) {
             prime_recv(socket, mtu, resources.buffer, [this](std::vector<std::byte> &buffer) { message_manager->receive(buffer); });
         } else if (status == Status::Listening) {
@@ -246,6 +259,8 @@ void Connection::thread_function() {
             break;
         case EPOLL_EVENTFD_STOP:
             goto STOP;
+        case EPOLL_EVENTFD_INTERRUPT_SOCKET:
+            continue;
         default:
             throw std::runtime_error(std::format("Unexpected event data {}", event.data.u32));
         }

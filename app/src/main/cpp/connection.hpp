@@ -52,9 +52,11 @@ private:
     std::mutex mutex;
     std::condition_variable cv;
     struct Message_Manager* message_manager = nullptr;
+
     int socket = -1;
     int epoll = -1;
     int stop_eventfd = -1;
+    int interrupt_socket_eventfd = -1;
 
     Status status = Status::Unbound;
     std::thread thread;
@@ -64,6 +66,7 @@ private:
     enum : uint32_t {
         EPOLL_EVENTFD_STOP = 1,
         EPOLL_SOCKET_IN,
+        EPOLL_EVENTFD_INTERRUPT_SOCKET,
     };
 };
 
