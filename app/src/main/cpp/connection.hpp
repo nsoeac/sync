@@ -1,7 +1,5 @@
 #pragma once
 
-#include <pch.hpp>
-
 static constexpr addrinfo HINTS = { .ai_family = AF_INET, .ai_socktype = SOCK_DGRAM, .ai_protocol = IPPROTO_UDP };
 
 struct Receive_From_Resources {

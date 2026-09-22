@@ -71,9 +71,13 @@ Connection::Connection(Message_Manager *message_manager) : message_manager(messa
         throw_linux("epoll_create");
     }
 
-    epoll_event stop = { .events = EPOLLIN, .data.u32 = EPOLL_EVENTFD_STOP };
+    epoll_event stop = {};
+    stop.events = EPOLLIN;
+    stop.data.u32 = EPOLL_EVENTFD_STOP;
     epoll_ctl_add(epoll, stop_eventfd, stop);
-    epoll_event socket_receive = { .events = EPOLLIN | EPOLLET, .data.u32 = EPOLL_SOCKET_IN };
+    epoll_event socket_receive = {};
+    socket_receive.events = EPOLLIN | EPOLLET;
+    socket_receive.data.u32 = EPOLL_SOCKET_IN;
     epoll_ctl_add(epoll, socket, socket_receive);
 }
 
@@ -194,13 +198,21 @@ Connection_Manager::Connection_Manager(struct Message_Manager *message_manager) 
 
     print_debug("Setting synchronisation object state");
 
-    epoll_event shutdown_event = { .events = EPOLLIN, .data.u32 = EPOLL_EVENT_SHUTDOWN };
+    epoll_event shutdown_event = {};
+    shutdown_event.events = EPOLLIN;
+    shutdown_event.data.u32 = EPOLL_EVENT_SHUTDOWN;
     epoll_ctl_add(epoll, shutdown_eventfd, shutdown_event);
-    epoll_event socket_readable_event = { .events = EPOLLIN | EPOLLET, .data.u32 = EPOLL_SOCKET_READABLE };
+    epoll_event socket_readable_event = {};
+    socket_readable_event.events = EPOLLIN | EPOLLET;
+    socket_readable_event.data.u32 = EPOLL_SOCKET_READABLE;
     epoll_ctl_add(epoll, socket, socket_readable_event);
-    epoll_event timer_broadcast_event = { .events = EPOLLIN, .data.u32 = EPOLL_TIMER_BROADCAST };
+    epoll_event timer_broadcast_event = {};
+    timer_broadcast_event.events = EPOLLIN;
+    timer_broadcast_event.data.u32 = EPOLL_TIMER_BROADCAST;
     epoll_ctl_add(epoll, broadcast_timer, timer_broadcast_event);
-    epoll_event timer_request_missing_packets_event = { .events = EPOLLIN, .data.u32 = EPOLL_TIMER_REQUEST_MISSING_PACKETS };
+    epoll_event timer_request_missing_packets_event = {};
+    timer_request_missing_packets_event.events = EPOLLIN;
+    timer_request_missing_packets_event.data.u32 = EPOLL_TIMER_REQUEST_MISSING_PACKETS;
     epoll_ctl_add(epoll, request_missing_packets_timer, timer_request_missing_packets_event);
 
     itimerspec broadcast_timer_spec = {};
