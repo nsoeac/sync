@@ -9,81 +9,12 @@
 #include "application.hpp"
 #endif
 
-Outbound_Message::Outbound_Message(uint64_t message_index, MESSAGE_TYPE message_type) :
-    info({ .index = message_index, .type = message_type }) {
-    print_verbose(std::format("Outbound_Message::Outbound_Message: {} (no data)", info));
-
-    packet_count = 1;
-}
-
-Outbound_Message::Outbound_Message(uint64_t message_index, MESSAGE_TYPE message_type, std::span<const std::byte> payload) :
-    info({ .index = message_index, .type = message_type }),
-    payload(std::vector<std::byte>(payload.begin(), payload.end())) {
-    print_verbose(std::format("Outbound_Message::Outbound_Message: {} ({} bytes of data)", info, payload.size()));
-
-    if (this->payload.size() == 0) {
-        throw std::runtime_error("Outbound_Message::Outbound_Message: Payload size should not be zero");
-    }
-
-    packet_count = (this->payload.size() / PAYLOAD_SIZE) + ((this->payload.size() % PAYLOAD_SIZE) > 0);
-}
-
-[[nodiscard]] std::vector<std::byte> Outbound_Message::get_packet(uint64_t packet_index) {
-    if (packet_index >= packet_count) {
-        throw std::runtime_error(std::format("Outbound_Message::get_packet: Packet index {} is greater or equal to packet count {}", packet_index, packet_count));
-    }
-
-    std::vector<std::byte> buffer(PACKET_SIZE);
-    Writer writer(buffer);
-    Packet_Header header;
-    header.message = info;
-    header.packet.index = packet_index;
-    header.packet.count = packet_count;
-
-    writer.put(&header, sizeof(decltype(header)));
-
-    size_t read_start = packet_index * PAYLOAD_SIZE;
-    bool is_last_packet = packet_index == (packet_count - 1);
-    size_t read_end = is_last_packet ? payload.size() : (read_start + PAYLOAD_SIZE);
-    size_t byte_count = read_end - read_start;
-
-    writer.put(payload.data() + read_start, byte_count);
-    buffer.resize(writer.position());
-
-    return buffer;
-}
-
-Inbound_Message::Inbound_Message(uint64_t message_index, MESSAGE_TYPE message_type, uint64_t packet_count) :
-    info({ .index = message_index, .type = message_type }),
-    packet_count(packet_count),
-    payload(packet_count * PAYLOAD_SIZE) {
-    packet_statuses.resize(packet_count);
-    print_verbose(std::format("Inbound_Message::Inbound_Message:: {} ({} bytes)", info, this->payload.size()));
-}
-
-void Inbound_Message::put_packet(uint64_t packet_index, std::span<const std::byte> packet_payload) {
-    if (packet_index >= packet_count) {
-        throw std::runtime_error(std::format("Inbound_Message::put_packet: Packet index {} is greater or equal to packet count {}", packet_index, packet_count));
-    }
-
-    if (packet_statuses[packet_index]) {
-        return;
-    } else {
-        packet_statuses[packet_index] = true;
-    }
-
-    bool is_last_packet = packet_index == (packet_count - 1);
-    size_t write_start = packet_index * PAYLOAD_SIZE;
-    size_t write_end = is_last_packet ? (write_start + packet_payload.size()) : (write_start + PAYLOAD_SIZE);
-    if (is_last_packet) {
-        payload.resize(write_end);
-    }
-
-    std::ranges::copy(packet_payload, payload.begin() + write_start);
-}
-
 bool Inbound_Message::complete() const {
     return std::ranges::all_of(packet_statuses, std::identity());
+}
+
+size_t Inbound_Message::remaining() const {
+    return packet_count - std::ranges::count(packet_statuses, true);
 }
 
 void Index_Tracking::reset() {
@@ -110,6 +41,12 @@ void Index_Tracking::handle(uint64_t index) {
 
     if (index == lowest_unhandled) {
         lowest_unhandled++;
+    } else {
+        auto insert_it = std::ranges::lower_bound(handled, index);
+        if (insert_it != handled.end()) {
+            assert(*insert_it != index); // Duplicates `is_handled` check above.
+        }
+        handled.insert(insert_it, index);
     }
 
     while (!handled.empty() && (lowest_unhandled == handled.front())) {
@@ -125,27 +62,18 @@ uint64_t Message_Manager::get_next_message_index() {
     return message_index;
 }
 
-void Message_Manager::reset() {
-    std::scoped_lock lock(inbound.mutex);
-
-    inbound.reset();
-    outbound.reset();
-    next_message_index = 0;
-    client_ready_received = false;
-}
-
 void Message_Manager::send(std::span<const std::byte> buffer) {
     print_verbose(std::format("Message_Manager::send: Sending {}-byte payload", buffer.size()));
 
     std::scoped_lock lock(outbound.mutex);
 
-    Outbound_Message outbound_message(get_next_message_index(), MESSAGE_TYPE_APPLICATION_DATA, buffer);
-    for (uint64_t i = 0; i < outbound_message.packet_count; i++) {
-        std::vector<std::byte> packet_data = outbound_message.get_packet(i);
+    Outbound_Message message = create_outbound(MESSAGE_TYPE_APPLICATION_DATA, buffer);
+    for (uint64_t i = 0; i < message.packet_count; i++) {
+        std::vector<std::byte> packet_data = get_packet(message, i);
         connection->send(packet_data);
     }
 
-    outbound.messages.push_back(std::move(outbound_message));
+    outbound.messages.push_back(std::move(message));
 }
 
 void Message_Manager::handle_missing_packets_request(Reader &reader) {
@@ -182,7 +110,7 @@ void Message_Manager::handle_missing_packets_request(Reader &reader) {
             Outbound_Message &message = *message_it;
 
             for (uint64_t packet_index = 0; packet_index < packet_index_count; packet_index++) {
-                std::vector<std::byte> buffer = message.get_packet(packet_index);
+                std::vector<std::byte> buffer = get_packet(message, packet_index);
                 connection->send(std::move(buffer));
             }
 
@@ -202,7 +130,7 @@ void Message_Manager::handle_missing_packets_request(Reader &reader) {
 
             for (uint64_t i = 0; i < packet_index_count; i++) {
                 uint64_t packet_index = reader.get<uint64_t>();
-                std::vector<std::byte> buffer = message.get_packet(packet_index);
+                std::vector<std::byte> buffer = get_packet(message, packet_index);
                 connection->send(std::move(buffer));
             }
 
@@ -219,22 +147,26 @@ void Message_Manager::handle_application_data(const Packet_Header &header, std::
             return;
         }
 
-        Inbound_Message inbound_message(header.message.index, header.message.type, header.packet.count);
-        inbound_message.put_packet(header.packet.index, payload);
-        if (inbound_message.complete()) {
-            acknowledge(inbound_message.info.index);
-            application->receive(inbound_message.payload);
+        Inbound_Message message = create_inbound(header);
+        put_packet(message, header, payload);
+        if (message.complete()) {
+            print_info(std::format("Inplace completion of message index {}", message.info.index));
+            acknowledge(message.info.index);
+            application->receive(message.payload);
         } else {
             auto insert_it = std::ranges::lower_bound(inbound.messages, header.message.index, std::less<>(), [](const Inbound_Message &m) { return m.info.index; });
-            inbound.messages.insert(insert_it, std::move(inbound_message));
+            inbound.messages.insert(insert_it, std::move(message));
         }
     } else {
-        Inbound_Message &inbound_message = *it;
-        inbound_message.put_packet(header.packet.index, payload);
-        if (inbound_message.complete()) {
-            acknowledge(inbound_message.info.index);
-            application->receive(inbound_message.payload);
+        Inbound_Message &message = *it;
+        put_packet(message, header, payload);
+        if (message.complete()) {
+            print_info(std::format("Completion of message index {}", message.info.index));
+            acknowledge(message.info.index);
+            application->receive(message.payload);
             inbound.messages.erase(it);
+        } else {
+            print_info(std::format("{} packets remain for message index {}", message.remaining(), message.info.index));
         }
     }
 }
@@ -287,18 +219,18 @@ void Message_Manager::receive(std::span<const std::byte> packet_buffer) {
 void Message_Manager::request_missing_packets() {
     std::scoped_lock lock(inbound.mutex);
 
-    std::vector<std::byte> out_buffer(PAYLOAD_SIZE);
+    std::vector<std::byte> out_buffer(payload_size);
     Writer writer(out_buffer);
 
     size_t packets_sent = 0;
 
     auto send_current_buffer = [&]() -> void {
         out_buffer.resize(writer.position());
-        Outbound_Message outbound_message(get_next_message_index(), MESSAGE_TYPE_REQUEST_MISSING_PACKETS, std::move(out_buffer));
-        assert(outbound_message.packet_count == 1);
-        connection->send(outbound_message.get_packet(0));
+        Outbound_Message message = create_outbound(MESSAGE_TYPE_REQUEST_MISSING_PACKETS, std::move(out_buffer));
+        assert(message.packet_count == 1);
+        connection->send(get_packet(message, 0));
 
-        out_buffer = std::vector<std::byte>(PAYLOAD_SIZE);
+        out_buffer = std::vector<std::byte>(payload_size);
         writer = Writer(out_buffer);
         packets_sent++;
     };
@@ -380,6 +312,8 @@ void Message_Manager::request_missing_packets() {
 }
 
 void Message_Manager::acknowledge(uint64_t message_index) {
+    print_info(std::format("Message index {} is complete", message_index));
+
     uint64_t starting_next_unacknowledged_message_index = inbound.indices.lowest_unhandled;
     inbound.indices.handle(message_index);
     uint64_t ending_next_unacknowledged_message_index = inbound.indices.lowest_unhandled;
@@ -389,20 +323,20 @@ void Message_Manager::acknowledge(uint64_t message_index) {
         return;
     }
 
-    std::vector<std::byte> buffer(PAYLOAD_SIZE);
+    std::vector<std::byte> buffer(payload_size);
     Writer writer(buffer);
 
     auto send_existing = [&]() {
         buffer.resize(writer.position());
-        Outbound_Message outbound_message(get_next_message_index(), MESSAGE_TYPE_ACKNOWLEDGEMENT, buffer);
-        assert(outbound_message.packet_count == 1);
-        connection->send(outbound_message.get_packet(0));
+        Outbound_Message message = create_outbound(MESSAGE_TYPE_ACKNOWLEDGEMENT, buffer);
+        assert(message.packet_count == 1);
+        connection->send(get_packet(message, 0));
     };
 
     auto ensure_can_put = [&](size_t byte_count) {
         if (!writer.can_put(byte_count)) {
             send_existing();
-            buffer = std::vector<std::byte>(PACKET_SIZE);
+            buffer = std::vector<std::byte>(payload_size);
             writer = Writer(buffer);
         }
     };
@@ -423,9 +357,87 @@ void Message_Manager::acknowledge(uint64_t message_index) {
     print_verbose(std::format("Message_Manager::acknowledge: Acknowledged {} messages; next unacknowledged message index is {}", ending_next_unacknowledged_message_index - starting_next_unacknowledged_message_index, inbound.indices.lowest_unhandled));
 }
 
-void Message_Manager::on_connect() {
-    reset();
+void Message_Manager::on_connect(uint16_t mtu) {
+    packet_size = mtu;
+    payload_size = packet_size - sizeof(Packet_Header);
+
+    inbound.reset();
+    outbound.reset();
+    next_message_index = 0;
+
     application->on_connect();
+}
+
+Outbound_Message Message_Manager::create_outbound(MESSAGE_TYPE type, std::span<const std::byte> payload) {
+    if (payload.empty()) {
+        throw std::runtime_error(std::format("Shouldn't create empty outbound message"));
+    }
+
+    Outbound_Message message;
+    message.payload = std::vector<std::byte>(payload.begin(), payload.end());
+    message.info.index = get_next_message_index();
+    message.info.type = type;
+    message.packet_count = (payload.size() / payload_size) + ((payload.size() % payload_size) > 0);
+    return message;
+}
+
+[[nodiscard]] std::vector<std::byte> Message_Manager::get_packet(Outbound_Message &message, uint64_t index) const {
+    if (index >= message.packet_count) {
+        throw std::runtime_error(std::format("Packet index {} is greater or equal to packet count {}", index, message.packet_count));
+    }
+
+    std::vector<std::byte> buffer(packet_size);
+    Writer writer(buffer);
+    Packet_Header header;
+    header.message = message.info;
+    header.packet.index = index;
+    header.packet.count = message.packet_count;
+
+    writer.put(&header, sizeof(header));
+
+    size_t read_start = index * payload_size;
+    bool is_last_packet = index == (message.packet_count - 1);
+    size_t read_end = is_last_packet ? message.payload.size() : (read_start + payload_size);
+    size_t byte_count = read_end - read_start;
+
+    writer.put(message.payload.data() + read_start, byte_count);
+    buffer.resize(writer.position());
+    return buffer;
+}
+
+Inbound_Message Message_Manager::create_inbound(const Packet_Header &header) const {
+    if (header.packet.count == 0) {
+        throw std::runtime_error("Expected non-zero packet count");
+    }
+
+    Inbound_Message message;
+    message.info = header.message;
+    message.packet_count = header.packet.count;
+    message.payload.resize(header.packet.count * payload_size);
+    message.packet_statuses.resize(header.packet.count);
+    print_verbose(std::format("Inbound_Message::Inbound_Message:: {} ({} bytes)", message.info, message.payload.size()));
+    return message;
+}
+
+void Message_Manager::put_packet(Inbound_Message &message, const Packet_Header &header, std::span<const std::byte> payload) {
+    if (header.packet.index >= message.packet_count) {
+        throw std::runtime_error(std::format("Inbound_Message::put_packet: Packet index {} is greater or equal to packet count {}", header.packet.index, message.packet_count));
+    }
+
+    if (message.packet_statuses[header.packet.index]) {
+        return;
+    } else {
+        message.packet_statuses[header.packet.index] = true;
+    }
+
+    bool is_last_packet = header.packet.index == (message.packet_count - 1);
+    size_t write_start = header.packet.index * payload_size;
+    size_t write_end = is_last_packet ? (write_start + payload.size()) : (write_start + payload_size);
+    if (is_last_packet) {
+        message.payload.resize(write_end);
+    }
+
+    std::ranges::copy(payload, message.payload.begin() + write_start);
 }
 
 static_assert(Application_Type<Application_t>);

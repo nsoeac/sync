@@ -207,7 +207,7 @@ void Connection::connect(sockaddr_in peer_address_, uint16_t mtu_) {
         }
     }
 
-    message_manager->on_connect();
+    message_manager->on_connect(mtu);
 }
 
 void Connection::do_recvfrom(Receive_From_Resources &resources) {
@@ -245,7 +245,7 @@ void Connection::do_recvfrom(Receive_From_Resources &resources) {
 
             print_debug(std::format("Passivelt connected to peer {}", sockaddr_in_to_string(new_peer_address)));
 
-            message_manager->on_connect();
+            message_manager->on_connect(mtu);
 
         FINISH:;
             resources.reset();

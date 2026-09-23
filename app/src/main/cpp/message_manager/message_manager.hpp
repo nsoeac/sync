@@ -3,10 +3,10 @@
 #include "utility.hpp"
 
 template <typename T>
-concept Message_Manager_Type = requires(T message_manager, std::span<const std::byte> buffer) {
+concept Message_Manager_Type = requires(T message_manager, std::span<const std::byte> buffer, uint16_t mtu) {
     { message_manager.receive(buffer) } -> std::same_as<void>; // From connection.
     { message_manager.send(buffer) } -> std::same_as<void>; // From application.
-    { message_manager.on_connect() } -> std::same_as<void>; // From connection.
+    { message_manager.on_connect(mtu) } -> std::same_as<void>; // From connection.
 };
 
 template <typename T>
@@ -62,19 +62,12 @@ struct Packet_Header {
     Packet_Info packet;
 };
 
-constexpr size_t PACKET_SIZE = 1'384;
-constexpr size_t PAYLOAD_SIZE = PACKET_SIZE - sizeof(Packet_Header);
-
 static_assert(sizeof(Packet_Header) == 32);
 
 struct Outbound_Message {
     Message_Info info;
     std::vector<std::byte> payload;
     uint64_t packet_count = 0;
-
-    Outbound_Message(uint64_t message_index, MESSAGE_TYPE message_type);
-    Outbound_Message(uint64_t message_index, MESSAGE_TYPE message_type, std::span<const std::byte> payload);
-    [[nodiscard]] std::vector<std::byte> get_packet(uint64_t packet_index);
 };
 
 struct Inbound_Message {
@@ -82,10 +75,9 @@ struct Inbound_Message {
     std::vector<std::byte> payload;
     std::vector<bool> packet_statuses;
     uint64_t packet_count = 0;
-
-    Inbound_Message(uint64_t message_index, MESSAGE_TYPE message_type, uint64_t packet_count);
     void put_packet(uint64_t packet_index, std::span<const std::byte> packet_payload);
     bool complete() const;
+    size_t remaining() const;
 };
 
 struct Index_Tracking {
@@ -112,26 +104,33 @@ struct Messages_State {
 
 struct Message_Manager {
     Message_Manager(Application_t *application, Connection_t *connection);
-    void on_connect();
+    void on_connect(uint16_t mtu);
     void send(std::span<const std::byte> buffer);
     void receive(std::span<const std::byte> buffer);
     void request_missing_packets();
 private:
+    // Per-instance.
+
     Application_t *application = nullptr;
     Connection_t *connection = nullptr;
 
+    // Per-connection.
+
+    uint16_t packet_size = 0;
+    uint16_t payload_size = 0;
     Messages_State<Inbound_Message> inbound;
     Messages_State<Outbound_Message> outbound;
-
     std::atomic<uint64_t> next_message_index = 0;
-    bool client_ready_received = false;
 
     void acknowledge(uint64_t message_index);
     uint64_t get_next_message_index();
-    void reset();
     void handle_missing_packets_request(Reader &reader);
     void handle_application_data(const Packet_Header &packet_header, std::span<const std::byte> packet_payload);
     void handle_acknowledgement(Reader &reader);
+    Outbound_Message create_outbound(MESSAGE_TYPE type, std::span<const std::byte> payload);
+    Inbound_Message create_inbound(const Packet_Header &header) const;
+    void put_packet(Inbound_Message &message, const Packet_Header &header, std::span<const std::byte> payload);
+    [[nodiscard]] std::vector<std::byte> get_packet(Outbound_Message &message, uint64_t index) const;
 };
 
 #pragma region Formatters
@@ -151,7 +150,7 @@ struct std::formatter<MESSAGE_TYPE> {
         case MESSAGE_TYPE_REQUEST_MISSING_PACKETS: return "Request Missing Packets";
         case MESSAGE_TYPE_ACKNOWLEDGEMENT: return "Acknowledgement";
         default: {
-            auto value = static_cast<std::underlying_type_t<decltype(message_type)>>(message_type);
+            auto value = static_cast<std::underlying_type_t<MESSAGE_TYPE>>(message_type);
             throw std::runtime_error(std::format("Attempting to stringify unexpected message type {}", value));
         }
         }
