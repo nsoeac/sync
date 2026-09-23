@@ -104,6 +104,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onDestroy() {
+        application.onMainActivityDestroy()
+        super.onDestroy()
+    }
+
     fun getEncoderConfig(): EncoderConfig {
         val dims = windowManager.currentWindowMetrics.bounds
         val width = dims.width()

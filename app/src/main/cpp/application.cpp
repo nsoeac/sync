@@ -139,6 +139,7 @@ void Application::thread_function() {
         }
 
         jvm_thread_waitables.clear();
+        jvm_thread_cv.notify_all();
     }
 
     if (java_vm->DetachCurrentThread() == JNI_OK) {
@@ -196,14 +197,14 @@ void Application::post_and_await(Jvm_Thread_Message message) {
     waitable.index = next_jvm_thread_waitable_index.fetch_add(1);
     waitable.message = message;
 
-    print_info("post_and_wait requesting onConnected call");
+    print_info("post_and_await requesting onConnected call");
 
     std::unique_lock lock(jvm_thread_mutex);
     jvm_thread_waitables.push_back(waitable);
     jvm_thread_cv.notify_all();
     jvm_thread_cv.wait(lock, [this, &waitable]() { return std::ranges::none_of(jvm_thread_waitables, [&waitable](const Jvm_Thread_Waitable &existing_waitable) { return existing_waitable == waitable; }); });
 
-    print_info("post_and_wait completed");
+    print_info("post_and_await completed");
 }
 
 extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_handleConfigFrame(JNIEnv *env, jobject sync_application, jobject byte_buffer, jint offset, jint size) {

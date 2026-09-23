@@ -32,6 +32,7 @@ class EncodingThread(
                     } else if (bufferInfo.size == 0) {
                         Log.w(TAG, "Encoded data buffer is empty")
                     } else {
+                        Log.i(TAG, "Got frame")
                         val size = encodedData.remaining()
                         val isConfig = bufferInfo.flags.and(BUFFER_FLAG_CODEC_CONFIG) != 0
                         if (isConfig) {

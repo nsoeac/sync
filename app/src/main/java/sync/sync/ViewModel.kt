@@ -5,6 +5,8 @@ import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
 import android.media.projection.MediaProjection
+import android.os.Handler
+import android.os.HandlerThread
 import android.util.Log
 import android.view.Surface
 import androidx.lifecycle.ViewModel
@@ -24,11 +26,16 @@ class SyncViewModel(
     val networkConnected = MutableStateFlow(false)
     val serviceConnection = ProjectionServiceConnection({ onServiceConnected() })
     val isRecording = MutableStateFlow(false)
+    val handlerThread = HandlerThread("ViewModelHandler")
     lateinit var config: EncoderConfig
     lateinit var encoder: MediaCodec
     lateinit var surface: Surface
     lateinit var projection: MediaProjection
     lateinit var encodingThread: EncodingThread
+
+    init {
+        handlerThread.start()
+    }
 
     fun initVideoResources() {
         Log.w(TAG, "Creating format with width ${config.width} and height ${config.height} and DPI ${config.dpi}")
@@ -62,14 +69,34 @@ class SyncViewModel(
     }
 
     fun onServiceConnected() {
-        if (networkConnected.value) {
-            startRecording(getEncoderConfig())
+        if (isRecording.value) {
+            Log.i(TAG, "Already recording when service connected")
+            return
         }
+
+        if (!networkConnected.value) {
+            Log.i(TAG, "Network not connected when service connected")
+            return
+        }
+
+        startRecording(getEncoderConfig())
     }
 
     fun onNetworkConnected() {
-        networkConnected.value = true
-        if (!isRecording.value && serviceConnection.connected.value) {
+        val handler = Handler(handlerThread.looper)
+        handler.post {
+            networkConnected.value = true
+
+            if (isRecording.value) {
+                Log.i(TAG, "Already recording when network connected")
+                return@post
+            }
+
+            if (!serviceConnection.connected.value) {
+                Log.i(TAG, "Service not connected when network connected")
+                return@post
+            }
+
             startRecording(getEncoderConfig())
         }
     }
