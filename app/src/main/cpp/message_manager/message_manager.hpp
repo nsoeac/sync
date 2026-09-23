@@ -75,7 +75,6 @@ struct Inbound_Message {
     std::vector<std::byte> payload;
     std::vector<bool> packet_statuses;
     uint64_t packet_count = 0;
-    void put_packet(uint64_t packet_index, std::span<const std::byte> packet_payload);
     bool complete() const;
     size_t remaining() const;
 };
@@ -119,6 +118,7 @@ private:
     uint16_t packet_size = 0;
     uint16_t payload_size = 0;
     Messages_State<Inbound_Message> inbound;
+    uint64_t highest_inbound_encountered_plus_one = 0;
     Messages_State<Outbound_Message> outbound;
     std::atomic<uint64_t> next_message_index = 0;
 

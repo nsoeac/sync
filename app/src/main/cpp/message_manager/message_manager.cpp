@@ -140,6 +140,10 @@ void Message_Manager::handle_missing_packets_request(Reader &reader) {
 }
 
 void Message_Manager::handle_application_data(const Packet_Header &header, std::span<const std::byte> payload) {
+    if (header.message.index >= highest_inbound_encountered_plus_one) {
+        highest_inbound_encountered_plus_one = header.message.index + 1;
+    }
+
     auto it = std::ranges::find(inbound.messages, header.message.index, [](const Inbound_Message &m) { return m.info.index; });
     if (it == inbound.messages.end()) {
         if (inbound.indices.is_handled(header.message.index)) {
@@ -235,6 +239,25 @@ void Message_Manager::request_missing_packets() {
         packets_sent++;
     };
 
+    // Request completely missing messages.
+
+    {
+        size_t size_required = sizeof(uint64_t) + sizeof(uint64_t); // Message index and packet index count (-1).;
+        for (size_t i = inbound.indices.lowest_unhandled; i < highest_inbound_encountered_plus_one; i++) {
+            if (!inbound.indices.is_handled(i) && std::ranges::none_of(inbound.messages, [&i](uint64_t message_index) { return message_index == i; }, [](const Inbound_Message &m) { return m.info.index; })) {
+                if (!writer.can_put(size_required)) {
+                    send_current_buffer();
+                }
+                assert(writer.can_put(size_required));
+                writer.put(i);
+                writer.put(static_cast<uint64_t>(-1));
+                print_debug(std::format("Requesting entirety of message index {}", i));
+            }
+        }
+    }
+
+    // Request partially filled messages.
+
     for (Inbound_Message &message : inbound.messages) {
         size_t missing_packet_count = std::ranges::count(message.packet_statuses, false);
 
@@ -243,62 +266,49 @@ void Message_Manager::request_missing_packets() {
         }
 
         bool all_packets_missing = missing_packet_count == message.packet_count;
+        assert(!all_packets_missing);
+        const size_t size_required = sizeof(uint64_t) + sizeof(uint64_t) + sizeof(uint64_t); // Message index and packet index count of at least 1 and packet indices.
+        size_t indices_written = 0;
+        size_t indices_written_this_packet = 0;
+        size_t indices_remaining_this_packet = SIZE_MAX;
 
-        if (all_packets_missing) {
-            size_t size_required = sizeof(uint64_t) + sizeof(uint64_t); // Message index and packet index count (-1).;
+        auto send_current_buffer_inner = [&]() {
+            send_current_buffer();
+            indices_written_this_packet = 0;
+        };
 
-            if (!writer.can_put(size_required)) {
-                send_current_buffer();
+        for (size_t packet_index = 0; packet_index < message.packet_count; packet_index++) {
+            bool packet_is_available = message.packet_statuses[packet_index];
+            if (packet_is_available) {
+                continue;
             }
 
-            assert(writer.can_put(size_required));
+            // If the current packet index is missing and it's the first missing packet index from this message for this packet, add the header.
+            // The header is the message index and the packet index count we intend to put in this packet specifically.
 
-            writer.put(message.info.index);
-            writer.put(static_cast<uint64_t>(-1));
-        } else {
-            const size_t size_required = sizeof(uint64_t) + sizeof(uint64_t) + sizeof(uint64_t); // Message index and packet index count of at least 1 and packet indices.
-            size_t indices_written = 0;
-            size_t indices_written_this_packet = 0;
-            size_t indices_remaining_this_packet = SIZE_MAX;
-
-            auto send_current_buffer_inner = [&]() {
-                send_current_buffer();
-                indices_written_this_packet = 0;
-            };
-
-            for (size_t packet_index = 0; packet_index < message.packet_count; packet_index++) {
-                bool packet_is_available = message.packet_statuses[packet_index];
-                if (packet_is_available) {
-                    continue;
+            if ((indices_written_this_packet == 0) || (indices_remaining_this_packet == 0)) {
+                if (!writer.can_put(size_required)) {
+                    send_current_buffer_inner();
+                    assert(writer.can_put(size_required));
                 }
 
-                // If the current packet index is missing and it's the first missing packet index from this message for this packet, add the header.
-                // The header is the message index and the packet index count we intend to put in this packet specifically.
+                writer.put(message.info.index);
 
-                if ((indices_written_this_packet == 0) || (indices_remaining_this_packet == 0)) {
-                    if (!writer.can_put(size_required)) {
-                        send_current_buffer_inner();
-                        assert(writer.can_put(size_required));
-                    }
+                size_t indices_remaining = missing_packet_count - indices_written;
+                size_t max_writable_index_count = (writer.remaining() - sizeof(uint64_t)) / sizeof(uint64_t);
+                indices_remaining_this_packet = std::min(indices_remaining, max_writable_index_count);
 
-                    writer.put(message.info.index);
-
-                    size_t indices_remaining = missing_packet_count - indices_written;
-                    size_t max_writable_index_count = (writer.remaining() - sizeof(uint64_t)) / sizeof(uint64_t);
-                    indices_remaining_this_packet = std::min(indices_remaining, max_writable_index_count);
-
-                    assert(indices_remaining_this_packet > 0);
-                    writer.put(indices_remaining_this_packet);
-                }
-
-                // Write the packet index.
-
-                assert(writer.can_put(sizeof(uint64_t)));
-                writer.put(packet_index);
-                indices_written++;
-                indices_written_this_packet++;
-                indices_remaining_this_packet--;
+                assert(indices_remaining_this_packet > 0);
+                writer.put(indices_remaining_this_packet);
             }
+
+            // Write the packet index.
+
+            assert(writer.can_put(sizeof(uint64_t)));
+            writer.put(packet_index);
+            indices_written++;
+            indices_written_this_packet++;
+            indices_remaining_this_packet--;
         }
     }
 
@@ -383,7 +393,7 @@ Outbound_Message Message_Manager::create_outbound(MESSAGE_TYPE type, std::span<c
 
 [[nodiscard]] std::vector<std::byte> Message_Manager::get_packet(Outbound_Message &message, uint64_t index) const {
     if (index >= message.packet_count) {
-        throw std::runtime_error(std::format("Packet index {} is greater or equal to packet count {}", index, message.packet_count));
+        throw std::runtime_error(std::format("Packet index {} is greater or equal to packet count {} (requested for message index {})", index, message.packet_count, message.info.index));
     }
 
     std::vector<std::byte> buffer(packet_size);

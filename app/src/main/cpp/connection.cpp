@@ -243,7 +243,7 @@ void Connection::do_recvfrom(Receive_From_Resources &resources) {
 
             status = Status::Connected;
 
-            print_debug(std::format("Passivelt connected to peer {}", sockaddr_in_to_string(new_peer_address)));
+            print_debug(std::format("Passively connected to peer {}", sockaddr_in_to_string(new_peer_address)));
 
             message_manager->on_connect(mtu);
 
