@@ -109,7 +109,7 @@ void Message_Manager::handle_missing_packets_request(Reader &reader) {
             auto message_it = get_valid_message_iterator(message_index);
             Outbound_Message &message = *message_it;
 
-            for (uint64_t packet_index = 0; packet_index < packet_index_count; packet_index++) {
+            for (uint64_t packet_index = 0; packet_index < message.packet_count; packet_index++) {
                 std::vector<std::byte> buffer;
                 try {
                     buffer = get_packet(message, packet_index);
@@ -456,6 +456,7 @@ void Message_Manager::put_packet(Inbound_Message &message, const Packet_Header &
     size_t write_start = header.packet.index * payload_size;
     size_t write_end = is_last_packet ? (write_start + payload.size()) : (write_start + payload_size);
     if (is_last_packet) {
+        print_info(std::format("Got last packet for {}; size is {}", message.info, write_end));
         message.payload.resize(write_end);
     }
 
