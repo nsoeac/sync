@@ -47,7 +47,6 @@ struct Connection {
 private:
     void thread_function();
     void cleanup();
-    void receive(Receive_From_Resources& resources);
     void do_recvfrom(Receive_From_Resources& resources);
     void receive(std::vector<std::byte>& buffer);
 

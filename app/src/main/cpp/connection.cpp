@@ -215,7 +215,35 @@ void Connection::do_recvfrom(Receive_From_Resources &resources) {
         if (result >= 0) {
             print_debug(std::format("recvfrom received {} bytes", result));
             resources.buffer.resize(result);
-            receive(resources);
+
+            if (resources.buffer.size() != sizeof(Broadcast)) {
+                throw std::runtime_error(std::format("Connection::receive: Received {} bytes while unconnected (expected {})", resources.buffer.size(), sizeof(Broadcast)));
+            }
+
+            Reader reader(resources.buffer);
+            Broadcast broadcast;
+            reader.get(&broadcast, sizeof(broadcast));
+
+            sockaddr_in new_peer_address = resources.address;
+            new_peer_address.sin_port = htons(broadcast.port);
+
+            if (!connection_manager->reset_connection_cooldown()) {
+                print_warn(std::format("Not connecting to {} because the connection cooldown has not expired", sockaddr_in_to_string(new_peer_address)));
+                goto FINISH;
+            }
+
+            peer_address = new_peer_address;
+            mtu = broadcast.mtu;
+
+            if (::connect(socket, reinterpret_cast<sockaddr *>(&peer_address), sizeof(peer_address)) == -1) {
+                throw_linux("connect");
+            }
+
+            status = Status::Connected;
+
+            print_warn(std::format("Passivelt connected to peer {}", sockaddr_in_to_string(new_peer_address)));
+
+        FINISH:;
             resources.reset();
         } else {
             if (errno == EWOULDBLOCK) {
@@ -225,23 +253,6 @@ void Connection::do_recvfrom(Receive_From_Resources &resources) {
                 throw_linux("recvfrom");
             }
         }
-    }
-}
-
-void Connection::receive(Receive_From_Resources &resources) {
-    if (resources.buffer.size() != sizeof(Broadcast)) {
-        throw std::runtime_error(std::format("Connection::receive: Received {} bytes while unconnected (expected {})", resources.buffer.size(), sizeof(Broadcast)));
-    }
-
-    Reader reader(resources.buffer);
-    Broadcast broadcast;
-    reader.get(&broadcast, sizeof(broadcast));
-
-    peer_address = resources.address;
-    peer_address.sin_port = htons(broadcast.port);
-
-    if (::connect(socket, reinterpret_cast<sockaddr *>(&peer_address), sizeof(peer_address)) == -1) {
-        throw_linux("connect");
     }
 }
 
