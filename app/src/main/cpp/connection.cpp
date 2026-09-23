@@ -272,6 +272,8 @@ void Connection::thread_function() {
     Receive_From_Resources resources(mtu);
     do_receive(resources);
     while (true) {
+        print_debug("Connection::thread_function: Waiting for packets...");
+
         epoll_event event = {};
         if (epoll_wait(epoll, &event, 1, -1) == -1) {
             throw_linux("epoll_wait");
@@ -283,8 +285,13 @@ void Connection::thread_function() {
             break;
         case EPOLL_EVENTFD_STOP:
             goto STOP;
-        case EPOLL_EVENTFD_INTERRUPT_SOCKET:
+        case EPOLL_EVENTFD_INTERRUPT_SOCKET: {
+            uint64_t result = 0;
+            if (read(interrupt_socket_eventfd, &result, sizeof(result)) == -1) {
+                throw_linux("read");
+            }
             continue;
+        }
         default:
             throw std::runtime_error(std::format("Unexpected event data {}", event.data.u32));
         }
