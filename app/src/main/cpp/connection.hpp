@@ -76,7 +76,6 @@ struct Connection_Manager {
     ~Connection_Manager();
     void send(std::span<const std::byte> packet_buffer);
     void connect(std::string_view port);
-    bool connected = false;
     Connection connection;
 private:
     bool reset_connection_cooldown(); // Returns `false` if the previous cooldown hadn't expired.

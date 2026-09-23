@@ -146,8 +146,6 @@ void Application::receive(std::span<const std::byte> buffer) {
 }
 
 void Application::on_connect() {
-    assert(connection_manager.connected);
-
     if (frame_manager.has_config_and_video_frame()) {
         frame_manager.send_initial_frames();
     }

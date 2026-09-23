@@ -206,6 +206,8 @@ void Connection::connect(sockaddr_in peer_address_, uint16_t mtu_) {
             throw std::runtime_error(std::format("write wrote {} bytes out of {} bytes", result, sizeof(connection_payload)));
         }
     }
+
+    message_manager->on_connect();
 }
 
 void Connection::do_recvfrom(Receive_From_Resources &resources) {
@@ -241,7 +243,9 @@ void Connection::do_recvfrom(Receive_From_Resources &resources) {
 
             status = Status::Connected;
 
-            print_warn(std::format("Passivelt connected to peer {}", sockaddr_in_to_string(new_peer_address)));
+            print_debug(std::format("Passivelt connected to peer {}", sockaddr_in_to_string(new_peer_address)));
+
+            message_manager->on_connect();
 
         FINISH:;
             resources.reset();

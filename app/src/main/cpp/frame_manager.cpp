@@ -64,10 +64,8 @@ void Frame_Manager::handle_config_frame(std::vector<std::byte> &&buffer) {
     std::scoped_lock lock(frame_mutex);
 
     last_config_frame_buffer = std::move(buffer);
-    if (sync->connection_manager.connected) {
-        Video_Frame frame = create_video_frame(last_config_frame_buffer);
-        sync->message_manager.send(std::move(frame.message_buffer));
-    }
+    Video_Frame frame = create_video_frame(last_config_frame_buffer);
+    sync->message_manager.send(std::move(frame.message_buffer));
 }
 
 void Frame_Manager::handle_video_frame(std::vector<std::byte> &&buffer) {
@@ -75,10 +73,8 @@ void Frame_Manager::handle_video_frame(std::vector<std::byte> &&buffer) {
 
     std::scoped_lock lock(frame_mutex);
     last_video_frame_buffer = std::move(buffer);
-    if (sync->connection_manager.connected) {
-        Video_Frame frame = create_video_frame(last_video_frame_buffer);
-        sync->message_manager.send(std::move(frame.message_buffer));
-    }
+    Video_Frame frame = create_video_frame(last_video_frame_buffer);
+    sync->message_manager.send(std::move(frame.message_buffer));
 }
 
 bool Frame_Manager::has_config_and_video_frame() const {
@@ -86,7 +82,6 @@ bool Frame_Manager::has_config_and_video_frame() const {
 }
 
 void Frame_Manager::send_initial_frames() {
-    assert(sync->connection_manager.connected);
     assert(has_config_and_video_frame());
 
     print_debug(std::format("Sending initial frame ({} bytes)", init_frame.message_buffer.size()));
