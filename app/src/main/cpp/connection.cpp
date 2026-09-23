@@ -609,3 +609,7 @@ bool Connection_Manager::reset_connection_cooldown() {
 
     return true;
 }
+
+bool Connection_Manager::connected() const {
+    return connection.status == Connection::Status::Connected;
+}

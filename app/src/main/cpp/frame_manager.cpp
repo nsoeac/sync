@@ -42,10 +42,10 @@ uint64_t Frame_Manager::get_next_frame_index() {
     return frame_index;
 }
 
-Frame_Manager::Frame_Manager(Application *sync) : sync(sync) {
+Frame_Manager::Frame_Manager(Application *application) : application(application) {
     init_frame.message_buffer.resize(sizeof(Frame_Header) + sizeof(Init_Frame_Data));
     Frame_Header init_header(-1, 0);
-    Init_Frame_Data init_payload(sync->parameters.width, sync->parameters.height, sync->parameters.dpi);
+    Init_Frame_Data init_payload(application->parameters.width, application->parameters.height, application->parameters.dpi);
     std::memcpy(init_frame.message_buffer.data() + 0, &init_header, sizeof(Frame_Header));
     std::memcpy(init_frame.message_buffer.data() + sizeof(Frame_Header), &init_payload, sizeof(Init_Frame_Data));
 }
@@ -63,18 +63,31 @@ void Frame_Manager::handle_config_frame(std::vector<std::byte> &&buffer) {
 
     std::scoped_lock lock(frame_mutex);
 
+    bool has_config_and_video_frame_before = has_config_and_video_frame();
+
     last_config_frame_buffer = std::move(buffer);
     Video_Frame frame = create_video_frame(last_config_frame_buffer);
-    sync->message_manager.send(std::move(frame.message_buffer));
+    application->message_manager.send(std::move(frame.message_buffer));
+
+    if (has_config_and_video_frame() && !has_config_and_video_frame_before) {
+        application->on_initial_video_frames();
+    }
 }
 
 void Frame_Manager::handle_video_frame(std::vector<std::byte> &&buffer) {
     print_verbose(std::format("Video Frame Handler got a video frame with {} bytes", buffer.size()));
 
     std::scoped_lock lock(frame_mutex);
+
+    bool has_config_and_video_frame_before = has_config_and_video_frame();
+
     last_video_frame_buffer = std::move(buffer);
     Video_Frame frame = create_video_frame(last_video_frame_buffer);
-    sync->message_manager.send(std::move(frame.message_buffer));
+    application->message_manager.send(std::move(frame.message_buffer));
+
+    if (has_config_and_video_frame() && !has_config_and_video_frame_before) {
+        application->on_initial_video_frames();
+    }
 }
 
 bool Frame_Manager::has_config_and_video_frame() const {
@@ -85,11 +98,11 @@ void Frame_Manager::send_initial_frames() {
     assert(has_config_and_video_frame());
 
     print_debug(std::format("Sending initial frame ({} bytes)", init_frame.message_buffer.size()));
-    sync->message_manager.send(std::vector<std::byte>(init_frame.message_buffer));
+    application->message_manager.send(std::vector<std::byte>(init_frame.message_buffer));
     Video_Frame config_frame = create_video_frame(last_config_frame_buffer);
     print_debug(std::format("Sending config frame ({} bytes with {} of data)", config_frame.message_buffer.size(), last_config_frame_buffer.size()));
-    sync->message_manager.send(std::move(config_frame.message_buffer));
+    application->message_manager.send(std::move(config_frame.message_buffer));
     Video_Frame video_frame = create_video_frame(last_video_frame_buffer);
     print_debug(std::format("Sending video frame ({} bytes with {} of data)", video_frame.message_buffer.size(), last_video_frame_buffer.size()));
-    sync->message_manager.send(std::move(video_frame.message_buffer));
+    application->message_manager.send(std::move(video_frame.message_buffer));
 }

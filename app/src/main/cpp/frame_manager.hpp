@@ -33,7 +33,7 @@ struct std::formatter<Video_Frame> {
 };
 
 struct Frame_Manager {
-    struct Application *sync = nullptr;
+    struct Application *application = nullptr;
     uint64_t next_frame_index = 0;
 
     std::mutex frame_mutex;
@@ -42,7 +42,7 @@ struct Frame_Manager {
     Video_Frame init_frame;
 
     uint64_t get_next_frame_index();
-    Frame_Manager(struct Application *sync);
+    Frame_Manager(struct Application *application);
     Video_Frame create_video_frame(const std::vector <std::byte> &payload);
     bool has_config_and_video_frame() const;
     void send_initial_frames();

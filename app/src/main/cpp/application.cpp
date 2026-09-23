@@ -150,6 +150,14 @@ void Application::receive(std::span<const std::byte> buffer) {
 void Application::on_connect() {
     if (frame_manager.has_config_and_video_frame()) {
         frame_manager.send_initial_frames();
+    } else {
+        print_warn("Application::on_connect: Called but no config or video frames; these should be sent when they arrive");
+    }
+}
+
+void Application::on_initial_video_frames() {
+    if (connection_manager.connected()) {
+        frame_manager.send_initial_frames();
     }
 }
 

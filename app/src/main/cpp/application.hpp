@@ -47,4 +47,5 @@ struct Application {
     Message_Manager message_manager;
     void receive(std::span<const std::byte> buffer);
     void on_connect();
+    void on_initial_video_frames();
 };
