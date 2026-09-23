@@ -110,7 +110,13 @@ void Message_Manager::handle_missing_packets_request(Reader &reader) {
             Outbound_Message &message = *message_it;
 
             for (uint64_t packet_index = 0; packet_index < packet_index_count; packet_index++) {
-                std::vector<std::byte> buffer = get_packet(message, packet_index);
+                std::vector<std::byte> buffer;
+                try {
+                    buffer = get_packet(message, packet_index);
+                } catch (std::exception e) {
+                    print_error("Exception thrown while getting packet index for a whole message missing packet request");
+                    throw;
+                }
                 connection->send(std::move(buffer));
             }
 
@@ -130,7 +136,13 @@ void Message_Manager::handle_missing_packets_request(Reader &reader) {
 
             for (uint64_t i = 0; i < packet_index_count; i++) {
                 uint64_t packet_index = reader.get<uint64_t>();
-                std::vector<std::byte> buffer = get_packet(message, packet_index);
+                std::vector<std::byte> buffer;
+                try {
+                    buffer = get_packet(message, packet_index);
+                } catch (std::exception e) {
+                    print_error("Exception thrown while getting specific packet index for missing packet request");
+                    throw;
+                }
                 connection->send(std::move(buffer));
             }
 
