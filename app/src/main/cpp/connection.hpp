@@ -36,7 +36,7 @@ private:
 };
 
 struct Broadcast {
-    uint16_t port = 0;
+    uint16_t port = 0; // In host byte-order.
     uint16_t mtu = 0;
 };
 

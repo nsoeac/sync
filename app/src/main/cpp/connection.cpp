@@ -547,7 +547,7 @@ void Connection_Manager::thread_function() {
             reset_timer(broadcast_timer);
 
             Broadcast broadcast;
-            broadcast.port = port;
+            broadcast.port = htons(connection.address.sin_port);
             broadcast.mtu = mtu;
 
             std::vector<std::byte> buffer(sizeof(Broadcast));
