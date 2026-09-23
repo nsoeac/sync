@@ -39,7 +39,7 @@ bool operator==(const sockaddr_in &left, const sockaddr_in &right) {
 
 std::string sockaddr_in_to_string(const sockaddr_in &address) {
     std::string string(INET_ADDRSTRLEN + 6, '\0');
-    if (inet_ntop(AF_INET, &address.sin_addr, string.data(), string.size()) == nullptr) {
+    if (inet_ntop(AF_INET, &address.sin_addr, string.data(), static_cast<socklen_t>(string.size())) == nullptr) {
         throw_linux("inet_ntop");
     }
 
@@ -98,7 +98,7 @@ void Connection::bind(uint16_t mtu_) {
         throw_linux("getsockname");
     }
 
-    print_info(std::format("Bound connection socket to {}", sockaddr_in_to_string(address).c_str()));
+    print_info(std::format("Bound connection socket to {}", sockaddr_in_to_string(address)));
 
     status = Status::Listening;
 
@@ -301,7 +301,17 @@ STOP:;
 }
 
 void Connection::send(std::span<const std::byte> buffer) {
-    throw std::runtime_error("Connection::send: To be implemented"); // TODO.
+    int result = 0;
+    while (true) {
+        if ((result = ::send(socket, buffer.data(), buffer.size(), 0) == buffer.size())) {
+            print_verbose(std::format("Sent {} bytes", buffer.size()));
+            break;
+        } else if ((result == -1) && (errno != EWOULDBLOCK)) {
+            throw_linux("send");
+        } else {
+            throw std::runtime_error(std::format("write sent {} bytes out of {} bytes", result, buffer.size()));
+        }
+    }
 }
 
 Connection_Manager::Connection_Manager(struct Message_Manager *message_manager) : message_manager(message_manager), connection(message_manager, this) {
@@ -424,7 +434,7 @@ void Connection_Manager::connect_socket() {
             print_debug(std::format("\tAddress: {}", address_string));
 
             std::string interface_flags = stringify_siocgifflags(interface->ifa_flags);
-            print_debug(std::format("\tFlags: {}", interface_flags.c_str()));
+            print_debug(std::format("\tFlags: {}", interface_flags));
 
             sockaddr_in mask_address = {};
             std::memcpy(&mask_address, interface->ifa_netmask, sizeof(sockaddr_in));
@@ -440,7 +450,7 @@ void Connection_Manager::connect_socket() {
             bind_address.sin_port = htons(port);
 
             std::vector<char> sockname_string(INET_ADDRSTRLEN);
-            if (inet_ntop(adapter_broadcast_address.sin_family, &adapter_broadcast_address.sin_addr, sockname_string.data(), static_cast<socklen_t>(sockname_string.size())) == NULL) {
+            if (inet_ntop(adapter_broadcast_address.sin_family, &adapter_broadcast_address.sin_addr, sockname_string.data(), static_cast<socklen_t>(sockname_string.size())) == nullptr) {
                 throw_linux("inet_ntop");
             }
 
@@ -584,7 +594,7 @@ void Connection_Manager::receive(Receive_From_Resources &resources) {
         uint16_t minimum_mtu = std::min(broadcast.mtu, mtu);
         connection.connect(peer_address, minimum_mtu);
     } else {
-        print_verbose(std::format("Not connecting to peer {} on port {} as their address is higher", sockaddr_in_to_string(resources.address).data(), broadcast.port));
+        print_verbose(std::format("Not connecting to peer {} on port {} as their address is higher", sockaddr_in_to_string(resources.address), broadcast.port));
     }
 }
 
