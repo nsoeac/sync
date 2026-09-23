@@ -48,14 +48,19 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        application = applicationContext as SyncApplication
+        application.onMainActivityCreate({
+            Log.i(TAG, "In main activity's network connected callback")
+            viewModel.onNetworkConnected()
+        })
+
         applicationParameters = SyncApplicationParameters(
             windowManager.currentWindowMetrics.bounds.width(),
             windowManager.currentWindowMetrics.bounds.height(),
             resources.configuration.densityDpi
         )
 
-        application = applicationContext as SyncApplication
-        viewModel = SyncViewModel(application.videoHandler)
+        viewModel = SyncViewModel(application.videoHandler, { getEncoderConfig() })
 
         bindProjectionService()
 
@@ -69,15 +74,11 @@ class MainActivity : ComponentActivity() {
             application.initialiseNativeResources(applicationParameters)
         }
 
-        val encoderConfig = getEncoderConfig()
-
         enableEdgeToEdge()
         setContent {
             val hasPermissions by permissionsStatus.collectAsStateWithLifecycle()
             val capturing by captureStatus.collectAsStateWithLifecycle()
-            val connected by viewModel.connection.connected.collectAsStateWithLifecycle()
-            val isRecording by viewModel.isRecording.collectAsStateWithLifecycle()
-
+            val networkConnected by viewModel.networkConnected.collectAsStateWithLifecycle()
             SyncTheme {
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
                     Column(modifier = Modifier.padding(innerPadding)) {
@@ -92,14 +93,10 @@ class MainActivity : ComponentActivity() {
                         ) {
                             Text("Start capture")
                         }
-                        Button(
-                            enabled = connected && !isRecording,
-                            onClick = {
-                                application.initialiseNativeResources(applicationParameters)
-                                viewModel.startRecording(encoderConfig)
-                            }
-                        ) {
-                            Text("Start recording")
+                        if (networkConnected) {
+                            Text("Connected to another device")
+                        } else {
+                            Text("Not connected to any other device")
                         }
                     }
                 }
@@ -120,7 +117,7 @@ class MainActivity : ComponentActivity() {
     }
 
     fun bindProjectionService() {
-        if (bindService(Intent(this, ProjectionService::class.java), viewModel.connection, 0)) {
+        if (bindService(Intent(this, ProjectionService::class.java), viewModel.serviceConnection, 0)) {
             Log.i("Main Activity", "Service bound")
         } else {
             throw RuntimeException("Failed to bind service")

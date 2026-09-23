@@ -13,12 +13,16 @@ import kotlinx.coroutines.flow.MutableStateFlow
 class MediaProjectionCallback : MediaProjection.Callback()
 class VirtualDisplayCallback : VirtualDisplay.Callback()
 
-class SyncViewModel(val videoHandler: VideoHandler) : ViewModel() {
+class SyncViewModel(
+    val videoHandler: VideoHandler,
+    val getEncoderConfig: () -> EncoderConfig
+) : ViewModel() {
     companion object {
         const val TAG = "SyncViewModel"
     }
 
-    val connection = ProjectionServiceConnection()
+    val networkConnected = MutableStateFlow(false)
+    val serviceConnection = ProjectionServiceConnection({ onServiceConnected() })
     val isRecording = MutableStateFlow(false)
     lateinit var config: EncoderConfig
     lateinit var encoder: MediaCodec
@@ -44,7 +48,7 @@ class SyncViewModel(val videoHandler: VideoHandler) : ViewModel() {
     }
 
     fun startRecording(config: EncoderConfig) {
-        projection = connection.service.projection
+        projection = serviceConnection.service.projection
         this.config = config
         initVideoResources()
         encodingThread = EncodingThread(encoder, videoHandler)
@@ -55,5 +59,18 @@ class SyncViewModel(val videoHandler: VideoHandler) : ViewModel() {
         encodingThread.start()
         Log.w(TAG, "Encoding thread started")
         isRecording.value = true
+    }
+
+    fun onServiceConnected() {
+        if (networkConnected.value) {
+            startRecording(getEncoderConfig())
+        }
+    }
+
+    fun onNetworkConnected() {
+        networkConnected.value = true
+        if (!isRecording.value && serviceConnection.connected.value) {
+            startRecording(getEncoderConfig())
+        }
     }
 }

@@ -17,6 +17,17 @@ struct Application_Parameters {
     Application_Parameters(int width, int height, int dpi);
 };
 
+enum class Jvm_Thread_Message {
+    Call_On_Connected,
+};
+
+struct Jvm_Thread_Waitable {
+    size_t index = SIZE_MAX;
+    Jvm_Thread_Message message = {};
+
+    bool operator==(const Jvm_Thread_Waitable &) const = default;
+};
+
 struct Application {
     Application_Parameters parameters;
 
@@ -28,10 +39,16 @@ struct Application {
     jobject application = nullptr; // android/app/Application
     jobject asset_manager = nullptr; // android/content/res/AssetManager
 
+    std::mutex jvm_thread_mutex;
+    std::condition_variable jvm_thread_cv;
+    std::vector<Jvm_Thread_Waitable> jvm_thread_waitables;
+    std::atomic<size_t> next_jvm_thread_waitable_index = 0;
+
+    void post_and_await(Jvm_Thread_Message message);
+
     AAssetManager *aasset_manager = nullptr;
     JavaVM *java_vm = nullptr;
     std::thread thread;
-    JNIEnv *thread_env = nullptr;
 
     Connection_Manager connection_manager;
     Frame_Manager frame_manager;
@@ -39,7 +56,7 @@ struct Application {
     Application(JNIEnv *env, jobject sync_application_, jobject application_, Application_Parameters parameters);
     ~Application();
     void init_aasset_manager(JNIEnv *env);
-    [[nodiscard]] std::vector<std::string> read_config_asset() const;
+    [[nodiscard]] std::vector<std::string> read_config_asset(JNIEnv *env);
     void thread_function();
     void stop();
 

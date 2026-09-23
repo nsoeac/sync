@@ -1,10 +1,11 @@
-#include <exception>
-
 #include "application.hpp"
 
 #include "connection.hpp"
 #include "utility.hpp"
 #include "frame_manager.hpp"
+
+#include <exception>
+#include <algorithm>
 
 Application_Parameters::Application_Parameters(int width, int height, int dpi) : width(width), height(height), dpi(dpi) {
     if (width <= 0) {
@@ -57,13 +58,13 @@ void Application::init_aasset_manager(JNIEnv *env) {
     aasset_manager = AAssetManager_fromJava(env, asset_manager);
 }
 
-[[nodiscard]] std::vector<std::string> Application::read_config_asset() const {
+[[nodiscard]] std::vector<std::string> Application::read_config_asset(JNIEnv *env) {
     print_debug("Opening asset");
     AAsset *config_asset = AAssetManager_open(aasset_manager, config_asset_path, AASSET_MODE_BUFFER);
 
     if (config_asset == nullptr) {
         print_error("Failed to open asset");
-        throw_jni(thread_env, "AAssetManager_open");
+        throw_jni(env, "AAssetManager_open");
     }
 
     print_debug("Getting asset buffer");
@@ -71,7 +72,7 @@ void Application::init_aasset_manager(JNIEnv *env) {
 
     if (config_buffer == nullptr) {
         print_error("Failed to get asset buffer");
-        throw_jni(thread_env, "AAsset_getBuffer");
+        throw_jni(env, "AAsset_getBuffer");
     }
 
     print_debug("Getting asset buffer size");
@@ -90,34 +91,62 @@ void Application::init_aasset_manager(JNIEnv *env) {
 void Application::thread_function() {
     print_debug("Thread created");
 
-    if (java_vm->AttachCurrentThread(&thread_env, nullptr) == JNI_OK) {
+    JNIEnv *env = nullptr;
+    if (java_vm->AttachCurrentThread(&env, nullptr) == JNI_OK) {
         print_debug("Thread attached");
     } else {
         print_error("Failed to attach thread");
-        throw_jni(thread_env, "JavaVM::AttachCurrentThread");
+        throw_jni(env, "JavaVM::AttachCurrentThread");
     }
 
-    init_aasset_manager(thread_env);
-    std::vector<std::string> config_lines = read_config_asset();
+    init_aasset_manager(env);
+    std::vector<std::string> config_lines = read_config_asset(env);
     long port_long = std::strtol(config_lines[0].c_str(), nullptr, 10);
     std::string port;
     if ((port_long > 0) && (port_long < 65536)) {
         port = config_lines[0];
         print_debug(std::format("Configured port is {}", port));
     } else {
-        throw_jni_runtime(thread_env, std::format("Unexpected port {}", port));
+        throw_jni_runtime(env, std::format("Unexpected port {}", port));
     }
 
     connection_manager.connect(port);
+
+    std::unique_lock lock(jvm_thread_mutex);
+
+    while (true) {
+        print_debug("JVM thread waiting");
+
+        while (jvm_thread_waitables.empty()) {
+            jvm_thread_cv.wait(lock, [this]() { return !jvm_thread_waitables.empty(); });
+        }
+
+        print_debug("JVM thread woke up");
+
+        for (Jvm_Thread_Waitable waitable: jvm_thread_waitables) {
+            using enum Jvm_Thread_Message;
+            switch (waitable.message) {
+            case Call_On_Connected: {
+                print_debug("JVM thread calling void method");
+                jclass sync_application_class = env->GetObjectClass(sync_application);
+                jmethodID on_connected = env->GetMethodID(sync_application_class, "onConnected", "()V");
+                env->CallVoidMethod(sync_application, on_connected);
+                break;
+            }
+            default:
+                throw std::runtime_error("Unrecognised JVM thread message");
+            }
+        }
+
+        jvm_thread_waitables.clear();
+    }
 
     if (java_vm->DetachCurrentThread() == JNI_OK) {
         print_debug("Thread detached");
     } else {
         print_error("Failed to detach thread");
-        throw_jni(thread_env, "JavaVM::DetachCurrentThread");
+        throw_jni(env, "JavaVM::DetachCurrentThread");
     }
-
-    print_error("Thread finished");
 }
 
 void Application::stop() {
@@ -148,6 +177,7 @@ void Application::receive(std::span<const std::byte> buffer) {
 }
 
 void Application::on_connect() {
+    post_and_await(Jvm_Thread_Message::Call_On_Connected);
     if (frame_manager.has_config_and_video_frame()) {
         frame_manager.send_initial_frames();
     } else {
@@ -159,6 +189,21 @@ void Application::on_initial_video_frames() {
     if (connection_manager.connected()) {
         frame_manager.send_initial_frames();
     }
+}
+
+void Application::post_and_await(Jvm_Thread_Message message) {
+    Jvm_Thread_Waitable waitable;
+    waitable.index = next_jvm_thread_waitable_index.fetch_add(1);
+    waitable.message = message;
+
+    print_info("post_and_wait requesting onConnected call");
+
+    std::unique_lock lock(jvm_thread_mutex);
+    jvm_thread_waitables.push_back(waitable);
+    jvm_thread_cv.notify_all();
+    jvm_thread_cv.wait(lock, [this, &waitable]() { return std::ranges::none_of(jvm_thread_waitables, [&waitable](const Jvm_Thread_Waitable &existing_waitable) { return existing_waitable == waitable; }); });
+
+    print_info("post_and_wait completed");
 }
 
 extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_handleConfigFrame(JNIEnv *env, jobject sync_application, jobject byte_buffer, jint offset, jint size) {

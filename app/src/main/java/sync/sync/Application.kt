@@ -5,7 +5,7 @@ import android.util.Log
 import java.nio.ByteBuffer
 import java.util.concurrent.locks.ReentrantLock
 
-data class SyncApplicationParameters (
+data class SyncApplicationParameters(
     val width: Int,
     val height: Int,
     val dpi: Int,
@@ -20,6 +20,7 @@ data class SyncApplicationParameters (
 class SyncApplication : Application() {
     companion object {
         const val TAG = "SyncApplication"
+
         init {
             System.loadLibrary("sync_native")
         }
@@ -48,6 +49,27 @@ class SyncApplication : Application() {
         }
 
         lock.unlock()
+    }
+
+    val mainActivityLock = ReentrantLock()
+    var onNetworkConnected: (() -> Unit)? = null
+
+    fun onMainActivityCreate(onNetworkConnectedCallback: () -> Unit) {
+        mainActivityLock.lock()
+        onNetworkConnected = onNetworkConnectedCallback
+        mainActivityLock.unlock()
+    }
+
+    fun onMainActivityDestroy() {
+        mainActivityLock.lock()
+        onNetworkConnected = null
+        mainActivityLock.unlock()
+    }
+
+    fun onConnected() {
+        mainActivityLock.lock()
+        onNetworkConnected?.invoke()
+        mainActivityLock.unlock()
     }
 
     val videoHandler = object : VideoHandler {

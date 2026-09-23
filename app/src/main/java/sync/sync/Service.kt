@@ -18,7 +18,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 
 class ProjectionServiceBinder(val service: ProjectionService) : Binder()
 
-class ProjectionServiceConnection : ServiceConnection {
+class ProjectionServiceConnection(
+    val onServiceConnected: () -> Unit
+) : ServiceConnection {
     private companion object {
         const val TAG = "ProjectionServiceConnection"
     }
@@ -31,6 +33,8 @@ class ProjectionServiceConnection : ServiceConnection {
         service = binder.service
         connected.value = true
         Log.i(TAG, "Service connected")
+
+        onServiceConnected()
     }
 
     override fun onServiceDisconnected(name: ComponentName?) {
