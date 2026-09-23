@@ -1,3 +1,5 @@
+#include <exception>
+
 #include "application.hpp"
 
 #include "connection.hpp"

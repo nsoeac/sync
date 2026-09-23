@@ -1,5 +1,21 @@
 #pragma once
 
+#include <sys/types.h>
+#include <sys/socket.h>
+#include <netdb.h>
+#include <netinet/in.h>
+#include <unistd.h>
+#include <sys/epoll.h>
+#include <byteswap.h>
+#include <arpa/inet.h>
+#include <sys/eventfd.h>
+#include <sys/timerfd.h>
+#include <ifaddrs.h>
+
+#include <vector>
+#include <span>
+#include <thread>
+
 static constexpr addrinfo HINTS = { .ai_family = AF_INET, .ai_socktype = SOCK_DGRAM, .ai_protocol = IPPROTO_UDP };
 
 struct Receive_From_Resources {

@@ -1,6 +1,7 @@
 #pragma once
 
-
+#include <vector>
+#include <format>
 
 struct Frame_Header {
     uint64_t frame_index = 0;

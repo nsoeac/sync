@@ -1,6 +1,14 @@
 #pragma once
 
+#include <format>
+#include <span>
+#include <vector>
+#include <algorithm>
+#include <mutex>
+#include <cassert>
+
 #if defined(PACKET_HANDLING_PLATFORM_WINDOWS) || defined(PACKET_HANDLING_PLATFORM_NONE)
+#include <print>
 void print_error(std::string_view string);
 void print_warn(std::string_view string);
 void print_info(std::string_view string);

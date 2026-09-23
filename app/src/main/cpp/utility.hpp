@@ -1,5 +1,15 @@
 #pragma once
 
+#include <jni.h>
+#include <android/log.h>
+#include <media/NdkMediaCodecStore.h>
+#include <sys/ioctl.h>
+#include <net/if.h>
+
+#include <string>
+#include <span>
+#include <format>
+
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wgcc-compat"
 

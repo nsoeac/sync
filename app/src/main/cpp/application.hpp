@@ -1,5 +1,9 @@
 #pragma once
 
+#include <jni.h>
+
+#include <android/asset_manager_jni.h>
+
 #include "connection.hpp"
 #include "frame_manager.hpp"
 
