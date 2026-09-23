@@ -60,17 +60,19 @@ struct Connection {
     };
 
     Status status = Status::Unbound;
+
+    std::mutex connection_state_mutex;
 private:
     void thread_function();
     void cleanup();
     void do_recvfrom(Receive_From_Resources& resources);
     void receive(std::vector<std::byte>& buffer);
 
-    std::mutex mutex;
-    std::condition_variable cv;
+    std::mutex send_mutex;
+    std::thread thread;
+
     struct Message_Manager* message_manager = nullptr;
     struct Connection_Manager* connection_manager = nullptr;
-    std::thread thread;
     uint16_t mtu = 0;
     sockaddr_in peer_address = {};
 

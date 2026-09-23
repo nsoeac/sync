@@ -301,6 +301,8 @@ STOP:;
 }
 
 void Connection::send(std::span<const std::byte> buffer) {
+    std::scoped_lock lock(send_mutex);
+
     int result = 0;
     while (true) {
         if ((result = ::send(socket, buffer.data(), buffer.size(), 0) == buffer.size())) {

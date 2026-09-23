@@ -2,8 +2,6 @@ package sync.sync
 
 import android.media.MediaCodec
 import android.media.MediaCodec.BUFFER_FLAG_CODEC_CONFIG
-import android.media.MediaFormat.KEY_HEIGHT
-import android.media.MediaFormat.KEY_WIDTH
 import android.util.Log
 import java.nio.ByteBuffer
 
