@@ -54,19 +54,17 @@ Video_Frame Frame_Manager::create_video_frame(const std::vector<std::byte> &payl
     auto time = std::chrono::high_resolution_clock::now().time_since_epoch();
     int64_t timestamp = std::chrono::duration_cast<std::chrono::nanoseconds>(time).count();
     Video_Frame video_frame = Video_Frame(get_next_frame_index(), timestamp, payload);
-    print_debug(std::format("{}", video_frame));
     return video_frame;
 }
 
 void Frame_Manager::handle_config_frame(std::vector<std::byte> &&buffer) {
-    print_debug(std::format("Video Frame Handler got a config frame with {} bytes", buffer.size()));
-
     std::scoped_lock lock(frame_mutex);
 
     bool has_config_and_video_frame_before = has_config_and_video_frame();
 
     last_config_frame_buffer = std::move(buffer);
     Video_Frame frame = create_video_frame(last_config_frame_buffer);
+    print_debug(std::format("Sending config frame {}", frame));
     application->message_manager.send(std::move(frame.message_buffer));
 
     if (has_config_and_video_frame() && !has_config_and_video_frame_before) {
@@ -75,14 +73,13 @@ void Frame_Manager::handle_config_frame(std::vector<std::byte> &&buffer) {
 }
 
 void Frame_Manager::handle_video_frame(std::vector<std::byte> &&buffer) {
-    print_verbose(std::format("Video Frame Handler got a video frame with {} bytes", buffer.size()));
-
     std::scoped_lock lock(frame_mutex);
 
     bool has_config_and_video_frame_before = has_config_and_video_frame();
 
     last_video_frame_buffer = std::move(buffer);
     Video_Frame frame = create_video_frame(last_video_frame_buffer);
+    print_debug(std::format("Sending video frame {}", frame));
     application->message_manager.send(std::move(frame.message_buffer));
 
     if (has_config_and_video_frame() && !has_config_and_video_frame_before) {

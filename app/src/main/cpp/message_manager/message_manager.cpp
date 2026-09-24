@@ -382,7 +382,7 @@ void Message_Manager::acknowledge(uint64_t message_index) {
 }
 
 void Message_Manager::on_connect(uint16_t mtu) {
-    packet_size = mtu;
+    std::ignore = mtu;
     payload_size = packet_size - sizeof(Packet_Header);
 
     inbound.reset();

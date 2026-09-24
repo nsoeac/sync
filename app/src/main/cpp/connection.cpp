@@ -339,7 +339,6 @@ void Connection::send(std::span<const std::byte> buffer) {
     int result = 0;
     while (true) {
         if ((result = ::send(socket, buffer.data(), buffer.size(), 0) == buffer.size())) {
-            print_verbose(std::format("Sent {} bytes", buffer.size()));
             break;
         } else if ((result == -1) && (errno != EWOULDBLOCK)) {
             throw_linux("send");

@@ -115,7 +115,7 @@ private:
 
     // Per-connection.
 
-    uint16_t packet_size = 0;
+    uint16_t packet_size = 1'384;
     uint16_t payload_size = 0;
     Messages_State<Inbound_Message> inbound;
     uint64_t highest_inbound_encountered_plus_one = 0;
