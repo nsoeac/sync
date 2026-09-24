@@ -211,6 +211,8 @@ void Message_Manager::receive(std::span<const std::byte> packet_buffer) {
     Packet_Header header;
     reader.get(&header, sizeof(decltype(header)));
 
+    print_verbose(std::format("Received {} bytes: {}", packet_buffer.size(), header));
+
     switch (header.message.type) {
     case MESSAGE_TYPE_APPLICATION_DATA: {
         std::scoped_lock lock(inbound.mutex);
@@ -227,6 +229,9 @@ void Message_Manager::receive(std::span<const std::byte> packet_buffer) {
         handle_acknowledgement(reader);
         break;
     }
+    case MESSAGE_TYPE_HEARTBEAT:
+        connection->handle_heartbeat();
+        break;
     default:
         throw std::runtime_error(std::format("Message_Manager::receive: Unidentified message type {}", static_cast<std::underlying_type_t<decltype(header.message.type)>>(header.message.type)));
     }
@@ -391,7 +396,7 @@ void Message_Manager::on_connect(uint16_t mtu) {
 }
 
 Outbound_Message Message_Manager::create_outbound(MESSAGE_TYPE type, std::span<const std::byte> payload) {
-    if (payload.empty()) {
+    if (payload.empty() && (type != MESSAGE_TYPE_HEARTBEAT)) {
         throw std::runtime_error(std::format("Shouldn't create empty outbound message"));
     }
 
@@ -400,6 +405,12 @@ Outbound_Message Message_Manager::create_outbound(MESSAGE_TYPE type, std::span<c
     message.info.index = get_next_message_index();
     message.info.type = type;
     message.packet_count = (payload.size() / payload_size) + ((payload.size() % payload_size) > 0);
+
+    if (message.packet_count == 0) {
+        assert(message.info.type == MESSAGE_TYPE_HEARTBEAT);
+        message.packet_count = 1;
+    }
+
     return message;
 }
 
@@ -461,6 +472,19 @@ void Message_Manager::put_packet(Inbound_Message &message, const Packet_Header &
     }
 
     std::ranges::copy(payload, message.payload.begin() + write_start);
+}
+
+void Message_Manager::send_heartbeat() {
+    Outbound_Message message = create_outbound(MESSAGE_TYPE_HEARTBEAT, {});
+    std::vector<std::byte> packet = get_packet(message, 0);
+
+    Reader reader(packet);
+    Packet_Header header;
+    reader.get(&header, sizeof(header));
+    print_debug(std::format("Sending heartbeat {} ({} bytes)", header, packet.size()));
+    
+    send(packet);
+    outbound.indices.handle(message.info.index);
 }
 
 static_assert(Application_Type<Application_t>);

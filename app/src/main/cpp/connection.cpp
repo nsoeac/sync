@@ -316,6 +316,10 @@ void Connection::send(std::span<const std::byte> buffer) {
     }
 }
 
+void Connection::handle_heartbeat() {
+    print_debug("Heartbeat handled");
+}
+
 Connection_Manager::Connection_Manager(struct Message_Manager *message_manager) : message_manager(message_manager), connection(message_manager, this) {
     print_debug("Creating socket");
 

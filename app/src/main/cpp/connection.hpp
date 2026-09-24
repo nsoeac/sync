@@ -52,6 +52,7 @@ struct Connection {
     void disconnect();
     void stop();
     void send(std::span<const std::byte> buffer);
+    void handle_heartbeat();
 
     enum class Status {
         Unbound,

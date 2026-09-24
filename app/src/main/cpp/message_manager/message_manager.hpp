@@ -7,17 +7,19 @@ concept Message_Manager_Type = requires(T message_manager, std::span<const std::
     { message_manager.receive(buffer) } -> std::same_as<void>; // From connection.
     { message_manager.send(buffer) } -> std::same_as<void>; // From application.
     { message_manager.on_connect(mtu) } -> std::same_as<void>; // From connection.
+    { message_manager.send_heartbeat() } -> std::same_as<void>; // From connection.
 };
 
 template <typename T>
 concept Application_Type = requires(T application, std::span<const std::byte> buffer) {
-    { application.receive(buffer) } -> std::same_as<void>; // From message manager.
-    { application.on_connect() } -> std::same_as<void>; // From message manager.
+    { application.receive(buffer) } -> std::same_as<void>;
+    { application.on_connect() } -> std::same_as<void>;
 };
 
 template <typename T>
 concept Connection_Type = requires(T connection, std::span<const std::byte> buffer) {
-    { connection.send(buffer) } -> std::same_as<void>; // From message manager.
+    { connection.send(buffer) } -> std::same_as<void>;
+    { connection.handle_heartbeat() } -> std::same_as<void>;
 };
 
 #if defined(PACKET_HANDLING_PLATFORM_WINDOWS) || defined(PACKET_HANDLING_PLATFORM_ANDROID)
@@ -33,6 +35,7 @@ struct Application_Example {
 
 struct Connection_Example {
     void send(std::span<const std::byte> packet_buffer) { std::ignore = packet_buffer; }
+    void handle_heartbeat() {}
 };
 
 using Application_t = Application_Example;
@@ -43,8 +46,9 @@ using Connection_t = Connection_Example;
 
 enum MESSAGE_TYPE : uint64_t {
     MESSAGE_TYPE_APPLICATION_DATA = 1,
-    MESSAGE_TYPE_ACKNOWLEDGEMENT = 2,
-    MESSAGE_TYPE_REQUEST_MISSING_PACKETS = 3,
+    MESSAGE_TYPE_ACKNOWLEDGEMENT,
+    MESSAGE_TYPE_REQUEST_MISSING_PACKETS,
+    MESSAGE_TYPE_HEARTBEAT,
 };
 
 struct Message_Info {
@@ -107,6 +111,7 @@ struct Message_Manager {
     void send(std::span<const std::byte> buffer);
     void receive(std::span<const std::byte> buffer);
     void request_missing_packets();
+    void send_heartbeat();
 private:
     // Per-instance.
 
@@ -149,6 +154,7 @@ struct std::formatter<MESSAGE_TYPE> {
         case MESSAGE_TYPE_APPLICATION_DATA: return "Application Data";
         case MESSAGE_TYPE_REQUEST_MISSING_PACKETS: return "Request Missing Packets";
         case MESSAGE_TYPE_ACKNOWLEDGEMENT: return "Acknowledgement";
+        case MESSAGE_TYPE_HEARTBEAT: return "Heartbeat";
         default: {
             auto value = static_cast<std::underlying_type_t<MESSAGE_TYPE>>(message_type);
             throw std::runtime_error(std::format("Attempting to stringify unexpected message type {}", value));
@@ -176,6 +182,17 @@ struct std::formatter<Packet_Info> {
 
     auto format(const Packet_Info &packet_info, auto &context) const {
         return std::format_to(context.out(), "{{ packet_index: {}, packet_count: {} }}", packet_info.index, packet_info.count);
+    }
+};
+
+template <>
+struct std::formatter<Packet_Header> {
+    constexpr auto parse(auto &context) {
+        return context.begin();
+    }
+
+    auto format(const Packet_Header &h, auto &context) const {
+        return std::format_to(context.out(), "{{ message: {}, packet: {} }}", h.message, h.packet);
     }
 };
 #pragma endregion
