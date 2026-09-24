@@ -85,8 +85,8 @@ private:
     int heartbeat_timerfd = -1;
     int peer_heartbeat_timerfd = -1;
 
-    static constexpr std::chrono::milliseconds HEARTBEAT_PERIOD = 100ms;
-    static constexpr std::chrono::seconds TIMEOUT_PERIOD = 1s;
+    static constexpr std::chrono::milliseconds HEARTBEAT_PERIOD = 1000ms;
+    static constexpr std::chrono::seconds TIMEOUT_PERIOD = 5s;
 
     enum : uint32_t {
         EPOLL_EVENTFD_STOP = 1,

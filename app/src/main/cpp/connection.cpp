@@ -302,8 +302,6 @@ void Connection::thread_function() {
     Receive_From_Resources resources(mtu);
     do_receive(resources);
     while (true) {
-        print_debug("Connection::thread_function: Waiting for packets...");
-
         epoll_event event = {};
         if (epoll_wait(epoll, &event, 1, -1) == -1) {
             throw_linux("epoll_wait");
