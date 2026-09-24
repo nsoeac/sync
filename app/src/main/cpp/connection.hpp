@@ -52,7 +52,7 @@ struct Connection {
     void disconnect();
     void stop();
     void send(std::span<const std::byte> buffer);
-    void handle_heartbeat();
+    void send_heartbeat();
 
     enum class Status {
         Unbound,
@@ -66,6 +66,7 @@ struct Connection {
 private:
     void thread_function();
     void cleanup();
+    void do_recv(Receive_From_Resources& resources);
     void do_recvfrom(Receive_From_Resources& resources);
     void receive(std::vector<std::byte>& buffer);
 
@@ -81,11 +82,18 @@ private:
     int epoll = -1;
     int stop_eventfd = -1;
     int interrupt_socket_eventfd = -1;
+    int heartbeat_timerfd = -1;
+    int peer_heartbeat_timerfd = -1;
+
+    static constexpr std::chrono::milliseconds HEARTBEAT_PERIOD = 100ms;
+    static constexpr std::chrono::seconds TIMEOUT_PERIOD = 1s;
 
     enum : uint32_t {
         EPOLL_EVENTFD_STOP = 1,
         EPOLL_SOCKET_IN,
         EPOLL_EVENTFD_INTERRUPT_SOCKET,
+        EPOLL_TIMERFD_HEARTBEAT,
+        EPOLL_TIMERFD_PEER_HEARTBEAT,
     };
 };
 

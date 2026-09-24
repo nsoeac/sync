@@ -51,34 +51,12 @@ std::string sockaddr_in_to_string(const sockaddr_in &address) {
 }
 
 template<typename T, typename U>
-timespec get_timespec(std::chrono::duration<T, U> duration) {
-    timespec ts = {};
-    auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(duration);
-    auto s = std::chrono::duration_cast<std::chrono::seconds>(duration);
-    auto ns_only = ns - std::chrono::duration_cast<std::chrono::nanoseconds>(s);
-    ts.tv_sec = s.count();
-    ts.tv_nsec = ns_only.count();
-    return ts;
-}
-
-template<typename Receive_Function>
-void prime_recv(int socket, uint16_t mtu, std::vector<std::byte> &buffer, Receive_Function receive) {
-    int result = 0;
-    while (true) {
-        result = recv(socket, buffer.data(), buffer.size(), 0);
-        if (result >= 0) {
-            print_debug(std::format("recv received {} bytes", result));
-            buffer.resize(result);
-            receive(buffer);
-            buffer.clear();
-            buffer.resize(mtu);
-        } else if (result == -1) {
-            if (errno == EWOULDBLOCK) {
-                break;
-            } else {
-                throw_linux("recv");
-            }
-        }
+void set_timerfd(int timerfd, std::chrono::duration<T, U> period) {
+    itimerspec timer_spec = {};
+    timer_spec.it_value = get_timespec(period);
+    timer_spec.it_interval = get_timespec(period);
+    if (timerfd_settime(timerfd, 0, &timer_spec, nullptr) == -1) {
+        throw_linux("timerfd_settime");
     }
 }
 
@@ -123,6 +101,13 @@ Connection::Connection(Message_Manager *message_manager, Connection_Manager *con
         throw_linux("epoll_create");
     }
 
+    if ((heartbeat_timerfd = timerfd_create(CLOCK_MONOTONIC, TFD_NONBLOCK)) == -1) {
+        throw_linux("timerfd_create");
+    }
+    if ((peer_heartbeat_timerfd = timerfd_create(CLOCK_MONOTONIC, TFD_NONBLOCK)) == -1) {
+        throw_linux("timerfd_create");
+    }
+
     epoll_event stop = {};
     stop.events = EPOLLIN;
     stop.data.u32 = EPOLL_EVENTFD_STOP;
@@ -135,6 +120,14 @@ Connection::Connection(Message_Manager *message_manager, Connection_Manager *con
     interrupt_socket.events = EPOLLIN;
     interrupt_socket.data.u32 = EPOLL_EVENTFD_INTERRUPT_SOCKET;
     epoll_ctl_add(epoll, interrupt_socket_eventfd, interrupt_socket);
+    epoll_event heartbeat_timer = {};
+    heartbeat_timer.events = EPOLLIN;
+    heartbeat_timer.data.u32 = EPOLL_TIMERFD_HEARTBEAT;
+    epoll_ctl_add(epoll, heartbeat_timerfd, heartbeat_timer);
+    epoll_event peer_heartbeat_timer = {};
+    peer_heartbeat_timer.events = EPOLLIN;
+    peer_heartbeat_timer.data.u32 = EPOLL_TIMERFD_PEER_HEARTBEAT;
+    epoll_ctl_add(epoll, peer_heartbeat_timerfd, peer_heartbeat_timer);
 }
 
 Connection::~Connection() {
@@ -165,6 +158,8 @@ void Connection::cleanup() {
     close_fd(stop_eventfd);
     close_fd(interrupt_socket_eventfd);
     close_fd(socket);
+    close_fd(heartbeat_timerfd);
+    close_fd(peer_heartbeat_timerfd);
 }
 
 void Connection::connect(sockaddr_in peer_address_, uint16_t mtu_) {
@@ -183,6 +178,9 @@ void Connection::connect(sockaddr_in peer_address_, uint16_t mtu_) {
     print_info(std::format("Connected to peer: {}", sockaddr_in_to_string(peer_address)));
 
     status = Status::Connected;
+
+    set_timerfd(heartbeat_timerfd, HEARTBEAT_PERIOD);
+    set_timerfd(peer_heartbeat_timerfd, TIMEOUT_PERIOD);
 
     uint64_t interrupt_add = 1;
     if (write(interrupt_socket_eventfd, &interrupt_add, sizeof(interrupt_add)) != sizeof(interrupt_add)) {
@@ -243,6 +241,9 @@ void Connection::do_recvfrom(Receive_From_Resources &resources) {
 
             status = Status::Connected;
 
+            set_timerfd(heartbeat_timerfd, HEARTBEAT_PERIOD);
+            set_timerfd(peer_heartbeat_timerfd, TIMEOUT_PERIOD);
+
             print_debug(std::format("Passively connected to peer {}", sockaddr_in_to_string(new_peer_address)));
 
             message_manager->on_connect(mtu);
@@ -260,10 +261,31 @@ void Connection::do_recvfrom(Receive_From_Resources &resources) {
     }
 }
 
+void Connection::do_recv(Receive_From_Resources &resources) {
+    int result = 0;
+    while (true) {
+        result = recv(socket, resources.buffer.data(), resources.buffer.size(), 0);
+        if (result >= 0) {
+            set_timerfd(peer_heartbeat_timerfd, TIMEOUT_PERIOD);
+            print_debug(std::format("recv received {} bytes", result));
+            resources.buffer.resize(result);
+            message_manager->receive(resources.buffer);
+            resources.buffer.clear();
+            resources.buffer.resize(mtu);
+        } else if (result == -1) {
+            if (errno == EWOULDBLOCK) {
+                break;
+            } else {
+                throw_linux("recv");
+            }
+        }
+    }
+}
+
 void Connection::thread_function() {
     auto do_receive = [this](Receive_From_Resources &resources) {
         if (status == Status::Connected) {
-            prime_recv(socket, mtu, resources.buffer, [this](std::vector<std::byte> &buffer) { message_manager->receive(buffer); });
+            do_recv(resources);
         } else if (status == Status::Listening) {
             do_recvfrom(resources);
         }
@@ -285,6 +307,11 @@ void Connection::thread_function() {
             break;
         case EPOLL_EVENTFD_STOP:
             goto STOP;
+        case EPOLL_TIMERFD_HEARTBEAT:
+            send_heartbeat();
+            break;
+        case EPOLL_TIMERFD_PEER_HEARTBEAT:
+            throw std::runtime_error("TODO: Handle timeout");
         case EPOLL_EVENTFD_INTERRUPT_SOCKET: {
             uint64_t result = 0;
             if (read(interrupt_socket_eventfd, &result, sizeof(result)) == -1) {
@@ -316,8 +343,11 @@ void Connection::send(std::span<const std::byte> buffer) {
     }
 }
 
-void Connection::handle_heartbeat() {
-    print_debug("Heartbeat handled");
+void Connection::send_heartbeat() {
+    std::vector<std::byte> packet(sizeof(uint64_t));
+    std::ranges::fill(packet, std::byte(-1));
+    send(packet);
+    set_timerfd(heartbeat_timerfd, HEARTBEAT_PERIOD);
 }
 
 Connection_Manager::Connection_Manager(struct Message_Manager *message_manager) : message_manager(message_manager), connection(message_manager, this) {
@@ -371,18 +401,8 @@ Connection_Manager::Connection_Manager(struct Message_Manager *message_manager) 
     timer_request_missing_packets_event.data.u32 = EPOLL_TIMER_REQUEST_MISSING_PACKETS;
     epoll_ctl_add(epoll, request_missing_packets_timer, timer_request_missing_packets_event);
 
-    itimerspec broadcast_timer_spec = {};
-    broadcast_timer_spec.it_value.tv_nsec = std::chrono::duration_cast<std::chrono::nanoseconds>(BROADCAST_TIMER_PERIOD).count();
-    broadcast_timer_spec.it_interval.tv_nsec = std::chrono::duration_cast<std::chrono::nanoseconds>(BROADCAST_TIMER_PERIOD).count();
-    if (timerfd_settime(broadcast_timer, 0, &broadcast_timer_spec, nullptr) == -1) {
-        throw_linux("timerfd_settime");
-    }
-    itimerspec request_missing_packets_timer_spec = {};
-    request_missing_packets_timer_spec.it_value.tv_nsec = std::chrono::duration_cast<std::chrono::nanoseconds>(REQUEST_MISSING_PACKETS_PERIOD).count();
-    request_missing_packets_timer_spec.it_interval.tv_nsec = std::chrono::duration_cast<std::chrono::nanoseconds>(REQUEST_MISSING_PACKETS_PERIOD).count();
-    if (timerfd_settime(request_missing_packets_timer, 0, &request_missing_packets_timer_spec, nullptr) == -1) {
-        throw_linux("timerfd_settime");
-    }
+    set_timerfd(broadcast_timer, BROADCAST_TIMER_PERIOD);
+    set_timerfd(request_missing_packets_timer, REQUEST_MISSING_PACKETS_PERIOD);
 }
 
 Connection_Manager::~Connection_Manager() {
