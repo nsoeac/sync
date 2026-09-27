@@ -1,0 +1,139 @@
+#pragma once
+
+#include "lib/encoding/encoding.hpp"
+#include "lib/win32/win32.hpp"
+
+template <typename U>
+U cast(const auto &value) {
+    U casted = static_cast<U>(value);
+
+    if (casted != value) {
+        throw std::runtime_error("Cast produced a different value");
+    }
+
+    return casted;
+}
+
+enum class File_Type {
+    File,
+    Directory,
+    Other,
+};
+
+struct File {
+    std::string relative_path;
+    FILETIME creation_time = {};
+    FILETIME last_access_time = {};
+    FILETIME last_write_time = {};
+};
+
+std::string_view get_file_type_string(File_Type file_type);
+bool is_directory_navigation_node(WIN32_FIND_DATAW &find_data);
+bool is_wsl_path(std::string_view path);
+File_Type get_wsl_file_type(WIN32_FIND_DATAW &find_data);
+File_Type get_windows_file_type(WIN32_FIND_DATAW &find_data);
+std::string_view to_string_view(std::span<char> span);
+std::span<char> trim_whitespace(std::span<char> span);
+bool is_subpath(std::string_view path, std::string_view subpath);
+std::string_view get_directory_path(std::string_view file_path);
+
+template <typename T>
+    requires requires(T action, File file) {
+        { action(std::move(file)) } -> std::same_as<void>;
+    }
+void walk_directory(std::string_view base_path, T action) {
+    bool is_wsl_path = ::is_wsl_path(base_path);
+    std::vector<std::string> pending_paths{ std::string(base_path) };
+
+    auto get_file_type = [&is_wsl_path](WIN32_FIND_DATAW &find_data) -> File_Type {
+        if (is_wsl_path) {
+            return get_wsl_file_type(find_data);
+        } else {
+            return get_windows_file_type(find_data);
+        }
+    };
+
+    while (!pending_paths.empty()) {
+        std::string directory_path = std::move(pending_paths.back());
+        pending_paths.pop_back();
+
+        std::string query = std::format("{}\\*", directory_path);
+        WIN32_FIND_DATAW find_data = {};
+        HANDLE find_handle = FindFirstFileW(utf8_to_utf16(query).data(), &find_data);
+
+        if (find_handle == INVALID_HANDLE_VALUE) {
+            throw_win32("FindFirstFileW");
+        }
+
+        while (true) {
+            File_Type file_type = get_file_type(find_data);
+            std::string file_name = utf16_to_utf8(find_data.cFileName);
+
+            {
+                std::string file_path = std::format("{}\\{}", directory_path, file_name);
+
+                if (file_type == File_Type::File) {
+                    std::string relative_file_path{ file_path.begin() + base_path.size() + 1, file_path.end() }; // The + 1 is to skip the backward slash.
+                    File file;
+                    file.relative_path = std::move(relative_file_path);
+                    file.creation_time = find_data.ftCreationTime;
+                    file.last_access_time = find_data.ftLastAccessTime;
+                    file.last_write_time = find_data.ftLastWriteTime;
+                    action(std::move(file));
+                } else if (file_type == File_Type::Directory) {
+                    pending_paths.push_back(std::move(file_path));
+                }
+            }
+
+            if (FindNextFileW(find_handle, &find_data) == 0) {
+                DWORD error = GetLastError();
+                if (error == ERROR_NO_MORE_FILES) {
+                    break;
+                } else {
+                    throw_win32("FindNextFileW", error);
+                }
+            }
+        }
+
+        if (FindClose(find_handle) == 0) {
+            throw_win32("FindClose");
+        }
+    }
+}
+
+struct Periodic_Timer {
+    template <typename T, typename U>
+    static Periodic_Timer create(std::chrono::duration<T, U> period) {
+        LONG period_ms_intervals = cast<LONG>(std::chrono::duration_cast<std::chrono::milliseconds>(period).count());
+        LONGLONG period_100ns_intervals = to_100ns_intervals(period);
+        return Periodic_Timer{ period_ms_intervals, period_100ns_intervals };
+    }
+
+    void wait() {
+        if (SetWaitableTimer(timer, &due_time, period, NULL, NULL, FALSE) == 0) {
+            throw_win32("SetWaitableTimer");
+        }
+
+        DWORD wait_result = WaitForSingleObject(timer, INFINITE);
+
+        if (wait_result == WAIT_OBJECT_0) {
+            return;
+        } else if (wait_result != WAIT_FAILED) {
+            throw std::runtime_error("Unexpected wait result");
+        } else {
+            throw_win32("WaitForSingleObject");
+        }
+    }
+private:
+    Handle timer;
+    LARGE_INTEGER due_time = {};
+    LONG period = 0;
+
+    Periodic_Timer(LONG period, LONGLONG first_period) :
+        period(period),
+        due_time({ .QuadPart = -first_period }) {
+        if (timer = CreateWaitableTimerW(NULL, TRUE, NULL); !timer) {
+            throw_win32("CreateWaitableTimerW");
+        }
+    }
+};

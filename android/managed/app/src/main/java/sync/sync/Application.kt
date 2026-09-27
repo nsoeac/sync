@@ -1,0 +1,85 @@
+package sync.sync
+
+import android.app.Application
+import android.util.Log
+import java.nio.ByteBuffer
+import java.util.concurrent.locks.ReentrantLock
+
+data class SyncApplicationParameters(
+    val width: Int,
+    val height: Int,
+    val dpi: Int,
+) {
+    init {
+        assert(width >= 0)
+        assert(height >= 0)
+        assert(dpi >= 0)
+    }
+}
+
+class SyncApplication : Application() {
+    companion object {
+        const val TAG = "SyncApplication"
+
+        init {
+            System.loadLibrary("sync")
+        }
+    }
+
+    val application: Application = this
+    var syncNativePointer = 0L
+    var videoFrameHandlerPointer = 0L
+    val lock = ReentrantLock()
+    private var initialisedNativeResources = false
+    external fun initialise(width: Int, height: Int, dpi: Int)
+    external fun handleConfigFrame(buffer: ByteBuffer, offset: Int, size: Int)
+    external fun handleVideoFrame(buffer: ByteBuffer, offset: Int, size: Int)
+
+    fun initialiseNativeResources(parameters: SyncApplicationParameters) {
+        Log.d(TAG, "Initialising native resources")
+
+        lock.lock()
+
+        if (!initialisedNativeResources) {
+            initialisedNativeResources = true
+
+            assert(syncNativePointer == 0L)
+            assert(videoFrameHandlerPointer == 0L)
+            initialise(parameters.width, parameters.height, parameters.dpi)
+        }
+
+        lock.unlock()
+    }
+
+    val mainActivityLock = ReentrantLock()
+    var onNetworkConnected: (() -> Unit)? = null
+
+    fun onMainActivityCreate(onNetworkConnectedCallback: () -> Unit) {
+        mainActivityLock.lock()
+        onNetworkConnected = onNetworkConnectedCallback
+        mainActivityLock.unlock()
+    }
+
+    fun onMainActivityDestroy() {
+        mainActivityLock.lock()
+        onNetworkConnected = null
+        mainActivityLock.unlock()
+    }
+
+    fun onConnected() {
+        mainActivityLock.lock()
+        onNetworkConnected?.invoke()
+        mainActivityLock.unlock()
+    }
+
+    val videoHandler = object : VideoHandler {
+        override fun handleConfig(buffer: ByteBuffer, offset: Int, size: Int) {
+            handleConfigFrame(buffer, offset, size)
+        }
+
+        override fun handleVideo(buffer: ByteBuffer, offset: Int, size: Int) {
+            handleVideoFrame(buffer, offset, size)
+        }
+
+    }
+}

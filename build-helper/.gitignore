@@ -1,0 +1,6 @@
+*
+!*/
+!/.gitignore
+!/config/config.example.yml
+!/CMakeLists.txt
+!/src/**

@@ -1,0 +1,9 @@
+*
+!*/
+!.gitignore
+!.gitattributes
+!include/**
+!scratch/**
+!CMakeLists.txt
+!src/**
+src/**/**.cso

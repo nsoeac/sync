@@ -1,0 +1,114 @@
+#include "application.hpp"
+
+#include "lib/lib.hpp"
+
+Decoding::Message Application::create_decoding_message(Saved_Message &&saved_message) {
+    Decoding::Message decoding_message = {};
+    decoding_message.buffer = std::move(saved_message.buffer);
+    decoding_message.frame = std::span(decoding_message.buffer.begin() + sizeof(Header), decoding_message.buffer.end());
+    decoding_message.frame_index = saved_message.header.frame_index;
+    decoding_message.timestamp = saved_message.header.timestamp;
+    return decoding_message;
+}
+
+Message Application::create_message(std::span<const std::byte> message_buffer) {
+    assert(message_buffer.size() >= sizeof(Header));
+
+    Message message;
+    message.buffer = message_buffer;
+    std::memcpy(&message.header, message.buffer.data(), sizeof(Header));
+    message.contents = std::span(message.buffer.data() + sizeof(Header), message.buffer.data() + message.buffer.size());
+    return message;
+}
+
+void Application::on_connect() {
+    // Do nothing.
+}
+
+Saved_Message Application::create_saved_message(Message message) {
+    Saved_Message saved_message;
+    saved_message.header = message.header;
+    saved_message.buffer.assign_range(message.buffer);
+    saved_message.contents = { saved_message.buffer.begin() + sizeof(Header), saved_message.buffer.end() };
+    return saved_message;
+}
+
+void Application::receive(std::span<const std::byte> message_payload) {
+    if (!decoding_started) {
+        Message message = create_message(message_payload);
+        std::println("{}", message.header);
+        if (message.header.frame_index == -1) {
+            std::span<int32_t> initial_values = { (int32_t *)(message.contents.data()), sizeof(int32_t) * 3 };
+            unsigned video_width = initial_values[0];
+            unsigned video_height = initial_values[1];
+            unsigned video_dpi = initial_values[2];
+
+            std::println("{{ video_width: {}, video_height: {}, video_dpi: {} }}", video_width, video_height, video_dpi);
+
+            decoder.init(video_width, video_height, video_dpi, &renderer);
+
+            decoding_started = true;
+
+            for (Saved_Message &saved_message : saved_messages) {
+                Decoding::Message decoding_message = create_decoding_message(std::move(saved_message));
+                decoder.process_message(std::move(decoding_message));
+            }
+
+            saved_messages.clear();
+        } else {
+            Saved_Message saved_message = create_saved_message(create_message(message_payload));
+            saved_messages.push_back(std::move(saved_message));
+        }
+    } else {
+        Message message = create_message(message_payload);
+
+        if (message.header.frame_index == -1) {
+            if (print_frame_debug_strings) {
+                std::println("Duplicate initial packet; dropping", message.header, message.contents.size());
+            }
+        } else {
+            if (print_frame_debug_strings) {
+                std::println("{}: {} bytes", message.header, message.contents.size());
+            }
+        }
+
+        // TODO: This is ugly...
+        Decoding::Message decoding_message = create_decoding_message(create_saved_message(message));
+        decoder.process_message(std::move(decoding_message));
+    }
+}
+
+Application::Application(Config &config) :
+    connection_manager(&message_manager),
+    message_manager(this, &connection_manager.connection) {
+    shutdown_event = CreateEventW(NULL, TRUE, FALSE, NULL);
+    if (shutdown_event == NULL) {
+        THROW_WIN32(CreateEventW);
+    }
+
+    window.init(shutdown_event);
+    renderer.start(window.handle, &decoder, &window);
+    connection_manager.connect(config.port, shutdown_event);
+
+    DWORD wait_result = WaitForSingleObject(shutdown_event, INFINITE);
+    if (wait_result != WAIT_OBJECT_0) {
+        throw std::runtime_error(std::format("Application::Application: Invalid wait result {}", wait_result));
+    }
+
+    if (PostMessageW(window.handle, WM_CLOSE, 0, 0) == 0) {
+        THROW_WIN32(PostMessageW);
+    }
+
+    if (renderer.thread.joinable()) {
+        renderer.thread.join();
+    }
+
+    if (decoder.thread.joinable()) {
+        decoder.thread.join();
+    }
+
+    window.can_finish_shutting_down = true;
+    window.shutting_down_condition_variable.notify_all();
+
+    window.thread.join();
+}

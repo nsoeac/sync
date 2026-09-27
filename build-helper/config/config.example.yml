@@ -1,0 +1,6 @@
+Path to project under WSL: \\wsl.localhost\DISTRO\home\USER\sync
+Path to project on Windows: C:\Users\USER\sync
+Subpath to shared lib under WSL: android\native\build\libsync.so
+# ARCH should be arm64-v8a
+Subpath to shared lib on Windows: android\managed\app\libs\ARCH\libsync.so
+Subpath to Android native subdirectory: android\native
