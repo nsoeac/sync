@@ -210,10 +210,10 @@ Connection::Connection(struct Message_Manager *message_manager, Connection_Manag
         throw_win32("CreateEventW");
     }
 
-    if ((wait_objects[Heartbeat_Timer] = CreateWaitableTimerW(NULL, TRUE, NULL)) == NULL) {
+    if ((wait_objects[Heartbeat_Timer] = CreateWaitableTimerW(NULL, FALSE, NULL)) == NULL) {
         throw_win32("CreateWaitableTimerW");
     }
-    if ((wait_objects[Peer_Heartbeat_Timer] = CreateWaitableTimerW(NULL, TRUE, NULL)) == NULL) {
+    if ((wait_objects[Peer_Heartbeat_Timer] = CreateWaitableTimerW(NULL, FALSE, NULL)) == NULL) {
         throw_win32("CreateWaitableTimerW");
     }
     if ((wait_objects[Request_Missing_Packets_Timer] = CreateWaitableTimerW(NULL, FALSE, NULL)) == NULL) {
@@ -250,7 +250,7 @@ void Connection::on_connected() {
     std::println("Connected to {} (MTU: {} bytes)", in_string(remote_address), mtu);
 
     set_timer(wait_objects[Heartbeat_Timer], RELATIVE_DUE_NOW, HEARTBEAT_PERIOD);
-    set_timer(wait_objects[Request_Missing_Packets_Timer], REQUEST_MISSING_PACKETS_RELATIVE_DUE);
+    set_timer(wait_objects[Request_Missing_Packets_Timer], REQUEST_MISSING_PACKETS_RELATIVE_DUE, HEARTBEAT_PERIOD);
 
     if (SetEvent(wait_objects[Interrupt_Socket_Event]) == 0) {
         throw_win32("SetEvent");
