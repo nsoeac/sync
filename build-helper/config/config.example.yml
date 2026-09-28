@@ -4,3 +4,6 @@ Subpath to shared lib under WSL: android\native\build\libsync.so
 # ARCH should be arm64-v8a
 Subpath to shared lib on Windows: android\managed\app\libs\ARCH\libsync.so
 Subpath to Android native subdirectory: android\native
+Subpath to Message Manager origin: windows\scratch\message-manager\src\message_manager
+Subpath to Message Manager Windows destination: windows\src\message_manager
+Subpath to Message Manager Android destination: windows\src\message_manager

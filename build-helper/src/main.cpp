@@ -18,11 +18,21 @@ int main(int argc, char *argv[]) {
     std::string windows_shared_lib_path = std::format("{}\\{}", config[WINDOWS_PROJECT_PATH_KEY], config[WINDOWS_SHARED_LIB_SUBPATH_KEY]);
     Tracker lib_map{ get_directory_path(wsl_shared_lib_path), get_directory_path(windows_shared_lib_path), { "libsync.so" } };
 
+    std::string message_manager_origin_path = std::format("{}\\{}", config[WINDOWS_PROJECT_PATH_KEY], config[MESSAGE_MANAGER_ORIGIN_KEY]);
+
+    std::string windows_message_manager_destination = std::format("{}\\{}", config[WINDOWS_PROJECT_PATH_KEY], config[MESSAGE_MANAGER_WINDOWS_SUBPATH_KEY]);
+    Tracker windows_mm_map{ message_manager_origin_path, windows_message_manager_destination, { "message_manager.cpp", "message_manager.hpp", "utility.cpp", "utility.hpp" } };
+
+    std::string android_message_manager_destination = std::format("{}\\{}", config[WINDOWS_PROJECT_PATH_KEY], config[MESSAGE_MANAGER_ANDROID_SUBPATH_KEY]);
+    Tracker android_mm_map{ message_manager_origin_path, android_message_manager_destination, { "message_manager.cpp", "message_manager.hpp", "utility.cpp", "utility.hpp" } };
+
     Periodic_Timer timer = Periodic_Timer::create(1s);
 
     while (true) {
         timer.wait();
         code_map.check();
         lib_map.check();
+        windows_mm_map.check();
+        android_mm_map.check();
     }
 }

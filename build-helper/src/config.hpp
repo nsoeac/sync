@@ -7,6 +7,9 @@ constexpr std::string_view WINDOWS_PROJECT_PATH_KEY = "Path to project on Window
 constexpr std::string_view LINUX_SHARED_LIB_SUBPATH_KEY = "Subpath to shared lib under WSL";
 constexpr std::string_view WINDOWS_SHARED_LIB_SUBPATH_KEY = "Subpath to shared lib on Windows";
 constexpr std::string_view ANDROID_NATIVE_SUBPATH_KEY = "Subpath to Android native subdirectory";
+constexpr std::string_view MESSAGE_MANAGER_ORIGIN_KEY = "Subpath to Message Manager origin";
+constexpr std::string_view MESSAGE_MANAGER_WINDOWS_SUBPATH_KEY = "Subpath to Message Manager Windows destination";
+constexpr std::string_view MESSAGE_MANAGER_ANDROID_SUBPATH_KEY = "Subpath to Message Manager Android destination";
 
 struct Config {
     std::map<std::string_view, std::string> map{
@@ -15,6 +18,9 @@ struct Config {
         { LINUX_SHARED_LIB_SUBPATH_KEY, {} },
         { WINDOWS_SHARED_LIB_SUBPATH_KEY, {} },
         { ANDROID_NATIVE_SUBPATH_KEY, {} },
+        { MESSAGE_MANAGER_ORIGIN_KEY, {} },
+        { MESSAGE_MANAGER_WINDOWS_SUBPATH_KEY, {} },
+        { MESSAGE_MANAGER_ANDROID_SUBPATH_KEY, {} },
     };
 
     struct Mapping {

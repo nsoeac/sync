@@ -75,7 +75,6 @@ std::string get_working_directory() {
     DWORD length = GetCurrentDirectoryW(0, NULL);
     if (length == 0) {
         throw_win32("GetCurrentDirectoryW");
-        abort();
     }
 
     std::wstring cwd(length, L'\0');
