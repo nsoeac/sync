@@ -38,6 +38,12 @@ void Receive_From_Resources::reset() {
     from_len = sizeof(from);
 }
 
+void reset_event(HANDLE &event) {
+    if (ResetEvent(event) == 0) {
+        throw_win32("ResetEvent");
+    }
+}
+
 WSABUF get_wsabuf(std::span<const std::byte> span) {
     WSABUF wsabuf = {};
     wsabuf.buf = (CHAR *)span.data();
@@ -180,11 +186,21 @@ void set_timer(HANDLE timer, const LARGE_INTEGER &due, LONG period = 0) {
     }
 }
 
+bool is_set(HANDLE &event) {
+    if (DWORD result = WaitForSingleObject(event, 0); result == WAIT_OBJECT_0) {
+        return true;
+    } else if (result == WAIT_TIMEOUT) {
+        return false;
+    } else {
+        throw_win32("WaitForSingleObject");
+    }
+}
+
 #pragma region Connection
 Connection::Connection(struct Message_Manager *message_manager, Connection_Manager *connection_manager) :
     message_manager(message_manager),
     connection_manager(connection_manager) {
-    if ((wait_objects[Receive_Event] = CreateEventW(NULL, FALSE, FALSE, NULL)) == NULL) {
+    if ((wait_objects[Receive_Event] = CreateEventW(NULL, TRUE, FALSE, NULL)) == NULL) {
         throw_win32("CreateEventW");
     }
     if ((wait_objects[Stop_Event] = CreateEventW(NULL, TRUE, FALSE, NULL)) == NULL) {
@@ -418,12 +434,14 @@ void Connection::prime(Receive_From_Resources &resources) {
             std::println("Connected, so priming recv");
 
             if (int result = WSARecv(socket, &resources.wsabuf, 1, &resources.byte_count, &resources.flags, &resources.overlapped, NULL); result == 0) {
+                assert(is_set(resources.overlapped.hEvent));
                 std::println("recv succeeded");
                 handle(resources);
                 goto PRIME_ANOTHER;
             } else if (result == SOCKET_ERROR) {
                 int error_code = WSAGetLastError();
                 if (error_code == WSA_IO_PENDING) {
+                    std::println("recv primed");
                     goto PRIMED;
                 } else {
                     throw_win32_code("WSARecv", error_code);
@@ -436,6 +454,7 @@ void Connection::prime(Receive_From_Resources &resources) {
             std::println("Listening, so priming recvfrom");
 
             if (int result = WSARecvFrom(socket, &resources.wsabuf, 1, &resources.byte_count, &resources.flags, reinterpret_cast<sockaddr *>(&resources.from), &resources.from_len, &resources.overlapped, NULL); result == 0) {
+                assert(is_set(resources.overlapped.hEvent));
                 std::println("recvfrom succeeded");
                 resources.buffer.resize(resources.byte_count);
                 handle(resources);
@@ -443,6 +462,7 @@ void Connection::prime(Receive_From_Resources &resources) {
             } else if (result == SOCKET_ERROR) {
                 int error_code = WSAGetLastError();
                 if (error_code == WSA_IO_PENDING) {
+                    std::println("recvfrom primed");
                     goto PRIMED;
                 } else {
                     throw_win32_code("WSARecvFrom", error_code);
@@ -464,6 +484,7 @@ void Connection::thread_function() {
     Receive_From_Resources resources(mtu, wait_objects[Receive_Event]);
     prime(resources);
     while (true) {
+        std::println("Waiting");
         DWORD wait_result = WaitForMultipleObjects(static_cast<DWORD>(wait_objects.size()), wait_objects.data(), FALSE, INFINITE);
         bool wait_succeeded = (wait_result >= WAIT_OBJECT_0) && (wait_result < (WAIT_OBJECT_0 + static_cast<DWORD>(wait_objects.size())));
         if (!wait_succeeded) {
@@ -583,7 +604,7 @@ void Connection_Manager::thread_function() {
     };
 
     prime_receive(resources);
-
+    std::println("Receiving on {} to {}", in_name_string(socket), in_peer_string(socket));
     while (true) {
         DWORD wait_result = WaitForMultipleObjects(static_cast<DWORD>(wait_objects.size()), wait_objects.data(), FALSE, INFINITE);
         bool wait_succeeded = (wait_result >= WAIT_OBJECT_0) && (wait_result < (WAIT_OBJECT_0 + static_cast<DWORD>(wait_objects.size())));
@@ -594,6 +615,7 @@ void Connection_Manager::thread_function() {
         DWORD wait_index = wait_result - WAIT_OBJECT_0;
         HANDLE wait_object = wait_objects[wait_index];
         if (wait_object == received_event) {
+            std::println("Received on broadcast socket");
             if (WSAGetOverlappedResult(socket, &resources.overlapped, &resources.byte_count, FALSE, &resources.flags) == TRUE) {
                 handle_receive(resources);
                 prime_receive(resources);
@@ -705,11 +727,16 @@ void Connection_Manager::connect(std::string_view port_, HANDLE stop_event_) {
     adapter_info = adapter_infos.front();
     adapter_info.broadcast_address.sin_port = htons(port);
 
-    if (::connect(socket, reinterpret_cast<sockaddr *>(&adapter_info.broadcast_address), sizeof(adapter_info.broadcast_address)) == SOCKET_ERROR) {
+    sockaddr_in listen_address = {};
+    listen_address.sin_family = AF_INET;
+    listen_address.sin_addr.S_un.S_addr = INADDR_ANY;
+    listen_address.sin_port = port;
+
+    std::println("Binding to {}", in_string(adapter_info.broadcast_address));
+
+    if (::bind(socket, reinterpret_cast<sockaddr *>(&listen_address), sizeof(listen_address)) == SOCKET_ERROR) {
         throw_wsa("bind");
     }
-
-    std::println("Connection manager is connected to {}", in_string(adapter_info.broadcast_address));
 
     connection.bind(static_cast<uint16_t>(adapter_info.mtu));
 
