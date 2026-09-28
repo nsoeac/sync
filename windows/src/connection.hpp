@@ -64,10 +64,12 @@ WSABUF get_wsabuf(std::span<const std::byte> span);
 [[nodiscard]] std::vector<Adapter_Info> get_adapter_infos();
 std::string in_string(sockaddr_in &address);
 
+static constexpr auto TIME_BETWEEN_HEARTBEATS = 50ms;
+static constexpr auto TIMEOUT_DURATION = 1s;
+
 static constexpr LARGE_INTEGER RELATIVE_DUE_NOW = { .QuadPart = -1 };
-static constexpr LARGE_INTEGER TIMEOUT_RELATIVE_DUE = { .QuadPart = -to_100ns_intervals(1s) };
-static constexpr LARGE_INTEGER REQUEST_MISSING_PACKETS_RELATIVE_DUE = { .QuadPart = -to_100ns_intervals(50ms) };
-static constexpr LARGE_INTEGER CONNECTION_COOLDOWN_RELATIVE_DUE = { .QuadPart = -to_100ns_intervals(1s) };
+static constexpr LARGE_INTEGER TIMEOUT_RELATIVE_DUE = { .QuadPart = -to_100ns_intervals(TIMEOUT_DURATION) };
+static constexpr LARGE_INTEGER REQUEST_MISSING_PACKETS_RELATIVE_DUE = { .QuadPart = -to_100ns_intervals(TIME_BETWEEN_HEARTBEATS) };
 
 static constexpr LONG BROADCAST_TIMER_PERIOD = to_ms(100ms);
 static constexpr LONG HEARTBEAT_PERIOD = to_ms(100ms);

@@ -654,7 +654,7 @@ bool Connection_Manager::reset_connection_cooldown() {
         }
     }
 
-    set_timer(connection_cooldown_timer, CONNECTION_COOLDOWN_RELATIVE_DUE);
+    set_timer(connection_cooldown_timer, TIMEOUT_RELATIVE_DUE);
     return true;
 }
 

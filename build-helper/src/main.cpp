@@ -12,7 +12,7 @@ int main(int argc, char *argv[]) {
 
     std::string wsl_android_native_path = std::format("{}\\{}", config[LINUX_PROJECT_PATH_KEY], config[ANDROID_NATIVE_SUBPATH_KEY]);
     std::string windows_android_native_path = std::format("{}\\{}", config[WINDOWS_PROJECT_PATH_KEY], config[ANDROID_NATIVE_SUBPATH_KEY]);
-    Tracker code_map{ wsl_android_native_path, windows_android_native_path, { "src", "CMakeLists.txt", "generate_build_system.sh" } };
+    Tracker code_map{ wsl_android_native_path, windows_android_native_path, { "src", "CMakeLists.txt", "generate_build_system.sh", ".gitignore" } };
 
     std::string wsl_shared_lib_path = std::format("{}\\{}", config[LINUX_PROJECT_PATH_KEY], config[LINUX_SHARED_LIB_SUBPATH_KEY]);
     std::string windows_shared_lib_path = std::format("{}\\{}", config[WINDOWS_PROJECT_PATH_KEY], config[WINDOWS_SHARED_LIB_SUBPATH_KEY]);
