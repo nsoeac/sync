@@ -269,9 +269,7 @@ void Connection::do_recv(Receive_From_Resources &resources) {
             set_timerfd(peer_heartbeat_timerfd, TIMEOUT_DURATION);
             resources.buffer.resize(result);
             if (result == sizeof(uint64_t)) {
-                if (std::ranges::all_of(resources.buffer, [](std::byte value) { return value == std::byte(-1); })) {
-                    print_debug(std::format("recv received heartbeat", result));
-                } else {
+                if (!std::ranges::all_of(resources.buffer, [](std::byte value) { return value == std::byte(-1); })) {
                     throw std::runtime_error("If a packet is 8 bytes expect it to be a heartbeat");
                 }
             } else {

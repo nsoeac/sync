@@ -352,7 +352,6 @@ uint16_t Connection::local_port() {
 }
 
 void Connection::send_heartbeat() {
-    std::println("Sending heartbeat");
     std::vector<std::byte> packet(sizeof(uint64_t)); // TODO: Don't allocate every time.
     std::ranges::fill(packet, std::byte(-1));
     send(packet);
@@ -426,22 +425,16 @@ void Connection::handle(Receive_From_Resources &resources) {
 
 void Connection::prime(Receive_From_Resources &resources) {
     while (true) {
-        std::println("Priming socket with name {} and peer {}", in_name_string(socket), in_peer_string(socket));
-
         using enum Status;
         switch (status_) {
         case Connected: {
-            std::println("Connected, so priming recv");
-
             if (int result = WSARecv(socket, &resources.wsabuf, 1, &resources.byte_count, &resources.flags, &resources.overlapped, NULL); result == 0) {
                 assert(is_set(resources.overlapped.hEvent));
-                std::println("recv succeeded");
                 handle(resources);
                 goto PRIME_ANOTHER;
             } else if (result == SOCKET_ERROR) {
                 int error_code = WSAGetLastError();
                 if (error_code == WSA_IO_PENDING) {
-                    std::println("recv primed");
                     goto PRIMED;
                 } else {
                     throw_win32_code("WSARecv", error_code);
@@ -451,18 +444,14 @@ void Connection::prime(Receive_From_Resources &resources) {
             }
         }
         case Listening: {
-            std::println("Listening, so priming recvfrom");
-
             if (int result = WSARecvFrom(socket, &resources.wsabuf, 1, &resources.byte_count, &resources.flags, reinterpret_cast<sockaddr *>(&resources.from), &resources.from_len, &resources.overlapped, NULL); result == 0) {
                 assert(is_set(resources.overlapped.hEvent));
-                std::println("recvfrom succeeded");
                 resources.buffer.resize(resources.byte_count);
                 handle(resources);
                 goto PRIME_ANOTHER;
             } else if (result == SOCKET_ERROR) {
                 int error_code = WSAGetLastError();
                 if (error_code == WSA_IO_PENDING) {
-                    std::println("recvfrom primed");
                     goto PRIMED;
                 } else {
                     throw_win32_code("WSARecvFrom", error_code);
@@ -484,7 +473,6 @@ void Connection::thread_function() {
     Receive_From_Resources resources(mtu, wait_objects[Receive_Event]);
     prime(resources);
     while (true) {
-        std::println("Waiting");
         DWORD wait_result = WaitForMultipleObjects(static_cast<DWORD>(wait_objects.size()), wait_objects.data(), FALSE, INFINITE);
         bool wait_succeeded = (wait_result >= WAIT_OBJECT_0) && (wait_result < (WAIT_OBJECT_0 + static_cast<DWORD>(wait_objects.size())));
         if (!wait_succeeded) {
@@ -518,8 +506,6 @@ void Connection::thread_function() {
         case Heartbeat_Timer: {
             if (status_ == Status::Connected) {
                 send_heartbeat();
-            } else {
-                std::println("Not sending heartbeat");
             }
             break;
         }

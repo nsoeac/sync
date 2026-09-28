@@ -88,16 +88,31 @@ struct Index_Tracking {
     void handle(uint64_t index);
 };
 
-template <typename T>
-    requires(std::same_as<T, Inbound_Message> || std::same_as<T, Outbound_Message>)
-struct Messages_State {
+struct Inbound_State {
     std::mutex mutex;
-    std::vector<T> messages;
+    std::vector<Inbound_Message> messages;
     Index_Tracking indices;
+    uint64_t highest_index_encountered_plus_one = 0;
 
     void reset() {
+        std::scoped_lock lock(mutex);
         messages.clear();
         indices.reset();
+        highest_index_encountered_plus_one = 0;
+    }
+};
+
+struct Outbound_State {
+    std::mutex mutex;
+    std::vector<Outbound_Message> messages;
+    Index_Tracking indices;
+    std::atomic<uint64_t> next_message_index = 0;
+
+    void reset() {
+        std::scoped_lock lock(mutex);
+        messages.clear();
+        indices.reset();
+        next_message_index = 0;
     }
 };
 
@@ -117,10 +132,8 @@ private:
 
     uint16_t packet_size = 1'384;
     uint16_t payload_size = 0;
-    Messages_State<Inbound_Message> inbound;
-    uint64_t highest_inbound_encountered_plus_one = 0;
-    Messages_State<Outbound_Message> outbound;
-    std::atomic<uint64_t> next_message_index = 0;
+    Inbound_State inbound;
+    Outbound_State outbound;
 
     void acknowledge(uint64_t message_index);
     uint64_t get_next_message_index();

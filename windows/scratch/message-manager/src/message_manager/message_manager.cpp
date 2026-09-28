@@ -58,7 +58,7 @@ void Index_Tracking::handle(uint64_t index) {
 Message_Manager::Message_Manager(Application_t *application, Connection_t *connection) : application(application), connection(connection) {}
 
 uint64_t Message_Manager::get_next_message_index() {
-    uint64_t message_index = next_message_index.fetch_add(1);
+    uint64_t message_index = outbound.next_message_index.fetch_add(1);
     return message_index;
 }
 
@@ -77,6 +77,8 @@ void Message_Manager::send(std::span<const std::byte> buffer) {
 }
 
 void Message_Manager::handle_missing_packets_request(Reader &reader) {
+    std::scoped_lock lock(outbound.mutex);
+
     auto ensure_can_read = [&](size_t byte_count, std::string_view reason_for_failure) {
         if (!reader.can_get(byte_count)) {
             throw std::runtime_error(std::format("Message_Manager::receive: Reading missing packet request failed (expected to be able to read {} bytes but {} are available): {}", byte_count, reader.remaining(), reason_for_failure));
@@ -152,8 +154,10 @@ void Message_Manager::handle_missing_packets_request(Reader &reader) {
 }
 
 void Message_Manager::handle_application_data(const Packet_Header &header, std::span<const std::byte> payload) {
-    if (header.message.index >= highest_inbound_encountered_plus_one) {
-        highest_inbound_encountered_plus_one = header.message.index + 1;
+    std::scoped_lock lock(inbound.mutex);
+
+    if (header.message.index >= inbound.highest_index_encountered_plus_one) {
+        inbound.highest_index_encountered_plus_one = header.message.index + 1;
     }
 
     auto it = std::ranges::find(inbound.messages, header.message.index, [](const Inbound_Message &m) { return m.info.index; });
@@ -188,6 +192,8 @@ void Message_Manager::handle_application_data(const Packet_Header &header, std::
 }
 
 void Message_Manager::handle_acknowledgement(Reader &reader) {
+    std::scoped_lock lock(outbound.mutex);
+
     while (reader.remaining() > 0) {
         if (reader.remaining() < sizeof(uint64_t)) {
             throw std::runtime_error(std::format("Message_Manager::handle_acknowledgement: Expected to be able to read {} bytes but only {} bytes remain in acknowledgement packet", sizeof(uint64_t), reader.remaining()));
@@ -215,17 +221,14 @@ void Message_Manager::receive(std::span<const std::byte> packet_buffer) {
 
     switch (header.message.type) {
     case MESSAGE_TYPE_APPLICATION_DATA: {
-        std::scoped_lock lock(inbound.mutex);
         handle_application_data(header, reader.remaining_span());
         break;
     }
     case MESSAGE_TYPE_REQUEST_MISSING_PACKETS: {
-        std::scoped_lock lock(outbound.mutex);
         handle_missing_packets_request(reader);
         break;
     }
     case MESSAGE_TYPE_ACKNOWLEDGEMENT: {
-        std::scoped_lock lock(outbound.mutex);
         handle_acknowledgement(reader);
         break;
     }
@@ -257,7 +260,7 @@ void Message_Manager::request_missing_packets() {
 
     {
         size_t size_required = sizeof(uint64_t) + sizeof(uint64_t); // Message index and packet index count (-1).;
-        for (size_t i = inbound.indices.lowest_unhandled; i < highest_inbound_encountered_plus_one; i++) {
+        for (size_t i = inbound.indices.lowest_unhandled; i < inbound.highest_index_encountered_plus_one; i++) {
             if (!inbound.indices.is_handled(i) && std::ranges::none_of(inbound.messages, [&i](uint64_t message_index) { return message_index == i; }, [](const Inbound_Message &m) { return m.info.index; })) {
                 if (!writer.can_put(size_required)) {
                     send_current_buffer();
@@ -336,6 +339,8 @@ void Message_Manager::request_missing_packets() {
 }
 
 void Message_Manager::acknowledge(uint64_t message_index) {
+    std::scoped_lock lock(inbound.mutex);
+
     print_info(std::format("Message index {} is complete", message_index));
 
     uint64_t starting_next_unacknowledged_message_index = inbound.indices.lowest_unhandled;
@@ -387,7 +392,6 @@ void Message_Manager::on_connect(uint16_t mtu) {
 
     inbound.reset();
     outbound.reset();
-    next_message_index = 0;
 
     application->on_connect();
 }
