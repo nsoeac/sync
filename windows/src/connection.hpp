@@ -5,9 +5,15 @@ static constexpr ADDRINFOW HINTS = { .ai_family = AF_INET, .ai_socktype = SOCK_D
 static constexpr sockaddr EMPTY_ADDRESS = {};
 
 template <typename T, typename U>
-constexpr LONG to_100ns_intervals(std::chrono::duration<T, U> duration) {
-    LONG timer_period = static_cast<LONG>(std::chrono::duration_cast<std::chrono::nanoseconds>(duration).count() / 100);
-    return timer_period;
+constexpr LONGLONG to_100ns_intervals(std::chrono::duration<T, U> duration) {
+    LONGLONG count = static_cast<LONGLONG>(std::chrono::duration_cast<std::chrono::nanoseconds>(duration).count() / 100);
+    return count;
+}
+
+template <typename T, typename U>
+constexpr LONG to_ms(std::chrono::duration<T, U> duration) {
+    LONG count = static_cast<LONG>(std::chrono::duration_cast<std::chrono::milliseconds>(duration).count());
+    return count;
 }
 
 struct Receive_Resources {
@@ -57,7 +63,14 @@ struct Broadcast {
 WSABUF get_wsabuf(std::span<const std::byte> span);
 [[nodiscard]] std::vector<Adapter_Info> get_adapter_infos();
 std::string sockaddr_in_to_string(sockaddr_in &address);
-void reset_timer(HANDLE timer, LONG period);
+
+static constexpr LARGE_INTEGER RELATIVE_DUE_NOW = { .QuadPart = -1 };
+static constexpr LARGE_INTEGER TIMEOUT_RELATIVE_DUE = { .QuadPart = -to_100ns_intervals(1s) };
+static constexpr LARGE_INTEGER REQUEST_MISSING_PACKETS_RELATIVE_DUE = { .QuadPart = -to_100ns_intervals(50ms) };
+static constexpr LARGE_INTEGER CONNECTION_COOLDOWN_RELATIVE_DUE = { .QuadPart = -to_100ns_intervals(1s) };
+
+static constexpr LONG BROADCAST_TIMER_PERIOD = to_ms(100ms);
+static constexpr LONG HEARTBEAT_PERIOD = to_ms(100ms);
 
 struct Connection {
     Connection(struct Message_Manager *message_manager, struct Connection_Manager *connection_manager);
@@ -90,11 +103,6 @@ private:
         Request_Missing_Packets_Timer,
     };
 
-    static constexpr LONG HEARTBEAT_PERIOD = to_100ns_intervals(1000ms);
-    static constexpr LONG TIMEOUT_PERIOD = to_100ns_intervals(5s);
-    static constexpr std::chrono::milliseconds REQUEST_MISSING_PACKETS_PERIOD = 50ms;
-    static constexpr LONG REQUEST_MISSING_PACKETS_DUE = to_100ns_intervals(REQUEST_MISSING_PACKETS_PERIOD);
-
     struct Message_Manager *message_manager = nullptr;
     struct Connection_Manager *connection_manager = nullptr;
     std::array<HANDLE, 6> wait_objects;
@@ -124,10 +132,6 @@ struct Connection_Manager {
     void connect(std::string_view port, HANDLE stop_event);
     Connection connection;
 private:
-    // TODO: These should remain in sync with the other repos.
-    static constexpr LONG CONNECTION_COOLDOWN = to_100ns_intervals(1s);
-    static constexpr LONG BROADCAST_TIMER_PERIOD = to_100ns_intervals(100ms);
-    static constexpr LARGE_INTEGER DUE_TIME = { .QuadPart = -1 };
     struct Message_Manager *message_manager = nullptr;
     HANDLE stop_event = NULL; // Not owned.
     HANDLE connection_cooldown_timer = NULL; // When a connection happens, no other connection should happen until this timer has signalled.

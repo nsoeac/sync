@@ -137,18 +137,8 @@ GOT_ADAPTER_ADDRESSES:;
     return result;
 }
 
-void reset_timer(HANDLE timer, LONG due) {
-    LARGE_INTEGER converted_due = { .QuadPart = -due };
-    if (SetWaitableTimer(timer, &converted_due, 0, NULL, NULL, FALSE) == 0) {
-        THROW_WIN32(SetWaitableTimer);
-    }
-}
-
-template <typename T, typename U>
-void reset_periodic_timer(HANDLE timer, LONG due, std::chrono::duration<T, U> period) {
-    LARGE_INTEGER converted_due = { .QuadPart = -due };
-    LONG converted_period = static_cast<LONG>(std::chrono::duration_cast<std::chrono::milliseconds>(period).count());
-    if (SetWaitableTimer(timer, &converted_due, converted_period, NULL, NULL, FALSE) == 0) {
+void set_timer(HANDLE timer, const LARGE_INTEGER &due, LONG period = 0) {
+    if (SetWaitableTimer(timer, &due, period, NULL, NULL, FALSE) == 0) {
         THROW_WIN32(SetWaitableTimer);
     }
 }
@@ -206,8 +196,8 @@ void Connection::on_connected() {
 
     std::println("Connected to {} (MTU: {} bytes)", sockaddr_in_to_string(remote_address), mtu);
 
-    reset_timer(wait_objects[Heartbeat_Timer], HEARTBEAT_PERIOD);
-    reset_periodic_timer(wait_objects[Request_Missing_Packets_Timer], REQUEST_MISSING_PACKETS_DUE, REQUEST_MISSING_PACKETS_PERIOD);
+    set_timer(wait_objects[Heartbeat_Timer], RELATIVE_DUE_NOW, HEARTBEAT_PERIOD);
+    set_timer(wait_objects[Request_Missing_Packets_Timer], REQUEST_MISSING_PACKETS_RELATIVE_DUE);
 
     if (SetEvent(wait_objects[Interrupt_Socket_Event]) == 0) {
         THROW_WIN32(SetEvent);
@@ -287,8 +277,6 @@ void Connection::bind(uint16_t mtu_) {
 }
 
 void Connection::send(std::span<const std::byte> payload) {
-    reset_timer(wait_objects[Heartbeat_Timer], HEARTBEAT_PERIOD);
-
     Send_Resources resources(payload);
     if (WSASend(socket, &resources.wsabuf, 1, &resources.bytes_sent, 0, NULL, NULL) != 0) {
         THROW_WSA(WSASend);
@@ -371,7 +359,7 @@ void Connection::prime_recv(Receive_From_Resources &resources) {
     int receive_result = 0;
     while (true) {
         if ((receive_result = WSARecv(socket, &resources.wsabuf, 1, &resources.bytes_received, &resources.flags, &resources.overlapped, NULL)) == 0) {
-            reset_timer(wait_objects[Peer_Heartbeat_Timer], TIMEOUT_PERIOD);
+            set_timer(wait_objects[Peer_Heartbeat_Timer], TIMEOUT_RELATIVE_DUE);
 
             resources.buffer.resize(resources.bytes_received);
             handle_receive(resources);
@@ -391,7 +379,7 @@ void Connection::prime_recvfrom(Receive_From_Resources &resources) {
     int receive_result = 0;
     while (true) {
         if ((receive_result = WSARecvFrom(socket, &resources.wsabuf, 1, &resources.bytes_received, &resources.flags, reinterpret_cast<sockaddr *>(&resources.from), &resources.from_len, &resources.overlapped, NULL)) == 0) {
-            reset_timer(wait_objects[Peer_Heartbeat_Timer], TIMEOUT_PERIOD);
+            set_timer(wait_objects[Peer_Heartbeat_Timer], TIMEOUT_RELATIVE_DUE);
             resources.buffer.resize(resources.bytes_received);
 
             handle_receive_from(resources);
@@ -424,7 +412,9 @@ void Connection::thread_function() {
         switch (wait_index) {
         case Receive_Event: {
             if (WSAGetOverlappedResult(socket, &resources.overlapped, &resources.bytes_received, FALSE, &resources.flags) == TRUE) {
-                reset_timer(wait_objects[Peer_Heartbeat_Timer], TIMEOUT_PERIOD);
+                if (SetWaitableTimer(wait_objects[Peer_Heartbeat_Timer], &TIMEOUT_RELATIVE_DUE, 0, NULL, NULL, FALSE) == 0) {
+                    THROW_WIN32(SetWaitableTimer);
+                }
                 resources.buffer.resize(resources.bytes_received);
 
                 if (status_ == Status::Listening) {
@@ -469,6 +459,7 @@ void Connection::thread_function() {
             break;
         case Request_Missing_Packets_Timer:
             message_manager->request_missing_packets();
+            set_timer(wait_objects[Request_Missing_Packets_Timer], REQUEST_MISSING_PACKETS_RELATIVE_DUE);
             break;
         default:
             throw std::runtime_error(std::format("Unhandled wait result {}", wait_index));
@@ -591,16 +582,7 @@ bool Connection_Manager::reset_connection_cooldown() {
         }
     }
 
-    FILETIME filetime = {};
-    GetSystemTimeAsFileTime(&filetime);
-    LARGE_INTEGER filetime_large_integer;
-    filetime_large_integer.HighPart = filetime.dwHighDateTime;
-    filetime_large_integer.LowPart = filetime.dwLowDateTime;
-    filetime_large_integer.QuadPart += CONNECTION_COOLDOWN;
-    if (SetWaitableTimer(connection_cooldown_timer, &filetime_large_integer, 0, NULL, NULL, FALSE) == 0) {
-        THROW_WIN32(SetWaitableTimer);
-    }
-
+    set_timer(connection_cooldown_timer, CONNECTION_COOLDOWN_RELATIVE_DUE);
     return true;
 }
 
@@ -635,9 +617,7 @@ Connection_Manager::Connection_Manager(Message_Manager *message_manager) :
                 THROW_WIN32(SetWaitableTimer);
             }
         }
-        if (SetWaitableTimer(broadcast_timer, &DUE_TIME, BROADCAST_TIMER_PERIOD, NULL, NULL, FALSE) == 0) {
-            THROW_WIN32(SetWaitableTimer);
-        }
+        set_timer(broadcast_timer, RELATIVE_DUE_NOW, BROADCAST_TIMER_PERIOD);
     } catch (std::exception e) {
         std::println("Failed to initialise Connection_Manager object");
         cleanup();
