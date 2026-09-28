@@ -1,7 +1,7 @@
 #include "lib/win32.hpp"
 #include "lib/lib.hpp"
 
-std::string get_win32_error_from_code(DWORD error_code) {
+static std::string get_win32_error_from_code(DWORD error_code) {
     LPWSTR buffer = NULL;
     if (FormatMessageW(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_ALLOCATE_BUFFER, NULL, error_code, 0, (LPWSTR)&buffer, 0, nullptr) == 0) {
         std::println("FormatMessageW failed for error {}", error_code);
@@ -14,15 +14,20 @@ std::string get_win32_error_from_code(DWORD error_code) {
     return message;
 }
 
-std::string get_win32_error() {
-    DWORD error_code = GetLastError();
-    return get_win32_error_from_code(error_code);
+[[noreturn]] void throw_win32_code(std::string_view function, DWORD error_code) {
+    std::string error = std::format("{} failed with error {}: {}", function, error_code, get_win32_error_from_code(error_code));
+    std::println("{}", error);
+    throw std::runtime_error(error);
 }
 
-std::string get_wsa_error() {
-    int code = WSAGetLastError();
-    std::string error = get_win32_error_from_code(code);
-    return error;
+[[noreturn]] void throw_win32(std::string_view function) {
+    DWORD error_code = GetLastError();
+    throw_win32_code(function, error_code);
+}
+
+[[noreturn]] void throw_wsa(std::string_view function) {
+    int error_code = WSAGetLastError();
+    throw_win32_code(function, error_code);
 }
 
 void hresult(HRESULT result) {
@@ -60,7 +65,7 @@ HANDLE get_module_handle() {
     HANDLE handle = GetModuleHandleW(NULL);
 
     if (handle == NULL) {
-        THROW_WIN32(GetModuleHandleW);
+        throw_win32("GetModuleHandleW");
     }
 
     return handle;
@@ -69,7 +74,7 @@ HANDLE get_module_handle() {
 std::string get_working_directory() {
     DWORD length = GetCurrentDirectoryW(0, NULL);
     if (length == 0) {
-        std::println("GetCurrentDirectoryW failed: {}", get_win32_error());
+        throw_win32("GetCurrentDirectoryW");
         abort();
     }
 
@@ -116,6 +121,6 @@ void close_handle(HANDLE &handle) {
     if ((handle != NULL) && (CloseHandle(handle) != 0)) {
         handle = NULL;
     } else {
-        THROW_WIN32(CloseHandle);
+        throw_win32("CloseHandle");
     }
 }

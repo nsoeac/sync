@@ -22,7 +22,7 @@ int main(int argc, char *argv[]) {
 
         WSADATA wsa_data = {};
         if (WSAStartup(MAKEWORD(2, 2), &wsa_data) != 0) {
-            THROW_WSA(WSAStartup);
+            throw_wsa("WSAStartup");
         }
     }
 
@@ -31,7 +31,7 @@ int main(int argc, char *argv[]) {
     Application app(config);
 
     if (WSACleanup() == SOCKET_ERROR) {
-        THROW_WSA(WSACleanup);
+        throw_wsa("WSACleanup");
     }
 
     CoUninitialize();

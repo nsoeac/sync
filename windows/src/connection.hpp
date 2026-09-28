@@ -29,7 +29,7 @@ struct Receive_From_Resources {
     WSABUF wsabuf = {};
     OVERLAPPED overlapped = {};
     DWORD flags = 0;
-    DWORD bytes_received = 0;
+    DWORD byte_count = 0;
     std::vector<std::byte> buffer;
     sockaddr_in from = {};
     INT from_len = sizeof(from);
@@ -62,7 +62,7 @@ struct Broadcast {
 
 WSABUF get_wsabuf(std::span<const std::byte> span);
 [[nodiscard]] std::vector<Adapter_Info> get_adapter_infos();
-std::string sockaddr_in_to_string(sockaddr_in &address);
+std::string in_string(sockaddr_in &address);
 
 static constexpr LARGE_INTEGER RELATIVE_DUE_NOW = { .QuadPart = -1 };
 static constexpr LARGE_INTEGER TIMEOUT_RELATIVE_DUE = { .QuadPart = -to_100ns_intervals(1s) };
@@ -116,13 +116,11 @@ private:
     uint16_t mtu = 0;
     std::thread thread;
 
+    void prime(Receive_From_Resources &resources);
+    void handle(Receive_From_Resources &resources);
     void thread_function();
     void on_connected();
-    void prime_recv(Receive_From_Resources &resources);
-    void prime_recvfrom(Receive_From_Resources &resources);
     void send_heartbeat();
-    void handle_receive_from(Receive_From_Resources &resources);
-    void handle_receive(Receive_From_Resources &resources);
 };
 
 struct Connection_Manager {

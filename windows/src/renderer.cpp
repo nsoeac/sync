@@ -144,8 +144,7 @@ void Renderer::start(HWND window_handle, Decoder *decoder, Window *window) {
         fence_value = 1;
 
         if ((fence_event = CreateEventW(nullptr, FALSE, FALSE, nullptr)) == NULL) {
-            std::println("CreateEventW failed: {}", get_win32_error());
-            abort();
+            throw_win32("CreateEventW");
         }
     }
 

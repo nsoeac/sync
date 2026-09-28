@@ -83,7 +83,7 @@ Application::Application(Config &config) :
     message_manager(this, &connection_manager.connection) {
     shutdown_event = CreateEventW(NULL, TRUE, FALSE, NULL);
     if (shutdown_event == NULL) {
-        THROW_WIN32(CreateEventW);
+        throw_win32("CreateEventW");
     }
 
     window.init(shutdown_event);
@@ -96,7 +96,7 @@ Application::Application(Config &config) :
     }
 
     if (PostMessageW(window.handle, WM_CLOSE, 0, 0) == 0) {
-        THROW_WIN32(PostMessageW);
+        throw_win32("PostMessageW");
     }
 
     if (renderer.thread.joinable()) {
