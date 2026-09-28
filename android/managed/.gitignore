@@ -4,3 +4,4 @@
 !/app/src/main/java/sync/sync/*.kt
 !/app/src/main/AndroidManifest.xml
 !/app/src/main/assets/config.txt.example
+!/build.gradle.kts
