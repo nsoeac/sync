@@ -1,4 +1,8 @@
-cmake_minimum_required(VERSION 3.10)
+cmake_minimum_required(VERSION 3.13)
+
+set(CMAKE_TOOLCHAIN_FILE "$ENV{NDK}/build/cmake/android.toolchain.cmake" CACHE FILEPATH "Android toolchain file")
+set(ANDROID_ABI "arm64-v8a" CACHE STRING "Android ABI")
+set(ANDROID_PLATFORM "android-37" CACHE STRING "Android platform")
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -22,8 +26,4 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
 )
 
 target_compile_options(${CMAKE_PROJECT_NAME} PRIVATE -Wall -Wextra -Wno-missing-designated-field-initializers)
-
-find_library(LOG_LIB log)
-find_library(MEDIANDK_LIB mediandk)
-find_library(ANDROID_LIB android)
-target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE ${ANDROID_LIB} ${LOG_LIB} ${MEDIANDK_LIB})
+target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE android log mediandk)
