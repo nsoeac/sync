@@ -18,7 +18,6 @@ struct Video_Frame {
     Video_Frame(uint64_t frame_index, int64_t timestamp, const std::vector<std::byte> &payload);
     Video_Frame() = default;
     operator bool() const;
-    void reset();
 };
 
 template <>
