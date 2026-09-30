@@ -138,6 +138,7 @@ void Application::thread_function() {
             case Call_On_Disconnected: {
                 print_debug("JVM thread calling onDisconnected");
                 env->CallVoidMethod(sync_application, on_disconnected);
+                print_debug("onDisconnected completed");
                 break;
             }
             default:

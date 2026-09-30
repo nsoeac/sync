@@ -10,7 +10,10 @@ import android.os.HandlerThread
 import android.util.Log
 import android.view.Surface
 import androidx.lifecycle.ViewModel
+import kotlinx.coroutines.android.HandlerDispatcher
+import kotlinx.coroutines.android.asCoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 
 class MediaProjectionCallback : MediaProjection.Callback()
 class VirtualDisplayCallback : VirtualDisplay.Callback()
@@ -29,9 +32,10 @@ class SyncViewModel(
     val handlerThread = HandlerThread("ViewModelHandler")
     lateinit var config: EncoderConfig
     lateinit var encoder: MediaCodec
-    var surface: Surface? = null
     lateinit var projection: MediaProjection
     lateinit var encodingThread: EncodingThread
+    private var surface: Surface? = null
+    private var virtualDisplay: VirtualDisplay? = null
 
     init {
         handlerThread.start()
@@ -61,7 +65,7 @@ class SyncViewModel(
         encodingThread = EncodingThread(encoder, videoHandler)
         encoder.start()
         projection.registerCallback(MediaProjectionCallback(), null)
-        projection.createVirtualDisplay("Screen", config.width, config.height, config.dpi, 0, surface, VirtualDisplayCallback(), null)
+        virtualDisplay = projection.createVirtualDisplay("Screen", config.width, config.height, config.dpi, 0, surface, VirtualDisplayCallback(), null)?: throw Exception("Failed to create virtual display")
         Log.w(TAG, "Recording started")
         encodingThread.start()
         Log.w(TAG, "Encoding thread started")
@@ -90,40 +94,57 @@ class SyncViewModel(
             return
         }
 
-        Log.i(TAG, "\tDestroying surface")
+        isRecording.value = false
 
+        Log.i(TAG, "\tReleasing virtual display")
+
+        virtualDisplay!!.release()
+        virtualDisplay = null
+
+        Log.i(TAG, "\tStopping and releasing MediaCodec")
+
+        encoder.stop()
+        encoder.release()
+
+        Log.i(TAG, "\tJoining EncodingThread")
+
+        encodingThread.join()
+
+        Log.i(TAG, "\tReleasing surface")
+
+        surface!!.release()
         surface = null
+
+        Log.i(TAG, "\tStopping projection")
+
+        projection.stop()
+
+        Log.i(TAG, "\tRecording stopped")
     }
 
     fun onNetworkDisconnected() {
         Log.v(TAG, "Handling onNetworkDisconnected")
 
-        val handler = Handler(handlerThread.looper)
-        handler.post {
-            networkConnected.value = false
+        networkConnected.value = false
 
-            stopRecording()
-        }
+        stopRecording()
     }
 
     fun onNetworkConnected() {
         Log.v(TAG, "Handling onNetworkConnected")
 
-        val handler = Handler(handlerThread.looper)
-        handler.post {
-            networkConnected.value = true
+        networkConnected.value = true
 
-            if (isRecording.value) {
-                Log.i(TAG, "Already recording when network connected")
-                return@post
-            }
-
-            if (!serviceConnection.connected.value) {
-                Log.i(TAG, "Service not connected when network connected")
-                return@post
-            }
-
-            startRecording(getEncoderConfig())
+        if (isRecording.value) {
+            Log.i(TAG, "Already recording when network connected")
+            return
         }
+
+        if (!serviceConnection.connected.value) {
+            Log.i(TAG, "Service not connected when network connected")
+            return
+        }
+
+        startRecording(getEncoderConfig())
     }
 }
