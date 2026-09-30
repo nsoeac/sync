@@ -32,14 +32,26 @@ Video_Frame::Video_Frame(uint64_t frame_index, int64_t timestamp, const std::vec
     std::memcpy(message_buffer.data(), &header, sizeof(Frame_Header));
     std::ranges::copy(payload, message_buffer.begin() + sizeof(Frame_Header));
 }
+
 Video_Frame::operator bool() const {
     return !message_buffer.empty();
+}
+
+void Video_Frame::reset() {
+    message_buffer.clear();
 }
 
 uint64_t Frame_Manager::get_next_frame_index() {
     uint64_t frame_index = next_frame_index;
     next_frame_index++;
     return frame_index;
+}
+
+void Frame_Manager::reset() {
+    next_frame_index = 0;
+    last_config_frame_buffer.clear();
+    last_video_frame_buffer.clear();
+    init_frame.reset();
 }
 
 Frame_Manager::Frame_Manager(Application *application) : application(application) {

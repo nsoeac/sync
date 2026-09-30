@@ -24,7 +24,7 @@ Application_Parameters::Application_Parameters(int width, int height, int dpi) :
 Application::Application(JNIEnv *env, jobject sync_application_, jobject application_, Application_Parameters parameters_) :
     parameters(parameters_),
     connection_manager(&message_manager),
-    frame_manager(this), 
+    frame_manager(this),
     message_manager(this, &connection_manager.connection) {
     java_vm = get_java_vm(env);
     sync_application = env->NewGlobalRef(sync_application_);
@@ -37,7 +37,7 @@ Application::~Application() {
     print_debug("Deleting global references");
 
     JNIEnv *env = nullptr;
-    java_vm->GetEnv((void **) &env, JNI_VERSION_1_6);
+    java_vm->GetEnv((void **)&env, JNI_VERSION_1_6);
     env->DeleteGlobalRef(sync_application);
     env->DeleteGlobalRef(application);
     env->DeleteGlobalRef(asset_manager);
@@ -114,6 +114,10 @@ void Application::thread_function() {
 
     std::unique_lock lock(jvm_thread_mutex);
 
+    jclass sync_application_class = env->GetObjectClass(sync_application);
+    jmethodID on_connected = env->GetMethodID(sync_application_class, "onConnected", "()V");
+    jmethodID on_disconnected = env->GetMethodID(sync_application_class, "onDisconnected", "()V");
+
     while (true) {
         print_debug("JVM thread waiting");
 
@@ -123,14 +127,17 @@ void Application::thread_function() {
 
         print_debug("JVM thread woke up");
 
-        for (Jvm_Thread_Waitable waitable: jvm_thread_waitables) {
+        for (Jvm_Thread_Waitable waitable : jvm_thread_waitables) {
             using enum Jvm_Thread_Message;
             switch (waitable.message) {
             case Call_On_Connected: {
-                print_debug("JVM thread calling void method");
-                jclass sync_application_class = env->GetObjectClass(sync_application);
-                jmethodID on_connected = env->GetMethodID(sync_application_class, "onConnected", "()V");
+                print_debug("JVM thread calling onConnected");
                 env->CallVoidMethod(sync_application, on_connected);
+                break;
+            }
+            case Call_On_Disconnected: {
+                print_debug("JVM thread calling onDisconnected");
+                env->CallVoidMethod(sync_application, on_disconnected);
                 break;
             }
             default:
@@ -178,13 +185,18 @@ void Application::receive(std::span<const std::byte> buffer) {
     // TODO.
 }
 
-void Application::on_connect() {
+void Application::on_connected() {
+    frame_manager.reset();
     post_and_await(Jvm_Thread_Message::Call_On_Connected);
     if (frame_manager.has_config_and_video_frame()) {
         frame_manager.send_initial_frames();
     } else {
         print_warn("Application::on_connect: Called but no config or video frames; these should be sent when they arrive");
     }
+}
+
+void Application::on_disconnected() {
+    post_and_await(Jvm_Thread_Message::Call_On_Disconnected);
 }
 
 void Application::on_initial_video_frames() {
@@ -209,14 +221,14 @@ void Application::post_and_await(Jvm_Thread_Message message) {
 }
 
 extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_handleConfigFrame(JNIEnv *env, jobject sync_application, jobject byte_buffer, jint offset, jint size) {
-    std::byte *buffer = (std::byte *) env->GetDirectBufferAddress(byte_buffer);
+    std::byte *buffer = (std::byte *)env->GetDirectBufferAddress(byte_buffer);
     Application *sync = get_native_application(env, sync_application);
     std::vector<std::byte> bytes = { buffer + offset, buffer + offset + size };
     sync->frame_manager.handle_config_frame(std::move(bytes));
 }
 
 extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_handleVideoFrame(JNIEnv *env, jobject sync_application, jobject byte_buffer, jint offset, jint size) {
-    std::byte *buffer = (std::byte *) env->GetDirectBufferAddress(byte_buffer);
+    std::byte *buffer = (std::byte *)env->GetDirectBufferAddress(byte_buffer);
     Application *sync = get_native_application(env, sync_application);
     std::vector<std::byte> bytes = { buffer + offset, buffer + offset + size };
     sync->frame_manager.handle_video_frame(std::move(bytes));

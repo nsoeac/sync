@@ -18,6 +18,7 @@ struct Video_Frame {
     Video_Frame(uint64_t frame_index, int64_t timestamp, const std::vector<std::byte> &payload);
     Video_Frame() = default;
     operator bool() const;
+    void reset();
 };
 
 template <>
@@ -35,17 +36,17 @@ struct std::formatter<Video_Frame> {
 struct Frame_Manager {
     struct Application *application = nullptr;
     uint64_t next_frame_index = 0;
-
-    std::mutex frame_mutex;
-    std::vector<std::byte> last_config_frame_buffer;
-    std::vector<std::byte> last_video_frame_buffer;
-    Video_Frame init_frame;
-
-    uint64_t get_next_frame_index();
     Frame_Manager(struct Application *application);
-    Video_Frame create_video_frame(const std::vector <std::byte> &payload);
     bool has_config_and_video_frame() const;
     void send_initial_frames();
     void handle_config_frame(std::vector<std::byte> &&buffer);
     void handle_video_frame(std::vector<std::byte> &&buffer);
+    void reset();
+private:
+    Video_Frame create_video_frame(const std::vector<std::byte> &payload);
+    uint64_t get_next_frame_index();
+    std::mutex frame_mutex;
+    std::vector<std::byte> last_config_frame_buffer;
+    std::vector<std::byte> last_video_frame_buffer;
+    Video_Frame init_frame;
 };

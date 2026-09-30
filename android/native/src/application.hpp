@@ -19,6 +19,7 @@ struct Application_Parameters {
 
 enum class Jvm_Thread_Message {
     Call_On_Connected,
+    Call_On_Disconnected,
 };
 
 struct Jvm_Thread_Waitable {
@@ -63,6 +64,7 @@ struct Application {
     // Packet_Handling::Message_Manager interface.
     Message_Manager message_manager;
     void receive(std::span<const std::byte> buffer);
-    void on_connect();
+    void on_connected();
+    void on_disconnected();
     void on_initial_video_frames();
 };
