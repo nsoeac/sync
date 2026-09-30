@@ -47,9 +47,9 @@ void Double_Buffer::wait_for_producer_buffer() {
     }
 }
 
-void Renderer::start(HWND window_handle, Decoder *decoder, Window *window) {
-    decoder_ = decoder;
-    window_ = window;
+void Renderer::start(HWND window_handle, Decoder *decoder_, Window *window_) {
+    decoder = decoder_;
+    window = window_;
 
     std::println("Initialising factory and adapter");
 
@@ -468,12 +468,12 @@ void Renderer::wait_for_previous_frame() {
 
 void Renderer::update() {
     {
-        std::scoped_lock lock(window_->dimensions_mutex);
-        bool dimensions_changed = (window_->width != width) || (window_->height != height);
-        bool dimensions_valid = (window_->width > 0) && (window_->height > 0);
+        std::scoped_lock lock(window->dimensions_mutex);
+        bool dimensions_changed = (window->width != width) || (window->height != height);
+        bool dimensions_valid = (window->width > 0) && (window->height > 0);
         if (dimensions_changed && dimensions_valid) {
-            width = window_->width;
-            height = window_->height;
+            width = window->width;
+            height = window->height;
             viewport = CD3DX12_VIEWPORT(0.0f, 0.0f, (float)width, (float)height);
             scissor = { 0, 0, (long)width, (long)height };
 
@@ -522,7 +522,7 @@ void Renderer::update() {
 }
 
 void Renderer::render_loop() {
-    while (!window_->started_shutting_down) {
+    while (!window->shutting_down) {
         update();
         render();
     }

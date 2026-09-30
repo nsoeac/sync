@@ -6,7 +6,7 @@ struct Window {
     void init(HANDLE shutdown_event);
     void finish_shutting_down();
 
-    HANDLE shutdown_event_;
+    HANDLE shutdown_event;
     std::mutex dimensions_mutex;
     std::condition_variable dimensions_condition_variable;
     unsigned width;
@@ -26,7 +26,7 @@ struct Window {
 
     std::mutex shutting_down_mutex;
     std::condition_variable shutting_down_condition_variable;
-    bool started_shutting_down = false;
+    bool shutting_down = false;
     bool can_finish_shutting_down = false;
     void shutdown();
 private:

@@ -88,7 +88,18 @@ Application::Application(Config &config) :
 
     window.init(shutdown_event);
     renderer.start(window.handle, &decoder, &window);
-    connection_manager.connect(config.port, shutdown_event);
+
+    {
+        Connection_Manager_Thread_Resources resources;
+        resources.stop_event = shutdown_event;
+        resources.connection_manager = &connection_manager;
+        resources.port = config.port;
+        if (connection_manager_thread = CreateThread(NULL, 0, &Connection_Manager::thread_entry, &resources, 0, NULL); connection_manager_thread == NULL) {
+            throw_win32("CreateThread");
+        }
+
+        hresult(SetThreadDescription(connection_manager_thread, L"Sync Connection Manager Thread"));
+    }
 
     DWORD wait_result = WaitForSingleObject(shutdown_event, INFINITE);
     if (wait_result != WAIT_OBJECT_0) {

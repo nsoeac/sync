@@ -125,12 +125,18 @@ private:
     void send_heartbeat();
 };
 
+struct Connection_Manager_Thread_Resources {
+    struct Connection_Manager *connection_manager = nullptr;
+    std::string_view port;
+    HANDLE stop_event = NULL;
+};
+
 struct Connection_Manager {
     friend struct Connection;
     Connection_Manager(struct Message_Manager *message_manager);
     ~Connection_Manager();
-    void connect(std::string_view port, HANDLE stop_event);
     Connection connection;
+    static DWORD thread_entry(LPVOID thread_parameter);
 private:
     struct Message_Manager *message_manager = nullptr;
     HANDLE stop_event = NULL; // Not owned.
@@ -140,10 +146,10 @@ private:
     SOCKET socket = INVALID_SOCKET;
     Adapter_Info adapter_info;
     uint16_t port = UINT16_MAX;
-    std::thread thread;
 
+    void connect(std::string_view port, HANDLE stop_event);
     bool reset_connection_cooldown(); // Returns `true` if a previous cooldown wasn't active.
-    void thread_function();
+    void loop();
     void handle_receive(Receive_From_Resources &resources);
     void cleanup();
     void send(std::span<const std::byte> packet_buffer);

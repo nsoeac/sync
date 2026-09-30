@@ -36,8 +36,8 @@ private:
 };
 
 struct Renderer {
-    Decoder *decoder_ = nullptr;
-    struct Window *window_ = nullptr;
+    Decoder *decoder = nullptr;
+    struct Window *window = nullptr;
 
     static constexpr unsigned frame_count = 2;
     static constexpr uint32_t NUM_THREADS_X = 8;

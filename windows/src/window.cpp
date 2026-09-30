@@ -8,8 +8,8 @@ Window::Window(unsigned width, unsigned height, std::string class_name, std::str
     class_name(convert(class_name)),
     window_name(convert(window_name)) {}
 
-void Window::init(HANDLE shutdown_event) {
-    shutdown_event_ = shutdown_event;
+void Window::init(HANDLE shutdown_event_) {
+    shutdown_event = shutdown_event_;
 
     std::unique_lock lock(initialised_mutex);
 
@@ -86,9 +86,9 @@ LRESULT Window::window_procedure(HWND handle, UINT message, WPARAM w_param, LPAR
 }
 
 void Window::shutdown() {
-    started_shutting_down = true;
+    shutting_down = true;
 
-    if (SetEvent(shutdown_event_) == 0) {
+    if (SetEvent(shutdown_event) == 0) {
         throw_win32("SetEvent");
     }
 

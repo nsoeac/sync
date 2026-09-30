@@ -564,7 +564,7 @@ void Connection_Manager::handle_receive(Receive_From_Resources &resources) {
     resources.reset();
 }
 
-void Connection_Manager::thread_function() {
+void Connection_Manager::loop() {
     Receive_From_Resources resources(adapter_info.mtu, received_event);
 
     auto prime_receive = [this](Receive_From_Resources &resources) {
@@ -688,10 +688,6 @@ Connection_Manager::~Connection_Manager() {
 }
 
 void Connection_Manager::cleanup() {
-    if (thread.joinable()) {
-        thread.join();
-    }
-
     close_handle(connection_cooldown_timer);
     close_handle(broadcast_timer);
     close_handle(received_event);
@@ -726,7 +722,13 @@ void Connection_Manager::connect(std::string_view port_, HANDLE stop_event_) {
 
     connection.bind(static_cast<uint16_t>(adapter_info.mtu));
 
-    thread = std::thread(&Connection_Manager::thread_function, this);
+    loop();
+}
+
+DWORD Connection_Manager::thread_entry(LPVOID thread_parameter) {
+    Connection_Manager_Thread_Resources &resources = *reinterpret_cast<Connection_Manager_Thread_Resources *>(thread_parameter);
+    resources.connection_manager->connect(resources.port, resources.stop_event);
+    return 0;
 }
 
 void Connection_Manager::send(std::span<const std::byte> packet_buffer) {
