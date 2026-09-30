@@ -691,10 +691,12 @@ Connection_Manager::~Connection_Manager() {
 }
 
 void Connection_Manager::cleanup() {
-    if (WaitForSingleObject(connection_thread, INFINITE) != WAIT_OBJECT_0) {
-        throw_win32("WaitForSingleObject");
+    if (connection_thread != NULL) {
+        if (WaitForSingleObject(connection_thread, INFINITE) != WAIT_OBJECT_0) {
+            throw_win32("WaitForSingleObject");
+        }
+        close_handle(connection_thread);
     }
-    connection_thread = NULL;
 
     close_handle(connection_cooldown_timer);
     close_handle(broadcast_timer);

@@ -110,7 +110,7 @@ Application::Application(Config &config) :
     if (!succeeded) {
         throw_win32("WaitForMultipleObjects");
     }
-    connection_manager_thread = NULL;
+    close_handle(connection_manager_thread);
 
     std::println("Finished waiting for shutdown and connection manager thread exit");
 
