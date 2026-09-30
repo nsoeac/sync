@@ -401,7 +401,7 @@ void Connection::handle(Receive_From_Resources &resources) {
         Broadcast broadcast;
         reader.get(&broadcast, sizeof(broadcast));
 
-        remote_address = resources.from; // The packet will be from 'socket 2' so it will already have the portl.
+        remote_address = resources.from; // The packet will be from 'socket 2' so it will already have the port.
 
         if (WSAConnect(socket, reinterpret_cast<sockaddr *>(&remote_address), sizeof(remote_address), NULL, NULL, NULL, NULL) == SOCKET_ERROR) {
             throw_wsa("WSAConnect");
@@ -505,7 +505,13 @@ void Connection::loop() {
         }
         case Peer_Heartbeat_Timer:
             std::println("Peer timed out");
+
+            if (CancelIo(reinterpret_cast<HANDLE>(socket)) == 0) {
+                throw_win32("CancelIo");
+            }
+
             disconnect();
+            prime(resources);
             break;
         case Request_Missing_Packets_Timer:
             message_manager->request_missing_packets();
