@@ -104,10 +104,14 @@ Application::Application(Config &config) :
         resources.cv.wait(lock, [&resources]() { return resources.resources_used; });
     }
 
-    DWORD wait_result = WaitForSingleObject(shutdown_event, INFINITE);
-    if (wait_result != WAIT_OBJECT_0) {
-        throw std::runtime_error(std::format("Application::Application: Invalid wait result {}", wait_result));
+    std::vector<HANDLE> wait_objects{ shutdown_event, connection_manager_thread };
+    DWORD result = WaitForMultipleObjects(static_cast<DWORD>(wait_objects.size()), wait_objects.data(), TRUE, INFINITE);
+    bool succeeded = (result >= WAIT_OBJECT_0) && (result < (WAIT_OBJECT_0 + static_cast<DWORD>(wait_objects.size())));
+    if (!succeeded) {
+        throw_win32("WaitForMultipleObjects");
     }
+
+    std::println("Finished waiting for shutdown and connection manager thread exit");
 
     // TODO: Is this needed?
 

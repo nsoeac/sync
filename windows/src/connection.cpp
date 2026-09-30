@@ -232,10 +232,12 @@ void Connection::cleanup() {
     close_handle(wait_objects[Peer_Heartbeat_Timer]);
     close_handle(wait_objects[Request_Missing_Packets_Timer]);
 
-    if ((socket != INVALID_SOCKET) && (closesocket(socket) == 0)) {
-        socket = INVALID_SOCKET;
-    } else {
-        throw_wsa("closesocket");
+    if (socket != INVALID_SOCKET) {
+        if (closesocket(socket) == 0) {
+            socket = INVALID_SOCKET;
+        } else {
+            throw_wsa("closesocket");
+        }
     }
 }
 
@@ -339,6 +341,8 @@ DWORD Connection::thread_entry(LPVOID thread_parameter) {
     resources.cv.notify_all();
 
     resources.connection->bind();
+
+    resources.connection->cleanup();
     return 0;
 }
 
@@ -751,6 +755,7 @@ DWORD Connection_Manager::thread_entry(LPVOID thread_parameter) {
 
     resources.connection_manager->connect();
 
+    resources.connection_manager->cleanup();
     return 0;
 }
 

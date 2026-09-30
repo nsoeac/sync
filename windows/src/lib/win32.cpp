@@ -117,9 +117,11 @@ Microsoft::WRL::ComPtr<ID3DBlob> load_shader(std::string_view filepath) {
 }
 
 void close_handle(HANDLE &handle) {
-    if ((handle != NULL) && (CloseHandle(handle) != 0)) {
-        handle = NULL;
-    } else {
-        throw_win32("CloseHandle");
+    if (handle != NULL) {
+        if (CloseHandle(handle) != 0) {
+            handle = NULL;
+        } else {
+            throw_win32("CloseHandle");
+        }
     }
 }
