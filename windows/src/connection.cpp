@@ -591,8 +591,13 @@ void Connection_Manager::loop() {
         case Receive_Event: {
             std::println("Received on broadcast socket");
             if (WSAGetOverlappedResult(socket, &resources.overlapped, &resources.byte_count, FALSE, &resources.flags) == TRUE) {
-                handle_receive(resources);
-                prime_receive(resources);
+                if (reset_connection_cooldown()) {
+                    // The cooldown timer is set so we can connect.
+                    handle_receive(resources);
+                    prime_receive(resources);
+                } else {
+                    std::println("Can't connect as connection cooldown timer is active");
+                }
                 continue;
             } else {
                 throw_wsa("WSAGetOverlappedResult");
@@ -624,11 +629,6 @@ void Connection_Manager::loop() {
             send(buffer);
             break;
         }
-        case Connection_Cooldown_Timer: {
-            std::println("UNIMPLEMENTED CONNECTION COOLDOWN TRIGGERED");
-            set_timer(wait_objects[Connection_Cooldown_Timer], TIMEOUT_RELATIVE_DUE);
-            break;
-        }
         default:
             throw std::runtime_error("Unexpected wait result");
         }
@@ -637,7 +637,7 @@ STOP:;
 }
 
 bool Connection_Manager::reset_connection_cooldown() {
-    DWORD wait_result = WaitForSingleObject(wait_objects[Connection_Cooldown_Timer], 0);
+    DWORD wait_result = WaitForSingleObject(connection_cooldown_timer, 0);
     if (wait_result != WAIT_OBJECT_0) {
         if (wait_result == WAIT_TIMEOUT) {
             return false;
@@ -646,7 +646,7 @@ bool Connection_Manager::reset_connection_cooldown() {
         }
     }
 
-    set_timer(wait_objects[Connection_Cooldown_Timer], TIMEOUT_RELATIVE_DUE);
+    set_timer(connection_cooldown_timer, TIMEOUT_RELATIVE_DUE);
     return true;
 }
 
@@ -666,13 +666,14 @@ Connection_Manager::Connection_Manager(Message_Manager *message_manager) :
         if (wait_objects[Receive_Event] = CreateEventW(NULL, TRUE, FALSE, NULL); wait_objects[Receive_Event] == NULL) {
             throw_win32("CreateEventW");
         }
-        if (wait_objects[Connection_Cooldown_Timer] = CreateWaitableTimerW(NULL, TRUE, NULL); wait_objects[Connection_Cooldown_Timer] == NULL) {
+        if (connection_cooldown_timer = CreateWaitableTimerW(NULL, TRUE, NULL); connection_cooldown_timer == NULL) {
             throw_win32("CreateWaitableTimerW");
         }
         if (wait_objects[Broadcast_Timer] = CreateWaitableTimerW(NULL, FALSE, NULL); wait_objects[Broadcast_Timer] == NULL) {
             throw_win32("CreateWaitableTimerW");
         }
 
+        set_timer(connection_cooldown_timer, RELATIVE_DUE_NOW); // Set the cooldown timer immediately so that we can accept connections.
         set_timer(wait_objects[Broadcast_Timer], RELATIVE_DUE_NOW, BROADCAST_TIMER_PERIOD);
     } catch (std::exception e) {
         std::println("Failed to initialise Connection_Manager object");
@@ -693,7 +694,7 @@ void Connection_Manager::cleanup() {
         close_handle(connection_thread);
     }
 
-    close_handle(wait_objects[Connection_Cooldown_Timer]);
+    close_handle(connection_cooldown_timer);
     close_handle(wait_objects[Broadcast_Timer]);
     close_handle(wait_objects[Receive_Event]);
 

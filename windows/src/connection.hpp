@@ -153,11 +153,11 @@ private:
         Receive_Event,
         Stop_Event, // Not owned by this object.
         Broadcast_Timer,
-        Connection_Cooldown_Timer,
     };
 
     struct Message_Manager *message_manager = nullptr;
-    std::array<HANDLE, 4> wait_objects;
+    std::array<HANDLE, 3> wait_objects;
+    HANDLE connection_cooldown_timer = NULL;
 
     HANDLE connection_thread = NULL;
     SOCKET socket = INVALID_SOCKET;
