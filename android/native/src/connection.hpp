@@ -20,12 +20,14 @@ static constexpr addrinfo HINTS = { .ai_family = AF_INET, .ai_socktype = SOCK_DG
 
 struct Receive_From_Resources {
     sockaddr_in address = {};
+    int bytes_received = -1;
     socklen_t address_length = sizeof(address);
     std::vector<std::byte> buffer;
 
     Receive_From_Resources(size_t size) : buffer(size), size(size) {}
 
     void reset() {
+        bytes_received = -1;
         address = {};
         address_length = sizeof(address);
         buffer.clear();
@@ -46,7 +48,7 @@ static constexpr auto TIME_BETWEEN_HEARTBEATS = 50ms;
 static constexpr auto TIMEOUT_DURATION = 1s;
 
 struct Connection {
-    Connection(struct Message_Manager* message_manager, struct Connection_Manager* connection_manager);
+    Connection(struct Message_Manager *message_manager, struct Connection_Manager *connection_manager);
     ~Connection();
 
     sockaddr_in address = {};
@@ -69,15 +71,14 @@ struct Connection {
 private:
     void thread_function();
     void cleanup();
-    void do_recv(Receive_From_Resources& resources);
-    void do_recvfrom(Receive_From_Resources& resources);
-    void receive(std::vector<std::byte>& buffer);
+    void prime(Receive_From_Resources &resources);
+    void handle(Receive_From_Resources &resources);
 
     std::mutex send_mutex;
     std::thread thread;
 
-    struct Message_Manager* message_manager = nullptr;
-    struct Connection_Manager* connection_manager = nullptr;
+    struct Message_Manager *message_manager = nullptr;
+    struct Connection_Manager *connection_manager = nullptr;
     uint16_t mtu = 0;
     sockaddr_in peer_address = {};
 
@@ -108,7 +109,7 @@ struct Connection_Manager {
 private:
     bool reset_connection_cooldown(); // Returns `false` if the previous cooldown hadn't expired.
     void thread_function();
-    void receive(Receive_From_Resources& resources);
+    void receive(Receive_From_Resources &resources);
     void connect_socket();
     void cleanup();
     struct Message_Manager *message_manager = nullptr;

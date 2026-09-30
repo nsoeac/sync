@@ -50,7 +50,7 @@ std::string sockaddr_in_to_string(const sockaddr_in &address) {
     return string;
 }
 
-template<typename T, typename U>
+template <typename T, typename U>
 void set_timerfd(int timerfd, std::chrono::duration<T, U> period) {
     itimerspec timer_spec = {};
     timer_spec.it_value = get_timespec(period);
@@ -208,97 +208,118 @@ void Connection::connect(sockaddr_in peer_address_, uint16_t mtu_) {
     message_manager->on_connect(mtu);
 }
 
-void Connection::do_recvfrom(Receive_From_Resources &resources) {
-    int result = 0;
+void Connection::prime(Receive_From_Resources &resources) {
+    using enum Status;
+
     while (true) {
-        result = recvfrom(socket, resources.buffer.data(), resources.buffer.size(), 0, reinterpret_cast<sockaddr *>(&resources.address), &resources.address_length);
-        if (result >= 0) {
-            print_debug(std::format("recvfrom received {} bytes", result));
-            resources.buffer.resize(result);
-
-            if (resources.buffer.size() != sizeof(Broadcast)) {
-                throw std::runtime_error(std::format("Connection::receive: Received {} bytes while unconnected (expected {})", resources.buffer.size(), sizeof(Broadcast)));
-            }
-
-            Reader reader(resources.buffer);
-            Broadcast broadcast;
-            reader.get(&broadcast, sizeof(broadcast));
-
-            sockaddr_in new_peer_address = resources.address;
-            new_peer_address.sin_port = htons(broadcast.port);
-
-            if (!connection_manager->reset_connection_cooldown()) {
-                print_warn(std::format("Not connecting to {} because the connection cooldown has not expired", sockaddr_in_to_string(new_peer_address)));
-                goto FINISH;
-            }
-
-            peer_address = new_peer_address;
-            mtu = broadcast.mtu;
-
-            if (::connect(socket, reinterpret_cast<sockaddr *>(&peer_address), sizeof(peer_address)) == -1) {
-                throw_linux("connect");
-            }
-
-            status = Status::Connected;
-
-            set_timerfd(heartbeat_timerfd, TIME_BETWEEN_HEARTBEATS);
-            set_timerfd(peer_heartbeat_timerfd, TIMEOUT_DURATION);
-
-            print_debug(std::format("Passively connected to peer {}", sockaddr_in_to_string(new_peer_address)));
-
-            message_manager->on_connect(mtu);
-
-        FINISH:;
-            resources.reset();
-        } else {
-            if (errno == EWOULDBLOCK) {
-                print_debug("recvfrom is pending");
-                break;
+        switch (status) {
+        case Connected: {
+            print_verbose("Connected, so priming recv");
+            resources.bytes_received = recv(socket, resources.buffer.data(), resources.buffer.size(), 0);
+            if (resources.bytes_received >= 0) {
+                print_verbose("Resetting peer heartbeat timer");
+                set_timerfd(peer_heartbeat_timerfd, TIMEOUT_DURATION);
+                handle(resources);
+            } else if (resources.bytes_received == -1) {
+                if (errno == EWOULDBLOCK) {
+                    print_verbose("recv is pending");
+                    return;
+                } else {
+                    throw_linux("recv");
+                }
             } else {
-                throw_linux("recvfrom");
+                throw std::runtime_error("Invalid recv return value");
             }
+            break;
+        }
+        case Listening: {
+            print_verbose("Listening, so priming recvfrom");
+            resources.bytes_received = recvfrom(socket, resources.buffer.data(), resources.buffer.size(), 0, reinterpret_cast<sockaddr *>(&resources.address), &resources.address_length);
+            if (resources.bytes_received >= 0) {
+                handle(resources);
+            } else if (resources.bytes_received == -1) {
+                if (errno == EWOULDBLOCK) {
+                    print_verbose("recvfrom is pending");
+                    return;
+                } else {
+                    throw_linux("recvfrom");
+                }
+            } else {
+                throw std::runtime_error("Invalid recvfrom return value");
+            }
+            break;
+        }
+        default:
+            throw std::runtime_error("Invalid status for receiving");
         }
     }
 }
 
-void Connection::do_recv(Receive_From_Resources &resources) {
-    int result = 0;
-    while (true) {
-        result = recv(socket, resources.buffer.data(), resources.buffer.size(), 0);
-        if (result >= 0) {
-            set_timerfd(peer_heartbeat_timerfd, TIMEOUT_DURATION);
-            resources.buffer.resize(result);
-            if (result == sizeof(uint64_t)) {
-                if (!std::ranges::all_of(resources.buffer, [](std::byte value) { return value == std::byte(-1); })) {
-                    throw std::runtime_error("If a packet is 8 bytes expect it to be a heartbeat");
-                }
-            } else {
-                print_debug(std::format("recv received {} bytes", result));
-                message_manager->receive(resources.buffer);
+void Connection::handle(Receive_From_Resources &resources) {
+    using enum Status;
+
+    resources.buffer.resize(resources.bytes_received);
+
+    switch (status) {
+    case Connected: {
+        if (resources.bytes_received == sizeof(uint64_t)) {
+            if (!std::ranges::all_of(resources.buffer, [](std::byte value) { return value == std::byte(-1); })) {
+                throw std::runtime_error("If a packet is 8 bytes expect it to be a heartbeat");
             }
-            resources.buffer.clear();
-            resources.buffer.resize(mtu);
-        } else if (result == -1) {
-            if (errno == EWOULDBLOCK) {
-                break;
-            } else {
-                throw_linux("recv");
-            }
+        } else {
+            print_debug(std::format("recv received {} bytes", resources.bytes_received));
+            message_manager->receive(resources.buffer);
         }
+        break;
     }
+    case Listening: {
+        print_verbose(std::format("Handling {} bytes while listening", resources.bytes_received));
+
+        if (resources.buffer.size() != sizeof(Broadcast)) {
+            throw std::runtime_error(std::format("Connection::receive: Received {} bytes while unconnected (expected {})", resources.buffer.size(), sizeof(Broadcast)));
+        }
+
+        Reader reader(resources.buffer);
+        Broadcast broadcast;
+        reader.get(&broadcast, sizeof(broadcast));
+
+        sockaddr_in new_peer_address = resources.address;
+        new_peer_address.sin_port = htons(broadcast.port);
+
+        if (!connection_manager->reset_connection_cooldown()) {
+            print_warn(std::format("Not connecting to {} because the connection cooldown has not expired", sockaddr_in_to_string(new_peer_address)));
+            break;
+        }
+
+        peer_address = new_peer_address;
+        mtu = broadcast.mtu;
+
+        if (::connect(socket, reinterpret_cast<sockaddr *>(&peer_address), sizeof(peer_address)) == -1) {
+            throw_linux("connect");
+        }
+
+        status = Status::Connected;
+
+        set_timerfd(heartbeat_timerfd, TIME_BETWEEN_HEARTBEATS);
+        set_timerfd(peer_heartbeat_timerfd, TIMEOUT_DURATION);
+
+        print_debug(std::format("Passively connected to peer {}", sockaddr_in_to_string(new_peer_address)));
+
+        message_manager->on_connect(mtu);
+
+        break;
+    }
+    default:
+        throw std::runtime_error("Invalid status for handling");
+    }
+
+    resources.reset();
 }
 
 void Connection::thread_function() {
-    auto do_receive = [this](Receive_From_Resources &resources) {
-        if (status == Status::Connected) {
-            do_recv(resources);
-        } else if (status == Status::Listening) {
-            do_recvfrom(resources);
-        }
-    };
-
     Receive_From_Resources resources(mtu);
-    do_receive(resources);
+    print_verbose("In connection thread function");
+    prime(resources);
     while (true) {
         epoll_event event = {};
         if (epoll_wait(epoll, &event, 1, -1) == -1) {
@@ -307,7 +328,8 @@ void Connection::thread_function() {
 
         switch (event.data.u32) {
         case EPOLL_SOCKET_IN:
-            do_receive(resources);
+            print_verbose("Socket received; priming to handle data");
+            prime(resources);
             break;
         case EPOLL_EVENTFD_STOP:
             goto STOP;
@@ -346,13 +368,14 @@ void Connection::send(std::span<const std::byte> buffer) {
 }
 
 void Connection::send_heartbeat() {
+    print_verbose("Sending heartbeat");
     std::vector<std::byte> packet(sizeof(uint64_t));
     std::ranges::fill(packet, std::byte(-1));
     send(packet);
     set_timerfd(heartbeat_timerfd, TIME_BETWEEN_HEARTBEATS);
 }
 
-Connection_Manager::Connection_Manager(struct Message_Manager *message_manager) : 
+Connection_Manager::Connection_Manager(struct Message_Manager *message_manager) :
     connection(message_manager, this),
     message_manager(message_manager) {
     print_debug("Creating socket");
