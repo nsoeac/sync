@@ -257,7 +257,7 @@ void Connection::on_connected() {
         throw_win32("SetEvent");
     }
 
-    message_manager->on_connect(mtu);
+    message_manager->on_connected(mtu);
 }
 
 void Connection::connect(sockaddr_in peer_address_, uint16_t mtu_) {

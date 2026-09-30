@@ -21,7 +21,7 @@ Message Application::create_message(std::span<const std::byte> message_buffer) {
     return message;
 }
 
-void Application::on_connect() {
+void Application::on_connected() {
     // Do nothing.
 }
 

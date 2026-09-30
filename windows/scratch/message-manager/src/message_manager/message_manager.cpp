@@ -386,14 +386,14 @@ void Message_Manager::acknowledge(uint64_t message_index) {
     print_verbose(std::format("Message_Manager::acknowledge: Acknowledged {} messages; next unacknowledged message index is {}", ending_next_unacknowledged_message_index - starting_next_unacknowledged_message_index, inbound.indices.lowest_unhandled));
 }
 
-void Message_Manager::on_connect(uint16_t mtu) {
+void Message_Manager::on_connected(uint16_t mtu) {
     std::ignore = mtu;
     payload_size = packet_size - sizeof(Packet_Header);
 
     inbound.reset();
     outbound.reset();
 
-    application->on_connect();
+    application->on_connected();
 }
 
 Outbound_Message Message_Manager::create_outbound(MESSAGE_TYPE type, std::span<const std::byte> payload) {

@@ -216,7 +216,7 @@ void Connection::connect(sockaddr_in peer_address_, uint16_t mtu_) {
         }
     }
 
-    message_manager->on_connect(mtu);
+    message_manager->on_connected(mtu);
 }
 
 void Connection::prime(Receive_From_Resources &resources) {
@@ -316,7 +316,7 @@ void Connection::handle(Receive_From_Resources &resources) {
 
         print_debug(std::format("Passively connected to peer {}", sockaddr_in_to_string(new_peer_address)));
 
-        message_manager->on_connect(mtu);
+        message_manager->on_connected(mtu);
 
         break;
     }

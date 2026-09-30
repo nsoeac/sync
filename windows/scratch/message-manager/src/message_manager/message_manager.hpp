@@ -6,13 +6,13 @@ template <typename T>
 concept Message_Manager_Type = requires(T message_manager, std::span<const std::byte> buffer, uint16_t mtu) {
     { message_manager.receive(buffer) } -> std::same_as<void>; // From connection.
     { message_manager.send(buffer) } -> std::same_as<void>; // From application.
-    { message_manager.on_connect(mtu) } -> std::same_as<void>; // From connection.
+    { message_manager.on_connected(mtu) } -> std::same_as<void>; // From connection.
 };
 
 template <typename T>
 concept Application_Type = requires(T application, std::span<const std::byte> buffer) {
     { application.receive(buffer) } -> std::same_as<void>;
-    { application.on_connect() } -> std::same_as<void>;
+    { application.on_connected() } -> std::same_as<void>;
 };
 
 template <typename T>
@@ -28,7 +28,7 @@ using Connection_t = struct Connection;
 #elif defined(PACKET_HANDLING_PLATFORM_NONE)
 struct Application_Example {
     void receive(std::span<const std::byte> message_payload) { std::ignore = message_payload; }
-    void on_connect() {}
+    void on_connected() {}
 };
 
 struct Connection_Example {
@@ -118,7 +118,7 @@ struct Outbound_State {
 
 struct Message_Manager {
     Message_Manager(Application_t *application, Connection_t *connection);
-    void on_connect(uint16_t mtu);
+    void on_connected(uint16_t mtu);
     void send(std::span<const std::byte> buffer);
     void receive(std::span<const std::byte> buffer);
     void request_missing_packets();

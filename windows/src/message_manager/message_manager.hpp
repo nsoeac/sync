@@ -6,13 +6,13 @@ template <typename T>
 concept Message_Manager_Type = requires(T message_manager, std::span<const std::byte> buffer, uint16_t mtu) {
     { message_manager.receive(buffer) } -> std::same_as<void>; // From connection.
     { message_manager.send(buffer) } -> std::same_as<void>; // From application.
-    { message_manager.on_connect(mtu) } -> std::same_as<void>; // From connection.
+    { message_manager.on_connected(mtu) } -> std::same_as<void>; // From connection.
 };
 
 template <typename T>
 concept Application_Type = requires(T application, std::span<const std::byte> buffer) {
     { application.receive(buffer) } -> std::same_as<void>;
-    { application.on_connect() } -> std::same_as<void>;
+    { application.on_connected() } -> std::same_as<void>;
 };
 
 template <typename T>
@@ -28,7 +28,7 @@ using Connection_t = struct Connection;
 #elif defined(PACKET_HANDLING_PLATFORM_NONE)
 struct Application_Example {
     void receive(std::span<const std::byte> message_payload) { std::ignore = message_payload; }
-    void on_connect() {}
+    void on_connected() {}
 };
 
 struct Connection_Example {
@@ -88,22 +88,37 @@ struct Index_Tracking {
     void handle(uint64_t index);
 };
 
-template <typename T>
-    requires(std::same_as<T, Inbound_Message> || std::same_as<T, Outbound_Message>)
-struct Messages_State {
+struct Inbound_State {
     std::mutex mutex;
-    std::vector<T> messages;
+    std::vector<Inbound_Message> messages;
     Index_Tracking indices;
+    uint64_t highest_index_encountered_plus_one = 0;
 
     void reset() {
+        std::scoped_lock lock(mutex);
         messages.clear();
         indices.reset();
+        highest_index_encountered_plus_one = 0;
+    }
+};
+
+struct Outbound_State {
+    std::mutex mutex;
+    std::vector<Outbound_Message> messages;
+    Index_Tracking indices;
+    std::atomic<uint64_t> next_message_index = 0;
+
+    void reset() {
+        std::scoped_lock lock(mutex);
+        messages.clear();
+        indices.reset();
+        next_message_index = 0;
     }
 };
 
 struct Message_Manager {
     Message_Manager(Application_t *application, Connection_t *connection);
-    void on_connect(uint16_t mtu);
+    void on_connected(uint16_t mtu);
     void send(std::span<const std::byte> buffer);
     void receive(std::span<const std::byte> buffer);
     void request_missing_packets();
@@ -117,10 +132,8 @@ private:
 
     uint16_t packet_size = 1'384;
     uint16_t payload_size = 0;
-    Messages_State<Inbound_Message> inbound;
-    uint64_t highest_inbound_encountered_plus_one = 0;
-    Messages_State<Outbound_Message> outbound;
-    std::atomic<uint64_t> next_message_index = 0;
+    Inbound_State inbound;
+    Outbound_State outbound;
 
     void acknowledge(uint64_t message_index);
     uint64_t get_next_message_index();

@@ -41,7 +41,7 @@ struct Application {
     Message create_message(std::span<const std::byte> message_buffer);
     Saved_Message create_saved_message(Message message);
     Decoding::Message create_decoding_message(Saved_Message &&saved_message);
-    void on_connect();
+    void on_connected();
     void receive(std::span<const std::byte> message_payload);
 };
 

@@ -72,6 +72,10 @@ class SyncApplication : Application() {
         mainActivityLock.unlock()
     }
 
+    fun onDisconnected() {
+        TODO()
+    }
+
     val videoHandler = object : VideoHandler {
         override fun handleConfig(buffer: ByteBuffer, offset: Int, size: Int) {
             handleConfigFrame(buffer, offset, size)
