@@ -1,4 +1,4 @@
-#include "connection.hpp"
+#include "application.hpp"
 
 #include "message_manager/message_manager.hpp"
 
@@ -94,9 +94,10 @@ void Connection::bind(uint16_t mtu_) {
     thread = std::thread(&Connection::thread_function, this);
 }
 
-Connection::Connection(Message_Manager *message_manager, Connection_Manager *connection_manager) :
-    message_manager(message_manager),
-    connection_manager(connection_manager) {
+Connection::Connection(Application *application) :
+    message_manager(&application->message_manager),
+    connection_manager(&application->connection_manager),
+    application(application) {
     if ((socket = ::socket(HINTS.ai_family, HINTS.ai_socktype | SOCK_NONBLOCK, HINTS.ai_protocol)) == -1) {
         throw_linux("socket");
     }
@@ -328,6 +329,8 @@ void Connection::handle(Receive_From_Resources &resources) {
 }
 
 void Connection::disconnect() {
+    application->on_disconnected();
+
     if (status == Status::Listening) {
         print_warn("Not disconnecting while listening");
         return;
@@ -413,9 +416,9 @@ void Connection::send_heartbeat() {
     set_timerfd(heartbeat_timerfd, TIME_BETWEEN_HEARTBEATS);
 }
 
-Connection_Manager::Connection_Manager(struct Message_Manager *message_manager) :
-    connection(message_manager, this),
-    message_manager(message_manager) {
+Connection_Manager::Connection_Manager(struct Application *application) :
+    connection(application),
+    message_manager(&application->message_manager) {
     print_debug("Creating socket");
 
     if ((socket = ::socket(HINTS.ai_family, HINTS.ai_socktype | SOCK_NONBLOCK, HINTS.ai_protocol)) == -1) {

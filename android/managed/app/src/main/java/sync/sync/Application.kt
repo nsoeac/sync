@@ -53,10 +53,12 @@ class SyncApplication : Application() {
 
     val mainActivityLock = ReentrantLock()
     var onNetworkConnected: (() -> Unit)? = null
+    var onNetworkDisconnected: (() -> Unit)? = null
 
-    fun onMainActivityCreate(onNetworkConnectedCallback: () -> Unit) {
+    fun onMainActivityCreate(onNetworkConnectedCallback: () -> Unit, onNetworkDisconnectedCallback: () -> Unit) {
         mainActivityLock.lock()
         onNetworkConnected = onNetworkConnectedCallback
+        onNetworkDisconnected = onNetworkDisconnectedCallback
         mainActivityLock.unlock()
     }
 
@@ -73,7 +75,9 @@ class SyncApplication : Application() {
     }
 
     fun onDisconnected() {
-        TODO()
+        mainActivityLock.lock()
+        onNetworkDisconnected?.invoke()
+        mainActivityLock.unlock()
     }
 
     val videoHandler = object : VideoHandler {

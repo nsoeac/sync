@@ -48,7 +48,7 @@ static constexpr auto TIME_BETWEEN_HEARTBEATS = 50ms;
 static constexpr auto TIMEOUT_DURATION = 1s;
 
 struct Connection {
-    Connection(struct Message_Manager *message_manager, struct Connection_Manager *connection_manager);
+    Connection(struct Application* application);
     ~Connection();
 
     sockaddr_in address = {};
@@ -79,6 +79,7 @@ private:
 
     struct Message_Manager *message_manager = nullptr;
     struct Connection_Manager *connection_manager = nullptr;
+    struct Application *application = nullptr;
     uint16_t mtu = 0;
     sockaddr_in peer_address = {};
 
@@ -100,7 +101,7 @@ private:
 
 struct Connection_Manager {
     friend struct Connection;
-    Connection_Manager(struct Message_Manager *message_manager);
+    Connection_Manager(struct Application* application);
     ~Connection_Manager();
     void send(std::span<const std::byte> packet_buffer);
     void connect(std::string_view port);

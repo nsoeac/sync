@@ -49,10 +49,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         application = applicationContext as SyncApplication
-        application.onMainActivityCreate({
-            Log.i(TAG, "In main activity's network connected callback")
-            viewModel.onNetworkConnected()
-        })
+        application.onMainActivityCreate(
+            { viewModel.onNetworkConnected() },
+            { viewModel.onNetworkDisconnected() }
+        )
 
         applicationParameters = SyncApplicationParameters(
             windowManager.currentWindowMetrics.bounds.width(),

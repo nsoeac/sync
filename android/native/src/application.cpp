@@ -23,7 +23,7 @@ Application_Parameters::Application_Parameters(int width, int height, int dpi) :
 
 Application::Application(JNIEnv *env, jobject sync_application_, jobject application_, Application_Parameters parameters_) :
     parameters(parameters_),
-    connection_manager(&message_manager),
+    connection_manager(this),
     frame_manager(this),
     message_manager(this, &connection_manager.connection) {
     java_vm = get_java_vm(env);
@@ -210,7 +210,7 @@ void Application::post_and_await(Jvm_Thread_Message message) {
     waitable.index = next_jvm_thread_waitable_index.fetch_add(1);
     waitable.message = message;
 
-    print_info("post_and_await requesting onConnected call");
+    print_info("post_and_await");
 
     std::unique_lock lock(jvm_thread_mutex);
     jvm_thread_waitables.push_back(waitable);

@@ -29,7 +29,7 @@ class SyncViewModel(
     val handlerThread = HandlerThread("ViewModelHandler")
     lateinit var config: EncoderConfig
     lateinit var encoder: MediaCodec
-    lateinit var surface: Surface
+    var surface: Surface? = null
     lateinit var projection: MediaProjection
     lateinit var encodingThread: EncodingThread
 
@@ -82,7 +82,30 @@ class SyncViewModel(
         startRecording(getEncoderConfig())
     }
 
+    fun stopRecording() {
+        if (!isRecording.value) {
+            Log.i(TAG, "Not stopping recording as not recording")
+            return
+        }
+
+        encoder.stop()
+        surface = null
+    }
+
+    fun onNetworkDisconnected() {
+        Log.v(TAG, "Handling onNetworkDisconnected")
+
+        val handler = Handler(handlerThread.looper)
+        handler.post {
+            networkConnected.value = false
+
+            stopRecording()
+        }
+    }
+
     fun onNetworkConnected() {
+        Log.v(TAG, "Handling onNetworkConnected")
+
         val handler = Handler(handlerThread.looper)
         handler.post {
             networkConnected.value = true
