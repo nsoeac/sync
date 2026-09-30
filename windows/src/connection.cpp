@@ -325,8 +325,6 @@ void Connection::bind() {
     std::println("Bound connection socket to {}", in_string(local_address));
 
     status_ = Status::Listening;
-
-    loop();
 }
 
 DWORD Connection::thread_entry(LPVOID thread_parameter) {
@@ -334,14 +332,15 @@ DWORD Connection::thread_entry(LPVOID thread_parameter) {
     resources.connection->wait_objects[Stop_Event] = resources.stop_event;
     resources.connection->mtu = resources.mtu;
 
+    resources.connection->bind();
+
     {
         std::scoped_lock lock(resources.mutex);
         resources.resources_used = true;
     }
     resources.cv.notify_all();
 
-    resources.connection->bind();
-
+    resources.connection->loop();
     resources.connection->cleanup();
     return 0;
 }
@@ -560,7 +559,7 @@ void Connection_Manager::handle_receive(Receive_From_Resources &resources) {
 }
 
 void Connection_Manager::loop() {
-    Receive_From_Resources resources(adapter_info.mtu, received_event);
+    Receive_From_Resources resources(adapter_info.mtu, wait_objects[Receive_Event]);
 
     auto prime_receive = [this](Receive_From_Resources &resources) {
         int receive_result = 0;
@@ -578,12 +577,6 @@ void Connection_Manager::loop() {
         }
     };
 
-    std::array<HANDLE, 3> wait_objects = {
-        received_event,
-        broadcast_timer,
-        stop_event,
-    };
-
     prime_receive(resources);
     std::println("Receiving on {} to {}", in_name_string(socket), in_peer_string(socket));
     while (true) {
@@ -594,8 +587,8 @@ void Connection_Manager::loop() {
         }
 
         DWORD wait_index = wait_result - WAIT_OBJECT_0;
-        HANDLE wait_object = wait_objects[wait_index];
-        if (wait_object == received_event) {
+        switch (wait_index) {
+        case Receive_Event: {
             std::println("Received on broadcast socket");
             if (WSAGetOverlappedResult(socket, &resources.overlapped, &resources.byte_count, FALSE, &resources.flags) == TRUE) {
                 handle_receive(resources);
@@ -604,7 +597,11 @@ void Connection_Manager::loop() {
             } else {
                 throw_wsa("WSAGetOverlappedResult");
             }
-        } else if (wait_object == broadcast_timer) {
+            break;
+        }
+        case Stop_Event:
+            goto STOP;
+        case Broadcast_Timer: {
             if (connection.status() == Connection::Status::Connected) {
                 continue;
             }
@@ -625,16 +622,22 @@ void Connection_Manager::loop() {
             writer.put(&broadcast, sizeof(broadcast));
 
             send(buffer);
-        } else if (wait_object == stop_event) {
             break;
-        } else {
-            throw "Unhandled wait result";
+        }
+        case Connection_Cooldown_Timer: {
+            std::println("UNIMPLEMENTED CONNECTION COOLDOWN TRIGGERED");
+            set_timer(wait_objects[Connection_Cooldown_Timer], TIMEOUT_RELATIVE_DUE);
+            break;
+        }
+        default:
+            throw std::runtime_error("Unexpected wait result");
         }
     }
+STOP:;
 }
 
 bool Connection_Manager::reset_connection_cooldown() {
-    DWORD wait_result = WaitForSingleObject(connection_cooldown_timer, 0);
+    DWORD wait_result = WaitForSingleObject(wait_objects[Connection_Cooldown_Timer], 0);
     if (wait_result != WAIT_OBJECT_0) {
         if (wait_result == WAIT_TIMEOUT) {
             return false;
@@ -643,7 +646,7 @@ bool Connection_Manager::reset_connection_cooldown() {
         }
     }
 
-    set_timer(connection_cooldown_timer, TIMEOUT_RELATIVE_DUE);
+    set_timer(wait_objects[Connection_Cooldown_Timer], TIMEOUT_RELATIVE_DUE);
     return true;
 }
 
@@ -660,25 +663,17 @@ Connection_Manager::Connection_Manager(Message_Manager *message_manager) :
             throw_wsa("setsockopt");
         }
 
-        if ((received_event = CreateEventW(NULL, TRUE, FALSE, NULL)) == NULL) {
+        if (wait_objects[Receive_Event] = CreateEventW(NULL, TRUE, FALSE, NULL); wait_objects[Receive_Event] == NULL) {
             throw_win32("CreateEventW");
         }
-
-        if ((connection_cooldown_timer = CreateWaitableTimerW(NULL, TRUE, NULL)) == NULL) {
+        if (wait_objects[Connection_Cooldown_Timer] = CreateWaitableTimerW(NULL, TRUE, NULL); wait_objects[Connection_Cooldown_Timer] == NULL) {
             throw_win32("CreateWaitableTimerW");
         }
-        if ((broadcast_timer = CreateWaitableTimerW(NULL, FALSE, NULL)) == NULL) {
+        if (wait_objects[Broadcast_Timer] = CreateWaitableTimerW(NULL, FALSE, NULL); wait_objects[Broadcast_Timer] == NULL) {
             throw_win32("CreateWaitableTimerW");
         }
 
-        {
-            LARGE_INTEGER now = {};
-            now.QuadPart = -1; // Signal now.
-            if (SetWaitableTimer(connection_cooldown_timer, &now, 0, NULL, NULL, FALSE) == 0) {
-                throw_win32("SetWaitableTimer");
-            }
-        }
-        set_timer(broadcast_timer, RELATIVE_DUE_NOW, BROADCAST_TIMER_PERIOD);
+        set_timer(wait_objects[Broadcast_Timer], RELATIVE_DUE_NOW, BROADCAST_TIMER_PERIOD);
     } catch (std::exception e) {
         std::println("Failed to initialise Connection_Manager object");
         cleanup();
@@ -698,9 +693,9 @@ void Connection_Manager::cleanup() {
         close_handle(connection_thread);
     }
 
-    close_handle(connection_cooldown_timer);
-    close_handle(broadcast_timer);
-    close_handle(received_event);
+    close_handle(wait_objects[Connection_Cooldown_Timer]);
+    close_handle(wait_objects[Broadcast_Timer]);
+    close_handle(wait_objects[Receive_Event]);
 
     if (socket != INVALID_SOCKET) {
         closesocket(socket);
@@ -708,7 +703,7 @@ void Connection_Manager::cleanup() {
     }
 
     port = UINT16_MAX;
-    stop_event = NULL;
+    wait_objects[Stop_Event] = NULL;
 }
 
 void Connection_Manager::connect() {
@@ -731,7 +726,7 @@ void Connection_Manager::connect() {
         Connection_Thread_Resources resources;
         resources.connection = &connection;
         resources.mtu = static_cast<uint16_t>(adapter_info.mtu);
-        resources.stop_event = stop_event;
+        resources.stop_event = wait_objects[Stop_Event];
         if (connection_thread = CreateThread(NULL, 0, &Connection::thread_entry, &resources, 0, NULL); connection_thread == NULL) {
             throw_win32("CreateThread");
         }
@@ -748,7 +743,7 @@ void Connection_Manager::connect() {
 DWORD Connection_Manager::thread_entry(LPVOID thread_parameter) {
     Connection_Manager_Thread_Resources &resources = *reinterpret_cast<Connection_Manager_Thread_Resources *>(thread_parameter);
     resources.connection_manager->port = static_cast<uint16_t>(std::atoi(resources.port.data()));
-    resources.connection_manager->stop_event = resources.stop_event;
+    resources.connection_manager->wait_objects[Stop_Event] = resources.stop_event;
 
     {
         std::scoped_lock lock(resources.mutex);
@@ -757,7 +752,6 @@ DWORD Connection_Manager::thread_entry(LPVOID thread_parameter) {
     resources.cv.notify_all();
 
     resources.connection_manager->connect();
-
     resources.connection_manager->cleanup();
     return 0;
 }

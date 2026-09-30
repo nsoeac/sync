@@ -149,11 +149,16 @@ struct Connection_Manager {
     Connection connection;
     static DWORD thread_entry(LPVOID thread_parameter);
 private:
+    enum Wait_Object {
+        Receive_Event,
+        Stop_Event, // Not owned by this object.
+        Broadcast_Timer,
+        Connection_Cooldown_Timer,
+    };
+
     struct Message_Manager *message_manager = nullptr;
-    HANDLE stop_event = NULL; // Not owned.
-    HANDLE connection_cooldown_timer = NULL; // When a connection happens, no other connection should happen until this timer has signalled.
-    HANDLE broadcast_timer = NULL;
-    HANDLE received_event = NULL;
+    std::array<HANDLE, 4> wait_objects;
+
     HANDLE connection_thread = NULL;
     SOCKET socket = INVALID_SOCKET;
     Adapter_Info adapter_info;
