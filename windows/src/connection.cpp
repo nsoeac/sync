@@ -694,6 +694,7 @@ void Connection_Manager::cleanup() {
     if (WaitForSingleObject(connection_thread, INFINITE) != WAIT_OBJECT_0) {
         throw_win32("WaitForSingleObject");
     }
+    connection_thread = NULL;
 
     close_handle(connection_cooldown_timer);
     close_handle(broadcast_timer);
