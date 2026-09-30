@@ -54,7 +54,6 @@ struct Connection {
     sockaddr_in address = {};
     void bind(uint16_t mtu);
     void connect(sockaddr_in peer_address, uint16_t mtu);
-    void disconnect();
     void stop();
     void send(std::span<const std::byte> buffer);
     void send_heartbeat();
@@ -73,6 +72,7 @@ private:
     void cleanup();
     void prime(Receive_From_Resources &resources);
     void handle(Receive_From_Resources &resources);
+    void disconnect();
 
     std::mutex send_mutex;
     std::thread thread;

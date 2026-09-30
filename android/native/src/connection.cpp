@@ -21,9 +21,11 @@ void epoll_ctl_add(int &epoll, int &fd, epoll_event &event) {
 }
 
 void reset_timer(int timerfd) {
-    uint64_t timer_result;
+    uint64_t timer_result = 0;
     if (read(timerfd, &timer_result, sizeof(timer_result)) == -1) {
-        throw_linux("read");
+        if (errno != EAGAIN) {
+            throw_linux("read");
+        }
     }
 }
 
@@ -58,6 +60,15 @@ void set_timerfd(int timerfd, std::chrono::duration<T, U> period) {
     if (timerfd_settime(timerfd, 0, &timer_spec, nullptr) == -1) {
         throw_linux("timerfd_settime");
     }
+}
+
+void cancel_timerfd(int timerfd) {
+    itimerspec timer_spec = {};
+    if (timerfd_settime(timerfd, 0, &timer_spec, nullptr) == -1) {
+        throw_linux("timerfd_settime");
+    }
+
+    reset_timer(timerfd);
 }
 
 void Connection::bind(uint16_t mtu_) {
@@ -316,6 +327,31 @@ void Connection::handle(Receive_From_Resources &resources) {
     resources.reset();
 }
 
+void Connection::disconnect() {
+    if (status == Status::Listening) {
+        print_warn("Not disconnecting while listening");
+        return;
+    } else if (status == Status::Unbound) {
+        throw std::runtime_error("Invalid status for disconnecting");
+    }
+
+    print_verbose("Disconnecting");
+
+    sockaddr_in unspec = {};
+    if (::connect(socket, reinterpret_cast<sockaddr *>(&unspec), sizeof(unspec)) == -1) {
+        throw_linux("connect");
+    }
+
+    print_verbose("\tTurning timers off");
+
+    cancel_timerfd(heartbeat_timerfd);
+    cancel_timerfd(peer_heartbeat_timerfd);
+
+    print_verbose("\tUpdating status on disconnect");
+
+    status = Status::Listening;
+}
+
 void Connection::thread_function() {
     Receive_From_Resources resources(mtu);
     print_verbose("In connection thread function");
@@ -337,7 +373,9 @@ void Connection::thread_function() {
             send_heartbeat();
             break;
         case EPOLL_TIMERFD_PEER_HEARTBEAT:
-            throw std::runtime_error("TODO: Handle timeout");
+            disconnect();
+            prime(resources);
+            break;
         case EPOLL_EVENTFD_INTERRUPT_SOCKET: {
             uint64_t result = 0;
             if (read(interrupt_socket_eventfd, &result, sizeof(result)) == -1) {
