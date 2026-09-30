@@ -307,7 +307,8 @@ void Connection::disconnect() {
     }
 }
 
-void Connection::bind(uint16_t mtu_) {
+void Connection::bind(HANDLE stop_event, uint16_t mtu_) {
+    wait_objects[Stop_Event] = stop_event;
     mtu = mtu_;
     local_address = {};
     local_address.sin_family = AF_INET;
@@ -720,7 +721,7 @@ void Connection_Manager::connect(std::string_view port_, HANDLE stop_event_) {
         throw_wsa("bind");
     }
 
-    connection.bind(static_cast<uint16_t>(adapter_info.mtu));
+    connection.bind(stop_event, static_cast<uint16_t>(adapter_info.mtu));
 
     loop();
 }

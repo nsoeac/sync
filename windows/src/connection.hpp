@@ -78,7 +78,7 @@ struct Connection {
     Connection(struct Message_Manager *message_manager, struct Connection_Manager *connection_manager);
     ~Connection();
     void cleanup();
-    void bind(uint16_t mtu);
+    void bind(HANDLE stop_event, uint16_t mtu);
     void connect(sockaddr_in peer_address, uint16_t mtu);
     void disconnect();
     void stop();

@@ -106,6 +106,8 @@ Application::Application(Config &config) :
         throw std::runtime_error(std::format("Application::Application: Invalid wait result {}", wait_result));
     }
 
+    // Is this needed?
+
     if (PostMessageW(window.handle, WM_CLOSE, 0, 0) == 0) {
         throw_win32("PostMessageW");
     }
