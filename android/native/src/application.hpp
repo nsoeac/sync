@@ -61,7 +61,6 @@ struct Application {
     void thread_function();
     void stop();
 
-    // Packet_Handling::Message_Manager interface.
     Message_Manager message_manager;
     void receive(std::span<const std::byte> buffer);
     void on_connected();

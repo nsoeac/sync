@@ -329,7 +329,11 @@ void Connection::handle(Receive_From_Resources &resources) {
 }
 
 void Connection::disconnect() {
+    print_verbose("Calling application disconnect handler");
+
     application->on_disconnected();
+
+    print_verbose("Application disconnect handler completed");
 
     if (status == Status::Listening) {
         print_warn("Not disconnecting while listening");

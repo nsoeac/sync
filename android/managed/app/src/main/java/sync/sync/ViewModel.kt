@@ -83,12 +83,15 @@ class SyncViewModel(
     }
 
     fun stopRecording() {
+        Log.i(TAG, "Stopping recording")
+
         if (!isRecording.value) {
             Log.i(TAG, "Not stopping recording as not recording")
             return
         }
 
-        encoder.stop()
+        Log.i(TAG, "\tDestroying surface")
+
         surface = null
     }
 
