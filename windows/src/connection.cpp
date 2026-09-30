@@ -227,7 +227,6 @@ Connection::Connection(struct Message_Manager *message_manager, Connection_Manag
 
 void Connection::cleanup() {
     close_handle(wait_objects[Receive_Event]);
-    close_handle(wait_objects[Stop_Event]);
     close_handle(wait_objects[Interrupt_Socket_Event]);
     close_handle(wait_objects[Heartbeat_Timer]);
     close_handle(wait_objects[Peer_Heartbeat_Timer]);
@@ -307,9 +306,7 @@ void Connection::disconnect() {
     }
 }
 
-void Connection::bind(HANDLE stop_event, uint16_t mtu_) {
-    wait_objects[Stop_Event] = stop_event;
-    mtu = mtu_;
+void Connection::bind() {
     local_address = {};
     local_address.sin_family = AF_INET;
     local_address.sin_addr.S_un.S_addr = INADDR_ANY;
@@ -327,7 +324,22 @@ void Connection::bind(HANDLE stop_event, uint16_t mtu_) {
 
     status_ = Status::Listening;
 
-    thread = std::thread(&Connection::thread_function, this);
+    loop();
+}
+
+DWORD Connection::thread_entry(LPVOID thread_parameter) {
+    Connection_Thread_Resources &resources = *reinterpret_cast<Connection_Thread_Resources *>(thread_parameter);
+    resources.connection->wait_objects[Stop_Event] = resources.stop_event;
+    resources.connection->mtu = resources.mtu;
+
+    {
+        std::scoped_lock lock(resources.mutex);
+        resources.resources_used = true;
+    }
+    resources.cv.notify_all();
+
+    resources.connection->bind();
+    return 0;
 }
 
 void Connection::send(std::span<const std::byte> payload) {
@@ -338,17 +350,10 @@ void Connection::send(std::span<const std::byte> payload) {
 }
 
 Connection::Status Connection::status() {
-    std::scoped_lock lock(mutex);
     return status_;
 }
 
 uint16_t Connection::local_port() {
-    std::scoped_lock lock(mutex);
-
-    if (status_ == Status::Unbound) {
-        throw std::runtime_error("Can't get the local port of an unbound socket");
-    }
-
     return local_address.sin_port;
 }
 
@@ -356,21 +361,6 @@ void Connection::send_heartbeat() {
     std::vector<std::byte> packet(sizeof(uint64_t)); // TODO: Don't allocate every time.
     std::ranges::fill(packet, std::byte(-1));
     send(packet);
-}
-
-void Connection::stop() {
-    if (status_ != Status::Unbound) {
-        if (SetEvent(wait_objects[Stop_Event]) == 0) {
-            throw_win32("SetEvent");
-        }
-
-        std::unique_lock lock(mutex);
-        cv.wait(lock, [this]() { return status_ == Status::Unbound; });
-
-        if (thread.joinable()) {
-            thread.join();
-        }
-    }
 }
 
 void Connection::handle(Receive_From_Resources &resources) {
@@ -469,7 +459,7 @@ void Connection::prime(Receive_From_Resources &resources) {
 PRIMED:;
 }
 
-void Connection::thread_function() {
+void Connection::loop() {
     assert(status_ == Status::Listening);
     Receive_From_Resources resources(mtu, wait_objects[Receive_Event]);
     prime(resources);
@@ -619,7 +609,15 @@ void Connection_Manager::loop() {
             Writer writer(buffer);
             Broadcast broadcast;
             broadcast.mtu = static_cast<uint16_t>(adapter_info.mtu);
-            broadcast.port = ntohs(connection.local_port());
+
+            {
+                std::scoped_lock connection_lock(connection.mutex);
+                if (connection.status() == Connection::Status::Unbound) {
+                    std::println("Assuming stop event has been set and exiting");
+                    return;
+                }
+                broadcast.port = ntohs(connection.local_port());
+            }
             writer.put(&broadcast, sizeof(broadcast));
 
             send(buffer);
@@ -689,6 +687,10 @@ Connection_Manager::~Connection_Manager() {
 }
 
 void Connection_Manager::cleanup() {
+    if (WaitForSingleObject(connection_thread, INFINITE) != WAIT_OBJECT_0) {
+        throw_win32("WaitForSingleObject");
+    }
+
     close_handle(connection_cooldown_timer);
     close_handle(broadcast_timer);
     close_handle(received_event);
@@ -702,10 +704,7 @@ void Connection_Manager::cleanup() {
     stop_event = NULL;
 }
 
-void Connection_Manager::connect(std::string_view port_, HANDLE stop_event_) {
-    port = static_cast<uint16_t>(std::atoi(port_.data()));
-    stop_event = stop_event_;
-
+void Connection_Manager::connect() {
     std::vector<Adapter_Info> adapter_infos = get_adapter_infos();
     adapter_info = adapter_infos.front();
     adapter_info.broadcast_address.sin_port = htons(port);
@@ -721,14 +720,37 @@ void Connection_Manager::connect(std::string_view port_, HANDLE stop_event_) {
         throw_wsa("bind");
     }
 
-    connection.bind(stop_event, static_cast<uint16_t>(adapter_info.mtu));
+    {
+        Connection_Thread_Resources resources;
+        resources.connection = &connection;
+        resources.mtu = static_cast<uint16_t>(adapter_info.mtu);
+        resources.stop_event = stop_event;
+        if (connection_thread = CreateThread(NULL, 0, &Connection::thread_entry, &resources, 0, NULL); connection_thread == NULL) {
+            throw_win32("CreateThread");
+        }
+
+        hresult(SetThreadDescription(connection_thread, L"Sync Connection Thread"));
+
+        std::unique_lock lock(resources.mutex);
+        resources.cv.wait(lock, [&resources]() { return resources.resources_used; });
+    }
 
     loop();
 }
 
 DWORD Connection_Manager::thread_entry(LPVOID thread_parameter) {
     Connection_Manager_Thread_Resources &resources = *reinterpret_cast<Connection_Manager_Thread_Resources *>(thread_parameter);
-    resources.connection_manager->connect(resources.port, resources.stop_event);
+    resources.connection_manager->port = static_cast<uint16_t>(std::atoi(resources.port.data()));
+    resources.connection_manager->stop_event = resources.stop_event;
+
+    {
+        std::scoped_lock lock(resources.mutex);
+        resources.resources_used = true;
+    }
+    resources.cv.notify_all();
+
+    resources.connection_manager->connect();
+
     return 0;
 }
 

@@ -74,14 +74,21 @@ static constexpr LARGE_INTEGER REQUEST_MISSING_PACKETS_RELATIVE_DUE = { .QuadPar
 static constexpr LONG BROADCAST_TIMER_PERIOD = to_ms(100ms);
 static constexpr LONG HEARTBEAT_PERIOD = to_ms(100ms);
 
+struct Connection_Thread_Resources {
+    std::mutex mutex;
+    std::condition_variable cv;
+    bool resources_used = false;
+    struct Connection *connection = nullptr;
+    uint16_t mtu = 0;
+    HANDLE stop_event = NULL;
+};
+
 struct Connection {
     Connection(struct Message_Manager *message_manager, struct Connection_Manager *connection_manager);
     ~Connection();
     void cleanup();
-    void bind(HANDLE stop_event, uint16_t mtu);
     void connect(sockaddr_in peer_address, uint16_t mtu);
     void disconnect();
-    void stop();
 
     enum class Status {
         Unbound,
@@ -95,10 +102,12 @@ struct Connection {
 
     Status status();
     uint16_t local_port();
+    static DWORD thread_entry(LPVOID thread_parameter);
+    std::mutex mutex;
 private:
     enum Wait_Object {
         Receive_Event,
-        Stop_Event,
+        Stop_Event, // Not owned by this object.
         Interrupt_Socket_Event,
         Heartbeat_Timer,
         Peer_Heartbeat_Timer, // When this timer is signalled, the connection has timed out as the peer has stopped responding.
@@ -109,23 +118,25 @@ private:
     struct Connection_Manager *connection_manager = nullptr;
     std::array<HANDLE, 6> wait_objects;
 
-    std::mutex mutex;
     std::condition_variable cv;
     SOCKET socket = INVALID_SOCKET;
     sockaddr_in local_address = {};
     sockaddr_in remote_address = {};
     Status status_ = Status::Unbound;
     uint16_t mtu = 0;
-    std::thread thread;
 
+    void bind();
     void prime(Receive_From_Resources &resources);
     void handle(Receive_From_Resources &resources);
-    void thread_function();
+    void loop();
     void on_connected();
     void send_heartbeat();
 };
 
 struct Connection_Manager_Thread_Resources {
+    std::mutex mutex;
+    std::condition_variable cv;
+    bool resources_used = false;
     struct Connection_Manager *connection_manager = nullptr;
     std::string_view port;
     HANDLE stop_event = NULL;
@@ -143,11 +154,12 @@ private:
     HANDLE connection_cooldown_timer = NULL; // When a connection happens, no other connection should happen until this timer has signalled.
     HANDLE broadcast_timer = NULL;
     HANDLE received_event = NULL;
+    HANDLE connection_thread = NULL;
     SOCKET socket = INVALID_SOCKET;
     Adapter_Info adapter_info;
     uint16_t port = UINT16_MAX;
 
-    void connect(std::string_view port, HANDLE stop_event);
+    void connect();
     bool reset_connection_cooldown(); // Returns `true` if a previous cooldown wasn't active.
     void loop();
     void handle_receive(Receive_From_Resources &resources);

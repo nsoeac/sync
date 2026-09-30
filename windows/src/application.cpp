@@ -99,6 +99,9 @@ Application::Application(Config &config) :
         }
 
         hresult(SetThreadDescription(connection_manager_thread, L"Sync Connection Manager Thread"));
+
+        std::unique_lock lock(resources.mutex);
+        resources.cv.wait(lock, [&resources]() { return resources.resources_used; });
     }
 
     DWORD wait_result = WaitForSingleObject(shutdown_event, INFINITE);
@@ -106,7 +109,7 @@ Application::Application(Config &config) :
         throw std::runtime_error(std::format("Application::Application: Invalid wait result {}", wait_result));
     }
 
-    // Is this needed?
+    // TODO: Is this needed?
 
     if (PostMessageW(window.handle, WM_CLOSE, 0, 0) == 0) {
         throw_win32("PostMessageW");

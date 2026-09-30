@@ -30,6 +30,7 @@ int main(int argc, char *argv[]) {
 
     Application app(config);
 
+    std::println("Calling WSACleanup");
     if (WSACleanup() == SOCKET_ERROR) {
         throw_wsa("WSACleanup");
     }
