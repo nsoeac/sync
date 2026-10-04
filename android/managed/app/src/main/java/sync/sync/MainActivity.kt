@@ -61,8 +61,6 @@ class MainActivity : ComponentActivity() {
 
         viewModel = SyncViewModel(application.videoHandler, { getEncoderConfig() })
 
-        bindProjectionService()
-
         permissionsStatus.value = permissions.all { checkSelfPermission(it) == PERMISSION_GRANTED }
 
         if (!permissionsStatus.value) {
@@ -137,14 +135,6 @@ class MainActivity : ComponentActivity() {
         permissionsLauncher.launch(permissions)
     }
 
-    fun bindProjectionService() {
-        if (bindService(Intent(this, MediaProjectionService::class.java), viewModel.mediaProjection.serviceConnection, 0)) {
-            Log.i("Main Activity", "Service bound")
-        } else {
-            throw RuntimeException("Failed to bind service")
-        }
-    }
-
     fun startMediaProjection() {
         val mediaProjectionManager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         captureLauncher.launch(mediaProjectionManager.createScreenCaptureIntent())
@@ -164,6 +154,11 @@ class MainActivity : ComponentActivity() {
             intent.putExtra("RESULT_CODE", result.resultCode)
             intent.putExtra("DATA", result.data)
             startService(intent)
+            if (bindService(Intent(this, MediaProjectionService::class.java), viewModel.mediaProjection.serviceConnection, 0)) {
+                Log.i("Main Activity", "Service bound")
+            } else {
+                throw RuntimeException("Failed to bind service")
+            }
         } else {
             Toast.makeText(this, "Screen capture permission denied", Toast.LENGTH_SHORT).show()
         }
