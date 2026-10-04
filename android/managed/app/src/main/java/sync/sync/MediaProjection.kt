@@ -14,44 +14,115 @@ import android.os.Binder
 import android.os.IBinder
 import android.util.Log
 import androidx.core.app.NotificationCompat
-import kotlinx.coroutines.flow.MutableStateFlow
 
-class ProjectionServiceBinder(val service: ProjectionService) : Binder()
-
-class ProjectionServiceConnection(
-    val onServiceConnected: () -> Unit
-) : ServiceConnection {
+class SyncMediaProjection(val onServiceConnectedCallback: () -> Unit) {
     private companion object {
-        const val TAG = "ProjectionServiceConnection"
+        const val TAG = "SyncMediaProjection"
     }
 
-    var connected = MutableStateFlow(false)
-    var service = ProjectionService()
+    val serviceConnection = MediaProjectionServiceConnection({ onServiceConnected() }, { onServiceDisconnected() })
+    val serviceCallback = MediaProjectionCallback({ onStop() })
+
+    private var isServiceConnected = false
+    private var isServiceStopped = false
+
+    private fun onServiceConnected() {
+        Log.v(TAG, "onServiceConnected")
+
+        assert(!isServiceConnected)
+
+        isServiceConnected = true
+        isServiceStopped = false
+
+        onServiceConnectedCallback()
+    }
+
+    private fun onServiceDisconnected() {
+        Log.v(TAG, "onServiceDisconnected")
+
+        isServiceConnected = false
+    }
+
+    private fun onStop() {
+        Log.v(TAG, "onStop")
+
+        serviceConnection.onStop()
+
+        isServiceStopped = true
+    }
+
+    fun getProjection(): MediaProjection {
+        Log.v(TAG, "getProjection")
+
+        if (!isServiceConnected || isServiceStopped) {
+            Log.w(TAG, "Getting projection while service is not started or is stopped")
+        }
+
+        return serviceConnection.getProjection()
+    }
+}
+
+class MediaProjectionServiceBinder(val service: MediaProjectionService) : Binder()
+
+class MediaProjectionServiceConnection(
+    val onServiceConnected: () -> Unit,
+    val onServiceDisconnected: () -> Unit
+) : ServiceConnection {
+    companion object {
+        const val TAG = "MediaProjectionServiceConnection"
+    }
+
+    var service: MediaProjectionService? = null
+
+    fun onStop() {
+        service!!.onStop()
+    }
+
+    fun getProjection(): MediaProjection {
+        return service!!.projection!!
+    }
 
     override fun onServiceConnected(name: ComponentName?, serviceBinder: IBinder?) {
-        val binder = serviceBinder as ProjectionServiceBinder
+        val binder = serviceBinder as MediaProjectionServiceBinder
         service = binder.service
-        connected.value = true
         Log.i(TAG, "Service connected")
 
         onServiceConnected()
     }
 
     override fun onServiceDisconnected(name: ComponentName?) {
-        connected.value = false
+
         Log.i(TAG, "Service disconnected")
+
+        onServiceDisconnected()
     }
 }
 
-class ProjectionService : Service() {
-    private companion object {
+class MediaProjectionCallback(val onStopCallback: () -> Unit) : MediaProjection.Callback() {
+    override fun onStop() {
+        onStopCallback()
+    }
+}
+
+class MediaProjectionService : Service() {
+    companion object {
         const val CHANNEL_ID = 1
         const val CHANNEL_ID_STRING = "1"
-        const val TAG = "ProjectionService"
+        const val TAG = "MediaProjectionService"
     }
 
-    lateinit var projection: MediaProjection
-    private val binder = ProjectionServiceBinder(this)
+    var projection: MediaProjection? = null
+    val binder = MediaProjectionServiceBinder(this)
+
+    fun onStop() {
+        Log.i(TAG, "onStop")
+
+        assert(projection != null)
+
+        stopForeground(STOP_FOREGROUND_REMOVE)
+
+        projection = null
+    }
 
     override fun onBind(intent: Intent?): IBinder {
         return binder

@@ -21,7 +21,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Sync">
         <service
-            android:name=".ProjectionService"
+            android:name=".MediaProjectionService"
             android:exported="false"
             android:enabled="true"
             android:foregroundServiceType="mediaProjection" />

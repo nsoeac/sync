@@ -76,9 +76,11 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val hasPermissions by permissionsStatus.collectAsStateWithLifecycle()
-            val serviceConnected by viewModel.serviceConnection.connected.collectAsStateWithLifecycle()
-            val networkConnected by viewModel.networkConnected.collectAsStateWithLifecycle()
-            val recording by viewModel.isRecording.collectAsStateWithLifecycle()
+            val isMediaProjectionServiceConnected by viewModel.mediaProjectionServiceConnected.collectAsStateWithLifecycle()
+            val isNetworkConnected by viewModel.networkConnected.collectAsStateWithLifecycle()
+            val isRecording by viewModel.recording.collectAsStateWithLifecycle()
+            val canStartMediaProjection = !isMediaProjectionServiceConnected && hasPermissions
+            val canStartRecording = !isRecording && isMediaProjectionServiceConnected
             SyncTheme {
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
                     Column(modifier = Modifier.padding(innerPadding)) {
@@ -88,20 +90,21 @@ class MainActivity : ComponentActivity() {
                             Text("Request permissions")
                         }
                         Button(
-                            enabled = !serviceConnected && hasPermissions,
-                            onClick = { startCapture() }
+                            enabled = canStartMediaProjection,
+                            onClick = { startMediaProjection() }
                         ) {
-                            Text("Start capture")
+                            Text("Start media projection")
                         }
-                        if (networkConnected) {
+                        Button(
+                            enabled = canStartRecording,
+                            onClick = { viewModel.startRecording() }
+                        ) {
+                            Text("Start recording")
+                        }
+                        if (isNetworkConnected) {
                             Text("Connected to another device")
                         } else {
                             Text("Not connected to any other device")
-                        }
-                        if (recording) {
-                            Text("Currently recording")
-                        } else {
-                            Text("Currently not recording")
                         }
                     }
                 }
@@ -127,14 +130,14 @@ class MainActivity : ComponentActivity() {
     }
 
     fun bindProjectionService() {
-        if (bindService(Intent(this, ProjectionService::class.java), viewModel.serviceConnection, 0)) {
+        if (bindService(Intent(this, MediaProjectionService::class.java), viewModel.mediaProjection.serviceConnection, 0)) {
             Log.i("Main Activity", "Service bound")
         } else {
             throw RuntimeException("Failed to bind service")
         }
     }
 
-    fun startCapture() {
+    fun startMediaProjection() {
         val mediaProjectionManager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         captureLauncher.launch(mediaProjectionManager.createScreenCaptureIntent())
     }
@@ -149,7 +152,7 @@ class MainActivity : ComponentActivity() {
 
     fun captureCallback(result: ActivityResult) {
         if (result.resultCode == RESULT_OK && result.data != null) {
-            val intent = Intent(this, ProjectionService::class.java)
+            val intent = Intent(this, MediaProjectionService::class.java)
             intent.putExtra("RESULT_CODE", result.resultCode)
             intent.putExtra("DATA", result.data)
             startService(intent)

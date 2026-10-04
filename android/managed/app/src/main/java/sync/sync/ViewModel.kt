@@ -4,7 +4,6 @@ import android.hardware.display.VirtualDisplay
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
-import android.media.projection.MediaProjection
 import android.os.Handler
 import android.os.HandlerThread
 import android.util.Log
@@ -15,7 +14,6 @@ import kotlinx.coroutines.android.asCoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 
-class MediaProjectionCallback : MediaProjection.Callback()
 class VirtualDisplayCallback : VirtualDisplay.Callback()
 
 class SyncViewModel(
@@ -27,13 +25,13 @@ class SyncViewModel(
     }
 
     val networkConnected = MutableStateFlow(false)
-    val serviceConnection = ProjectionServiceConnection({ onServiceConnected() })
-    val isRecording = MutableStateFlow(false)
+    val mediaProjectionServiceConnected = MutableStateFlow(false)
+    val mediaProjection = SyncMediaProjection({ mediaProjectionServiceConnected.value = true })
+    val recording = MutableStateFlow(false)
     val handlerThread = HandlerThread("ViewModelHandler")
     private val handlerDispatcher: HandlerDispatcher
     lateinit var config: EncoderConfig
     lateinit var encoder: MediaCodec
-    lateinit var projection: MediaProjection
     lateinit var encodingThread: EncodingThread
     private var surface: Surface? = null
     private var virtualDisplay: VirtualDisplay? = null
@@ -60,43 +58,30 @@ class SyncViewModel(
         surface = encoder.createInputSurface()
     }
 
-    fun startRecording(config: EncoderConfig) {
-        projection = serviceConnection.service.projection
-        this.config = config
+    fun startRecording() {
+        config = getEncoderConfig()
+
         initVideoResources()
         encodingThread = EncodingThread(encoder, videoHandler)
         encoder.start()
-        projection.registerCallback(MediaProjectionCallback(), null)
+        val projection = mediaProjection.getProjection()
+        projection.registerCallback(mediaProjection.serviceCallback, null)
         virtualDisplay = projection.createVirtualDisplay("Screen", config.width, config.height, config.dpi, 0, surface, VirtualDisplayCallback(), null) ?: throw Exception("Failed to create virtual display")
         Log.w(TAG, "Recording started")
         encodingThread.start()
         Log.w(TAG, "Encoding thread started")
-        isRecording.value = true
-    }
-
-    fun onServiceConnected() {
-        if (isRecording.value) {
-            Log.i(TAG, "Already recording when service connected")
-            return
-        }
-
-        if (!networkConnected.value) {
-            Log.i(TAG, "Network not connected when service connected")
-            return
-        }
-
-        startRecording(getEncoderConfig())
+        recording.value = true
     }
 
     fun stopRecording() {
         Log.i(TAG, "Stopping recording")
 
-        if (!isRecording.value) {
+        if (!recording.value) {
             Log.i(TAG, "Not stopping recording as not recording")
             return
         }
 
-        isRecording.value = false
+        recording.value = false
 
         Log.i(TAG, "\tReleasing virtual display")
 
@@ -119,6 +104,7 @@ class SyncViewModel(
 
         Log.i(TAG, "\tStopping projection")
 
+        val projection = mediaProjection.getProjection()
         projection.stop()
 
         Log.i(TAG, "\tRecording stopped")
@@ -140,17 +126,17 @@ class SyncViewModel(
 
             networkConnected.value = true
 
-            if (isRecording.value) {
+            if (recording.value) {
                 Log.i(TAG, "Already recording when network connected")
                 return@runBlocking
             }
 
-            if (!serviceConnection.connected.value) {
+            if (!mediaProjectionServiceConnected.value) {
                 Log.i(TAG, "Service not connected when network connected")
                 return@runBlocking
             }
 
-            startRecording(getEncoderConfig())
+            startRecording()
         }
     }
 }
