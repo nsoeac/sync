@@ -95,11 +95,19 @@ class MainActivity : ComponentActivity() {
                         ) {
                             Text("Start media projection")
                         }
-                        Button(
-                            enabled = canStartRecording,
-                            onClick = { viewModel.startRecording() }
-                        ) {
-                            Text("Start recording")
+                        if (!isRecording) {
+                            Button(
+                                enabled = canStartRecording,
+                                onClick = { viewModel.startRecording() }
+                            ) {
+                                Text("Start recording")
+                            }
+                        } else {
+                            Button(
+                                onClick = { viewModel.stopRecording() }
+                            ) {
+                                Text("Stop recording")
+                            }
                         }
                         if (isNetworkConnected) {
                             Text("Connected to another device")

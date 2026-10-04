@@ -15,13 +15,16 @@ import android.os.IBinder
 import android.util.Log
 import androidx.core.app.NotificationCompat
 
-class SyncMediaProjection(val onServiceConnectedCallback: () -> Unit) {
+class SyncMediaProjection(
+    val onServiceConnectedCallback: () -> Unit,
+    val onServiceDisconnectedCallback: () -> Unit,
+) {
     private companion object {
         const val TAG = "SyncMediaProjection"
     }
 
     val serviceConnection = MediaProjectionServiceConnection({ onServiceConnected() }, { onServiceDisconnected() })
-    val serviceCallback = MediaProjectionCallback({ onStop() })
+    val serviceCallback = MediaProjectionCallback()
 
     private var isServiceConnected = false
     private var isServiceStopped = false
@@ -30,9 +33,9 @@ class SyncMediaProjection(val onServiceConnectedCallback: () -> Unit) {
         Log.v(TAG, "onServiceConnected")
 
         assert(!isServiceConnected)
+        assert(!isServiceStopped)
 
         isServiceConnected = true
-        isServiceStopped = false
 
         onServiceConnectedCallback()
     }
@@ -41,24 +44,27 @@ class SyncMediaProjection(val onServiceConnectedCallback: () -> Unit) {
         Log.v(TAG, "onServiceDisconnected")
 
         isServiceConnected = false
-    }
+        isServiceStopped = false
 
-    private fun onStop() {
-        Log.v(TAG, "onStop")
-
-        serviceConnection.onStop()
-
-        isServiceStopped = true
+        onServiceDisconnectedCallback()
     }
 
     fun getProjection(): MediaProjection {
         Log.v(TAG, "getProjection")
 
-        if (!isServiceConnected || isServiceStopped) {
-            Log.w(TAG, "Getting projection while service is not started or is stopped")
+        if (!isServiceConnected) {
+            Log.e(TAG, "Getting projection while service is not started")
+        } else if (isServiceStopped) {
+            Log.e(TAG, "Getting projection while service is stopped")
         }
 
         return serviceConnection.getProjection()
+    }
+
+    fun stop() {
+        Log.v(TAG, "stop")
+
+        serviceConnection.onStop()
     }
 }
 
@@ -75,7 +81,10 @@ class MediaProjectionServiceConnection(
     var service: MediaProjectionService? = null
 
     fun onStop() {
+        Log.v(TAG, "onStop")
+
         service!!.onStop()
+        service = null
     }
 
     fun getProjection(): MediaProjection {
@@ -91,18 +100,13 @@ class MediaProjectionServiceConnection(
     }
 
     override fun onServiceDisconnected(name: ComponentName?) {
-
         Log.i(TAG, "Service disconnected")
 
         onServiceDisconnected()
     }
 }
 
-class MediaProjectionCallback(val onStopCallback: () -> Unit) : MediaProjection.Callback() {
-    override fun onStop() {
-        onStopCallback()
-    }
-}
+class MediaProjectionCallback : MediaProjection.Callback()
 
 class MediaProjectionService : Service() {
     companion object {
@@ -120,12 +124,18 @@ class MediaProjectionService : Service() {
         assert(projection != null)
 
         stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
 
         projection = null
     }
 
     override fun onBind(intent: Intent?): IBinder {
         return binder
+    }
+
+    override fun onDestroy() {
+        Log.i(TAG, "onDestroy")
+        super.onDestroy()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

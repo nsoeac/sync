@@ -26,7 +26,10 @@ class SyncViewModel(
 
     val networkConnected = MutableStateFlow(false)
     val mediaProjectionServiceConnected = MutableStateFlow(false)
-    val mediaProjection = SyncMediaProjection({ mediaProjectionServiceConnected.value = true })
+    val mediaProjection = SyncMediaProjection(
+        { mediaProjectionServiceConnected.value = true },
+        { mediaProjectionServiceConnected.value = false }
+    )
     val recording = MutableStateFlow(false)
     val handlerThread = HandlerThread("ViewModelHandler")
     private val handlerDispatcher: HandlerDispatcher
@@ -102,12 +105,9 @@ class SyncViewModel(
         surface!!.release()
         surface = null
 
-        Log.i(TAG, "\tStopping projection")
-
-        val projection = mediaProjection.getProjection()
-        projection.stop()
-
         Log.i(TAG, "\tRecording stopped")
+
+        mediaProjection.stop()
     }
 
     fun onNetworkDisconnected() {
