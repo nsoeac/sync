@@ -30,6 +30,7 @@ class SyncViewModel(
     val serviceConnection = ProjectionServiceConnection({ onServiceConnected() })
     val isRecording = MutableStateFlow(false)
     val handlerThread = HandlerThread("ViewModelHandler")
+    private val handlerDispatcher: HandlerDispatcher
     lateinit var config: EncoderConfig
     lateinit var encoder: MediaCodec
     lateinit var projection: MediaProjection
@@ -39,6 +40,7 @@ class SyncViewModel(
 
     init {
         handlerThread.start()
+        handlerDispatcher = Handler(handlerThread.looper).asCoroutineDispatcher()
     }
 
     fun initVideoResources() {
@@ -65,7 +67,7 @@ class SyncViewModel(
         encodingThread = EncodingThread(encoder, videoHandler)
         encoder.start()
         projection.registerCallback(MediaProjectionCallback(), null)
-        virtualDisplay = projection.createVirtualDisplay("Screen", config.width, config.height, config.dpi, 0, surface, VirtualDisplayCallback(), null)?: throw Exception("Failed to create virtual display")
+        virtualDisplay = projection.createVirtualDisplay("Screen", config.width, config.height, config.dpi, 0, surface, VirtualDisplayCallback(), null) ?: throw Exception("Failed to create virtual display")
         Log.w(TAG, "Recording started")
         encodingThread.start()
         Log.w(TAG, "Encoding thread started")
@@ -123,28 +125,32 @@ class SyncViewModel(
     }
 
     fun onNetworkDisconnected() {
-        Log.v(TAG, "Handling onNetworkDisconnected")
+        runBlocking(handlerDispatcher) {
+            Log.v(TAG, "Handling onNetworkDisconnected")
 
-        networkConnected.value = false
+            networkConnected.value = false
 
-        stopRecording()
+            stopRecording()
+        }
     }
 
     fun onNetworkConnected() {
-        Log.v(TAG, "Handling onNetworkConnected")
+        runBlocking(handlerDispatcher) {
+            Log.v(TAG, "Handling onNetworkConnected")
 
-        networkConnected.value = true
+            networkConnected.value = true
 
-        if (isRecording.value) {
-            Log.i(TAG, "Already recording when network connected")
-            return
+            if (isRecording.value) {
+                Log.i(TAG, "Already recording when network connected")
+                return@runBlocking
+            }
+
+            if (!serviceConnection.connected.value) {
+                Log.i(TAG, "Service not connected when network connected")
+                return@runBlocking
+            }
+
+            startRecording(getEncoderConfig())
         }
-
-        if (!serviceConnection.connected.value) {
-            Log.i(TAG, "Service not connected when network connected")
-            return
-        }
-
-        startRecording(getEncoderConfig())
     }
 }

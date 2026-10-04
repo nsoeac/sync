@@ -40,7 +40,6 @@ class MainActivity : ComponentActivity() {
     lateinit var viewModel: SyncViewModel
     val permissionsStatus = MutableStateFlow(false)
     val permissionsLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permissionCallback() }
-    val captureStatus = MutableStateFlow(false)
     val captureLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result -> captureCallback(result) }
     lateinit var application: SyncApplication
     lateinit var applicationParameters: SyncApplicationParameters
@@ -77,8 +76,9 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val hasPermissions by permissionsStatus.collectAsStateWithLifecycle()
-            val capturing by captureStatus.collectAsStateWithLifecycle()
+            val serviceConnected by viewModel.serviceConnection.connected.collectAsStateWithLifecycle()
             val networkConnected by viewModel.networkConnected.collectAsStateWithLifecycle()
+            val recording by viewModel.isRecording.collectAsStateWithLifecycle()
             SyncTheme {
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
                     Column(modifier = Modifier.padding(innerPadding)) {
@@ -88,7 +88,7 @@ class MainActivity : ComponentActivity() {
                             Text("Request permissions")
                         }
                         Button(
-                            enabled = !capturing && hasPermissions,
+                            enabled = !serviceConnected && hasPermissions,
                             onClick = { startCapture() }
                         ) {
                             Text("Start capture")
@@ -97,6 +97,11 @@ class MainActivity : ComponentActivity() {
                             Text("Connected to another device")
                         } else {
                             Text("Not connected to any other device")
+                        }
+                        if (recording) {
+                            Text("Currently recording")
+                        } else {
+                            Text("Currently not recording")
                         }
                     }
                 }
@@ -148,10 +153,8 @@ class MainActivity : ComponentActivity() {
             intent.putExtra("RESULT_CODE", result.resultCode)
             intent.putExtra("DATA", result.data)
             startService(intent)
-            captureStatus.value = true
         } else {
             Toast.makeText(this, "Screen capture permission denied", Toast.LENGTH_SHORT).show()
-            captureStatus.value = false
         }
     }
 }
