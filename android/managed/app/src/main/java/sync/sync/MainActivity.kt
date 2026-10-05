@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.media.projection.MediaProjectionManager
 import android.os.Bundle
+import android.os.Handler
 import android.util.Log
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -23,8 +24,10 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.MutableStateFlow
 import sync.sync.ui.theme.SyncTheme
-
-data class EncoderConfig(val width: Int, val height: Int, val dpi: Int)
+import androidx.compose.runtime.collectAsState
+import kotlinx.coroutines.android.HandlerDispatcher
+import kotlinx.coroutines.android.asCoroutineDispatcher
+import kotlinx.coroutines.runBlocking
 
 class MainActivity : ComponentActivity() {
     companion object {
@@ -37,48 +40,121 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    lateinit var viewModel: SyncViewModel
-    val permissionsStatus = MutableStateFlow(false)
-    val permissionsLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permissionCallback() }
-    val captureLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result -> captureCallback(result) }
+    lateinit var handlerDispatcher: HandlerDispatcher
+
+    val hasPermissions = MutableStateFlow(false)
+    val permissionsLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { updatePermissionStatuses() }
+
+    fun requestPermissions() {
+        permissionsLauncher.launch(permissions)
+    }
+
+    fun updatePermissionStatuses() {
+        hasPermissions.value = permissions.all({ checkSelfPermission(it) == PERMISSION_GRANTED })
+    }
+
+    val serviceConnection = MediaProjectionServiceConnection(
+        { isMediaProjectionServiceLaunched.value = true },
+        { isMediaProjectionServiceLaunched.value = false }
+    )
+    val mediaProjectionServiceLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result -> mediaProjectionServiceLaunchCallback(result) }
+    val isMediaProjectionServiceLaunched = MutableStateFlow(false)
+
+    val isRecording = MutableStateFlow(false)
+    var mediaProjectionState: MediaProjectionState? = null
+
+    fun startMediaProjectionService() {
+        Log.v(TAG, "startMediaProjectionService")
+        val mediaProjectionManager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        mediaProjectionServiceLauncher.launch(mediaProjectionManager.createScreenCaptureIntent())
+    }
+
+    fun mediaProjectionServiceLaunchCallback(result: ActivityResult) {
+        Log.v(TAG, "mediaProjectionServiceLaunchCallback")
+        if (result.resultCode == RESULT_OK && result.data != null) {
+            val intent = Intent(this, MediaProjectionService::class.java)
+            intent.putExtra("RESULT_CODE", result.resultCode)
+            intent.putExtra("DATA", result.data)
+            startService(intent)
+            if (!bindService(Intent(this, MediaProjectionService::class.java), serviceConnection, 0)) {
+                throw RuntimeException("Failed to bind service")
+            }
+        } else {
+            Toast.makeText(this, "Screen capture permission denied", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun startRecording() {
+        Log.v(TAG, "startRecording")
+        mediaProjectionState = MediaProjectionState(serviceConnection.service!!.projection!!, application.videoHandler, windowManager.currentWindowMetrics.bounds, resources.configuration.densityDpi)
+        isRecording.value = true
+        isMediaProjectionServiceLaunched.value = false
+    }
+
+    fun stopRecording() {
+        Log.v(TAG, "stopRecording")
+        val intent = Intent(this, MediaProjectionService::class.java)
+        stopService(intent)
+        mediaProjectionState!!.stop()
+        mediaProjectionState = null
+        isRecording.value = false
+    }
+
     lateinit var application: SyncApplication
     lateinit var applicationParameters: SyncApplicationParameters
 
+    val isNetworkConnected = MutableStateFlow(false)
+
+    fun onNetworkConnected() {
+        isNetworkConnected.value = true
+    }
+
+    fun onNetworkDisconnected() {
+        isNetworkConnected.value = false
+
+        if (isRecording.value) {
+            runBlocking(handlerDispatcher) {
+                stopRecording()
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        handlerDispatcher = Handler(mainLooper).asCoroutineDispatcher()
 
         application = applicationContext as SyncApplication
         application.onMainActivityCreate(
-            { viewModel.onNetworkConnected() },
-            { viewModel.onNetworkDisconnected() }
+            { onNetworkConnected() },
+            { onNetworkDisconnected() }
         )
-
         applicationParameters = SyncApplicationParameters(
             windowManager.currentWindowMetrics.bounds.width(),
             windowManager.currentWindowMetrics.bounds.height(),
             resources.configuration.densityDpi
         )
 
-        viewModel = SyncViewModel(application.videoHandler, { getEncoderConfig() })
-
-        permissionsStatus.value = permissions.all { checkSelfPermission(it) == PERMISSION_GRANTED }
-
-        if (!permissionsStatus.value) {
-            Log.w(TAG, "Does not have permissions on startup")
-        }
-
-        if (permissionsStatus.value) {
-            application.initialiseNativeResources(applicationParameters)
-        }
+        updatePermissionStatuses()
 
         enableEdgeToEdge()
         setContent {
-            val hasPermissions by permissionsStatus.collectAsStateWithLifecycle()
-            val isMediaProjectionServiceConnected by viewModel.mediaProjectionServiceConnected.collectAsStateWithLifecycle()
-            val isNetworkConnected by viewModel.networkConnected.collectAsStateWithLifecycle()
-            val isRecording by viewModel.recording.collectAsStateWithLifecycle()
-            val canStartMediaProjection = !isMediaProjectionServiceConnected && hasPermissions
-            val canStartRecording = !isRecording && isMediaProjectionServiceConnected
+            val hasPermissions by this.hasPermissions.collectAsStateWithLifecycle()
+            val isMediaProjectionServiceLaunched by this.isMediaProjectionServiceLaunched.collectAsStateWithLifecycle()
+            val isNetworkConnected by isNetworkConnected.collectAsStateWithLifecycle()
+            val isRecording by this.isRecording.collectAsStateWithLifecycle()
+            val nativeResourcesInitialised by application.initialisedNativeResources.collectAsStateWithLifecycle()
+            val canStartMediaProjection = !isMediaProjectionServiceLaunched && hasPermissions
+
+            if (hasPermissions && !nativeResourcesInitialised) {
+                application.initialiseNativeResources(applicationParameters)
+                assert(application.initialisedNativeResources.collectAsState().value)
+            }
+
+            if (!isRecording && isMediaProjectionServiceLaunched && isNetworkConnected) {
+                startRecording()
+                assert(this.isRecording.collectAsState().value)
+            }
+
             SyncTheme {
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
                     Column(modifier = Modifier.padding(innerPadding)) {
@@ -88,25 +164,18 @@ class MainActivity : ComponentActivity() {
                             Text("Request permissions")
                         }
                         Button(
-                            enabled = canStartMediaProjection,
-                            onClick = { startMediaProjection() }
+                            enabled = canStartMediaProjection && !isRecording,
+                            onClick = { startMediaProjectionService() }
                         ) {
-                            Text("Start media projection")
+                            Text("Start recording")
                         }
-                        if (!isRecording) {
-                            Button(
-                                enabled = canStartRecording,
-                                onClick = { viewModel.startRecording() }
-                            ) {
-                                Text("Start recording")
-                            }
-                        } else {
-                            Button(
-                                onClick = { viewModel.stopRecording() }
-                            ) {
-                                Text("Stop recording")
-                            }
+                        Button(
+                            enabled = isRecording,
+                            onClick = { stopRecording() }
+                        ) {
+                            Text("Stop recording")
                         }
+
                         if (isNetworkConnected) {
                             Text("Connected to another device")
                         } else {
@@ -121,46 +190,5 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         application.onMainActivityDestroy()
         super.onDestroy()
-    }
-
-    fun getEncoderConfig(): EncoderConfig {
-        val dims = windowManager.currentWindowMetrics.bounds
-        val width = dims.width()
-        val height = dims.height()
-        val encoderConfig = EncoderConfig(width, height, resources.configuration.densityDpi)
-        return encoderConfig
-    }
-
-    fun requestPermissions() {
-        permissionsLauncher.launch(permissions)
-    }
-
-    fun startMediaProjection() {
-        val mediaProjectionManager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        captureLauncher.launch(mediaProjectionManager.createScreenCaptureIntent())
-    }
-
-    fun permissionCallback() {
-        permissionsStatus.value = permissions.all { checkSelfPermission(it) == PERMISSION_GRANTED }
-
-        if (permissionsStatus.value) {
-            application.initialiseNativeResources(applicationParameters)
-        }
-    }
-
-    fun captureCallback(result: ActivityResult) {
-        if (result.resultCode == RESULT_OK && result.data != null) {
-            val intent = Intent(this, MediaProjectionService::class.java)
-            intent.putExtra("RESULT_CODE", result.resultCode)
-            intent.putExtra("DATA", result.data)
-            startService(intent)
-            if (bindService(Intent(this, MediaProjectionService::class.java), viewModel.mediaProjection.serviceConnection, 0)) {
-                Log.i("Main Activity", "Service bound")
-            } else {
-                throw RuntimeException("Failed to bind service")
-            }
-        } else {
-            Toast.makeText(this, "Screen capture permission denied", Toast.LENGTH_SHORT).show()
-        }
     }
 }

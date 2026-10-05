@@ -2,6 +2,7 @@ package sync.sync
 
 import android.app.Application
 import android.util.Log
+import kotlinx.coroutines.flow.MutableStateFlow
 import java.nio.ByteBuffer
 import java.util.concurrent.locks.ReentrantLock
 
@@ -30,7 +31,7 @@ class SyncApplication : Application() {
     var syncNativePointer = 0L
     var videoFrameHandlerPointer = 0L
     val lock = ReentrantLock()
-    private var initialisedNativeResources = false
+    var initialisedNativeResources = MutableStateFlow(false)
     external fun initialise(width: Int, height: Int, dpi: Int)
     external fun handleConfigFrame(buffer: ByteBuffer, offset: Int, size: Int)
     external fun handleVideoFrame(buffer: ByteBuffer, offset: Int, size: Int)
@@ -40,8 +41,8 @@ class SyncApplication : Application() {
 
         lock.lock()
 
-        if (!initialisedNativeResources) {
-            initialisedNativeResources = true
+        if (!initialisedNativeResources.value) {
+            initialisedNativeResources.value = true
 
             assert(syncNativePointer == 0L)
             assert(videoFrameHandlerPointer == 0L)
