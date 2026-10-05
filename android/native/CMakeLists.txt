@@ -17,6 +17,8 @@ add_library(${CMAKE_PROJECT_NAME} SHARED
   src/utility.cpp
   src/connection.cpp
   src/frame_manager.cpp
+  src/serialiser/serialiser.cpp
+  src/serialiser/platform.cpp
 )
 target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE
   PACKET_HANDLING_PLATFORM_ANDROID
@@ -27,3 +29,4 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
 
 target_compile_options(${CMAKE_PROJECT_NAME} PRIVATE -Wall -Wextra -Wno-missing-designated-field-initializers)
 target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE android log mediandk)
+target_precompile_headers(${CMAKE_PROJECT_NAME} PRIVATE src/pch.hpp)

@@ -1,9 +1,5 @@
 #pragma once
 
-#include <jni.h>
-
-#include <android/asset_manager_jni.h>
-
 #include "connection.hpp"
 #include "frame_manager.hpp"
 
@@ -44,6 +40,7 @@ struct Application {
     std::condition_variable jvm_thread_cv;
     std::vector<Jvm_Thread_Waitable> jvm_thread_waitables;
     std::atomic<size_t> next_jvm_thread_waitable_index = 0;
+    std::string external_storage_path;
 
     void post_and_await(Jvm_Thread_Message message);
 
@@ -54,7 +51,7 @@ struct Application {
     Connection_Manager connection_manager;
     Frame_Manager frame_manager;
 
-    Application(JNIEnv *env, jobject sync_application_, jobject application_, Application_Parameters parameters);
+    Application(JNIEnv *env, jobject sync_application, jobject application, Application_Parameters parameters, const char* external_storage_path);
     ~Application();
     void init_aasset_manager(JNIEnv *env);
     [[nodiscard]] std::vector<std::string> read_config_asset(JNIEnv *env);

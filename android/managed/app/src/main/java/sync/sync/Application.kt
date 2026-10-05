@@ -1,6 +1,7 @@
 package sync.sync
 
 import android.app.Application
+import android.os.Environment
 import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.nio.ByteBuffer
@@ -32,7 +33,7 @@ class SyncApplication : Application() {
     var videoFrameHandlerPointer = 0L
     val lock = ReentrantLock()
     var initialisedNativeResources = MutableStateFlow(false)
-    external fun initialise(width: Int, height: Int, dpi: Int)
+    external fun initialise(width: Int, height: Int, dpi: Int, externalStoragePath: String)
     external fun handleConfigFrame(buffer: ByteBuffer, offset: Int, size: Int)
     external fun handleVideoFrame(buffer: ByteBuffer, offset: Int, size: Int)
 
@@ -46,7 +47,9 @@ class SyncApplication : Application() {
 
             assert(syncNativePointer == 0L)
             assert(videoFrameHandlerPointer == 0L)
-            initialise(parameters.width, parameters.height, parameters.dpi)
+
+            val externalStoragePath = Environment.getExternalStorageDirectory()
+            initialise(parameters.width, parameters.height, parameters.dpi, externalStoragePath.path)
         }
 
         lock.unlock()

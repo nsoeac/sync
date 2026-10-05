@@ -4,9 +4,6 @@
 #include "utility.hpp"
 #include "frame_manager.hpp"
 
-#include <exception>
-#include <algorithm>
-
 Application_Parameters::Application_Parameters(int width, int height, int dpi) : width(width), height(height), dpi(dpi) {
     if (width <= 0) {
         throw std::runtime_error(std::format("Invalid width {}", width));
@@ -21,8 +18,9 @@ Application_Parameters::Application_Parameters(int width, int height, int dpi) :
     }
 }
 
-Application::Application(JNIEnv *env, jobject sync_application_, jobject application_, Application_Parameters parameters_) :
+Application::Application(JNIEnv *env, jobject sync_application_, jobject application_, Application_Parameters parameters_, const char *external_storage_path_) :
     parameters(parameters_),
+    external_storage_path(external_storage_path_),
     connection_manager(this),
     frame_manager(this),
     message_manager(this, &connection_manager.connection) {
@@ -234,14 +232,17 @@ extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_handleVideoFram
     std::vector<std::byte> bytes = { buffer + offset, buffer + offset + size };
     sync->frame_manager.handle_video_frame(std::move(bytes));
 }
-extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_initialise(JNIEnv *env, jobject sync_application, jint width, jint height, jint dpi) {
+extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_initialise(JNIEnv *env, jobject sync_application, jint width, jint height, jint dpi, jstring external_storage_path) {
     print_info("Creating Sync_Native object");
 
     jclass sync_application_class = env->GetObjectClass(sync_application);
     jfieldID application_field = env->GetFieldID(sync_application_class, "application", "Landroid/app/Application;");
     jobject application = env->GetObjectField(sync_application, application_field);
     Application_Parameters parameters(width, height, dpi);
-    Application *sync = new Application(env, sync_application, application, parameters);
+
+    const char *external_storage_path_data = env->GetStringUTFChars(external_storage_path, nullptr);
+    Application *sync = new Application(env, sync_application, application, parameters, external_storage_path_data);
+    env->ReleaseStringUTFChars(external_storage_path, external_storage_path_data);
     Frame_Manager *video_frame_handler = new Frame_Manager(sync);
 
     jfieldID sync_native_pointer_field_id = env->GetFieldID(sync_application_class, "syncNativePointer", "J");
