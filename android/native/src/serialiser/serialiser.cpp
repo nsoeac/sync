@@ -1,5 +1,7 @@
 #include "serialiser.hpp"
 
+#include <utility.hpp>
+
 Serialisation_State::Serialisation_State(std::span<std::byte> span) : span(span) {}
 
 size_t Serialisation_State::copy(const std::byte *copy_src, size_t copy_src_remaining) {
@@ -7,6 +9,9 @@ size_t Serialisation_State::copy(const std::byte *copy_src, size_t copy_src_rema
     size_t span_remaining = span.size() - bytes_written;
     size_t count = std::min(copy_src_remaining, span_remaining);
     std::byte *copy_dst = span.data() + bytes_written;
+
+    print_verbose(std::format("Serialising {} bytes of data", count));
+
     std::memcpy(copy_dst, copy_src, count);
     bytes_written += count;
     return count;
@@ -24,6 +29,9 @@ size_t Deserialisation_State::copy(std::byte *copy_dst, size_t copy_dst_remainin
     size_t span_remaining = span.size() - bytes_read;
     size_t count = std::min(copy_dst_remaining, span_remaining);
     const std::byte *copy_src = span.data() + bytes_read;
+
+    print_verbose(std::format("Deserialising {} bytes of data", count));
+
     std::memcpy(copy_dst, copy_src, count);
     bytes_read += count;
     return count;
@@ -41,7 +49,9 @@ void String_Serialiser::write(Serialisation_State &state) {
 
     if (!size.complete()) {
         size.write(state);
-        if (!size.complete()) {
+        if (size.complete()) {
+            print_verbose(std::format("Serialised string size: {} bytes", size.value));
+        } else {
             return;
         }
     }
@@ -50,6 +60,10 @@ void String_Serialiser::write(Serialisation_State &state) {
     size_t remaining = view.size() - bytes_written;
     size_t count = state.copy(copy_src, remaining);
     bytes_written += count;
+
+    if (complete()) {
+        print_verbose(std::format("Serialised string: {}", view));
+    }
 }
 
 bool String_Serialiser::complete() const {
@@ -68,6 +82,7 @@ void String_Deserialiser::read(Deserialisation_State &state) {
     if (!size.complete()) {
         size.read(state);
         if (size.complete()) {
+            print_verbose(std::format("Deserialised string size: {} bytes", size.value));
             string.resize(size.value);
         } else {
             return;
@@ -78,6 +93,10 @@ void String_Deserialiser::read(Deserialisation_State &state) {
     size_t remaining = size.value - bytes_read;
     size_t count = state.copy(copy_dst, remaining);
     bytes_read += count;
+
+    if (complete()) {
+        print_verbose(std::format("Deserialised string: {}", string));
+    }
 }
 
 bool String_Deserialiser::complete() const {
@@ -104,6 +123,10 @@ void Directory_Entry_Serialiser::write(Serialisation_State &state) {
     if (!creation_time.complete()) creation_time.write(state);
     if (!creation_time.complete()) return;
     name.write(state);
+
+    if (complete()) {
+        print_verbose(std::format("Serialised directory entry: {}", name.view));
+    }
 }
 
 bool Directory_Entry_Serialiser::complete() const {
@@ -122,6 +145,10 @@ void Directory_Entry_Deserialiser::read(Deserialisation_State &state) {
     if (!creation_time.complete()) creation_time.read(state);
     if (!creation_time.complete()) return;
     name.read(state);
+
+    if (complete()) {
+        print_verbose(std::format("Deserialised directory entry: {}", name.string));
+    }
 }
 
 bool Directory_Entry_Deserialiser::complete() const {
