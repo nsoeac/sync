@@ -76,3 +76,37 @@ struct String_Deserialiser {
     void read(Deserialisation_State &state);
     bool complete() const;
 };
+
+enum File_Type : uint8_t {
+    FILE_TYPE_FILE = 1,
+    FILE_TYPE_DIRECTORY = 2,
+};
+
+// The times are all Unix timestamps.
+struct Directory_Entry_Serialiser {
+    Arithmetic_Serialiser<std::underlying_type_t<File_Type>> type;
+    Arithmetic_Serialiser<uint64_t> last_access_time;
+    Arithmetic_Serialiser<uint64_t> last_write_time;
+    Arithmetic_Serialiser<uint64_t> creation_time; // We'll set this to last status change time on Linux. On Windows, this is the correct name.
+    String_Serialiser name;
+    Directory_Entry_Serialiser(File_Type type, uint64_t last_access_time, uint64_t last_write_time, uint64_t creation_time, std::string_view name);
+    void write(Serialisation_State &state);
+    bool complete() const;
+};
+
+struct Directory_Entry_Deserialiser {
+    Arithmetic_Deserialiser<std::underlying_type_t<File_Type>> type;
+    Arithmetic_Deserialiser<uint64_t> last_access_time;
+    Arithmetic_Deserialiser<uint64_t> last_write_time;
+    Arithmetic_Deserialiser<uint64_t> creation_time;
+    String_Deserialiser name;
+    void read(Deserialisation_State &state);
+    bool complete() const;
+};
+
+struct Directory_Deserialiser {
+    std::vector<Directory_Entry_Deserialiser> entries;
+    std::optional<Directory_Entry_Deserialiser> entry_opt;
+    void read(Deserialisation_State &state);
+    bool can_complete() const;
+};

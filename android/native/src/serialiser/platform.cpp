@@ -1,30 +1,5 @@
 #include "platform.hpp"
 
-Directory_Entry_Serialiser::Directory_Entry_Serialiser(File_Type type, uint64_t last_access_time, uint64_t last_write_time, uint64_t creation_time, std::string_view name) :
-    type{ type },
-    last_access_time{ last_access_time },
-    last_write_time{ last_write_time },
-    creation_time{ creation_time },
-    name{ name } {}
-
-void Directory_Entry_Serialiser::write(Serialisation_State &state) {
-    assert(!complete());
-
-    if (!type.complete()) type.write(state);
-    if (!type.complete()) return;
-    if (!last_access_time.complete()) last_access_time.write(state);
-    if (!last_access_time.complete()) return;
-    if (!last_write_time.complete()) last_write_time.write(state);
-    if (!last_write_time.complete()) return;
-    if (!creation_time.complete()) creation_time.write(state);
-    if (!creation_time.complete()) return;
-    name.write(state);
-}
-
-bool Directory_Entry_Serialiser::complete() const {
-    return type.complete() && last_access_time.complete() && last_write_time.complete() && creation_time.complete() && name.complete();
-}
-
 Directory_Serialiser::Directory_Serialiser(std::string_view path) : path{ path } {
     dir = opendir(path.data());
     if (dir == nullptr) {

@@ -84,3 +84,65 @@ bool String_Deserialiser::complete() const {
     assert(bytes_read <= size.value);
     return bytes_read == size.value;
 }
+
+Directory_Entry_Serialiser::Directory_Entry_Serialiser(File_Type type, uint64_t last_access_time, uint64_t last_write_time, uint64_t creation_time, std::string_view name) :
+    type{ type },
+    last_access_time{ last_access_time },
+    last_write_time{ last_write_time },
+    creation_time{ creation_time },
+    name{ name } {}
+
+void Directory_Entry_Serialiser::write(Serialisation_State &state) {
+    assert(!complete());
+
+    if (!type.complete()) type.write(state);
+    if (!type.complete()) return;
+    if (!last_access_time.complete()) last_access_time.write(state);
+    if (!last_access_time.complete()) return;
+    if (!last_write_time.complete()) last_write_time.write(state);
+    if (!last_write_time.complete()) return;
+    if (!creation_time.complete()) creation_time.write(state);
+    if (!creation_time.complete()) return;
+    name.write(state);
+}
+
+bool Directory_Entry_Serialiser::complete() const {
+    return type.complete() && last_access_time.complete() && last_write_time.complete() && creation_time.complete() && name.complete();
+}
+
+void Directory_Entry_Deserialiser::read(Deserialisation_State &state) {
+    assert(!complete());
+
+    if (!type.complete()) type.read(state);
+    if (!type.complete()) return;
+    if (!last_access_time.complete()) last_access_time.read(state);
+    if (!last_access_time.complete()) return;
+    if (!last_write_time.complete()) last_write_time.read(state);
+    if (!last_write_time.complete()) return;
+    if (!creation_time.complete()) creation_time.read(state);
+    if (!creation_time.complete()) return;
+    name.read(state);
+}
+
+bool Directory_Entry_Deserialiser::complete() const {
+    return type.complete() && last_access_time.complete() && last_write_time.complete() && creation_time.complete() && name.complete();
+}
+
+void Directory_Deserialiser::read(Deserialisation_State &state) {
+    while (!state.complete()) {
+        if (entry_opt == std::nullopt) {
+            entry_opt = Directory_Entry_Deserialiser{};
+        }
+
+        Directory_Entry_Deserialiser &entry = *entry_opt;
+        entry.read(state);
+        if (entry.complete()) {
+            entries.push_back(std::move(entry));
+            entry_opt = std::nullopt;
+        }
+    }
+}
+
+bool Directory_Deserialiser::can_complete() const {
+    return entry_opt == std::nullopt;
+}
