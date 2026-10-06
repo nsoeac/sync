@@ -17,16 +17,31 @@ bool Serialisation_State::complete() const {
     return bytes_written == span.size();
 }
 
-static_assert(Serialiser<Arithmetic_Serialiser<uint64_t>>);
+Deserialisation_State::Deserialisation_State(std::span<std::byte> span) : span(span) {}
 
-String_Serialiser::String_Serialiser(std::string_view string_view) : size_serialiser(string_view.size()), view(string_view) {}
+size_t Deserialisation_State::copy(std::byte *copy_dst, size_t copy_dst_remaining) {
+    assert(!complete());
+    size_t span_remaining = span.size() - bytes_read;
+    size_t count = std::min(copy_dst_remaining, span_remaining);
+    const std::byte *copy_src = span.data() + bytes_read;
+    std::memcpy(copy_dst, copy_src, count);
+    bytes_read += count;
+    return count;
+}
+
+bool Deserialisation_State::complete() const {
+    assert(bytes_read <= span.size());
+    return bytes_read == span.size();
+}
+
+String_Serialiser::String_Serialiser(std::string_view string_view) : size(string_view.size()), view(string_view) {}
 
 void String_Serialiser::write(Serialisation_State &state) {
     assert(!complete());
 
-    if (!size_serialiser.complete()) {
-        size_serialiser.write(state);
-        if (!size_serialiser.complete()) {
+    if (!size.complete()) {
+        size.write(state);
+        if (!size.complete()) {
             return;
         }
     }
@@ -40,11 +55,32 @@ void String_Serialiser::write(Serialisation_State &state) {
 bool String_Serialiser::complete() const {
     assert(bytes_written <= view.size());
 
-    if (!size_serialiser.complete()) {
+    if (!size.complete()) {
         return false;
     }
 
     return bytes_written == view.size();
 }
 
-static_assert(Serialiser<String_Serialiser>);
+void String_Deserialiser::read(Deserialisation_State &state) {
+    assert(!complete());
+
+    if (!size.complete()) {
+        size.read(state);
+        if (size.complete()) {
+            string.resize(size.value);
+        } else {
+            return;
+        }
+    }
+
+    std::byte *copy_dst = reinterpret_cast<std::byte *>(string.data()) + bytes_read;
+    size_t remaining = size.value - bytes_read;
+    size_t count = state.copy(copy_dst, remaining);
+    bytes_read += count;
+}
+
+bool String_Deserialiser::complete() const {
+    assert(bytes_read <= size.value);
+    return bytes_read == size.value;
+}
