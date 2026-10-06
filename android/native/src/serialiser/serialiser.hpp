@@ -22,9 +22,21 @@ template <Arithmetic_Not_Bool T>
 struct Arithmetic_Serialiser {
     size_t bytes_written = 0;
     T value;
-    Arithmetic_Serialiser(T value);
-    void write(Serialisation_State &state);
-    bool complete() const;
+
+    Arithmetic_Serialiser(T value) : value(value) {}
+
+    void write(Serialisation_State &state) {
+        assert(!complete());
+        const std::byte *copy_src = reinterpret_cast<std::byte *>(&value) + bytes_written;
+        size_t remaining = sizeof(T) - bytes_written;
+        size_t count = state.copy(copy_src, remaining);
+        bytes_written += count;
+    }
+
+    bool complete() const {
+        assert(bytes_written <= sizeof(T));
+        return bytes_written == sizeof(T);
+    }
 };
 
 struct String_Serialiser {

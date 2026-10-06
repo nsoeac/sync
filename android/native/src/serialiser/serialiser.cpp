@@ -17,27 +17,9 @@ bool Serialisation_State::complete() const {
     return bytes_written == span.size();
 }
 
-template <Arithmetic_Not_Bool T>
-Arithmetic_Serialiser<T>::Arithmetic_Serialiser(T value) : value(value) {}
-
-template <Arithmetic_Not_Bool T>
-void Arithmetic_Serialiser<T>::write(Serialisation_State &state) {
-    assert(!complete());
-    const std::byte *copy_src = reinterpret_cast<std::byte *>(&value) + bytes_written;
-    size_t remaining = sizeof(T) - bytes_written;
-    size_t count = state.copy(copy_src, remaining);
-    bytes_written += count;
-}
-
-template <Arithmetic_Not_Bool T>
-bool Arithmetic_Serialiser<T>::complete() const {
-    assert(bytes_written <= sizeof(T));
-    return bytes_written == sizeof(T);
-}
-
 static_assert(Serialiser<Arithmetic_Serialiser<uint64_t>>);
 
-String_Serialiser::String_Serialiser(std::string_view string_view) : view(string_view), size_serialiser(string_view.size()) {}
+String_Serialiser::String_Serialiser(std::string_view string_view) : size_serialiser(string_view.size()), view(string_view) {}
 
 void String_Serialiser::write(Serialisation_State &state) {
     assert(!complete());
@@ -48,7 +30,7 @@ void String_Serialiser::write(Serialisation_State &state) {
             return;
         }
     }
-    
+
     const std::byte *copy_src = reinterpret_cast<const std::byte *>(view.data()) + bytes_written;
     size_t remaining = view.size() - bytes_written;
     size_t count = state.copy(copy_src, remaining);
@@ -61,7 +43,7 @@ bool String_Serialiser::complete() const {
     if (!size_serialiser.complete()) {
         return false;
     }
-    
+
     return bytes_written == view.size();
 }
 
