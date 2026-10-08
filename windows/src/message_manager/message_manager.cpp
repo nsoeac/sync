@@ -76,7 +76,7 @@ void Message_Manager::send(std::span<const std::byte> buffer) {
     outbound.messages.push_back(std::move(message));
 }
 
-void Message_Manager::handle_missing_packets_request(Reader &reader) {
+void Message_Manager::handle_missing_packets_request(Packet_Header &header, Reader &reader) {
     std::scoped_lock lock(outbound.mutex);
 
     auto ensure_can_read = [&](size_t byte_count, std::string_view reason_for_failure) {
@@ -151,6 +151,9 @@ void Message_Manager::handle_missing_packets_request(Reader &reader) {
             print_verbose(std::format("Message_Manager::handle_missing_packets_request: Resent {} packets for message {} in full", packet_index_count, message.info));
         }
     }
+
+    std::scoped_lock inbound_lock(inbound.mutex);
+    inbound.indices.handle(header.message.index);
 }
 
 void Message_Manager::handle_application_data(const Packet_Header &header, std::span<const std::byte> payload) {
@@ -191,7 +194,7 @@ void Message_Manager::handle_application_data(const Packet_Header &header, std::
     }
 }
 
-void Message_Manager::handle_acknowledgement(Reader &reader) {
+void Message_Manager::handle_acknowledgement(Packet_Header &header, Reader &reader) {
     std::scoped_lock lock(outbound.mutex);
 
     while (reader.remaining() > 0) {
@@ -210,6 +213,9 @@ void Message_Manager::handle_acknowledgement(Reader &reader) {
             print_warn(std::format("Message_Manager::handle_acknowledgement: Removed outbound message index {} but no message data was found", message_index));
         }
     }
+
+    std::scoped_lock inbound_lock(inbound.mutex);
+    inbound.indices.handle(header.message.index);
 }
 
 void Message_Manager::receive(std::span<const std::byte> packet_buffer) {
@@ -225,11 +231,11 @@ void Message_Manager::receive(std::span<const std::byte> packet_buffer) {
         break;
     }
     case MESSAGE_TYPE_REQUEST_MISSING_PACKETS: {
-        handle_missing_packets_request(reader);
+        handle_missing_packets_request(header, reader);
         break;
     }
     case MESSAGE_TYPE_ACKNOWLEDGEMENT: {
-        handle_acknowledgement(reader);
+        handle_acknowledgement(header, reader);
         break;
     }
     default:

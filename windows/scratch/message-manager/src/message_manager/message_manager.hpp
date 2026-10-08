@@ -137,9 +137,9 @@ private:
 
     void acknowledge(uint64_t message_index);
     uint64_t get_next_message_index();
-    void handle_missing_packets_request(Reader &reader);
+    void handle_missing_packets_request(Packet_Header& header, Reader &reader);
     void handle_application_data(const Packet_Header &packet_header, std::span<const std::byte> packet_payload);
-    void handle_acknowledgement(Reader &reader);
+    void handle_acknowledgement(Packet_Header& header, Reader &reader);
     Outbound_Message create_outbound(MESSAGE_TYPE type, std::span<const std::byte> payload);
     Inbound_Message create_inbound(const Packet_Header &header) const;
     void put_packet(Inbound_Message &message, const Packet_Header &header, std::span<const std::byte> payload);
