@@ -104,9 +104,20 @@ struct Directory_Entry_Deserialiser {
     bool complete() const;
 };
 
+struct Directory_Entry {
+    File_Type file_type;
+    uint64_t last_access_time;
+    uint64_t last_write_time;
+    uint64_t creation_time;
+    std::string name;
+};
+
 struct Directory_Deserialiser {
     std::vector<Directory_Entry_Deserialiser> entries;
     std::optional<Directory_Entry_Deserialiser> entry_opt;
     void read(Deserialisation_State &state);
     bool can_complete() const;
 };
+
+[[nodiscard]] std::vector<Directory_Entry> get_directory_entries(Directory_Deserialiser &&deserialiser);
+[[nodiscard]] Directory_Entry get_directory_entry(Directory_Entry_Deserialiser &&deserialiser);

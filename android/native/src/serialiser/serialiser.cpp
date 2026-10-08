@@ -173,3 +173,25 @@ void Directory_Deserialiser::read(Deserialisation_State &state) {
 bool Directory_Deserialiser::can_complete() const {
     return entry_opt == std::nullopt;
 }
+
+[[nodiscard]] std::vector<Directory_Entry> get_directory_entries(Directory_Deserialiser &&deserialiser) {
+    std::vector<Directory_Entry> result{ deserialiser.entries.size() };
+    for (size_t i = 0; i < deserialiser.entries.size(); i++) {
+        result[i] = get_directory_entry(std::move(deserialiser.entries[i]));
+    }
+    return result;
+}
+
+[[nodiscard]] Directory_Entry get_directory_entry(Directory_Entry_Deserialiser &&deserialiser) {
+    if (!deserialiser.complete()) {
+        throw std::logic_error("Attempted to deserialise an incomplete directory entry");
+    }
+
+    Directory_Entry entry;
+    entry.file_type = static_cast<File_Type>(deserialiser.type.value);
+    entry.last_access_time = deserialiser.last_access_time.value;
+    entry.last_write_time = deserialiser.last_write_time.value;
+    entry.creation_time = deserialiser.creation_time.value;
+    entry.name = std::move(deserialiser.name.string);
+    return entry;
+}
