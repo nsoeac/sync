@@ -180,6 +180,7 @@ Application *get_native_application(JNIEnv *env, jobject sync_application) {
 }
 
 void Application::receive(std::span<const std::byte> buffer) {
+    print_info(std::format("Application received payload of {} bytes", buffer.size()));
     Reader reader(buffer);
     Application_Header header;
     reader.get(&header, sizeof(header));
@@ -187,21 +188,22 @@ void Application::receive(std::span<const std::byte> buffer) {
     case SERVICE_VIDEO:
         throw std::logic_error("Unimplemented: receiving video frames on Android");
     case SERVICE_FILES: {
+        print_info("Received files service message");
         if (header.message_type & MESSAGE_TYPE_REQUEST) {
             if (header.message_type & FILES_FLAG_HOME_DIRECTORY) {
                 Directory_Serialiser external_storage_path_serialiser{ external_storage_path };
                 constexpr size_t BUFFER_SIZE_INCREMENT = 4'096;
                 std::vector<std::byte> buffer{ BUFFER_SIZE_INCREMENT };
-                std::vector<std::byte>::iterator write_head = buffer.begin();
+                size_t bytes_written = 0;
                 while (!external_storage_path_serialiser.complete()) {
-                    if (write_head == buffer.end()) {
+                    if (bytes_written == buffer.size()) {
                         buffer.resize(buffer.size() + BUFFER_SIZE_INCREMENT);
                     }
-                    Serialisation_State state{ { write_head, buffer.end() } };
+                    Serialisation_State state{ { buffer.begin() + bytes_written, buffer.end() } };
                     external_storage_path_serialiser.write(state);
-                    write_head += state.bytes_written;
+                    bytes_written += state.bytes_written;
                 }
-                buffer.resize(write_head - buffer.begin());
+                buffer.resize(bytes_written);
                 Application_Header response_header;
                 response_header.service = SERVICE_FILES;
                 response_header.message_type = MESSAGE_TYPE_RESPONSE;

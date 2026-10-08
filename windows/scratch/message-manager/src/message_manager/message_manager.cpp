@@ -339,8 +339,6 @@ void Message_Manager::request_missing_packets() {
 }
 
 void Message_Manager::acknowledge(uint64_t message_index) {
-    std::scoped_lock lock(inbound.mutex);
-
     print_info(std::format("Message index {} is complete", message_index));
 
     uint64_t starting_next_unacknowledged_message_index = inbound.indices.lowest_unhandled;

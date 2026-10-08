@@ -24,7 +24,11 @@ Message Application::create_message(std::span<const std::byte> message_buffer) {
 }
 
 void Application::on_connected() {
-    // Do nothing.
+    std::println("Connected; requesting files");
+    Application_Header header;
+    header.service = SERVICE_FILES;
+    header.message_type = static_cast<Message_Type>(MESSAGE_TYPE_REQUEST | FILES_FLAG_HOME_DIRECTORY);
+    send(header, {});
 }
 
 Saved_Message Application::create_saved_message(Message message) {
@@ -123,7 +127,7 @@ void Application::send(Application_Header header, std::span<const std::byte> pay
     std::vector<std::byte> buffer{ sizeof(header) + payload.size() };
     std::memcpy(buffer.data(), &header, sizeof(header));
     std::memcpy(buffer.data() + sizeof(header), payload.data(), payload.size());
-    connection_manager.connection.send(buffer);
+    message_manager.send(buffer);
 }
 
 Application::Application(Config &config) :
