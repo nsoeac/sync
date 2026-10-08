@@ -24,6 +24,22 @@ struct Saved_Message {
     std::span<std::byte> contents;
 };
 
+enum Service : uint8_t {
+    SERVICE_VIDEO = 1,
+    SERVICE_FILES = 2,
+};
+
+enum Message_Type : uint8_t {
+    MESSAGE_TYPE_REQUEST = 0x1,
+    MESSAGE_TYPE_RESPONSE = 0x2,
+    FILES_FLAG_HOME_DIRECTORY = 0x4,
+};
+
+struct Application_Header {
+    Service service;
+    Message_Type message_type;
+};
+
 struct Application {
     HANDLE shutdown_event = NULL;
     Window window;
@@ -42,7 +58,9 @@ struct Application {
     Saved_Message create_saved_message(Message message);
     Decoding::Message create_decoding_message(Saved_Message &&saved_message);
     void on_connected();
-    void receive(std::span<const std::byte> message_payload);
+    void receive(std::span<const std::byte> buffer);
+    void receive_video(std::span<const std::byte> payload);
+    void send(Application_Header header, std::span<const std::byte> payload);
 };
 
 template <>

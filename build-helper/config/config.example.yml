@@ -6,4 +6,6 @@ Subpath to shared lib on Windows: android\managed\app\libs\ARCH\libsync.so
 Subpath to Android native subdirectory: android\native
 Subpath to Message Manager origin: windows\scratch\message-manager\src\message_manager
 Subpath to Message Manager Windows destination: windows\src\message_manager
+Subpath to Serialiser Windows destination: windows\src\serialiser
+Subpath to Serialiser Linux origin: android\native\src\serialiser
 Subpath to Message Manager Android destination: android\native\src\message_manager

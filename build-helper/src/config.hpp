@@ -10,6 +10,8 @@ constexpr std::string_view ANDROID_NATIVE_SUBPATH_KEY = "Subpath to Android nati
 constexpr std::string_view MESSAGE_MANAGER_ORIGIN_KEY = "Subpath to Message Manager origin";
 constexpr std::string_view MESSAGE_MANAGER_WINDOWS_SUBPATH_KEY = "Subpath to Message Manager Windows destination";
 constexpr std::string_view MESSAGE_MANAGER_ANDROID_SUBPATH_KEY = "Subpath to Message Manager Android destination";
+constexpr std::string_view SERIALISER_WINDOWS_SUBPATH_KEY = "Subpath to Serialiser Windows destination";
+constexpr std::string_view SERIALISER_LINUX_SUBPATH_KEY = "Subpath to Serialiser Linux origin";
 
 struct Config {
     std::map<std::string_view, std::string> map{
@@ -21,6 +23,8 @@ struct Config {
         { MESSAGE_MANAGER_ORIGIN_KEY, {} },
         { MESSAGE_MANAGER_WINDOWS_SUBPATH_KEY, {} },
         { MESSAGE_MANAGER_ANDROID_SUBPATH_KEY, {} },
+        { SERIALISER_WINDOWS_SUBPATH_KEY, {} },
+        { SERIALISER_LINUX_SUBPATH_KEY, {} },
     };
 
     struct Mapping {

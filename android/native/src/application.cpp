@@ -3,6 +3,7 @@
 #include "connection.hpp"
 #include "utility.hpp"
 #include "frame_manager.hpp"
+#include "serialiser/platform.hpp"
 
 Application_Parameters::Application_Parameters(int width, int height, int dpi) : width(width), height(height), dpi(dpi) {
     if (width <= 0) {
@@ -179,9 +180,50 @@ Application *get_native_application(JNIEnv *env, jobject sync_application) {
 }
 
 void Application::receive(std::span<const std::byte> buffer) {
-    std::ignore = buffer;
-    throw std::runtime_error("Application::receive: Unimplemented");
-    // TODO.
+    Reader reader(buffer);
+    Application_Header header;
+    reader.get(&header, sizeof(header));
+    switch (header.service) {
+    case SERVICE_VIDEO:
+        throw std::logic_error("Unimplemented: receiving video frames on Android");
+    case SERVICE_FILES: {
+        if (header.message_type & MESSAGE_TYPE_REQUEST) {
+            if (header.message_type & FILES_FLAG_HOME_DIRECTORY) {
+                Directory_Serialiser external_storage_path_serialiser{ external_storage_path };
+                constexpr size_t BUFFER_SIZE_INCREMENT = 4'096;
+                std::vector<std::byte> buffer{ BUFFER_SIZE_INCREMENT };
+                std::vector<std::byte>::iterator write_head = buffer.begin();
+                while (!external_storage_path_serialiser.complete()) {
+                    if (write_head == buffer.end()) {
+                        buffer.resize(buffer.size() + BUFFER_SIZE_INCREMENT);
+                    }
+                    Serialisation_State state{ { write_head, buffer.end() } };
+                    external_storage_path_serialiser.write(state);
+                    write_head += state.bytes_written;
+                }
+                buffer.resize(write_head - buffer.begin());
+                Application_Header response_header;
+                response_header.service = SERVICE_FILES;
+                response_header.message_type = MESSAGE_TYPE_RESPONSE;
+                send(response_header, buffer);
+            } else {
+                throw std::logic_error("Unimplemented");
+            }
+        } else {
+            throw std::logic_error("Unimplemented");
+        }
+        break;
+    }
+    default:
+        throw std::logic_error("Unrecognised service type");
+    }
+}
+
+void Application::send(Application_Header header, std::span<const std::byte> payload) {
+    std::vector<std::byte> buffer{ payload.size() + sizeof(header) };
+    std::memcpy(buffer.data(), &header, sizeof(header));
+    std::memcpy(buffer.data() + sizeof(header), payload.data(), payload.size());
+    message_manager.send(buffer);
 }
 
 void Application::on_connected() {

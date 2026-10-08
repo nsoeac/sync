@@ -22,7 +22,7 @@ bool Serialisation_State::complete() const {
     return bytes_written == span.size();
 }
 
-Deserialisation_State::Deserialisation_State(std::span<std::byte> span) : span(span) {}
+Deserialisation_State::Deserialisation_State(std::span<const std::byte> span) : span(span) {}
 
 size_t Deserialisation_State::copy(std::byte *copy_dst, size_t copy_dst_remaining) {
     assert(!complete());

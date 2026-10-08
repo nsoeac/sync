@@ -13,8 +13,8 @@ struct Serialisation_State {
 
 struct Deserialisation_State {
     size_t bytes_read = 0;
-    std::span<std::byte> span;
-    Deserialisation_State(std::span<std::byte> span);
+    std::span<const std::byte> span;
+    Deserialisation_State(std::span<const std::byte> span);
     size_t copy(std::byte *copy_dst, size_t copy_dst_remaining);
     bool complete() const;
 };

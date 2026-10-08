@@ -1,5 +1,7 @@
 #include "application.hpp"
 
+#include "serialiser/serialiser.hpp"
+
 #include "lib/lib.hpp"
 
 Decoding::Message Application::create_decoding_message(Saved_Message &&saved_message) {
@@ -33,9 +35,9 @@ Saved_Message Application::create_saved_message(Message message) {
     return saved_message;
 }
 
-void Application::receive(std::span<const std::byte> message_payload) {
+void Application::receive_video(std::span<const std::byte> payload) {
     if (!decoding_started) {
-        Message message = create_message(message_payload);
+        Message message = create_message(payload);
         std::println("{}", message.header);
         if (message.header.frame_index == -1) {
             std::span<int32_t> initial_values = { (int32_t *)(message.contents.data()), sizeof(int32_t) * 3 };
@@ -56,11 +58,11 @@ void Application::receive(std::span<const std::byte> message_payload) {
 
             saved_messages.clear();
         } else {
-            Saved_Message saved_message = create_saved_message(create_message(message_payload));
+            Saved_Message saved_message = create_saved_message(create_message(payload));
             saved_messages.push_back(std::move(saved_message));
         }
     } else {
-        Message message = create_message(message_payload);
+        Message message = create_message(payload);
 
         if (message.header.frame_index == -1) {
             if (print_frame_debug_strings) {
@@ -76,6 +78,52 @@ void Application::receive(std::span<const std::byte> message_payload) {
         Decoding::Message decoding_message = create_decoding_message(create_saved_message(message));
         decoder.process_message(std::move(decoding_message));
     }
+}
+
+void Application::receive(std::span<const std::byte> buffer) {
+    Reader reader(buffer);
+    Application_Header header;
+    reader.get(&header, sizeof(header));
+    switch (header.service) {
+    case SERVICE_VIDEO:
+        receive_video(reader.remaining_span());
+        break;
+    case SERVICE_FILES:
+        if (header.message_type & MESSAGE_TYPE_RESPONSE) {
+            if (header.message_type & FILES_FLAG_HOME_DIRECTORY) {
+                Directory_Deserialiser deserialiser;
+                Deserialisation_State state{ reader.remaining_span() };
+                deserialiser.read(state);
+                std::vector<Directory_Entry> entries = get_directory_entries(std::move(deserialiser));
+                for (Directory_Entry &entry : entries) {
+                    switch (entry.file_type) {
+                    case FILE_TYPE_FILE:
+                        std::println("File: {}", entry.name);
+                        break;
+                    case FILE_TYPE_DIRECTORY:
+                        std::println("Directory: {}", entry.name);
+                        break;
+                    default:
+                        throw std::runtime_error("Unexpected file type");
+                    }
+                }
+            } else {
+                throw std::runtime_error("Unexpected flag");
+            }
+        } else {
+            throw std::runtime_error("Unexpected flag");
+        }
+        break;
+    default:
+        throw std::runtime_error("Unexpected service");
+    }
+}
+
+void Application::send(Application_Header header, std::span<const std::byte> payload) {
+    std::vector<std::byte> buffer{ sizeof(header) + payload.size() };
+    std::memcpy(buffer.data(), &header, sizeof(header));
+    std::memcpy(buffer.data() + sizeof(header), payload.data(), payload.size());
+    connection_manager.connection.send(buffer);
 }
 
 Application::Application(Config &config) :

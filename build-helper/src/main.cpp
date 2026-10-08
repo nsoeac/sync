@@ -26,6 +26,10 @@ int main(int argc, char *argv[]) {
     std::string android_message_manager_destination = std::format("{}\\{}", config[LINUX_PROJECT_PATH_KEY], config[MESSAGE_MANAGER_ANDROID_SUBPATH_KEY]);
     Tracker android_mm_map{ message_manager_origin_path, android_message_manager_destination, { "message_manager.cpp", "message_manager.hpp", "utility.cpp", "utility.hpp" } };
 
+    std::string serialiser_linux_path = std::format("{}\\{}", config[LINUX_PROJECT_PATH_KEY], config[SERIALISER_LINUX_SUBPATH_KEY]);
+    std::string serialiser_windows_path = std::format("{}\\{}", config[WINDOWS_PROJECT_PATH_KEY], config[SERIALISER_WINDOWS_SUBPATH_KEY]);
+    Tracker serialiser_map{ serialiser_linux_path, serialiser_windows_path, { "serialiser.cpp", "serialiser.hpp" } };
+
     Periodic_Timer timer = Periodic_Timer::create(1s);
 
     while (true) {
@@ -34,5 +38,6 @@ int main(int argc, char *argv[]) {
         lib_map.check();
         windows_mm_map.check();
         android_mm_map.check();
+        serialiser_map.check();
     }
 }

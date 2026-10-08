@@ -25,6 +25,22 @@ struct Jvm_Thread_Waitable {
     bool operator==(const Jvm_Thread_Waitable &) const = default;
 };
 
+enum Service : uint8_t {
+    SERVICE_VIDEO = 1,
+    SERVICE_FILES = 2,
+};
+
+enum Message_Type : uint8_t {
+    MESSAGE_TYPE_REQUEST = 0x1,
+    MESSAGE_TYPE_RESPONSE = 0x2,
+    FILES_FLAG_HOME_DIRECTORY = 0x4,
+};
+
+struct Application_Header {
+    Service service;
+    Message_Type message_type;
+};
+
 struct Application {
     Application_Parameters parameters;
 
@@ -51,12 +67,13 @@ struct Application {
     Connection_Manager connection_manager;
     Frame_Manager frame_manager;
 
-    Application(JNIEnv *env, jobject sync_application, jobject application, Application_Parameters parameters, const char* external_storage_path);
+    Application(JNIEnv *env, jobject sync_application, jobject application, Application_Parameters parameters, const char *external_storage_path);
     ~Application();
     void init_aasset_manager(JNIEnv *env);
     [[nodiscard]] std::vector<std::string> read_config_asset(JNIEnv *env);
     void thread_function();
     void stop();
+    void send(Application_Header header, std::span<const std::byte> payload);
 
     Message_Manager message_manager;
     void receive(std::span<const std::byte> buffer);

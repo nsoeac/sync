@@ -14,6 +14,7 @@ add_executable(test_wmf
   src/application.cpp
   src/message_manager/message_manager.cpp
   src/message_manager/utility.cpp
+  src/serialiser/serialiser.cpp
 )
 target_compile_options(test_wmf PRIVATE /utf-8 /W4 /std:c++latest)
 target_link_libraries(test_wmf PRIVATE

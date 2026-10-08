@@ -72,7 +72,9 @@ void Frame_Manager::handle_config_frame(std::vector<std::byte> &&buffer) {
     last_config_frame_buffer = std::move(buffer);
     Video_Frame frame = create_video_frame(last_config_frame_buffer);
     print_debug(std::format("Sending config frame {}", frame));
-    application->message_manager.send(std::move(frame.message_buffer));
+    Application_Header header = {};
+    header.service = SERVICE_VIDEO;
+    application->send(header, frame.message_buffer);
 
     if (has_config_and_video_frame() && !has_config_and_video_frame_before) {
         application->on_initial_video_frames();
@@ -87,7 +89,9 @@ void Frame_Manager::handle_video_frame(std::vector<std::byte> &&buffer) {
     last_video_frame_buffer = std::move(buffer);
     Video_Frame frame = create_video_frame(last_video_frame_buffer);
     print_debug(std::format("Sending video frame {}", frame));
-    application->message_manager.send(std::move(frame.message_buffer));
+    Application_Header header = {};
+    header.service = SERVICE_VIDEO;
+    application->send(header, frame.message_buffer);
 
     if (has_config_and_video_frame() && !has_config_and_video_frame_before) {
         application->on_initial_video_frames();
@@ -101,12 +105,15 @@ bool Frame_Manager::has_config_and_video_frame() const {
 void Frame_Manager::send_initial_frames() {
     assert(has_config_and_video_frame());
 
+    Application_Header header = {};
+    header.service = SERVICE_VIDEO;
+
     print_debug(std::format("Sending initial frame ({} bytes)", init_frame.message_buffer.size()));
-    application->message_manager.send(std::vector<std::byte>(init_frame.message_buffer));
+    application->send(header, init_frame.message_buffer);
     Video_Frame config_frame = create_video_frame(last_config_frame_buffer);
     print_debug(std::format("Sending config frame ({} bytes with {} of data)", config_frame.message_buffer.size(), last_config_frame_buffer.size()));
-    application->message_manager.send(std::move(config_frame.message_buffer));
+    application->send(header, config_frame.message_buffer);
     Video_Frame video_frame = create_video_frame(last_video_frame_buffer);
     print_debug(std::format("Sending video frame ({} bytes with {} of data)", video_frame.message_buffer.size(), last_video_frame_buffer.size()));
-    application->message_manager.send(std::move(video_frame.message_buffer));
+    application->send(header, video_frame.message_buffer);
 }
