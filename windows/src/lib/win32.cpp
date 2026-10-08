@@ -9,7 +9,7 @@ static std::string get_win32_error_from_code(DWORD error_code) {
     }
 
     size_t length = wcslen(buffer);
-    std::string message = convert({ buffer, buffer + length });
+    std::string message = utf16_to_utf8({ buffer, buffer + length });
 
     return message;
 }
@@ -48,11 +48,11 @@ void hresult(HRESULT result) {
             bool valid = (length != -1) && (length > 0);
 
             if (valid) {
-                std::println("{}", convert(string));
+                std::println("{}", utf16_to_utf8(string));
             }
         };
 
-        std::println("HRESULT {}: {}", result, convert(error_message));
+        std::println("HRESULT {}: {}", result, utf16_to_utf8(error_message));
         print_valid_string(description);
         print_valid_string(help_file);
         print_valid_string(source);
@@ -81,7 +81,7 @@ std::string get_working_directory() {
     DWORD characters_returned = GetCurrentDirectoryW(length, cwd.data());
     assert(length == (characters_returned + 1));
 
-    return convert(cwd);
+    return utf16_to_utf8(cwd);
 }
 
 void compile_shader(std::string_view source_path, std::string_view entrypoint, std::string_view target, std::string_view output_path) {

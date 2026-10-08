@@ -60,7 +60,7 @@ std::string in_string(sockaddr_in &address) {
     }
 
     wide_string.resize(wide_string_size);
-    std::string string = convert(wide_string);
+    std::string string = utf16_to_utf8(wide_string);
     return string;
 }
 
@@ -133,8 +133,8 @@ GOT_ADAPTER_ADDRESSES:;
             throw std::runtime_error("Missing adapter description");
         }
 
-        std::string friendly_name = convert(adapter->FriendlyName);
-        std::string description = convert(adapter->Description);
+        std::string friendly_name = utf16_to_utf8(adapter->FriendlyName);
+        std::string description = utf16_to_utf8(adapter->Description);
 
         bool has_valid_flags = !(adapter->ReceiveOnly | adapter->NoMulticast);
         bool has_valid_interface = (adapter->IfType == IF_TYPE_ETHERNET_CSMACD) || (adapter->IfType == IF_TYPE_IEEE80211);

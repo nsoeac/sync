@@ -299,49 +299,20 @@ static std::wstring to_utf16(const std::vector<uint32_t> &code_points) {
     return utf16;
 }
 
-template <typename T>
-    requires(std::is_same_v<T, char> || std::is_same_v<T, wchar_t>)
-std::span<const T> get_span_without_null_terminator(std::span<const T> span) {
-    if (span.empty()) {
-        return span;
-    }
-
-    auto it = std::ranges::find(span, 0);
-
-    if (it == span.end()) {
-        return span;
-    }
-
-    if (it == std::prev(span.end())) {
-        std::span<const T> new_span = { span.begin(), std::prev(span.end()) };
-        return new_span;
-    } else {
-        abort(); // Null character that isn't at the end.
-    }
-}
-
-std::wstring convert(std::span<const char> utf8) {
-    std::span<const char> utf8_string = get_span_without_null_terminator(utf8);
-    std::vector<uint32_t> code_points = get_code_points(utf8_string);
+std::wstring utf8_to_utf16(std::string_view string) {
+    std::vector<uint32_t> code_points = get_code_points(string);
     std::wstring utf16 = to_utf16(code_points);
     return utf16;
 }
 
-std::string convert(std::span<const wchar_t> utf16) {
-    std::span<const wchar_t> utf16_string = get_span_without_null_terminator(utf16);
-    std::vector<uint32_t> code_points = get_code_points(utf16_string);
-    std::string utf8 = to_utf8(code_points);
-    return utf8;
-}
-
-std::wstring convert(const char *utf8_string) {
+std::wstring utf8_to_utf16(const char *utf8_string) {
     std::span<const char> string = get_span(utf8_string);
     std::vector<uint32_t> code_points = get_code_points(string);
     std::wstring utf16 = to_utf16(code_points);
     return utf16;
 }
 
-std::string convert(const wchar_t *utf16_string) {
+std::string utf16_to_utf8(const wchar_t *utf16_string) {
     std::span<const wchar_t> string = get_span(utf16_string);
     std::vector<uint32_t> code_points = get_code_points(string);
     std::string utf8 = to_utf8(code_points);
