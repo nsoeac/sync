@@ -100,6 +100,9 @@ void String_Deserialiser::read(Deserialisation_State &state) {
 }
 
 bool String_Deserialiser::complete() const {
+    if (!size.complete()) {
+        return false;
+    }
     assert(bytes_read <= size.value);
     return bytes_read == size.value;
 }

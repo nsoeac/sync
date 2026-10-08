@@ -206,7 +206,7 @@ void Application::receive(std::span<const std::byte> buffer) {
                 buffer.resize(bytes_written);
                 Application_Header response_header;
                 response_header.service = SERVICE_FILES;
-                response_header.message_type = MESSAGE_TYPE_RESPONSE;
+                response_header.message_type = static_cast<Message_Type>(MESSAGE_TYPE_RESPONSE | FILES_FLAG_HOME_DIRECTORY);
                 send(response_header, buffer);
             } else {
                 throw std::logic_error("Unimplemented");
