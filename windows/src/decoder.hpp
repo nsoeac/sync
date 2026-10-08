@@ -18,7 +18,7 @@ struct Decoder {
     MFT_INPUT_STREAM_INFO input_stream_info = {};
     MFT_OUTPUT_STREAM_INFO output_stream_info = {};
     MFT_OUTPUT_DATA_BUFFER data_buffer = {};
-    static constexpr bool PRINT_DEBUG_STRINGS = true;
+    static constexpr bool PRINT_DEBUG_STRINGS = false;
 
     std::mutex mutex;
     bool started = false;

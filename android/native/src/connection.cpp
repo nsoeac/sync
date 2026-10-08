@@ -226,15 +226,12 @@ void Connection::prime(Receive_From_Resources &resources) {
     while (true) {
         switch (status) {
         case Connected: {
-            print_verbose("Connected, so priming recv");
             resources.bytes_received = recv(socket, resources.buffer.data(), resources.buffer.size(), 0);
             if (resources.bytes_received >= 0) {
-                print_verbose("Resetting peer heartbeat timer");
                 set_timerfd(peer_heartbeat_timerfd, TIMEOUT_DURATION);
                 handle(resources);
             } else if (resources.bytes_received == -1) {
                 if (errno == EWOULDBLOCK) {
-                    print_verbose("recv is pending");
                     return;
                 } else {
                     throw_linux("recv");
@@ -245,13 +242,11 @@ void Connection::prime(Receive_From_Resources &resources) {
             break;
         }
         case Listening: {
-            print_verbose("Listening, so priming recvfrom");
             resources.bytes_received = recvfrom(socket, resources.buffer.data(), resources.buffer.size(), 0, reinterpret_cast<sockaddr *>(&resources.address), &resources.address_length);
             if (resources.bytes_received >= 0) {
                 handle(resources);
             } else if (resources.bytes_received == -1) {
                 if (errno == EWOULDBLOCK) {
-                    print_verbose("recvfrom is pending");
                     return;
                 } else {
                     throw_linux("recvfrom");
@@ -371,7 +366,6 @@ void Connection::thread_function() {
 
         switch (event.data.u32) {
         case EPOLL_SOCKET_IN:
-            print_verbose("Socket received; priming to handle data");
             prime(resources);
             break;
         case EPOLL_EVENTFD_STOP:
@@ -413,7 +407,6 @@ void Connection::send(std::span<const std::byte> buffer) {
 }
 
 void Connection::send_heartbeat() {
-    print_verbose("Sending heartbeat");
     std::vector<std::byte> packet(sizeof(uint64_t));
     std::ranges::fill(packet, std::byte(-1));
     send(packet);
@@ -587,7 +580,6 @@ void Connection_Manager::send(std::span<const std::byte> packet_buffer) {
 
     while (true) {
         if (int result = sendto(socket, packet_buffer.data(), packet_buffer.size(), 0, reinterpret_cast<sockaddr *>(&broadcast_address), sizeof(broadcast_address)); result == static_cast<int>(packet_buffer.size())) {
-            print_verbose(std::format("Sent {} bytes", packet_buffer.size()));
             break;
         } else if ((result == -1) && (errno != EWOULDBLOCK)) {
             throw_linux("sendto");

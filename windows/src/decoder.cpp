@@ -180,8 +180,6 @@ void Decoder::process_cached_messages() {
     while (!cached_messages.empty() && (cached_messages.front().frame_index == next_frame_index)) {
         Message message = std::move(cached_messages.front());
         cached_messages.erase(cached_messages.begin());
-
-        std::println("Decoding frame {} from cached message", message.frame_index);
         decode_frame(message.frame, message.timestamp);
     }
 }
@@ -225,7 +223,6 @@ void Decoder::process_message(Message &&message) {
     bool is_next_message = message.frame_index == next_frame_index;
     if (is_next_message) {
         if (has_parameter_sets || is_parameter_sets(message.frame)) {
-            std::println("Decoding frame {} from message", message.frame_index);
             decode_frame(message.frame, message.timestamp);
             process_cached_messages();
         } else {

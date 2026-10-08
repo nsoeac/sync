@@ -377,9 +377,7 @@ void Connection::handle(Receive_From_Resources &resources) {
         bool heartbeat_sized = resources.buffer.size() == sizeof(uint64_t);
         if (heartbeat_sized) {
             bool valid_heartbeat = std::ranges::all_of(resources.buffer, [](std::byte value) { return value == std::byte(-1); });
-            if (valid_heartbeat) {
-                std::println("Heartbeat received");
-            } else {
+            if (!valid_heartbeat) {
                 throw std::runtime_error("Expected an 8-byte heartbeat but values did not match");
             }
         } else {
@@ -765,8 +763,6 @@ DWORD Connection_Manager::thread_entry(LPVOID thread_parameter) {
 
 void Connection_Manager::send(std::span<const std::byte> packet_buffer) {
     Send_Resources send_resources(packet_buffer);
-
-    std::println("Connection_Manager::send: Sending {} bytes", send_resources.wsabuf.len);
 
     if (WSASendTo(socket, &send_resources.wsabuf, 1, &send_resources.bytes_sent, 0, reinterpret_cast<sockaddr *>(&adapter_info.broadcast_address), sizeof(adapter_info.broadcast_address), NULL, NULL) != 0) {
         throw_wsa("WSASend");
