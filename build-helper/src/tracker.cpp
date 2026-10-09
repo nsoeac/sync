@@ -78,7 +78,7 @@ void Tracker::checked_delete(File &file) {
 
     std::println("Delete: {}", path);
 
-    if (DeleteFileW(utf8_to_utf16(path).data()) == 0) {
+    if (DeleteFileW(utf::convert(path).data()) == 0) {
         throw_win32("DeleteFileW");
     }
 }

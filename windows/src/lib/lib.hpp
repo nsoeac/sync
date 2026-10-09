@@ -1,6 +1,6 @@
 #pragma once
 
-#include "encoding.hpp"
+#include <encoding/encoding.hpp>
 #include "win32.hpp"
 #include "bitstream.hpp"
 

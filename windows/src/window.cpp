@@ -5,8 +5,8 @@
 Window::Window(unsigned width, unsigned height, std::string class_name, std::string window_name) :
     width(width),
     height(height),
-    class_name(utf8_to_utf16(class_name)),
-    window_name(utf8_to_utf16(window_name)) {}
+    class_name(utf::convert(class_name)),
+    window_name(utf::convert(window_name)) {}
 
 void Window::init(HANDLE shutdown_event_) {
     shutdown_event = shutdown_event_;

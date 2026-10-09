@@ -1,6 +1,6 @@
 #pragma once
 
-#include "lib/encoding/encoding.hpp"
+#include <encoding/encoding.hpp>
 #include "lib/win32/win32.hpp"
 
 template <typename U>
@@ -59,7 +59,7 @@ void walk_directory(std::string_view base_path, T action) {
 
         std::string query = std::format("{}\\*", directory_path);
         WIN32_FIND_DATAW find_data = {};
-        HANDLE find_handle = FindFirstFileW(utf8_to_utf16(query).data(), &find_data);
+        HANDLE find_handle = FindFirstFileW(utf::convert(query).data(), &find_data);
 
         if (find_handle == INVALID_HANDLE_VALUE) {
             throw_win32("FindFirstFileW");
@@ -67,7 +67,7 @@ void walk_directory(std::string_view base_path, T action) {
 
         while (true) {
             File_Type file_type = get_file_type(find_data);
-            std::string file_name = utf16_to_utf8(find_data.cFileName);
+            std::string file_name = utf::convert(find_data.cFileName);
 
             {
                 std::string file_path = std::format("{}\\{}", directory_path, file_name);

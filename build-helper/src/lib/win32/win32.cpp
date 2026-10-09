@@ -1,6 +1,6 @@
 #include "win32.hpp"
 
-#include <lib/encoding/encoding.hpp>
+#include <encoding/encoding.hpp>
 
 #include <comdef.h>
 #include <shlobj.h>
@@ -16,7 +16,7 @@ static std::string get_win32_error_from_code(DWORD error_code) {
     }
 
     size_t length = wcslen(buffer);
-    std::string message = utf16_to_utf8({ buffer, buffer + length });
+    std::string message = utf::convert({ buffer, buffer + length });
 
     return message;
 }
@@ -50,11 +50,11 @@ void hresult(HRESULT result) {
             bool valid = (length != -1) && (length > 0);
 
             if (valid) {
-                std::println("{}", utf16_to_utf8(string));
+                std::println("{}", utf::convert(string));
             }
         };
 
-        std::println("HRESULT {}: {}", result, utf16_to_utf8(error_message));
+        std::println("HRESULT {}: {}", result, utf::convert(error_message));
         print_valid_string(description);
         print_valid_string(help_file);
         print_valid_string(source);
@@ -92,7 +92,7 @@ std::string get_working_directory() {
         throw std::runtime_error("Unexpected number of characters returned from GetCurrentDirectoryW");
     }
 
-    return utf16_to_utf8(cwd);
+    return utf::convert(cwd);
 }
 
 void close_handle(HANDLE &handle) {
@@ -104,7 +104,7 @@ void close_handle(HANDLE &handle) {
 }
 
 bool check_file_exists(std::string_view path) {
-    if (HANDLE handle = CreateFileW(utf8_to_utf16(path).data(), GENERIC_READ, 0, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL); handle != INVALID_HANDLE_VALUE) {
+    if (HANDLE handle = CreateFileW(utf::convert(path).data(), GENERIC_READ, 0, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL); handle != INVALID_HANDLE_VALUE) {
         close_handle(handle);
         return true;
     } else {
@@ -114,7 +114,7 @@ bool check_file_exists(std::string_view path) {
 }
 
 bool check_directory_exists(std::string_view path) {
-    if (Handle handle = CreateFileW(utf8_to_utf16(path).data(), GENERIC_READ, 0, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_BACKUP_SEMANTICS, NULL)) {
+    if (Handle handle = CreateFileW(utf::convert(path).data(), GENERIC_READ, 0, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_BACKUP_SEMANTICS, NULL)) {
         return true;
     } else {
         return false;
@@ -122,7 +122,7 @@ bool check_directory_exists(std::string_view path) {
 }
 
 [[nodiscard]] std::vector<std::byte> read_file(std::string_view path) {
-    HANDLE handle = CreateFileW(utf8_to_utf16(path).data(), GENERIC_READ, 0, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    HANDLE handle = CreateFileW(utf::convert(path).data(), GENERIC_READ, 0, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
 
     if (handle == INVALID_HANDLE_VALUE) {
         throw_win32("CreateFileW");
@@ -161,7 +161,7 @@ void create_directory(std::string_view path) {
         throw std::runtime_error("Path is too long for SHCreateDirectoryExW");
     }
 
-    if (int result = SHCreateDirectoryExW(NULL, utf8_to_utf16(path).data(), NULL); result != ERROR_SUCCESS) {
+    if (int result = SHCreateDirectoryExW(NULL, utf::convert(path).data(), NULL); result != ERROR_SUCCESS) {
         if (result != ERROR_ALREADY_EXISTS) {
             throw_win32("SHCreateDirectoryExW");
         }
@@ -169,7 +169,7 @@ void create_directory(std::string_view path) {
 }
 
 void copy_file(std::string_view from, std::string_view to) {
-    if (CopyFileW(utf8_to_utf16(from).data(), utf8_to_utf16(to).data(), FALSE) == 0) {
+    if (CopyFileW(utf::convert(from).data(), utf::convert(to).data(), FALSE) == 0) {
         throw_win32("CopyFileW");
     }
 }
@@ -216,7 +216,7 @@ std::string filetime_to_string(FILETIME &file_time) {
         throw std::runtime_error("GetDateFormatEx wrote an unexpected number of bytes");
     }
 
-    return utf16_to_utf8(string);
+    return utf::convert(string);
 }
 
 std::strong_ordering operator<=>(const FILETIME &left, const FILETIME &right) {

@@ -1,8 +1,8 @@
 #include "connection.hpp"
 
 #include "message_manager/message_manager.hpp"
-
-#include "lib/lib.hpp"
+#include "lib/win32.hpp"
+#include <encoding/encoding.hpp>
 
 Receive_Resources::Receive_Resources(size_t size, HANDLE event) : buffer(size), overlapped({ .hEvent = event }) {
     wsabuf = get_wsabuf(buffer);
@@ -60,7 +60,7 @@ std::string in_string(sockaddr_in &address) {
     }
 
     wide_string.resize(wide_string_size);
-    std::string string = utf16_to_utf8(wide_string);
+    std::string string = utf::convert(wide_string);
     return string;
 }
 
@@ -133,8 +133,8 @@ GOT_ADAPTER_ADDRESSES:;
             throw std::runtime_error("Missing adapter description");
         }
 
-        std::string friendly_name = utf16_to_utf8(adapter->FriendlyName);
-        std::string description = utf16_to_utf8(adapter->Description);
+        std::string friendly_name = utf::convert(adapter->FriendlyName);
+        std::string description = utf::convert(adapter->Description);
 
         bool has_valid_flags = !(adapter->ReceiveOnly | adapter->NoMulticast);
         bool has_valid_interface = (adapter->IfType == IF_TYPE_ETHERNET_CSMACD) || (adapter->IfType == IF_TYPE_IEEE80211);
