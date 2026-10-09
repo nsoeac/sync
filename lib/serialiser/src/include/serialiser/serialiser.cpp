@@ -1,5 +1,7 @@
 #include "serialiser.hpp"
 
+#include <message-manager/utility.hpp>
+
 Serialisation_State::Serialisation_State(std::span<std::byte> span) : span(span) {}
 
 size_t Serialisation_State::copy(const std::byte *copy_src, size_t copy_src_remaining) {

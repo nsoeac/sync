@@ -1,5 +1,11 @@
 #pragma once
 
+#include <span>
+#include <string>
+#include <vector>
+#include <optional>
+#include <cassert>
+
 template <typename T>
 concept Arithmetic_Not_Bool = std::is_arithmetic_v<T> && !std::is_same_v<T, bool>;
 

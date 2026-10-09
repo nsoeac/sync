@@ -74,3 +74,4 @@ using namespace std::literals;
 #include <win32/win32.hpp>
 #include <encoding/encoding.hpp>
 #include <message-manager/message_manager.hpp>
+#include <serialiser/serialiser.hpp>
