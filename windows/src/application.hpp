@@ -5,7 +5,6 @@
 #include "renderer.hpp"
 #include "connection.hpp"
 #include "decoder.hpp"
-#include "message_manager/message_manager.hpp"
 
 struct Header {
     int64_t frame_index;

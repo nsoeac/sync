@@ -1,6 +1,5 @@
 #include "connection.hpp"
 
-#include "message_manager/message_manager.hpp"
 #include "lib/win32.hpp"
 
 Receive_Resources::Receive_Resources(size_t size, HANDLE event) : buffer(size), overlapped({ .hEvent = event }) {
