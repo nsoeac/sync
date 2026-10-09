@@ -1,0 +1,141 @@
+#include "win32.hpp"
+
+#include <encoding/encoding.hpp>
+
+#include <print>
+
+#include <comdef.h>
+
+namespace w32 {
+
+namespace {
+
+std::string get_win32_error_from_code(DWORD error_code) {
+    LPWSTR buffer = NULL;
+    DWORD length = FormatMessageW(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_ALLOCATE_BUFFER, NULL, error_code, 0, (LPWSTR)&buffer, 0, nullptr);
+
+    if (length == 0) {
+        std::string error = std::format("FormatMessageW failed with error {}", error_code);
+        std::println("{}", error);
+        throw std::runtime_error(error);
+    }
+
+    std::wstring_view view{ buffer, length };
+    std::string message = utf::convert(view);
+
+    if (LocalFree(buffer) != NULL) {
+        std::string error = std::format("FormatMessageW failed with error {}", GetLastError());
+        std::println("{}", error);
+        throw std::runtime_error(error);
+    }
+    return message;
+}
+
+}
+
+[[noreturn]] void error_code(std::string_view function, DWORD error_code) {
+    std::string error = std::format("{} failed with error {}: {}", function, error_code, get_win32_error_from_code(error_code));
+    std::println("{}", error);
+    throw std::runtime_error(error);
+}
+
+[[noreturn]] void error(std::string_view function) {
+    DWORD error_code = GetLastError();
+    w32::error_code(function, error_code);
+}
+
+[[noreturn]] void error_wsa(std::string_view function) {
+    int error_code = WSAGetLastError();
+    w32::error_code(function, error_code);
+}
+
+void hresult(HRESULT result) {
+    auto append_string = [](std::string &buffer, const wchar_t *string) -> void {
+        if (string == nullptr) {
+            return;
+        }
+
+        std::wstring_view view{ string };
+        std::string converted = utf::convert(view);
+        buffer += "\n" + converted;
+    };
+
+    if (!SUCCEEDED(result)) {
+        _com_error com_error(result);
+        const wchar_t *message = com_error.ErrorMessage();
+        std::string error;
+        if (message != nullptr) {
+            error = std::format("HRESULT {}: {}", result, utf::convert(message));
+        } else {
+            error = std::format("HRESULT {}: Could not convert message", result);
+        }
+        append_string(error, com_error.Description());
+        append_string(error, com_error.HelpFile());
+        append_string(error, com_error.Source());
+        std::println("{}", error);
+        throw std::runtime_error(error);
+    }
+}
+
+HANDLE module_handle() {
+    if (HANDLE handle = GetModuleHandleW(NULL); handle != NULL) {
+        return handle;
+    } else {
+        error("GetModuleHandleW");
+    }
+}
+
+std::string cwd() {
+    DWORD length = GetCurrentDirectoryW(0, NULL);
+
+    if (length == 0) {
+        error("GetCurrentDirectoryW");
+    }
+
+    std::wstring cwd;
+    cwd.reserve(length);
+    DWORD length_written = GetCurrentDirectoryW(length, cwd.data());
+
+    if (length != (length_written + 1)) {
+        std::string error = std::format("GetCurrentDirectoryW returned an unexpected number of characters: {} (expected {} - 1)", length_written, length);
+        std::println("{}", error);
+        throw std::runtime_error(error);
+    }
+
+    return utf::convert(cwd);
+}
+
+void close(HANDLE &handle) {
+    if (handle != NULL) {
+        if (CloseHandle(handle) != 0) {
+            handle = NULL;
+        } else {
+            error("CloseHandle");
+        }
+    }
+}
+
+Handle::Handle(HANDLE handle) : handle_(handle) {}
+
+Handle::~Handle() {
+    close(handle_);
+}
+
+Handle::Handle(Handle &&other) {
+    close(handle_);
+    handle_ = other.handle_;
+    other.handle_ = NULL;
+}
+
+Handle &Handle::operator=(Handle &&other) {
+    close(handle_);
+    handle_ = other.handle_;
+    other.handle_ = NULL;
+    return *this;
+}
+
+HANDLE Handle::handle() const {
+    return handle_;
+}
+
+}

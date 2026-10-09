@@ -135,7 +135,7 @@ Application::Application(Config &config) :
     message_manager(this, &connection_manager.connection) {
     shutdown_event = CreateEventW(NULL, TRUE, FALSE, NULL);
     if (shutdown_event == NULL) {
-        throw_win32("CreateEventW");
+        w32::error("CreateEventW");
     }
 
     window.init(shutdown_event);
@@ -146,30 +146,30 @@ Application::Application(Config &config) :
         resources.stop_event = shutdown_event;
         resources.connection_manager = &connection_manager;
         resources.port = config.port;
-        if (connection_manager_thread = CreateThread(NULL, 0, &Connection_Manager::thread_entry, &resources, 0, NULL); connection_manager_thread == NULL) {
-            throw_win32("CreateThread");
+        connection_manager_thread = CreateThread(NULL, 0, &Connection_Manager::thread_entry, &resources, 0, NULL);
+        if (connection_manager_thread.handle() == NULL) {
+            w32::error("CreateThread");
         }
 
-        hresult(SetThreadDescription(connection_manager_thread, L"Sync Connection Manager Thread"));
+        w32::hresult(SetThreadDescription(connection_manager_thread.handle(), L"Sync Connection Manager Thread"));
 
         std::unique_lock lock(resources.mutex);
         resources.cv.wait(lock, [&resources]() { return resources.resources_used; });
     }
 
-    std::vector<HANDLE> wait_objects{ shutdown_event, connection_manager_thread };
+    std::vector<HANDLE> wait_objects{ shutdown_event, connection_manager_thread.handle() };
     DWORD result = WaitForMultipleObjects(static_cast<DWORD>(wait_objects.size()), wait_objects.data(), TRUE, INFINITE);
     bool succeeded = (result >= WAIT_OBJECT_0) && (result < (WAIT_OBJECT_0 + static_cast<DWORD>(wait_objects.size())));
     if (!succeeded) {
-        throw_win32("WaitForMultipleObjects");
+        w32::error("WaitForMultipleObjects");
     }
-    close_handle(connection_manager_thread);
 
     std::println("Finished waiting for shutdown and connection manager thread exit");
 
     // TODO: Is this needed?
 
     if (PostMessageW(window.handle, WM_CLOSE, 0, 0) == 0) {
-        throw_win32("PostMessageW");
+        w32::error("PostMessageW");
     }
 
     if (renderer.thread.joinable()) {

@@ -2,7 +2,6 @@
 
 #include "message_manager/message_manager.hpp"
 #include "lib/win32.hpp"
-#include <encoding/encoding.hpp>
 
 Receive_Resources::Receive_Resources(size_t size, HANDLE event) : buffer(size), overlapped({ .hEvent = event }) {
     wsabuf = get_wsabuf(buffer);
@@ -40,7 +39,7 @@ void Receive_From_Resources::reset() {
 
 void reset_event(HANDLE &event) {
     if (ResetEvent(event) == 0) {
-        throw_win32("ResetEvent");
+        w32::error("ResetEvent");
     }
 }
 
@@ -56,7 +55,7 @@ std::string in_string(sockaddr_in &address) {
     DWORD wide_string_size = static_cast<DWORD>(wide_string.size());
 
     if (WSAAddressToStringW(reinterpret_cast<sockaddr *>(&address), sizeof(sockaddr_in), NULL, wide_string.data(), &wide_string_size) != 0) {
-        throw_wsa("WSAAddressToStringW");
+        w32::error_wsa("WSAAddressToStringW");
     }
 
     wide_string.resize(wide_string_size);
@@ -68,7 +67,7 @@ sockaddr_in in_name(SOCKET &socket) {
     sockaddr_in name = {};
     int namelen = sizeof(name);
     if (getsockname(socket, reinterpret_cast<sockaddr *>(&name), &namelen) == SOCKET_ERROR) {
-        throw_wsa("getsockname");
+        w32::error_wsa("getsockname");
     }
     return name;
 }
@@ -80,7 +79,7 @@ std::optional<sockaddr_in> in_peer(SOCKET &socket) {
         if (int error_code = WSAGetLastError(); error_code == WSAENOTCONN) {
             return std::nullopt;
         } else {
-            throw_wsa("getsockname");
+            w32::error_wsa("getsockname");
         }
     }
     return name;
@@ -115,7 +114,7 @@ std::string in_peer_string(SOCKET &socket) {
             buffer.resize(buffer_size);
             break;
         default:
-            throw_win32("GetAdaptersAddresses");
+            w32::error("GetAdaptersAddresses");
         }
     }
 GOT_ADAPTER_ADDRESSES:;
@@ -182,7 +181,7 @@ GOT_ADAPTER_ADDRESSES:;
 
 void set_timer(HANDLE timer, const LARGE_INTEGER &due, LONG period = 0) {
     if (SetWaitableTimer(timer, &due, period, NULL, NULL, FALSE) == 0) {
-        throw_win32("SetWaitableTimer");
+        w32::error("SetWaitableTimer");
     }
 }
 
@@ -192,7 +191,7 @@ bool is_set(HANDLE &event) {
     } else if (result == WAIT_TIMEOUT) {
         return false;
     } else {
-        throw_win32("WaitForSingleObject");
+        w32::error("WaitForSingleObject");
     }
 }
 
@@ -201,42 +200,42 @@ Connection::Connection(struct Message_Manager *message_manager, Connection_Manag
     message_manager(message_manager),
     connection_manager(connection_manager) {
     if ((wait_objects[Receive_Event] = CreateEventW(NULL, TRUE, FALSE, NULL)) == NULL) {
-        throw_win32("CreateEventW");
+        w32::error("CreateEventW");
     }
     if ((wait_objects[Stop_Event] = CreateEventW(NULL, TRUE, FALSE, NULL)) == NULL) {
-        throw_win32("CreateEventW");
+        w32::error("CreateEventW");
     }
     if ((wait_objects[Interrupt_Socket_Event] = CreateEventW(NULL, FALSE, FALSE, NULL)) == NULL) {
-        throw_win32("CreateEventW");
+        w32::error("CreateEventW");
     }
 
     if ((wait_objects[Heartbeat_Timer] = CreateWaitableTimerW(NULL, FALSE, NULL)) == NULL) {
-        throw_win32("CreateWaitableTimerW");
+        w32::error("CreateWaitableTimerW");
     }
     if ((wait_objects[Peer_Heartbeat_Timer] = CreateWaitableTimerW(NULL, FALSE, NULL)) == NULL) {
-        throw_win32("CreateWaitableTimerW");
+        w32::error("CreateWaitableTimerW");
     }
     if ((wait_objects[Request_Missing_Packets_Timer] = CreateWaitableTimerW(NULL, FALSE, NULL)) == NULL) {
-        throw_win32("CreateWaitableTimerW");
+        w32::error("CreateWaitableTimerW");
     }
 
     if ((socket = WSASocketW(HINTS.ai_family, HINTS.ai_socktype, HINTS.ai_protocol, NULL, 0, WSA_FLAG_OVERLAPPED)) == INVALID_SOCKET) {
-        throw_wsa("WSASocketW");
+        w32::error_wsa("WSASocketW");
     }
 }
 
 void Connection::cleanup() {
-    close_handle(wait_objects[Receive_Event]);
-    close_handle(wait_objects[Interrupt_Socket_Event]);
-    close_handle(wait_objects[Heartbeat_Timer]);
-    close_handle(wait_objects[Peer_Heartbeat_Timer]);
-    close_handle(wait_objects[Request_Missing_Packets_Timer]);
+    w32::close(wait_objects[Receive_Event]);
+    w32::close(wait_objects[Interrupt_Socket_Event]);
+    w32::close(wait_objects[Heartbeat_Timer]);
+    w32::close(wait_objects[Peer_Heartbeat_Timer]);
+    w32::close(wait_objects[Request_Missing_Packets_Timer]);
 
     if (socket != INVALID_SOCKET) {
         if (closesocket(socket) == 0) {
             socket = INVALID_SOCKET;
         } else {
-            throw_wsa("closesocket");
+            w32::error_wsa("closesocket");
         }
     }
 }
@@ -254,7 +253,7 @@ void Connection::on_connected() {
     set_timer(wait_objects[Request_Missing_Packets_Timer], REQUEST_MISSING_PACKETS_RELATIVE_DUE, HEARTBEAT_PERIOD);
 
     if (SetEvent(wait_objects[Interrupt_Socket_Event]) == 0) {
-        throw_win32("SetEvent");
+        w32::error("SetEvent");
     }
 
     message_manager->on_connected(mtu);
@@ -270,7 +269,7 @@ void Connection::connect(sockaddr_in peer_address_, uint16_t mtu_) {
     mtu = mtu_;
 
     if (WSAConnect(socket, reinterpret_cast<sockaddr *>(&remote_address), sizeof(remote_address), NULL, NULL, NULL, NULL) == SOCKET_ERROR) {
-        throw_wsa("WSAConnect");
+        w32::error_wsa("WSAConnect");
     }
 
     std::vector<std::byte> buffer(sizeof(Broadcast));
@@ -295,16 +294,16 @@ void Connection::disconnect() {
     constexpr sockaddr unspecified_address = {};
     if (::connect(socket, &unspecified_address, sizeof(unspecified_address)) == SOCKET_ERROR) {
         std::println("Failed to disconnect socket");
-        throw_win32("connect");
+        w32::error("connect");
     }
 
     status_ = Status::Listening;
 
     if (CancelWaitableTimer(wait_objects[Heartbeat_Timer]) == 0) {
-        throw_win32("CancelWaitableTimer");
+        w32::error("CancelWaitableTimer");
     }
     if (CancelWaitableTimer(wait_objects[Request_Missing_Packets_Timer]) == 0) {
-        throw_win32("CancelWaitableTimer");
+        w32::error("CancelWaitableTimer");
     }
 }
 
@@ -314,12 +313,12 @@ void Connection::bind() {
     local_address.sin_addr.S_un.S_addr = INADDR_ANY;
 
     if (::bind(socket, reinterpret_cast<sockaddr *>(&local_address), sizeof(local_address)) == SOCKET_ERROR) {
-        throw_wsa("bind");
+        w32::error_wsa("bind");
     }
 
     socklen_t address_length = sizeof(local_address);
     if (getsockname(socket, reinterpret_cast<sockaddr *>(&local_address), &address_length) == SOCKET_ERROR) {
-        throw_wsa("getsockname");
+        w32::error_wsa("getsockname");
     }
 
     std::println("Bound connection socket to {}", in_string(local_address));
@@ -348,7 +347,7 @@ DWORD Connection::thread_entry(LPVOID thread_parameter) {
 void Connection::send(std::span<const std::byte> payload) {
     Send_Resources resources(payload);
     if (WSASend(socket, &resources.wsabuf, 1, &resources.bytes_sent, 0, NULL, NULL) != 0) {
-        throw_wsa("WSASend");
+        w32::error_wsa("WSASend");
     }
 }
 
@@ -402,7 +401,7 @@ void Connection::handle(Receive_From_Resources &resources) {
         remote_address = resources.from; // The packet will be from 'socket 2' so it will already have the port.
 
         if (WSAConnect(socket, reinterpret_cast<sockaddr *>(&remote_address), sizeof(remote_address), NULL, NULL, NULL, NULL) == SOCKET_ERROR) {
-            throw_wsa("WSAConnect");
+            w32::error_wsa("WSAConnect");
         }
 
         on_connected();
@@ -429,7 +428,7 @@ void Connection::prime(Receive_From_Resources &resources) {
                 if (error_code == WSA_IO_PENDING) {
                     goto PRIMED;
                 } else {
-                    throw_win32_code("WSARecv", error_code);
+                    w32::error_code("WSARecv", error_code);
                 }
             } else {
                 throw std::runtime_error("Invalid recv");
@@ -446,7 +445,7 @@ void Connection::prime(Receive_From_Resources &resources) {
                 if (error_code == WSA_IO_PENDING) {
                     goto PRIMED;
                 } else {
-                    throw_win32_code("WSARecvFrom", error_code);
+                    w32::error_code("WSARecvFrom", error_code);
                 }
             } else {
                 throw std::runtime_error("Invalid recvfrom");
@@ -468,7 +467,7 @@ void Connection::loop() {
         DWORD wait_result = WaitForMultipleObjects(static_cast<DWORD>(wait_objects.size()), wait_objects.data(), FALSE, INFINITE);
         bool wait_succeeded = (wait_result >= WAIT_OBJECT_0) && (wait_result < (WAIT_OBJECT_0 + static_cast<DWORD>(wait_objects.size())));
         if (!wait_succeeded) {
-            throw_win32("WaitForMultipleObjects");
+            w32::error("WaitForMultipleObjects");
         }
 
         DWORD wait_index = wait_result - WAIT_OBJECT_0;
@@ -478,7 +477,7 @@ void Connection::loop() {
                 handle(resources);
                 prime(resources);
             } else {
-                throw_wsa("WSAGetOverlappedResult");
+                w32::error_wsa("WSAGetOverlappedResult");
             }
             break;
         }
@@ -489,7 +488,7 @@ void Connection::loop() {
             std::println("Listening interrupted; assuming now connected and switching to waiting for a connect result");
 
             if (CancelIo(reinterpret_cast<HANDLE>(socket)) == 0) {
-                throw_win32("CancelIo");
+                w32::error("CancelIo");
             }
 
             prime(resources);
@@ -505,7 +504,7 @@ void Connection::loop() {
             std::println("Peer timed out");
 
             if (CancelIo(reinterpret_cast<HANDLE>(socket)) == 0) {
-                throw_win32("CancelIo");
+                w32::error("CancelIo");
             }
 
             disconnect();
@@ -575,7 +574,7 @@ void Connection_Manager::loop() {
                 if (error_code == WSA_IO_PENDING) {
                     break;
                 } else {
-                    throw_win32_code("WSARecvFrom", error_code);
+                    w32::error_code("WSARecvFrom", error_code);
                 }
             }
         }
@@ -587,7 +586,7 @@ void Connection_Manager::loop() {
         DWORD wait_result = WaitForMultipleObjects(static_cast<DWORD>(wait_objects.size()), wait_objects.data(), FALSE, INFINITE);
         bool wait_succeeded = (wait_result >= WAIT_OBJECT_0) && (wait_result < (WAIT_OBJECT_0 + static_cast<DWORD>(wait_objects.size())));
         if (!wait_succeeded) {
-            throw_win32("WaitForMultipleObjects");
+            w32::error("WaitForMultipleObjects");
         }
 
         DWORD wait_index = wait_result - WAIT_OBJECT_0;
@@ -604,7 +603,7 @@ void Connection_Manager::loop() {
                 }
                 continue;
             } else {
-                throw_wsa("WSAGetOverlappedResult");
+                w32::error_wsa("WSAGetOverlappedResult");
             }
             break;
         }
@@ -646,7 +645,7 @@ bool Connection_Manager::reset_connection_cooldown() {
         if (wait_result == WAIT_TIMEOUT) {
             return false;
         } else {
-            throw_win32("WaitForSingleObject");
+            w32::error("WaitForSingleObject");
         }
     }
 
@@ -659,22 +658,22 @@ Connection_Manager::Connection_Manager(Message_Manager *message_manager) :
     connection(message_manager, this) {
     try {
         if ((socket = WSASocketW(HINTS.ai_family, HINTS.ai_socktype, HINTS.ai_protocol, NULL, 0, WSA_FLAG_OVERLAPPED)) == INVALID_SOCKET) {
-            throw_wsa("WSASocketW");
+            w32::error_wsa("WSASocketW");
         }
 
         BOOL broadcast_option = TRUE;
         if (setsockopt(socket, SOL_SOCKET, SO_BROADCAST, reinterpret_cast<char *>(&broadcast_option), sizeof(broadcast_option)) == SOCKET_ERROR) {
-            throw_wsa("setsockopt");
+            w32::error_wsa("setsockopt");
         }
 
         if (wait_objects[Receive_Event] = CreateEventW(NULL, TRUE, FALSE, NULL); wait_objects[Receive_Event] == NULL) {
-            throw_win32("CreateEventW");
+            w32::error("CreateEventW");
         }
         if (connection_cooldown_timer = CreateWaitableTimerW(NULL, TRUE, NULL); connection_cooldown_timer == NULL) {
-            throw_win32("CreateWaitableTimerW");
+            w32::error("CreateWaitableTimerW");
         }
         if (wait_objects[Broadcast_Timer] = CreateWaitableTimerW(NULL, FALSE, NULL); wait_objects[Broadcast_Timer] == NULL) {
-            throw_win32("CreateWaitableTimerW");
+            w32::error("CreateWaitableTimerW");
         }
 
         set_timer(connection_cooldown_timer, RELATIVE_DUE_NOW); // Set the cooldown timer immediately so that we can accept connections.
@@ -693,14 +692,13 @@ Connection_Manager::~Connection_Manager() {
 void Connection_Manager::cleanup() {
     if (connection_thread != NULL) {
         if (WaitForSingleObject(connection_thread, INFINITE) != WAIT_OBJECT_0) {
-            throw_win32("WaitForSingleObject");
+            w32::error("WaitForSingleObject");
         }
-        close_handle(connection_thread);
     }
 
-    close_handle(connection_cooldown_timer);
-    close_handle(wait_objects[Broadcast_Timer]);
-    close_handle(wait_objects[Receive_Event]);
+    w32::close(connection_cooldown_timer);
+    w32::close(wait_objects[Broadcast_Timer]);
+    w32::close(wait_objects[Receive_Event]);
 
     if (socket != INVALID_SOCKET) {
         closesocket(socket);
@@ -724,7 +722,7 @@ void Connection_Manager::connect() {
     std::println("Binding to {}", in_string(adapter_info.broadcast_address));
 
     if (::bind(socket, reinterpret_cast<sockaddr *>(&listen_address), sizeof(listen_address)) == SOCKET_ERROR) {
-        throw_wsa("bind");
+        w32::error_wsa("bind");
     }
 
     {
@@ -733,10 +731,10 @@ void Connection_Manager::connect() {
         resources.mtu = static_cast<uint16_t>(adapter_info.mtu);
         resources.stop_event = wait_objects[Stop_Event];
         if (connection_thread = CreateThread(NULL, 0, &Connection::thread_entry, &resources, 0, NULL); connection_thread == NULL) {
-            throw_win32("CreateThread");
+            w32::error("CreateThread");
         }
 
-        hresult(SetThreadDescription(connection_thread, L"Sync Connection Thread"));
+        w32::hresult(SetThreadDescription(connection_thread, L"Sync Connection Thread"));
 
         std::unique_lock lock(resources.mutex);
         resources.cv.wait(lock, [&resources]() { return resources.resources_used; });
@@ -765,7 +763,7 @@ void Connection_Manager::send(std::span<const std::byte> packet_buffer) {
     Send_Resources send_resources(packet_buffer);
 
     if (WSASendTo(socket, &send_resources.wsabuf, 1, &send_resources.bytes_sent, 0, reinterpret_cast<sockaddr *>(&adapter_info.broadcast_address), sizeof(adapter_info.broadcast_address), NULL, NULL) != 0) {
-        throw_wsa("WSASend");
+        w32::error_wsa("WSASend");
     }
 }
 #pragma endregion

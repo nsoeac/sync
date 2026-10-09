@@ -79,6 +79,6 @@ void Tracker::checked_delete(File &file) {
     std::println("Delete: {}", path);
 
     if (DeleteFileW(utf::convert(path).data()) == 0) {
-        throw_win32("DeleteFileW");
+        w32::error("DeleteFileW");
     }
 }

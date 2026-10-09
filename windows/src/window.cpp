@@ -21,19 +21,19 @@ void Window::init(HANDLE shutdown_event_) {
 void Window::initialise_window() {
     std::println("Initialising window");
 
-    HINSTANCE instance = (HINSTANCE)get_module_handle();
+    HINSTANCE instance = (HINSTANCE)w32::module_handle();
     WNDCLASSW window_class = {};
     window_class.lpfnWndProc = window_procedure;
     window_class.hInstance = instance;
     window_class.lpszClassName = class_name.data();
 
     if (RegisterClassW(&window_class) == 0) {
-        throw_win32("RegisterClassW");
+        w32::error("RegisterClassW");
     }
 
     handle = CreateWindowExW(0, class_name.data(), window_name.data(), WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, width, height, NULL, NULL, instance, this);
     if (handle == NULL) {
-        throw_win32("CreateWindowExW");
+        w32::error("CreateWindowExW");
     }
 
     ShowWindow(handle, SW_NORMAL);
@@ -65,7 +65,7 @@ LRESULT Window::window_procedure(HWND handle, UINT message, WPARAM w_param, LPAR
         if (SetWindowLongPtrW(handle, GWLP_USERDATA, (LONG_PTR)window) == 0) {
             DWORD error_code = GetLastError();
             if (error_code != 0) {
-                throw_win32("SetWindowLongPtrW");
+                w32::error("SetWindowLongPtrW");
             }
         }
     } else {
@@ -73,7 +73,7 @@ LRESULT Window::window_procedure(HWND handle, UINT message, WPARAM w_param, LPAR
         if (window == nullptr) {
             DWORD error_code = GetLastError();
             if (error_code != 0) {
-                throw_win32("GetWindowLongPtrW");
+                w32::error("GetWindowLongPtrW");
             }
         }
     }
@@ -89,7 +89,7 @@ void Window::shutdown() {
     shutting_down = true;
 
     if (SetEvent(shutdown_event) == 0) {
-        throw_win32("SetEvent");
+        w32::error("SetEvent");
     }
 
     std::unique_lock lock(shutting_down_mutex);

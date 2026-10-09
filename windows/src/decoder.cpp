@@ -11,20 +11,20 @@ namespace Decoding {
 
 void Decoder::create_texture() {
     if (output_sample != nullptr) {
-        hresult(output_sample->RemoveBufferByIndex(0));
+        w32::hresult(output_sample->RemoveBufferByIndex(0));
     }
 
     media_buffer = nullptr;
-    hresult(MFCreateMemoryBuffer(output_stream_info.cbSize, &media_buffer));
+    w32::hresult(MFCreateMemoryBuffer(output_stream_info.cbSize, &media_buffer));
 
     renderer_->create_packed_texture(output_stream_info.cbSize, width, height);
 
     if (!output_sample) {
-        hresult(MFCreateSample(&output_sample));
+        w32::hresult(MFCreateSample(&output_sample));
         data_buffer.pSample = output_sample.Get();
     }
 
-    hresult(output_sample->AddBuffer(media_buffer.Get()));
+    w32::hresult(output_sample->AddBuffer(media_buffer.Get()));
 }
 
 void Decoder::init(unsigned video_width, unsigned video_height, unsigned video_dpi, Renderer *renderer) {
@@ -37,15 +37,15 @@ void Decoder::init(unsigned video_width, unsigned video_height, unsigned video_d
 
     for (DWORD i = 0;; i++) {
         ComPtr<IMFMediaType> input;
-        hresult(decoder->GetInputAvailableType(0, i, &input));
+        w32::hresult(decoder->GetInputAvailableType(0, i, &input));
 
         GUID major_type = {};
-        hresult(input->GetMajorType(&major_type));
+        w32::hresult(input->GetMajorType(&major_type));
         GUID subtype = {};
-        hresult(input->GetGUID(MF_MT_SUBTYPE, &subtype));
+        w32::hresult(input->GetGUID(MF_MT_SUBTYPE, &subtype));
         if ((major_type == MFMediaType_Video) && (subtype == MFVideoFormat_HEVC)) {
-            hresult(MFSetAttributeSize(input.Get(), MF_MT_FRAME_SIZE, width, height));
-            hresult(decoder->SetInputType(0, input.Get(), 0));
+            w32::hresult(MFSetAttributeSize(input.Get(), MF_MT_FRAME_SIZE, width, height));
+            w32::hresult(decoder->SetInputType(0, input.Get(), 0));
             std::println("Input type set");
             break;
         }
@@ -55,30 +55,30 @@ void Decoder::init(unsigned video_width, unsigned video_height, unsigned video_d
 
     for (DWORD i = 0;; i++) {
         ComPtr<IMFMediaType> output;
-        hresult(decoder->GetOutputAvailableType(0, i, &output));
+        w32::hresult(decoder->GetOutputAvailableType(0, i, &output));
 
         GUID major_type = {};
-        hresult(output->GetMajorType(&major_type));
+        w32::hresult(output->GetMajorType(&major_type));
         GUID subtype = {};
         output->GetGUID(MF_MT_SUBTYPE, &subtype);
         if ((major_type == MFMediaType_Video) && (subtype == MFVideoFormat_NV12)) {
-            hresult(decoder->SetOutputType(0, output.Get(), 0));
+            w32::hresult(decoder->SetOutputType(0, output.Get(), 0));
             break;
         }
     }
 
     std::println("Initialising decoder resources");
 
-    hresult(decoder->GetInputStreamInfo(0, &input_stream_info));
-    hresult(decoder->GetOutputStreamInfo(0, &output_stream_info));
+    w32::hresult(decoder->GetInputStreamInfo(0, &input_stream_info));
+    w32::hresult(decoder->GetOutputStreamInfo(0, &output_stream_info));
 
     {
         ComPtr<IMFAttributes> attributes;
-        hresult(decoder->GetAttributes(&attributes));
-        hresult(attributes->SetUINT32(MF_LOW_LATENCY, TRUE));
+        w32::hresult(decoder->GetAttributes(&attributes));
+        w32::hresult(attributes->SetUINT32(MF_LOW_LATENCY, TRUE));
     }
 
-    hresult(decoder->ProcessMessage(MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, 0));
+    w32::hresult(decoder->ProcessMessage(MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, 0));
 
     sample_duration = 10'000'000 /* Hundred-nanoseconds in a second. */ / 60; // Framerate is hardcoded to 60 fps.
 
@@ -88,7 +88,7 @@ void Decoder::init(unsigned video_width, unsigned video_height, unsigned video_d
 }
 
 void Decoder::process_sample(ComPtr<IMFSample> sample) {
-    hresult(decoder->ProcessInput(0, sample.Get(), 0));
+    w32::hresult(decoder->ProcessInput(0, sample.Get(), 0));
 
     while (true) {
         DWORD status = 0;
@@ -117,12 +117,12 @@ void Decoder::process_sample(ComPtr<IMFSample> sample) {
             assert(data_buffer.pEvents == nullptr);
 
             ComPtr<IMFMediaType> output_type;
-            hresult(decoder->GetOutputAvailableType(0, 0, &output_type));
-            hresult(decoder->SetOutputType(0, output_type.Get(), 0));
+            w32::hresult(decoder->GetOutputAvailableType(0, 0, &output_type));
+            w32::hresult(decoder->SetOutputType(0, output_type.Get(), 0));
 
-            hresult(decoder->GetOutputStreamInfo(0, &output_stream_info));
+            w32::hresult(decoder->GetOutputStreamInfo(0, &output_stream_info));
 
-            hresult(MFGetAttributeSize(output_type.Get(), MF_MT_FRAME_SIZE, &width, &height));
+            w32::hresult(MFGetAttributeSize(output_type.Get(), MF_MT_FRAME_SIZE, &width, &height));
 
             create_texture();
 
@@ -140,12 +140,12 @@ void Decoder::process_sample(ComPtr<IMFSample> sample) {
             BYTE *media_data = nullptr;
             DWORD current_length = 0;
             DWORD max_length = 0;
-            hresult(media_buffer->Lock(&media_data, &max_length, &current_length));
+            w32::hresult(media_buffer->Lock(&media_data, &max_length, &current_length));
             std::span<uint8_t> buffer_span = { media_data, max_length };
 
             renderer_->update_packed_texture(buffer_span);
 
-            hresult(media_buffer->Unlock());
+            w32::hresult(media_buffer->Unlock());
 
             if (PRINT_DEBUG_STRINGS) {
                 std::println("Packed texture updated");
@@ -154,7 +154,7 @@ void Decoder::process_sample(ComPtr<IMFSample> sample) {
             break;
         }
         default:
-            hresult(result);
+            w32::hresult(result);
         }
 
         assert(status == 0);
@@ -259,29 +259,29 @@ bool Decoder::is_parameter_sets(std::span<const std::byte> buffer) {
 
 ComPtr<IMFSample> Decoder::create_sample(size_t size, int64_t sample_time, int64_t sample_duration) {
     ComPtr<IMFMediaBuffer> input_buffer;
-    hresult(MFCreateMemoryBuffer((DWORD)size, &input_buffer));
+    w32::hresult(MFCreateMemoryBuffer((DWORD)size, &input_buffer));
 
     ComPtr<IMFSample> sample;
-    hresult(MFCreateSample(&sample));
-    hresult(sample->AddBuffer(input_buffer.Get()));
+    w32::hresult(MFCreateSample(&sample));
+    w32::hresult(sample->AddBuffer(input_buffer.Get()));
 
-    hresult(sample->SetSampleTime(sample_time));
-    hresult(sample->SetSampleDuration(sample_duration));
+    w32::hresult(sample->SetSampleTime(sample_time));
+    w32::hresult(sample->SetSampleDuration(sample_duration));
 
     return sample;
 }
 
 void Decoder::copy_payload_to_first_buffer(ComPtr<IMFSample> sample, std::span<const std::byte> payload) {
     ComPtr<IMFMediaBuffer> media_buffer;
-    hresult(sample->GetBufferByIndex(0, &media_buffer));
+    w32::hresult(sample->GetBufferByIndex(0, &media_buffer));
     BYTE *buffer = nullptr;
     DWORD size = 0;
-    hresult(media_buffer->Lock(&buffer, &size, nullptr));
+    w32::hresult(media_buffer->Lock(&buffer, &size, nullptr));
     assert(size >= (DWORD)payload.size());
     std::memcpy(buffer, payload.data(), payload.size());
-    hresult(media_buffer->Unlock());
+    w32::hresult(media_buffer->Unlock());
 
-    hresult(media_buffer->SetCurrentLength((DWORD)payload.size()));
+    w32::hresult(media_buffer->SetCurrentLength((DWORD)payload.size()));
 }
 
 int64_t Decoder::get_sample_time(int64_t start_timestamp, int64_t end_timestamp) {
@@ -300,14 +300,14 @@ ComPtr<IMFTransform> Decoder::create_decoder() {
     output.guidSubtype = MFVideoFormat_NV12;
     IMFActivate **activates = nullptr;
     UINT32 activate_count = 0;
-    hresult(MFTEnumEx(MFT_CATEGORY_VIDEO_DECODER, MFT_ENUM_FLAG_SYNCMFT | MFT_ENUM_FLAG_SORTANDFILTER, &input, &output, &activates, &activate_count));
+    w32::hresult(MFTEnumEx(MFT_CATEGORY_VIDEO_DECODER, MFT_ENUM_FLAG_SYNCMFT | MFT_ENUM_FLAG_SORTANDFILTER, &input, &output, &activates, &activate_count));
 
     if (activate_count == 0) {
         throw std::runtime_error("Could not find any video decoders");
     }
 
     ComPtr<IMFTransform> decoder;
-    hresult(activates[0]->ActivateObject(IID_PPV_ARGS(&decoder)));
+    w32::hresult(activates[0]->ActivateObject(IID_PPV_ARGS(&decoder)));
 
     // Clean up.
 

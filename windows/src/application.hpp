@@ -46,7 +46,7 @@ struct Application {
     Renderer renderer;
     Decoder decoder;
     Connection_Manager connection_manager;
-    HANDLE connection_manager_thread = NULL;
+    w32::Handle connection_manager_thread = NULL;
     Message_Manager message_manager;
 
     static constexpr bool print_frame_debug_strings = false;

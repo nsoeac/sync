@@ -12,7 +12,7 @@ int main(int argc, char *argv[]) {
             std::println("Initialising COM");
         }
 
-        hresult(CoInitialize(NULL));
+        w32::hresult(CoInitialize(NULL));
     }
 
     {
@@ -22,7 +22,7 @@ int main(int argc, char *argv[]) {
 
         WSADATA wsa_data = {};
         if (WSAStartup(MAKEWORD(2, 2), &wsa_data) != 0) {
-            throw_wsa("WSAStartup");
+            w32::error_wsa("WSAStartup");
         }
     }
 
@@ -32,7 +32,7 @@ int main(int argc, char *argv[]) {
 
     std::println("Calling WSACleanup");
     if (WSACleanup() == SOCKET_ERROR) {
-        throw_wsa("WSACleanup");
+        w32::error_wsa("WSACleanup");
     }
 
     CoUninitialize();

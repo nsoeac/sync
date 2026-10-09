@@ -1,7 +1,6 @@
 #pragma once
 
-#include <encoding/encoding.hpp>
-#include "lib/win32/win32.hpp"
+#include "win32.hpp"
 
 template <typename U>
 U cast(const auto &value) {
@@ -62,7 +61,7 @@ void walk_directory(std::string_view base_path, T action) {
         HANDLE find_handle = FindFirstFileW(utf::convert(query).data(), &find_data);
 
         if (find_handle == INVALID_HANDLE_VALUE) {
-            throw_win32("FindFirstFileW");
+            w32::error("FindFirstFileW");
         }
 
         while (true) {
@@ -86,17 +85,17 @@ void walk_directory(std::string_view base_path, T action) {
             }
 
             if (FindNextFileW(find_handle, &find_data) == 0) {
-                DWORD error = GetLastError();
-                if (error == ERROR_NO_MORE_FILES) {
+                DWORD error_code = GetLastError();
+                if (error_code == ERROR_NO_MORE_FILES) {
                     break;
                 } else {
-                    throw_win32("FindNextFileW", error);
+                    w32::error_code("FindNextFileW", error_code);
                 }
             }
         }
 
         if (FindClose(find_handle) == 0) {
-            throw_win32("FindClose");
+            w32::error("FindClose");
         }
     }
 }
@@ -110,30 +109,30 @@ struct Periodic_Timer {
     }
 
     void wait() {
-        if (SetWaitableTimer(timer, &due_time, period, NULL, NULL, FALSE) == 0) {
-            throw_win32("SetWaitableTimer");
+        if (SetWaitableTimer(timer.handle(), &due_time, period, NULL, NULL, FALSE) == 0) {
+            w32::error("SetWaitableTimer");
         }
 
-        DWORD wait_result = WaitForSingleObject(timer, INFINITE);
+        DWORD wait_result = WaitForSingleObject(timer.handle(), INFINITE);
 
         if (wait_result == WAIT_OBJECT_0) {
             return;
         } else if (wait_result != WAIT_FAILED) {
             throw std::runtime_error("Unexpected wait result");
         } else {
-            throw_win32("WaitForSingleObject");
+            w32::error("WaitForSingleObject");
         }
     }
 private:
-    Handle timer;
+    w32::Handle timer;
     LARGE_INTEGER due_time = {};
     LONG period = 0;
 
     Periodic_Timer(LONG period, LONGLONG first_period) :
         period(period),
         due_time({ .QuadPart = -first_period }) {
-        if (timer = CreateWaitableTimerW(NULL, TRUE, NULL); !timer) {
-            throw_win32("CreateWaitableTimerW");
+        if (timer = CreateWaitableTimerW(NULL, TRUE, NULL); timer.handle() == NULL) {
+            w32::error("CreateWaitableTimerW");
         }
     }
 };

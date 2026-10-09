@@ -1,8 +1,5 @@
 #pragma once
 
-#include <windows.h>
-#include <datetimeapi.h>
-
 #include <print>
 #include <cassert>
 #include <algorithm>
@@ -13,3 +10,10 @@
 #include <print>
 #include <algorithm>
 #include <format>
+#include <string>
+#include <vector>
+#include <chrono>
+#include <compare>
+
+#include <encoding/encoding.hpp>
+#include <win32/win32.hpp>
