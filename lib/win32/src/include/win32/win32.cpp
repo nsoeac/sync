@@ -93,7 +93,7 @@ std::string cwd() {
     }
 
     std::wstring cwd;
-    cwd.reserve(length);
+    cwd.resize(length);
     DWORD length_written = GetCurrentDirectoryW(length, cwd.data());
 
     if (length != (length_written + 1)) {
