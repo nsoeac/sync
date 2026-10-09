@@ -183,10 +183,10 @@ void Renderer::start(HWND window_handle, Decoder *decoder_, Window *window_) {
         w32::hresult(D3D12SerializeVersionedRootSignature(&root_signature_desc, &signature, &error));
         w32::hresult(device->CreateRootSignature(0, signature->GetBufferPointer(), signature->GetBufferSize(), IID_PPV_ARGS(&nv12_render_root_signature)));
 
-        compile_shader("shader/nv12_render.hlsl", "VSMain", "vs_6_6", "shader/nv12_render_vs.cso");
-        compile_shader("shader/nv12_render.hlsl", "PSMain", "ps_6_6", "shader/nv12_render_ps.cso");
-        Microsoft::WRL::ComPtr<ID3DBlob> vs = load_shader("shader/nv12_render_vs.cso");
-        Microsoft::WRL::ComPtr<ID3DBlob> ps = load_shader("shader/nv12_render_ps.cso");
+        compile_shader("nv12_render.hlsl", "VSMain", "vs_6_6", "nv12_render_vs.cso");
+        compile_shader("nv12_render.hlsl", "PSMain", "ps_6_6", "nv12_render_ps.cso");
+        Microsoft::WRL::ComPtr<ID3DBlob> vs = load_shader("nv12_render_vs.cso");
+        Microsoft::WRL::ComPtr<ID3DBlob> ps = load_shader("nv12_render_ps.cso");
 
         D3D12_GRAPHICS_PIPELINE_STATE_DESC pso_desc = {};
         pso_desc.InputLayout = { input_elements.data(), (uint32_t)input_elements.size() };
@@ -242,10 +242,10 @@ void Renderer::start(HWND window_handle, Decoder *decoder_, Window *window_) {
         w32::hresult(D3D12SerializeVersionedRootSignature(&root_signature_desc, &signature, &error));
         w32::hresult(device->CreateRootSignature(0, signature->GetBufferPointer(), signature->GetBufferSize(), IID_PPV_ARGS(&texture_root_signature)));
 
-        compile_shader("shader/texture.hlsl", "VSMain", "vs_6_6", "shader/texture_vs.cso");
-        compile_shader("shader/texture.hlsl", "PSMain", "ps_6_6", "shader/texture_ps.cso");
-        Microsoft::WRL::ComPtr<ID3DBlob> vs = load_shader("shader/texture_vs.cso");
-        Microsoft::WRL::ComPtr<ID3DBlob> ps = load_shader("shader/texture_ps.cso");
+        compile_shader("texture.hlsl", "VSMain", "vs_6_6", "texture_vs.cso");
+        compile_shader("texture.hlsl", "PSMain", "ps_6_6", "texture_ps.cso");
+        Microsoft::WRL::ComPtr<ID3DBlob> vs = load_shader("texture_vs.cso");
+        Microsoft::WRL::ComPtr<ID3DBlob> ps = load_shader("texture_ps.cso");
 
         D3D12_GRAPHICS_PIPELINE_STATE_DESC pso_desc = {};
         pso_desc.InputLayout = { input_elements.data(), (uint32_t)input_elements.size() };
@@ -281,8 +281,8 @@ void Renderer::start(HWND window_handle, Decoder *decoder_, Window *window_) {
         w32::hresult(D3D12SerializeVersionedRootSignature(&root_signature_desc, &signature, &error));
         w32::hresult(device->CreateRootSignature(0, signature->GetBufferPointer(), signature->GetBufferSize(), IID_PPV_ARGS(&compute_root_signature)));
 
-        compile_shader("shader/nv12_unpack.hlsl", "CSMain", "cs_6_6", "shader/nv12_unpack_cs.cso");
-        Microsoft::WRL::ComPtr<ID3DBlob> cs = load_shader("shader/nv12_unpack_cs.cso");
+        compile_shader("nv12_unpack.hlsl", "CSMain", "cs_6_6", "nv12_unpack_cs.cso");
+        Microsoft::WRL::ComPtr<ID3DBlob> cs = load_shader("nv12_unpack_cs.cso");
 
         D3D12_COMPUTE_PIPELINE_STATE_DESC pso_desc = {};
         pso_desc.pRootSignature = compute_root_signature.Get();

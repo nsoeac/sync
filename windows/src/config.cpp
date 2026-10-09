@@ -2,18 +2,15 @@
 
 #include "lib/lib.hpp"
 
-static constexpr std::string_view config_subpath = ".\\config.txt";
 static constexpr int expected_config_line_count = 2;
 constexpr bool print_debug_strings = false;
 
-Config read_config(std::string_view output_path) {
+Config read_config(std::string_view config_path) {
     if (print_debug_strings) {
         std::println("Reading config");
     }
 
-    std::filesystem::path config_path = std::filesystem::path(output_path) / std::filesystem::path(config_subpath);
-
-    std::vector<char> buffer = read_file(config_path.string());
+    std::vector<char> buffer = read_file(config_path);
     std::vector<std::span<char>> lines = read_lines(buffer);
 
     if (lines.size() != expected_config_line_count) {

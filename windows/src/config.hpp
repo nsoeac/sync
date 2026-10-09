@@ -6,4 +6,4 @@ struct Config {
     std::string config_path;
 };
 
-Config read_config(std::string_view output_path);
+Config read_config(std::string_view config_path);

@@ -26,3 +26,7 @@ target_precompile_headers(${CMAKE_PROJECT_NAME} PRIVATE
   "src/pch.hpp"
 )
 target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE PACKET_HANDLING_PLATFORM_WINDOWS)
+add_custom_command(TARGET ${CMAKE_PROJECT_NAME} POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_directory
+  "${CMAKE_CURRENT_LIST_DIR}/src/shader"
+  $<TARGET_FILE_DIR:${CMAKE_PROJECT_NAME}>)
