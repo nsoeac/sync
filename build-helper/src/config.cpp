@@ -27,26 +27,21 @@ void Config::parse(std::span<char> line) {
 
     Mapping mapping = get_mapping(line);
 
-    if (map.contains(mapping.key)) {
-        auto &value = map[mapping.key];
-        if (value.empty()) {
-            value = mapping.value;
-        } else {
-            throw std::runtime_error("Value already set");
-        }
+    if (mapping.key == WSL_ROOT_KEY) {
+        wsl_root = mapping.value;
+    } else if (mapping.key == WINDOWS_ROOT_KEY) {
+        windows_root = mapping.value;
+    } else if (mapping.key == LIB_SOURCE_KEY) {
+        lib_source = mapping.value;
+    } else if (mapping.key == LIB_DESTINATION_KEY) {
+        lib_destination = mapping.value;
+    } else if (mapping.key == TO_WSL_KEY) {
+        to_wsl.push_back(std::string(mapping.value));
+    } else if (mapping.key == TO_WINDOWS_KEY) {
+        to_windows.push_back(std::string(mapping.value));
+    } else {
+        throw std::runtime_error("Invalid mapping");
     }
-}
-
-std::string_view Config::operator[](std::string_view key) {
-    if (!map.contains(key)) {
-        throw std::runtime_error("Invalid config key");
-    }
-
-    if (map[key].empty()) {
-        throw std::runtime_error("Missing config value");
-    }
-
-    return map[key];
 }
 
 Config::Mapping Config::get_mapping(std::span<char> line) {
@@ -92,16 +87,16 @@ Config::Mapping Config::get_mapping(std::span<char> line) {
         skip_line_ending(contents, it);
     }
 
-    if (!std::ranges::all_of(config.map, [](auto &pair) {
-            auto &[key, value] = pair;
-            return !value.empty();
-        })) {
-        throw std::runtime_error("Missing config value");
+    std::println("Config");
+    std::println("WSL root: {}", config.wsl_root);
+    std::println("Windows root: {}", config.windows_root);
+    std::println("Lib source: {}", config.lib_source);
+    std::println("Lib destination: {}", config.lib_destination);
+    for (auto &p : config.to_wsl) {
+        std::println("To WSL: {}", p);
     }
-
-    std::println("Config:");
-    for (auto &[key, value] : config.map) {
-        std::println("\t{} = {}", key, value);
+    for (auto &p : config.to_windows) {
+        std::println("To Windows: {}", p);
     }
 
     return config;

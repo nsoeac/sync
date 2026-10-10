@@ -23,6 +23,7 @@ if (CMAKE_HOST_SYSTEM_NAME STREQUAL "Windows")
   add_subdirectory("build-helper")
   add_encoding_to_project()
   add_win32_to_project()
+  add_common_to_project()
 else()
   include("lib/ndk/ndk.cmake")
 

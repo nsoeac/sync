@@ -14,6 +14,7 @@
 #include <vector>
 #include <chrono>
 #include <compare>
+#include <variant>
 
 #include <encoding/encoding.hpp>
 #include <win32/win32.hpp>

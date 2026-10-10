@@ -26,16 +26,36 @@ bool is_wsl_path(std::string_view path) {
     return std::strncmp(path.data(), WSL_BASE.data(), WSL_BASE.size()) == 0;
 }
 
-File_Type get_wsl_file_type(WIN32_FIND_DATAW &find_data) {
-    if (is_directory_navigation_node(find_data)) {
-        return File_Type::Other;
-    }
-
-    if (find_data.dwFileAttributes == FILE_ATTRIBUTE_DIRECTORY) {
+File_Type get_wsl_file_type(DWORD attributes) {
+    if (attributes & FILE_ATTRIBUTE_DIRECTORY) {
         return File_Type::Directory;
     }
 
-    if (find_data.dwFileAttributes == FILE_ATTRIBUTE_NORMAL) {
+    if (attributes & FILE_ATTRIBUTE_NORMAL) {
+        return File_Type::File;
+    }
+
+    return File_Type::Other;
+}
+
+File_Type get_wsl_file_type(WIN32_FIND_DATAW &find_data) {
+    if (is_directory_navigation_node(find_data)) {
+        return File_Type::Other;
+    } else {
+        return get_wsl_file_type(find_data.dwFileAttributes);
+    }
+}
+
+File_Type get_windows_file_type(DWORD attributes) {
+    if (attributes & (FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_SYSTEM | FILE_ATTRIBUTE_REPARSE_POINT)) {
+        return File_Type::Other;
+    }
+
+    if (attributes & FILE_ATTRIBUTE_DIRECTORY) {
+        return File_Type::Directory;
+    }
+
+    if (attributes & FILE_ATTRIBUTE_ARCHIVE) {
         return File_Type::File;
     }
 
@@ -45,21 +65,9 @@ File_Type get_wsl_file_type(WIN32_FIND_DATAW &find_data) {
 File_Type get_windows_file_type(WIN32_FIND_DATAW &find_data) {
     if (is_directory_navigation_node(find_data)) {
         return File_Type::Other;
+    } else {
+        return get_windows_file_type(find_data.dwFileAttributes);
     }
-
-    if (find_data.dwFileAttributes & (FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_SYSTEM | FILE_ATTRIBUTE_REPARSE_POINT)) {
-        return File_Type::Other;
-    }
-
-    if (find_data.dwFileAttributes == FILE_ATTRIBUTE_DIRECTORY) {
-        return File_Type::Directory;
-    }
-
-    if (find_data.dwFileAttributes == FILE_ATTRIBUTE_ARCHIVE) {
-        return File_Type::File;
-    }
-
-    return File_Type::Other;
 }
 
 std::string_view to_string_view(std::span<char> span) {

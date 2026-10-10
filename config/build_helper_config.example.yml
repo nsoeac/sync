@@ -1,11 +1,14 @@
-Path to project under WSL: \\wsl.localhost\DISTRO\home\USER\sync
-Path to project on Windows: C:\Users\USER\sync
-Subpath to shared lib under WSL: android\native\build\libsync.so
+WSL root: \\wsl.localhost\FedoraLinux-44\home\USER\sync
+Windows root: C:\Users\USER\sync
 # ARCH should be arm64-v8a
-Subpath to shared lib on Windows: android\managed\app\libs\ARCH\libsync.so
-Subpath to Android native subdirectory: android\native
-Subpath to Message Manager origin: windows\scratch\message-manager\src\message_manager
-Subpath to Message Manager Windows destination: windows\src\message_manager
-Subpath to Serialiser Windows destination: windows\src\serialiser
-Subpath to Serialiser Linux origin: android\native\src\serialiser
-Subpath to Message Manager Android destination: android\native\src\message_manager
+Lib source: android\native\build\libsync.so
+Lib destination: android\managed\app\libs\ARCH\libsync.so
+To WSL: .git
+To WSL: android
+To WSL: build-helper
+To WSL: config
+To WSL: lib
+To WSL: windows
+To WSL: .gitignore
+To WSL: CMakeLists.txt
+To Windows: android\native

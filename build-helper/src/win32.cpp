@@ -4,14 +4,13 @@
 
 #include <print>
 
+DWORD get_file_attributes(std::string_view path) {
+    DWORD attributes = GetFileAttributesW(utf::convert(path).data());
+    return attributes;
+}
+
 bool check_file_exists(std::string_view path) {
-    if (HANDLE handle = CreateFileW(utf::convert(path).data(), GENERIC_READ, 0, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL); handle != INVALID_HANDLE_VALUE) {
-        w32::close(handle);
-        return true;
-    } else {
-        // TODO: Handle the right error code for when it doesn't exist.
-        w32::error("CreateFileW");
-    }
+    return get_file_attributes(path) != INVALID_FILE_ATTRIBUTES;
 }
 
 bool check_directory_exists(std::string_view path) {

@@ -49,3 +49,15 @@ public:
         return value;
     }
 };
+
+template <typename T>
+void add_flag_string_and_unset(T& flags, std::string& string, T flag, std::string_view flag_text) {
+    if (flags & flag) {
+        if (string.empty()) {
+            string += flag_text;
+        } else {
+            string += std::format(", {}", flag_text);
+        }
+        flags = static_cast<T>(flags & ~flag);
+    }
+}
