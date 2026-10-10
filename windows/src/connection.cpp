@@ -1,5 +1,6 @@
 #include "connection.hpp"
 
+#include "application.hpp"
 #include "lib/win32.hpp"
 
 Receive_Resources::Receive_Resources(size_t size, HANDLE event) : buffer(size), overlapped({ .hEvent = event }) {
@@ -195,9 +196,8 @@ bool is_set(HANDLE &event) {
 }
 
 #pragma region Connection
-Connection::Connection(struct Message_Manager *message_manager, Connection_Manager *connection_manager) :
-    message_manager(message_manager),
-    connection_manager(connection_manager) {
+Connection::Connection(Wrapper *wrapper) :
+    wrapper(wrapper) {
     if ((wait_objects[Receive_Event] = CreateEventW(NULL, TRUE, FALSE, NULL)) == NULL) {
         w32::error("CreateEventW");
     }
@@ -255,11 +255,11 @@ void Connection::on_connected() {
         w32::error("SetEvent");
     }
 
-    message_manager->on_connected(mtu);
+    wrapper->message_manager.on_connected(mtu);
 }
 
 void Connection::connect(sockaddr_in peer_address_, uint16_t mtu_) {
-    if (!connection_manager->reset_connection_cooldown()) {
+    if (!wrapper->connection_manager.reset_connection_cooldown()) {
         std::println("Not connecting to {} because of connection cooldown", in_string(peer_address_));
         return;
     }
@@ -379,12 +379,12 @@ void Connection::handle(Receive_From_Resources &resources) {
                 throw std::runtime_error("Expected an 8-byte heartbeat but values did not match");
             }
         } else {
-            message_manager->receive(resources.buffer);
+            wrapper->message_manager.receive(resources.buffer);
         }
         break;
     }
     case Listening: {
-        if (!connection_manager->reset_connection_cooldown()) {
+        if (!wrapper->connection_manager.reset_connection_cooldown()) {
             std::println("Not connecting to {} because of connection cooldown", in_string(resources.from));
             return;
         }
@@ -510,7 +510,7 @@ void Connection::loop() {
             prime(resources);
             break;
         case Request_Missing_Packets_Timer:
-            message_manager->request_missing_packets();
+            wrapper->message_manager.request_missing_packets();
             set_timer(wait_objects[Request_Missing_Packets_Timer], REQUEST_MISSING_PACKETS_RELATIVE_DUE);
             break;
         default:
@@ -652,9 +652,9 @@ bool Connection_Manager::reset_connection_cooldown() {
     return true;
 }
 
-Connection_Manager::Connection_Manager(Message_Manager *message_manager) :
-    message_manager(message_manager),
-    connection(message_manager, this) {
+Connection_Manager::Connection_Manager(Wrapper *wrapper) :
+    wrapper(wrapper),
+    connection(wrapper) {
     try {
         if ((socket = WSASocketW(HINTS.ai_family, HINTS.ai_socktype, HINTS.ai_protocol, NULL, 0, WSA_FLAG_OVERLAPPED)) == INVALID_SOCKET) {
             w32::error_wsa("WSASocketW");

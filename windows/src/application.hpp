@@ -6,6 +6,8 @@
 #include "connection.hpp"
 #include "decoder.hpp"
 
+#include "declaration.hpp"
+
 struct Header {
     int64_t frame_index;
     int64_t timestamp;
@@ -44,15 +46,14 @@ struct Application {
     Window window;
     Renderer renderer;
     Decoder decoder;
-    Connection_Manager connection_manager;
     w32::Handle connection_manager_thread = NULL;
-    Message_Manager message_manager;
+    Wrapper *wrapper = nullptr;
 
     static constexpr bool print_frame_debug_strings = false;
     bool decoding_started = false;
     std::vector<Saved_Message> saved_messages;
 
-    Application(Config &config);
+    Application(Wrapper *wrapper, Config &config);
     Message create_message(std::span<const std::byte> message_buffer);
     Saved_Message create_saved_message(Message message);
     Decoding::Message create_decoding_message(Saved_Message &&saved_message);
@@ -60,6 +61,13 @@ struct Application {
     void receive(std::span<const std::byte> buffer);
     void receive_video(std::span<const std::byte> payload);
     void send(Application_Header header, std::span<const std::byte> payload);
+};
+
+struct Wrapper {
+    Connection_Manager connection_manager;
+    Message_Manager<Application, Connection> message_manager;
+    Application application;
+    Wrapper(Config &config);
 };
 
 template <>

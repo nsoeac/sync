@@ -2,5 +2,5 @@
 !*/
 !.gitignore
 !/CMakeLists.txt
-!/serialiser.cmake
+!/ndk.cmake
 !/src/**

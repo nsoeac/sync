@@ -1,7 +1,5 @@
 #include "application.hpp"
 
-#include "serialiser/serialiser.hpp"
-
 #include "lib/lib.hpp"
 
 Decoding::Message Application::create_decoding_message(Saved_Message &&saved_message) {
@@ -127,12 +125,11 @@ void Application::send(Application_Header header, std::span<const std::byte> pay
     std::vector<std::byte> buffer{ sizeof(header) + payload.size() };
     std::memcpy(buffer.data(), &header, sizeof(header));
     std::memcpy(buffer.data() + sizeof(header), payload.data(), payload.size());
-    message_manager.send(buffer);
+    wrapper->message_manager.send(buffer);
 }
 
-Application::Application(Config &config) :
-    connection_manager(&message_manager),
-    message_manager(this, &connection_manager.connection) {
+Application::Application(Wrapper *wrapper, Config &config) :
+    wrapper(wrapper) {
     shutdown_event = CreateEventW(NULL, TRUE, FALSE, NULL);
     if (shutdown_event == NULL) {
         w32::error("CreateEventW");
@@ -144,7 +141,7 @@ Application::Application(Config &config) :
     {
         Connection_Manager_Thread_Resources resources;
         resources.stop_event = shutdown_event;
-        resources.connection_manager = &connection_manager;
+        resources.connection_manager = &wrapper->connection_manager;
         resources.port = config.port;
         connection_manager_thread = CreateThread(NULL, 0, &Connection_Manager::thread_entry, &resources, 0, NULL);
         if (connection_manager_thread.handle() == NULL) {
@@ -185,3 +182,8 @@ Application::Application(Config &config) :
 
     window.thread.join();
 }
+
+Wrapper::Wrapper(Config &config) :
+    application(this, config),
+    connection_manager(this),
+    message_manager(&application, &connection_manager.connection) {}

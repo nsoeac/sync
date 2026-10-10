@@ -1,6 +1,6 @@
 #include "serialiser.hpp"
 
-#include <message-manager/utility.hpp>
+#include "utility.hpp"
 
 Serialisation_State::Serialisation_State(std::span<std::byte> span) : span(span) {}
 

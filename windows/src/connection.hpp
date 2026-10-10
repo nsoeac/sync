@@ -1,5 +1,7 @@
 #pragma once
 
+#include "declaration.hpp"
+
 static constexpr bool PRINT_CONNECTION_DEBUG_STRINGS = true;
 static constexpr ADDRINFOW HINTS = { .ai_family = AF_INET, .ai_socktype = SOCK_DGRAM, .ai_protocol = IPPROTO_UDP };
 static constexpr sockaddr EMPTY_ADDRESS = {};
@@ -84,7 +86,7 @@ struct Connection_Thread_Resources {
 };
 
 struct Connection {
-    Connection(struct Message_Manager *message_manager, struct Connection_Manager *connection_manager);
+    Connection(Wrapper* wrapper);
     ~Connection();
     void cleanup();
     void connect(sockaddr_in peer_address, uint16_t mtu);
@@ -114,8 +116,7 @@ private:
         Request_Missing_Packets_Timer,
     };
 
-    struct Message_Manager *message_manager = nullptr;
-    struct Connection_Manager *connection_manager = nullptr;
+    Wrapper* wrapper = nullptr;
     std::array<HANDLE, 6> wait_objects;
 
     std::condition_variable cv;
@@ -144,7 +145,7 @@ struct Connection_Manager_Thread_Resources {
 
 struct Connection_Manager {
     friend struct Connection;
-    Connection_Manager(struct Message_Manager *message_manager);
+    Connection_Manager(Wrapper* wrapper);
     ~Connection_Manager();
     Connection connection;
     static DWORD thread_entry(LPVOID thread_parameter);
@@ -155,7 +156,7 @@ private:
         Broadcast_Timer,
     };
 
-    struct Message_Manager *message_manager = nullptr;
+    Wrapper* wrapper = nullptr;
     std::array<HANDLE, 3> wait_objects;
     HANDLE connection_cooldown_timer = NULL;
 

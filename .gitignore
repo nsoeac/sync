@@ -2,4 +2,4 @@
 !*/
 !/.gitignore
 !/CMakeLists.txt
-!/config/*.example.txt
+!/config/*.example.*
