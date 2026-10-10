@@ -29,7 +29,7 @@ class SyncApplication : Application() {
     }
 
     val application: Application = this
-    var syncNativePointer = 0L
+    var wrapperPointer = 0L
     var videoFrameHandlerPointer = 0L
     val lock = ReentrantLock()
     var initialisedNativeResources = MutableStateFlow(false)
@@ -45,7 +45,7 @@ class SyncApplication : Application() {
         if (!initialisedNativeResources.value) {
             initialisedNativeResources.value = true
 
-            assert(syncNativePointer == 0L)
+            assert(wrapperPointer == 0L)
             assert(videoFrameHandlerPointer == 0L)
 
             val externalStoragePath = Environment.getExternalStorageDirectory()

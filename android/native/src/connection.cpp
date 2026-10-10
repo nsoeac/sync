@@ -1,13 +1,11 @@
 #include "application.hpp"
 
-#include "message_manager/message_manager.hpp"
-
 #include "utility.hpp"
 
 void close_fd(int &fd) {
     if (fd != -1) {
         if (close(fd) == -1) {
-            throw_linux("close");
+            ndk::error_linux("close");
         }
 
         fd = -1;
@@ -16,7 +14,7 @@ void close_fd(int &fd) {
 
 void epoll_ctl_add(int &epoll, int &fd, epoll_event &event) {
     if (epoll_ctl(epoll, EPOLL_CTL_ADD, fd, &event) == -1) {
-        throw_linux("epoll_ctl");
+        ndk::error_linux("epoll_ctl");
     }
 }
 
@@ -24,7 +22,7 @@ void reset_timer(int timerfd) {
     uint64_t timer_result = 0;
     if (read(timerfd, &timer_result, sizeof(timer_result)) == -1) {
         if (errno != EAGAIN) {
-            throw_linux("read");
+            ndk::error_linux("read");
         }
     }
 }
@@ -42,7 +40,7 @@ bool operator==(const sockaddr_in &left, const sockaddr_in &right) {
 std::string sockaddr_in_to_string(const sockaddr_in &address) {
     std::string string(INET_ADDRSTRLEN + 6, '\0');
     if (inet_ntop(AF_INET, &address.sin_addr, string.data(), static_cast<socklen_t>(string.size())) == nullptr) {
-        throw_linux("inet_ntop");
+        ndk::error_linux("inet_ntop");
     }
 
     auto it = std::ranges::find(string, '\0');
@@ -58,14 +56,14 @@ void set_timerfd(int timerfd, std::chrono::duration<T, U> period) {
     timer_spec.it_value = get_timespec(period);
     timer_spec.it_interval = get_timespec(period);
     if (timerfd_settime(timerfd, 0, &timer_spec, nullptr) == -1) {
-        throw_linux("timerfd_settime");
+        ndk::error_linux("timerfd_settime");
     }
 }
 
 void cancel_timerfd(int timerfd) {
     itimerspec timer_spec = {};
     if (timerfd_settime(timerfd, 0, &timer_spec, nullptr) == -1) {
-        throw_linux("timerfd_settime");
+        ndk::error_linux("timerfd_settime");
     }
 
     reset_timer(timerfd);
@@ -79,12 +77,12 @@ void Connection::bind(uint16_t mtu_) {
 
     address.sin_port = 0;
     if (::bind(socket, reinterpret_cast<sockaddr *>(&address), sizeof(address)) == -1) {
-        throw_linux("bind");
+        ndk::error_linux("bind");
     }
 
     socklen_t address_length = sizeof(address);
     if (getsockname(socket, reinterpret_cast<sockaddr *>(&address), &address_length) == -1) {
-        throw_linux("getsockname");
+        ndk::error_linux("getsockname");
     }
 
     print_info(std::format("Bound connection socket to {}", sockaddr_in_to_string(address)));
@@ -94,30 +92,28 @@ void Connection::bind(uint16_t mtu_) {
     thread = std::thread(&Connection::thread_function, this);
 }
 
-Connection::Connection(Application *application) :
-    message_manager(&application->message_manager),
-    connection_manager(&application->connection_manager),
-    application(application) {
+Connection::Connection(Wrapper *wrapper) :
+    wrapper(wrapper) {
     if ((socket = ::socket(HINTS.ai_family, HINTS.ai_socktype | SOCK_NONBLOCK, HINTS.ai_protocol)) == -1) {
-        throw_linux("socket");
+        ndk::error_linux("socket");
     }
 
     if ((stop_eventfd = eventfd(0, 0)) == -1) {
-        throw_linux("eventfd");
+        ndk::error_linux("eventfd");
     }
     if ((interrupt_socket_eventfd = eventfd(0, 0)) == -1) {
-        throw_linux("eventfd");
+        ndk::error_linux("eventfd");
     }
 
     if ((epoll = epoll_create1(0)) == -1) {
-        throw_linux("epoll_create");
+        ndk::error_linux("epoll_create");
     }
 
     if ((heartbeat_timerfd = timerfd_create(CLOCK_MONOTONIC, TFD_NONBLOCK)) == -1) {
-        throw_linux("timerfd_create");
+        ndk::error_linux("timerfd_create");
     }
     if ((peer_heartbeat_timerfd = timerfd_create(CLOCK_MONOTONIC, TFD_NONBLOCK)) == -1) {
-        throw_linux("timerfd_create");
+        ndk::error_linux("timerfd_create");
     }
 
     epoll_event stop = {};
@@ -155,12 +151,12 @@ void Connection::stop() {
 
     uint64_t signal = 1;
     if (write(stop_eventfd, &signal, sizeof(signal)) == -1) {
-        throw_linux("write");
+        ndk::error_linux("write");
     }
 
     epoll_event event = {};
     if (epoll_wait(epoll, &event, 1, -1) == -1) {
-        throw_linux("epoll_wait");
+        ndk::error_linux("epoll_wait");
     }
 }
 
@@ -175,7 +171,7 @@ void Connection::cleanup() {
 }
 
 void Connection::connect(sockaddr_in peer_address_, uint16_t mtu_) {
-    if (!connection_manager->reset_connection_cooldown()) {
+    if (!wrapper->connection_manager.reset_connection_cooldown()) {
         print_warn(std::format("Not connecting to peer {} due to connection cooldown", sockaddr_in_to_string(peer_address_)));
         return;
     }
@@ -184,7 +180,7 @@ void Connection::connect(sockaddr_in peer_address_, uint16_t mtu_) {
     peer_address = peer_address_;
 
     if (::connect(socket, reinterpret_cast<sockaddr *>(&peer_address), sizeof(peer_address)) == -1) {
-        throw_linux("connect");
+        ndk::error_linux("connect");
     }
 
     print_info(std::format("Connected to peer: {}", sockaddr_in_to_string(peer_address)));
@@ -196,7 +192,7 @@ void Connection::connect(sockaddr_in peer_address_, uint16_t mtu_) {
 
     uint64_t interrupt_add = 1;
     if (write(interrupt_socket_eventfd, &interrupt_add, sizeof(interrupt_add)) != sizeof(interrupt_add)) {
-        throw_linux("write");
+        ndk::error_linux("write");
     }
 
     Broadcast connection_payload;
@@ -211,13 +207,13 @@ void Connection::connect(sockaddr_in peer_address_, uint16_t mtu_) {
             print_verbose("Sent connection request to peer");
             break;
         } else if ((result == -1) && (errno != EWOULDBLOCK)) {
-            throw_linux("write");
+            ndk::error_linux("write");
         } else {
             throw std::runtime_error(std::format("write wrote {} bytes out of {} bytes", result, sizeof(connection_payload)));
         }
     }
 
-    message_manager->on_connected(mtu);
+    wrapper->message_manager.on_connected(mtu);
 }
 
 void Connection::prime(Receive_From_Resources &resources) {
@@ -234,7 +230,7 @@ void Connection::prime(Receive_From_Resources &resources) {
                 if (errno == EWOULDBLOCK) {
                     return;
                 } else {
-                    throw_linux("recv");
+                    ndk::error_linux("recv");
                 }
             } else {
                 throw std::runtime_error("Invalid recv return value");
@@ -249,7 +245,7 @@ void Connection::prime(Receive_From_Resources &resources) {
                 if (errno == EWOULDBLOCK) {
                     return;
                 } else {
-                    throw_linux("recvfrom");
+                    ndk::error_linux("recvfrom");
                 }
             } else {
                 throw std::runtime_error("Invalid recvfrom return value");
@@ -275,7 +271,7 @@ void Connection::handle(Receive_From_Resources &resources) {
             }
         } else {
             print_debug(std::format("recv received {} bytes", resources.bytes_received));
-            message_manager->receive(resources.buffer);
+            wrapper->message_manager.receive(resources.buffer);
         }
         break;
     }
@@ -293,7 +289,7 @@ void Connection::handle(Receive_From_Resources &resources) {
         sockaddr_in new_peer_address = resources.address;
         new_peer_address.sin_port = htons(broadcast.port);
 
-        if (!connection_manager->reset_connection_cooldown()) {
+        if (!wrapper->connection_manager.reset_connection_cooldown()) {
             print_warn(std::format("Not connecting to {} because the connection cooldown has not expired", sockaddr_in_to_string(new_peer_address)));
             break;
         }
@@ -302,7 +298,7 @@ void Connection::handle(Receive_From_Resources &resources) {
         mtu = broadcast.mtu;
 
         if (::connect(socket, reinterpret_cast<sockaddr *>(&peer_address), sizeof(peer_address)) == -1) {
-            throw_linux("connect");
+            ndk::error_linux("connect");
         }
 
         status = Status::Connected;
@@ -312,7 +308,7 @@ void Connection::handle(Receive_From_Resources &resources) {
 
         print_debug(std::format("Passively connected to peer {}", sockaddr_in_to_string(new_peer_address)));
 
-        message_manager->on_connected(mtu);
+        wrapper->message_manager.on_connected(mtu);
 
         break;
     }
@@ -326,7 +322,7 @@ void Connection::handle(Receive_From_Resources &resources) {
 void Connection::disconnect() {
     print_verbose("Calling application disconnect handler");
 
-    application->on_disconnected();
+    wrapper->application.on_disconnected();
 
     print_verbose("Application disconnect handler completed");
 
@@ -341,7 +337,7 @@ void Connection::disconnect() {
 
     sockaddr_in unspec = {};
     if (::connect(socket, reinterpret_cast<sockaddr *>(&unspec), sizeof(unspec)) == -1) {
-        throw_linux("connect");
+        ndk::error_linux("connect");
     }
 
     print_verbose("\tTurning timers off");
@@ -361,7 +357,7 @@ void Connection::thread_function() {
     while (true) {
         epoll_event event = {};
         if (epoll_wait(epoll, &event, 1, -1) == -1) {
-            throw_linux("epoll_wait");
+            ndk::error_linux("epoll_wait");
         }
 
         switch (event.data.u32) {
@@ -380,7 +376,7 @@ void Connection::thread_function() {
         case EPOLL_EVENTFD_INTERRUPT_SOCKET: {
             uint64_t result = 0;
             if (read(interrupt_socket_eventfd, &result, sizeof(result)) == -1) {
-                throw_linux("read");
+                ndk::error_linux("read");
             }
             continue;
         }
@@ -399,7 +395,7 @@ void Connection::send(std::span<const std::byte> buffer) {
         if (int result = ::send(socket, buffer.data(), buffer.size(), 0); result == static_cast<int>(buffer.size())) {
             break;
         } else if ((result == -1) && (errno != EWOULDBLOCK)) {
-            throw_linux("send");
+            ndk::error_linux("send");
         } else {
             throw std::runtime_error(std::format("write sent {} bytes out of {} bytes", result, buffer.size()));
         }
@@ -413,38 +409,38 @@ void Connection::send_heartbeat() {
     set_timerfd(heartbeat_timerfd, TIME_BETWEEN_HEARTBEATS);
 }
 
-Connection_Manager::Connection_Manager(struct Application *application) :
-    connection(application),
-    message_manager(&application->message_manager) {
+Connection_Manager::Connection_Manager(Wrapper *wrapper) :
+    wrapper(wrapper),
+    connection(wrapper) {
     print_debug("Creating socket");
 
     if ((socket = ::socket(HINTS.ai_family, HINTS.ai_socktype | SOCK_NONBLOCK, HINTS.ai_protocol)) == -1) {
-        throw_linux("socket");
+        ndk::error_linux("socket");
     }
 
     int broadcast_option = 1;
     if (setsockopt(socket, SOL_SOCKET, SO_BROADCAST, &broadcast_option, sizeof(broadcast_option)) == -1) {
-        throw_linux("setsockopt");
+        ndk::error_linux("setsockopt");
     }
 
     print_debug("Creating synchronisation objects");
 
     if ((broadcast_timer = timerfd_create(CLOCK_MONOTONIC, TFD_NONBLOCK)) == -1) {
-        throw_linux("timerfd_create");
+        ndk::error_linux("timerfd_create");
     }
     if ((request_missing_packets_timer = timerfd_create(CLOCK_MONOTONIC, TFD_NONBLOCK)) == -1) {
-        throw_linux("timerfd_create");
+        ndk::error_linux("timerfd_create");
     }
     if ((connection_cooldown_timer = timerfd_create(CLOCK_MONOTONIC, TFD_NONBLOCK)) == -1) {
-        throw_linux("timerfd_create");
+        ndk::error_linux("timerfd_create");
     }
 
     if ((shutdown_eventfd = eventfd(0, 0)) == -1) {
-        throw_linux("eventfd");
+        ndk::error_linux("eventfd");
     }
 
     if ((epoll = epoll_create1(0)) == -1) {
-        throw_linux("epoll_create");
+        ndk::error_linux("epoll_create");
     }
 
     print_debug("Setting synchronisation object state");
@@ -497,7 +493,7 @@ void Connection_Manager::connect_socket() {
 
     ifaddrs *interface = nullptr;
     if (getifaddrs(&interface) == -1) {
-        throw_linux("getifaddrs");
+        ndk::error_linux("getifaddrs");
     }
 
     unsigned int required_flags = IFF_UP | IFF_RUNNING | IFF_BROADCAST;
@@ -542,13 +538,13 @@ void Connection_Manager::connect_socket() {
 
             std::vector<char> sockname_string(INET_ADDRSTRLEN);
             if (inet_ntop(adapter_broadcast_address.sin_family, &adapter_broadcast_address.sin_addr, sockname_string.data(), static_cast<socklen_t>(sockname_string.size())) == nullptr) {
-                throw_linux("inet_ntop");
+                ndk::error_linux("inet_ntop");
             }
 
             print_debug(std::format("\tBinding to all local interfaces to use broadcast address {}", sockname_string.data()));
 
             if (bind(socket, reinterpret_cast<sockaddr *>(&bind_address), sizeof(bind_address)) == -1) {
-                throw_linux("bind");
+                ndk::error_linux("bind");
             }
 
             print_debug("\tConnected; getting MTU");
@@ -556,7 +552,7 @@ void Connection_Manager::connect_socket() {
             ifreq broadcast_socket_info = {};
             std::memcpy(broadcast_socket_info.ifr_ifrn.ifrn_name, interface->ifa_name, strlen(interface->ifa_name));
             if (ioctl(socket, SIOCGIFMTU, &broadcast_socket_info) == -1) {
-                throw_linux("ioctl");
+                ndk::error_linux("ioctl");
             }
 
             print_debug(std::format("\tMTU is {}", broadcast_socket_info.ifr_ifru.ifru_mtu));
@@ -582,7 +578,7 @@ void Connection_Manager::send(std::span<const std::byte> packet_buffer) {
         if (int result = sendto(socket, packet_buffer.data(), packet_buffer.size(), 0, reinterpret_cast<sockaddr *>(&broadcast_address), sizeof(broadcast_address)); result == static_cast<int>(packet_buffer.size())) {
             break;
         } else if ((result == -1) && (errno != EWOULDBLOCK)) {
-            throw_linux("sendto");
+            ndk::error_linux("sendto");
         } else {
             throw std::runtime_error(std::format("write sent {} bytes out of {} bytes", result, packet_buffer.size()));
         }
@@ -607,7 +603,7 @@ void Connection_Manager::thread_function() {
                 if (errno == EWOULDBLOCK) {
                     break;
                 } else {
-                    throw_linux("recvfrom");
+                    ndk::error_linux("recvfrom");
                 }
             }
         }
@@ -619,7 +615,7 @@ void Connection_Manager::thread_function() {
     while (true) {
         epoll_event event = {};
         if (epoll_wait(epoll, &event, 1, -1) == -1) {
-            throw_linux("epoll_wait");
+            ndk::error_linux("epoll_wait");
         }
 
         switch (event.data.u32) {
@@ -650,7 +646,7 @@ void Connection_Manager::thread_function() {
         case EPOLL_TIMER_REQUEST_MISSING_PACKETS:
             reset_timer(request_missing_packets_timer);
 
-            message_manager->request_missing_packets();
+            wrapper->message_manager.request_missing_packets();
             break;
         default:
             throw std::runtime_error(std::format("Unrecognised epoll data: {}", event.data.u32));
@@ -690,7 +686,7 @@ void Connection_Manager::receive(Receive_From_Resources &resources) {
 bool Connection_Manager::reset_connection_cooldown() {
     itimerspec current_connection_cooldown = {};
     if (timerfd_gettime(connection_cooldown_timer, &current_connection_cooldown) == -1) {
-        throw_linux("timerfd_gettime");
+        ndk::error_linux("timerfd_gettime");
     }
 
     if ((current_connection_cooldown.it_value.tv_nsec != 0) || (current_connection_cooldown.it_value.tv_sec != 0)) {
@@ -703,7 +699,7 @@ bool Connection_Manager::reset_connection_cooldown() {
     connection_cooldown.it_value = get_timespec(CONNECTION_COOLDOWN);
     print_debug(std::format("Arming timer with {} ns", connection_cooldown.it_value.tv_nsec));
     if (timerfd_settime(connection_cooldown_timer, 0, &connection_cooldown, nullptr) == -1) {
-        throw_linux("timerfd_settime");
+        ndk::error_linux("timerfd_settime");
     }
 
     return true;

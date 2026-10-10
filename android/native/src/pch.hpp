@@ -1,9 +1,6 @@
 #pragma once
 
-#include <jni.h>
-
 #include <android/asset_manager_jni.h>
-#include <android/log.h>
 #include <media/NdkMediaCodecStore.h>
 
 #include <arpa/inet.h>

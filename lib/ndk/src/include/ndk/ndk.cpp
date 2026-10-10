@@ -2,6 +2,8 @@
 
 #include <android/log.h>
 
+#include <format>
+
 static void logcat_print(android_LogPriority priority, std::string_view string) {
     constexpr const char* tag = "sync_native";
     __android_log_print(priority, tag, "%s", string.data());

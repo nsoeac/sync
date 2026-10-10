@@ -5,3 +5,8 @@
 #else
 #include <ndk/ndk.hpp>
 #endif
+
+#include <span>
+#include <format>
+#include <string>
+#include <cassert>

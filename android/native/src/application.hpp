@@ -2,8 +2,9 @@
 
 #include "connection.hpp"
 #include "frame_manager.hpp"
+#include "declaration.hpp"
 
-#include "message_manager/message_manager.hpp"
+#include <common/message_manager.hpp>
 
 struct Application_Parameters {
     int width;
@@ -42,6 +43,7 @@ struct Application_Header {
 };
 
 struct Application {
+    Wrapper* wrapper = nullptr;
     Application_Parameters parameters;
 
     static constexpr const char *config_asset_path = "config.txt";
@@ -64,10 +66,7 @@ struct Application {
     JavaVM *java_vm = nullptr;
     std::thread thread;
 
-    Connection_Manager connection_manager;
-    Frame_Manager frame_manager;
-
-    Application(JNIEnv *env, jobject sync_application, jobject application, Application_Parameters parameters, const char *external_storage_path);
+    Application(Wrapper* wrapper, JNIEnv *env, jobject sync_application, jobject application, Application_Parameters parameters, const char *external_storage_path);
     ~Application();
     void init_aasset_manager(JNIEnv *env);
     [[nodiscard]] std::vector<std::string> read_config_asset(JNIEnv *env);
@@ -75,9 +74,23 @@ struct Application {
     void stop();
     void send(Application_Header header, std::span<const std::byte> payload);
 
-    Message_Manager message_manager;
     void receive(std::span<const std::byte> buffer);
     void on_connected();
     void on_disconnected();
     void on_initial_video_frames();
+};
+
+struct Wrapper {
+    Connection_Manager connection_manager;
+    Application application;
+    Frame_Manager frame_manager;
+    Message_Manager<Application, Connection> message_manager;
+
+    Wrapper(JNIEnv *env, jobject sync_application, jobject application_object, Application_Parameters parameters, const char *external_storage_path):
+        connection_manager(this),
+        application(this, env, sync_application, application_object, parameters, external_storage_path),
+        frame_manager(&application),
+        message_manager(&this->application, &connection_manager.connection) {
+
+    }
 };

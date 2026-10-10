@@ -34,6 +34,64 @@ struct Packet_Header {
     Packet_Info packet;
 };
 
+#pragma region Formatters
+template <>
+struct std::formatter<MESSAGE_TYPE> {
+    constexpr auto parse(auto &context) {
+        return context.begin();
+    }
+
+    auto format(MESSAGE_TYPE message_type, auto &context) const {
+        return std::format_to(context.out(), "{}", stringify(message_type));
+    }
+
+    static std::string_view stringify(MESSAGE_TYPE message_type) {
+        switch (message_type) {
+        case MESSAGE_TYPE_APPLICATION_DATA: return "Application Data";
+        case MESSAGE_TYPE_REQUEST_MISSING_PACKETS: return "Request Missing Packets";
+        case MESSAGE_TYPE_ACKNOWLEDGEMENT: return "Acknowledgement";
+        default: {
+            auto value = static_cast<std::underlying_type_t<MESSAGE_TYPE>>(message_type);
+            throw std::runtime_error(std::format("Attempting to stringify unexpected message type {}", value));
+        }
+        }
+    }
+};
+
+template <>
+struct std::formatter<Message_Info> {
+    constexpr auto parse(auto &context) {
+        return context.begin();
+    }
+
+    auto format(const Message_Info &message_info, auto &context) const {
+        return std::format_to(context.out(), "{{ message_index: {}, message_type: {} }}", message_info.index, message_info.type);
+    }
+};
+
+template <>
+struct std::formatter<Packet_Info> {
+    constexpr auto parse(auto &context) {
+        return context.begin();
+    }
+
+    auto format(const Packet_Info &packet_info, auto &context) const {
+        return std::format_to(context.out(), "{{ packet_index: {}, packet_count: {} }}", packet_info.index, packet_info.count);
+    }
+};
+
+template <>
+struct std::formatter<Packet_Header> {
+    constexpr auto parse(auto &context) {
+        return context.begin();
+    }
+
+    auto format(const Packet_Header &h, auto &context) const {
+        return std::format_to(context.out(), "{{ message: {}, packet: {} }}", h.message, h.packet);
+    }
+};
+#pragma endregion
+
 static_assert(sizeof(Packet_Header) == 32);
 
 struct Outbound_Message {
@@ -507,61 +565,3 @@ private:
         return buffer;
     }
 };
-
-#pragma region Formatters
-template <>
-struct std::formatter<MESSAGE_TYPE> {
-    constexpr auto parse(auto &context) {
-        return context.begin();
-    }
-
-    auto format(MESSAGE_TYPE message_type, auto &context) const {
-        return std::format_to(context.out(), "{}", stringify(message_type));
-    }
-
-    static std::string_view stringify(MESSAGE_TYPE message_type) {
-        switch (message_type) {
-        case MESSAGE_TYPE_APPLICATION_DATA: return "Application Data";
-        case MESSAGE_TYPE_REQUEST_MISSING_PACKETS: return "Request Missing Packets";
-        case MESSAGE_TYPE_ACKNOWLEDGEMENT: return "Acknowledgement";
-        default: {
-            auto value = static_cast<std::underlying_type_t<MESSAGE_TYPE>>(message_type);
-            throw std::runtime_error(std::format("Attempting to stringify unexpected message type {}", value));
-        }
-        }
-    }
-};
-
-template <>
-struct std::formatter<Message_Info> {
-    constexpr auto parse(auto &context) {
-        return context.begin();
-    }
-
-    auto format(const Message_Info &message_info, auto &context) const {
-        return std::format_to(context.out(), "{{ message_index: {}, message_type: {} }}", message_info.index, message_info.type);
-    }
-};
-
-template <>
-struct std::formatter<Packet_Info> {
-    constexpr auto parse(auto &context) {
-        return context.begin();
-    }
-
-    auto format(const Packet_Info &packet_info, auto &context) const {
-        return std::format_to(context.out(), "{{ packet_index: {}, packet_count: {} }}", packet_info.index, packet_info.count);
-    }
-};
-
-template <>
-struct std::formatter<Packet_Header> {
-    constexpr auto parse(auto &context) {
-        return context.begin();
-    }
-
-    auto format(const Packet_Header &h, auto &context) const {
-        return std::format_to(context.out(), "{{ message: {}, packet: {} }}", h.message, h.packet);
-    }
-};
-#pragma endregion

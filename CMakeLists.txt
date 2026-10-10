@@ -32,20 +32,6 @@ else()
 
   project("sync")
   add_subdirectory("android/native")
-
-  add_library(${CMAKE_PROJECT_NAME} SHARED)
-  target_sources(${CMAKE_PROJECT_NAME}
-    "android/native/src/application.cpp"
-    "android/native/src/utility.cpp"
-    "android/native/src/connection.cpp"
-    "android/native/src/frame_manager.cpp"
-    "android/native/src/serialiser/platform.cpp"
-  )
-  target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE "android/native/src")
-
-  target_compile_options(${CMAKE_PROJECT_NAME} PRIVATE -Wall -Wextra -Wno-missing-designated-field-initializers -std=c++20)
-  target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE android log mediandk)
-  add_common_to_project()
   add_ndk_to_project()
-  target_precompile_headers(${CMAKE_PROJECT_NAME} PRIVATE "android/native/src/pch.hpp")
+  add_common_to_project()
 endif()

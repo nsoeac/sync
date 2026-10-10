@@ -2,5 +2,5 @@
 !*/
 !.gitignore
 !/CMakeLists.txt
-!/message_manager.cmake
+!/common.cmake
 !/src/**

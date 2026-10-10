@@ -3,6 +3,8 @@
 #include "utility.hpp"
 #include "serialiser.hpp"
 
+#include <common/serialiser.hpp>
+
 struct Directory_Serialiser {
     std::string_view path;
     DIR *dir = nullptr;

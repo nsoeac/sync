@@ -3,7 +3,7 @@
 #include "connection.hpp"
 #include "utility.hpp"
 #include "frame_manager.hpp"
-#include "serialiser/platform.hpp"
+#include "serialiser.hpp"
 
 Application_Parameters::Application_Parameters(int width, int height, int dpi) : width(width), height(height), dpi(dpi) {
     if (width <= 0) {
@@ -19,13 +19,11 @@ Application_Parameters::Application_Parameters(int width, int height, int dpi) :
     }
 }
 
-Application::Application(JNIEnv *env, jobject sync_application_, jobject application_, Application_Parameters parameters_, const char *external_storage_path_) :
+Application::Application(Wrapper* wrapper, JNIEnv *env, jobject sync_application_, jobject application_, Application_Parameters parameters_, const char *external_storage_path_) :
+    wrapper(wrapper),
     parameters(parameters_),
-    external_storage_path(external_storage_path_),
-    connection_manager(this),
-    frame_manager(this),
-    message_manager(this, &connection_manager.connection) {
-    java_vm = get_java_vm(env);
+    external_storage_path(external_storage_path_) {
+    java_vm = ndk::get_java_vm(env);
     sync_application = env->NewGlobalRef(sync_application_);
     application = env->NewGlobalRef(application_);
     thread = std::thread(&Application::thread_function, this);
@@ -63,7 +61,7 @@ void Application::init_aasset_manager(JNIEnv *env) {
 
     if (config_asset == nullptr) {
         print_error("Failed to open asset");
-        throw_jni(env, "AAssetManager_open");
+        ndk::error_jni(env, "AAssetManager_open");
     }
 
     print_debug("Getting asset buffer");
@@ -71,7 +69,7 @@ void Application::init_aasset_manager(JNIEnv *env) {
 
     if (config_buffer == nullptr) {
         print_error("Failed to get asset buffer");
-        throw_jni(env, "AAsset_getBuffer");
+        ndk::error_jni(env, "AAsset_getBuffer");
     }
 
     print_debug("Getting asset buffer size");
@@ -95,7 +93,7 @@ void Application::thread_function() {
         print_debug("Thread attached");
     } else {
         print_error("Failed to attach thread");
-        throw_jni(env, "JavaVM::AttachCurrentThread");
+        ndk::error_jni(env, "JavaVM::AttachCurrentThread");
     }
 
     init_aasset_manager(env);
@@ -106,10 +104,10 @@ void Application::thread_function() {
         port = config_lines[0];
         print_debug(std::format("Configured port is {}", port));
     } else {
-        throw_jni_runtime(env, std::format("Unexpected port {}", port));
+        ndk::error_jni_runtime(env, std::format("Unexpected port {}", port));
     }
 
-    connection_manager.connect(port);
+    wrapper->connection_manager.connect(port);
 
     std::unique_lock lock(jvm_thread_mutex);
 
@@ -153,7 +151,7 @@ void Application::thread_function() {
         print_debug("Thread detached");
     } else {
         print_error("Failed to detach thread");
-        throw_jni(env, "JavaVM::DetachCurrentThread");
+        ndk::error_jni(env, "JavaVM::DetachCurrentThread");
     }
 }
 
@@ -167,16 +165,16 @@ void Application::stop() {
     print_debug("Thread joined");
 }
 
-Application *get_native_application(JNIEnv *env, jobject sync_application) {
+Wrapper *get_wrapper(JNIEnv *env, jobject sync_application) {
     jclass sync_application_class = env->GetObjectClass(sync_application);
-    jfieldID application_pointer_field_id = env->GetFieldID(sync_application_class, "syncNativePointer", "J");
-    Application *sync = reinterpret_cast<Application *>(env->GetLongField(sync_application, application_pointer_field_id));
+    jfieldID wrapper_pointer_field_id = env->GetFieldID(sync_application_class, "wrapperPointer", "J");
+    Wrapper *wrapper = reinterpret_cast<Wrapper *>(env->GetLongField(sync_application, wrapper_pointer_field_id));
 
-    if (sync == nullptr) {
-        throw std::runtime_error("sync is nullptr");
+    if (wrapper == nullptr) {
+        throw std::runtime_error("Wrapper is null");
     }
 
-    return sync;
+    return wrapper;
 }
 
 void Application::receive(std::span<const std::byte> buffer) {
@@ -225,14 +223,14 @@ void Application::send(Application_Header header, std::span<const std::byte> pay
     std::vector<std::byte> buffer{ payload.size() + sizeof(header) };
     std::memcpy(buffer.data(), &header, sizeof(header));
     std::memcpy(buffer.data() + sizeof(header), payload.data(), payload.size());
-    message_manager.send(buffer);
+    wrapper->message_manager.send(buffer);
 }
 
 void Application::on_connected() {
-    frame_manager.reset();
+    wrapper->frame_manager.reset();
     post_and_await(Jvm_Thread_Message::Call_On_Connected);
-    if (frame_manager.has_config_and_video_frame()) {
-        frame_manager.send_initial_frames();
+    if (wrapper->frame_manager.has_config_and_video_frame()) {
+        wrapper->frame_manager.send_initial_frames();
     } else {
         print_warn("Application::on_connect: Called but no config or video frames; these should be sent when they arrive");
     }
@@ -243,8 +241,8 @@ void Application::on_disconnected() {
 }
 
 void Application::on_initial_video_frames() {
-    if (connection_manager.connected()) {
-        frame_manager.send_initial_frames();
+    if (wrapper->connection_manager.connected()) {
+        wrapper->frame_manager.send_initial_frames();
     }
 }
 
@@ -265,16 +263,16 @@ void Application::post_and_await(Jvm_Thread_Message message) {
 
 extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_handleConfigFrame(JNIEnv *env, jobject sync_application, jobject byte_buffer, jint offset, jint size) {
     std::byte *buffer = (std::byte *)env->GetDirectBufferAddress(byte_buffer);
-    Application *sync = get_native_application(env, sync_application);
+    Wrapper *wrapper = get_wrapper(env, sync_application);
     std::vector<std::byte> bytes = { buffer + offset, buffer + offset + size };
-    sync->frame_manager.handle_config_frame(std::move(bytes));
+    wrapper->frame_manager.handle_config_frame(std::move(bytes));
 }
 
 extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_handleVideoFrame(JNIEnv *env, jobject sync_application, jobject byte_buffer, jint offset, jint size) {
     std::byte *buffer = (std::byte *)env->GetDirectBufferAddress(byte_buffer);
-    Application *sync = get_native_application(env, sync_application);
+    Wrapper *wrapper = get_wrapper(env, sync_application);
     std::vector<std::byte> bytes = { buffer + offset, buffer + offset + size };
-    sync->frame_manager.handle_video_frame(std::move(bytes));
+    wrapper->frame_manager.handle_video_frame(std::move(bytes));
 }
 extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_initialise(JNIEnv *env, jobject sync_application, jint width, jint height, jint dpi, jstring external_storage_path) {
     print_info("Creating Sync_Native object");
@@ -285,12 +283,11 @@ extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_initialise(JNIE
     Application_Parameters parameters(width, height, dpi);
 
     const char *external_storage_path_data = env->GetStringUTFChars(external_storage_path, nullptr);
-    Application *sync = new Application(env, sync_application, application, parameters, external_storage_path_data);
+    Wrapper *wrapper = new Wrapper(env, sync_application, application, parameters, external_storage_path_data);
     env->ReleaseStringUTFChars(external_storage_path, external_storage_path_data);
-    Frame_Manager *video_frame_handler = new Frame_Manager(sync);
 
-    jfieldID sync_native_pointer_field_id = env->GetFieldID(sync_application_class, "syncNativePointer", "J");
-    env->SetLongField(sync_application, sync_native_pointer_field_id, reinterpret_cast<jlong>(sync));
+    jfieldID wrapper_pointer_field_id = env->GetFieldID(sync_application_class, "wrapperPointer", "J");
+    env->SetLongField(sync_application, wrapper_pointer_field_id, reinterpret_cast<jlong>(sync));
     jfieldID video_frame_handler_pointer_field_id = env->GetFieldID(sync_application_class, "videoFrameHandlerPointer", "J");
-    env->SetLongField(sync_application, video_frame_handler_pointer_field_id, reinterpret_cast<jlong>(video_frame_handler));
+    env->SetLongField(sync_application, video_frame_handler_pointer_field_id, reinterpret_cast<jlong>(&wrapper->frame_manager));
 }

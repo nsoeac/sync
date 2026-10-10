@@ -1,5 +1,7 @@
 #pragma once
 
+#include "declaration.hpp"
+
 static constexpr addrinfo HINTS = { .ai_family = AF_INET, .ai_socktype = SOCK_DGRAM, .ai_protocol = IPPROTO_UDP };
 
 struct Receive_From_Resources {
@@ -32,7 +34,7 @@ static constexpr auto TIME_BETWEEN_HEARTBEATS = 50ms;
 static constexpr auto TIMEOUT_DURATION = 1s;
 
 struct Connection {
-    Connection(struct Application* application);
+    Connection(Wrapper *wrapper);
     ~Connection();
 
     sockaddr_in address = {};
@@ -61,9 +63,7 @@ private:
     std::mutex send_mutex;
     std::thread thread;
 
-    struct Message_Manager *message_manager = nullptr;
-    struct Connection_Manager *connection_manager = nullptr;
-    struct Application *application = nullptr;
+    Wrapper *wrapper = nullptr;
     uint16_t mtu = 0;
     sockaddr_in peer_address = {};
 
@@ -84,8 +84,11 @@ private:
 };
 
 struct Connection_Manager {
+private:
+    Wrapper *wrapper = nullptr;
+public:
     friend struct Connection;
-    Connection_Manager(struct Application* application);
+    Connection_Manager(Wrapper *wrapper);
     ~Connection_Manager();
     void send(std::span<const std::byte> packet_buffer);
     void connect(std::string_view port);
@@ -97,7 +100,6 @@ private:
     void receive(Receive_From_Resources &resources);
     void connect_socket();
     void cleanup();
-    struct Message_Manager *message_manager = nullptr;
     static constexpr std::chrono::milliseconds REQUEST_MISSING_PACKETS_PERIOD = 50ms;
     static constexpr std::chrono::seconds CONNECTION_COOLDOWN = 1s;
     static constexpr std::chrono::milliseconds BROADCAST_TIMER_PERIOD = 100ms;
