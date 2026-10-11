@@ -255,3 +255,39 @@ struct std::formatter<Vector_4D<T>> {
         return std::format_to(context.out(), "{{ x: {}, y: {}, z: {}, w: {} }}", v.x, v.y, v.z, v.w);
     }
 };
+
+template <typename T>
+constexpr T dot(const Vector_2D<T> &first, const Vector_2D<T> &second) {
+    T result = first.x * second.x + first.y * second.y;
+    return result;
+}
+
+template <typename T>
+constexpr T dot(const Vector_3D<T> &first, const Vector_3D<T> &second) {
+    T result = first.x * second.x + first.y * second.y + first.z * second.z;
+    return result;
+}
+
+template <typename T>
+constexpr T dot(const Vector_4D<T> &first, const Vector_4D<T> &second) {
+    T result = first.x * second.x + first.y * second.y + first.z * second.z + first.w * second.w;
+    return result;
+}
+
+template <typename T>
+    requires std::same_as<T, Vector_2D<float>> || std::same_as<T, Vector_3D<float>> || std::same_as<T, Vector_4D<float>>
+constexpr T normalise(const T &vector) {
+    float magnitude = sqrtf(dot(vector, vector));
+    T result = vector;
+    result /= magnitude;
+    return result;
+}
+
+template <typename T>
+constexpr Vector_3D<T> cross(const Vector_3D<T> &first, const Vector_3D<T> &second) {
+    Vector_3D<T> result;
+    result.x = first.y * second.z - first.z * second.y;
+    result.y = first.z * second.x - first.x * second.z;
+    result.z = first.x * second.y - first.y * second.x;
+    return result;
+}
