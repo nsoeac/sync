@@ -11,7 +11,7 @@ int main(int argc, char *argv[]) {
     Fixed_Point one_and_a_half_again = Fixed_Point{ 3 } / Fixed_Point{ 2 };
     Fixed_Point should_be_three = one_and_a_half * Fixed_Point{ 2 };
     Fixed_Point should_be_three_again = one_and_a_half * 2;
-    Fixed_Point negative_one_and_three_quarters = Fixed_Point{ -7 } / 8;
+    Fixed_Point negative_one_and_three_quarters = Fixed_Point{ -7 } / 4;
     Fixed_Point should_be_neg_5_and_quarter = negative_one_and_three_quarters * should_be_three;
 
     std::println("Should be 1.5: {}", one_and_a_half.to_float());

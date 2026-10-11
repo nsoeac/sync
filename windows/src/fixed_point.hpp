@@ -75,18 +75,21 @@ struct Fixed_Point {
     }
 
     constexpr float to_float() const {
-        float result = static_cast<float>(integer(value)) + static_cast<float>(fraction(value)) / MULTIPLIER;
+        int64_t integer_part = integer(value);
+        int64_t raw_fraction = fraction(value);
+        float fraction_part = static_cast<float>(raw_fraction) / MULTIPLIER;
+        float result = static_cast<float>(integer_part) + fraction_part;
         return result;
     }
 private:
     int64_t value;
     static constexpr int64_t MULTIPLIER = 1ll << 32;
-    static constexpr int64_t FRACTION_MASK = 0x8000'0000'FFFF'FFFF;
+    static constexpr int64_t FRACTION_MASK = 0x0000'0000'FFFF'FFFF;
 
     static constexpr int64_t divide(int64_t first, int64_t second) {
         int64_t integers = (first / second) * MULTIPLIER;
         int64_t fractions_product = first / truncate_round(second, 32);
-        int64_t fractions = std::abs(fractions_product) & FRACTION_MASK;
+        int64_t fractions = (std::abs(fractions_product) & FRACTION_MASK) * ((fractions_product >= 0) ? 1 : -1);
         int64_t result = integers + fractions;
         return result;
     }
@@ -120,12 +123,13 @@ private:
     }
 
     static constexpr int64_t integer(int64_t fixed_point_integer) {
-        int64_t result = fixed_point_integer / MULTIPLIER;
+        int64_t unsigned_integer = std::abs(fixed_point_integer) / MULTIPLIER;
+        int64_t result = unsigned_integer * ((fixed_point_integer >= 0) ? 1 : -1);
         return result;
     }
 
     static constexpr int64_t fraction(int64_t fixed_point_integer) {
-        int64_t result = fixed_point_integer & FRACTION_MASK;
+        int64_t result = (std::abs(fixed_point_integer) & FRACTION_MASK) * ((fixed_point_integer >= 0) ? 1 : -1);
         return result;
     }
 };
