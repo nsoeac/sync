@@ -13,6 +13,15 @@ bool check_file_exists(std::string_view path) {
     return get_file_attributes(path) != INVALID_FILE_ATTRIBUTES;
 }
 
+w32::Handle open_file(std::string_view path) {
+    w32::Handle file = CreateFileW(utf::convert(path).data(), GENERIC_READ, 0, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (file.handle() != INVALID_HANDLE_VALUE) {
+        return file;
+    } else {
+        throw std::runtime_error("Couldn't open file");
+    }
+}
+
 bool check_directory_exists(std::string_view path) {
     w32::Handle file = CreateFileW(utf::convert(path).data(), GENERIC_READ, 0, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_BACKUP_SEMANTICS, NULL);
     if (file.handle() != INVALID_HANDLE_VALUE) {

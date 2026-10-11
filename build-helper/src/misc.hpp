@@ -19,6 +19,12 @@ enum class File_Type {
     Other,
 };
 
+struct File_Times {
+    FILETIME creation_time = {};
+    FILETIME last_access_time = {};
+    FILETIME last_write_time = {};
+};
+
 struct File {
     std::string relative_path;
     FILETIME creation_time = {};
@@ -94,6 +100,16 @@ inline File create_file(WIN32_FIND_DATAW &find_data, std::string_view base_path,
     return file;
 }
 
+inline File_Times get_file_times(std::string_view path) {
+    w32::Handle file = open_file(path);
+    File_Times ft;
+    if (GetFileTime(file.handle(), &ft.creation_time, &ft.last_access_time, &ft.last_write_time) != 0) {
+        return ft;
+    } else {
+        w32::error("GetFileTime");
+    }
+}
+
 template <typename T>
     requires requires(T action, File file) {
         { action(std::move(file)) } -> std::same_as<void>;
@@ -110,12 +126,6 @@ void walk_directory(std::string_view base_path, T action) {
             File_Type file_type = get_file_type(wsl_path, find_data);
             std::string file_name = utf::convert(find_data.cFileName);
             std::string file_path = std::format("{}\\{}", directory_path, file_name);
-            switch (file_type) {
-            case File_Type::File: std::println("File: {}", file_path); break;
-            case File_Type::Directory: std::println("Directory: {}", file_path); break;
-            case File_Type::Other: std::println("Other: {}", file_path); break;
-            default: throw std::runtime_error(std::format("Invalid file: {}", file_path));
-            }
 
             if (file_type == File_Type::File) {
                 File file = create_file(find_data, base_path, file_path);

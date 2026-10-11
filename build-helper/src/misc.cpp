@@ -23,10 +23,17 @@ bool is_directory_navigation_node(WIN32_FIND_DATAW &find_data) {
 
 bool is_wsl_path(std::string_view path) {
     constexpr std::string_view WSL_BASE = "\\\\wsl.localhost";
+    if (path.size() < WSL_BASE.size()) {
+        return false;
+    }
     return std::strncmp(path.data(), WSL_BASE.data(), WSL_BASE.size()) == 0;
 }
 
 File_Type get_wsl_file_type(DWORD attributes) {
+    if (attributes == INVALID_FILE_ATTRIBUTES) {
+        throw std::runtime_error("Can't get file type for invalid attributes");
+    }
+
     if (attributes & FILE_ATTRIBUTE_DIRECTORY) {
         return File_Type::Directory;
     }
@@ -47,7 +54,11 @@ File_Type get_wsl_file_type(WIN32_FIND_DATAW &find_data) {
 }
 
 File_Type get_windows_file_type(DWORD attributes) {
-    if (attributes & (FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_SYSTEM | FILE_ATTRIBUTE_REPARSE_POINT)) {
+    if (attributes == INVALID_FILE_ATTRIBUTES) {
+        throw std::runtime_error("Can't get file type for invalid attributes");
+    }
+
+    if (attributes & (FILE_ATTRIBUTE_SYSTEM | FILE_ATTRIBUTE_REPARSE_POINT)) {
         return File_Type::Other;
     }
 

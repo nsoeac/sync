@@ -1,7 +1,7 @@
 WSL root: \\wsl.localhost\FedoraLinux-44\home\USER\sync
 Windows root: C:\Users\USER\sync
 # ARCH should be arm64-v8a
-Lib source: android\native\build\libsync.so
+Lib source: build\android\native\libsync.so
 Lib destination: android\managed\app\libs\ARCH\libsync.so
 To WSL: .git
 To WSL: android
