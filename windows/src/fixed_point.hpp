@@ -88,10 +88,15 @@ private:
 
     static constexpr int64_t divide(int64_t first, int64_t second) {
         int64_t integers = (first / second) * MULTIPLIER;
-        int64_t fractions_product = first / truncate_round(second, 32);
-        int64_t fractions = (std::abs(fractions_product) & FRACTION_MASK) * ((fractions_product >= 0) ? 1 : -1);
-        int64_t result = integers + fractions;
-        return result;
+        int64_t truncated_second = truncate_round(second, 32);
+        if (truncated_second != 0) {
+            int64_t fractions_product = first / truncated_second;
+            int64_t fractions = (std::abs(fractions_product) & FRACTION_MASK) * ((fractions_product >= 0) ? 1 : -1);
+            int64_t result = integers + fractions;
+            return result;
+        } else {
+            return integers;
+        }
     }
 
     static constexpr int64_t multiply(int64_t first, int64_t second) {
