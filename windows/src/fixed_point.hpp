@@ -121,8 +121,9 @@ private:
     }
 
     static constexpr int64_t truncate_round(int64_t integer, unsigned fraction_bits) {
+        int64_t rounding_bit_mask = 1ll << (fraction_bits - 1);
+        int64_t rounding = ((std::abs(integer) & rounding_bit_mask) ? ((integer > 0) ? 1 : -1) : 0);
         int64_t multiplier = 1ll << fraction_bits;
-        int64_t rounding = ((std::abs(integer) & multiplier) ? ((integer > 0) ? 1 : -1) : 0);
         int64_t result = integer / multiplier + rounding;
         return result;
     }
