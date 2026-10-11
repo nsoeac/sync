@@ -3,12 +3,12 @@
 #include "vector.hpp"
 
 struct Fixed_Point {
-    constexpr Fixed_Point() : value(0) {}
+    constexpr Fixed_Point() = default;
 
     constexpr Fixed_Point(int64_t value) : value(value * MULTIPLIER) {}
 
     constexpr Fixed_Point(int64_t fixed_point_value, unsigned fraction_bits) {
-        int64_t multiplier = 1ll << fraction_bits;
+        int64_t multiplier = 1ll << (FRACTION_BITS - fraction_bits);
         value = fixed_point_value * multiplier;
     }
 
@@ -82,13 +82,14 @@ struct Fixed_Point {
         return result;
     }
 private:
-    int64_t value;
-    static constexpr int64_t MULTIPLIER = 1ll << 32;
+    int64_t value = 0;
+    static constexpr unsigned FRACTION_BITS = 32;
+    static constexpr int64_t MULTIPLIER = 1ll << FRACTION_BITS;
     static constexpr int64_t FRACTION_MASK = 0x0000'0000'FFFF'FFFF;
 
     static constexpr int64_t divide(int64_t first, int64_t second) {
         int64_t integers = (first / second) * MULTIPLIER;
-        int64_t truncated_second = truncate_round(second, 32);
+        int64_t truncated_second = truncate_round(second, FRACTION_BITS);
         if (truncated_second != 0) {
             int64_t fractions_product = first / truncated_second;
             int64_t fractions = (std::abs(fractions_product) & FRACTION_MASK) * ((fractions_product >= 0) ? 1 : -1);
@@ -100,10 +101,6 @@ private:
     }
 
     static constexpr int64_t multiply(int64_t first, int64_t second) {
-        // The fraction parts are 32 bits each. When multiplied together, the result can occupy the sign bit of a 64-bit integer.
-        // To get around this, round the second-least-significant bit and then shift the entire number right.
-        // When these two numbers are multiplied together, the result has 62 significant bits.
-
         int64_t first_fraction = fraction(first);
         int64_t second_fraction = fraction(second);
         int64_t first_integer = integer(first);
@@ -115,7 +112,7 @@ private:
 
         int64_t first_fraction_truncated = truncate_round(first_fraction, 1);
         int64_t second_fraction_truncated = truncate_round(second_fraction, 1);
-        int64_t fractions = truncate_round(first_fraction_truncated * second_fraction_truncated, 30);
+        int64_t fractions = truncate_round(first_fraction_truncated * second_fraction_truncated, FRACTION_BITS - (1 * 2));
         int64_t result = first_frac_by_second_int + first_int_by_second_frac + integers + fractions;
         return result;
     }
