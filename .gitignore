@@ -3,3 +3,4 @@
 !/.gitignore
 !/CMakeLists.txt
 !/config/*.example.*
+!/.gitattributes
