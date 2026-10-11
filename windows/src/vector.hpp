@@ -36,30 +36,30 @@ struct Vector_2D {
         return *this;
     }
 
-    constexpr Vector_2D operator*(T scalar) const {
+    friend constexpr Vector_2D operator*(const Vector_2D &vector, T scalar) {
         Vector_2D result;
-        result.x = x * scalar;
-        result.y = y * scalar;
+        result.x = vector.x * scalar;
+        result.y = vector.y * scalar;
         return result;
     }
 
-    constexpr Vector_2D &operator*=(T scalar) {
-        x *= scalar;
-        y *= scalar;
-        return *this;
+    friend constexpr Vector_2D &operator*=(Vector_2D &vector, T scalar) {
+        vector.x *= scalar;
+        vector.y *= scalar;
+        return vector;
     }
 
-    constexpr Vector_2D operator/(T scalar) const {
+    friend constexpr Vector_2D operator/(const Vector_2D &vector, T scalar) {
         Vector_2D result;
-        result.x = x / scalar;
-        result.y = y / scalar;
+        result.x = vector.x / scalar;
+        result.y = vector.y / scalar;
         return result;
     }
 
-    constexpr Vector_2D &operator/=(T scalar) {
-        x /= scalar;
-        y /= scalar;
-        return *this;
+    friend constexpr Vector_2D &operator/=(Vector_2D &vector, T scalar) {
+        vector.x /= scalar;
+        vector.y /= scalar;
+        return vector;
     }
 };
 
@@ -118,34 +118,34 @@ struct Vector_3D {
         return *this;
     }
 
-    constexpr Vector_3D operator*(T scalar) const {
+    friend constexpr Vector_3D operator*(const Vector_3D &vector, T scalar) {
         Vector_3D result;
-        result.x = x * scalar;
-        result.y = y * scalar;
-        result.z = z * scalar;
+        result.x = vector.x * scalar;
+        result.y = vector.y * scalar;
+        result.z = vector.z * scalar;
         return result;
     }
 
-    constexpr Vector_3D &operator*=(T scalar) {
-        x *= scalar;
-        y *= scalar;
-        z *= scalar;
-        return *this;
+    friend constexpr Vector_3D &operator*=(Vector_3D &vector, T scalar) {
+        vector.x *= scalar;
+        vector.y *= scalar;
+        vector.z *= scalar;
+        return vector;
     }
 
-    constexpr Vector_3D operator/(T scalar) const {
+    friend constexpr Vector_3D operator/(const Vector_3D &vector, T scalar) {
         Vector_3D result;
-        result.x = x / scalar;
-        result.y = y / scalar;
-        result.z = z / scalar;
+        result.x = vector.x / scalar;
+        result.y = vector.y / scalar;
+        result.z = vector.z / scalar;
         return result;
     }
 
-    constexpr Vector_3D &operator/=(T scalar) {
-        x /= scalar;
-        y /= scalar;
-        z /= scalar;
-        return *this;
+    friend constexpr Vector_3D &operator/=(Vector_3D &vector, T scalar) {
+        vector.x /= scalar;
+        vector.y /= scalar;
+        vector.z /= scalar;
+        return vector;
     }
 };
 
@@ -210,38 +210,38 @@ struct Vector_4D {
         return *this;
     }
 
-    constexpr Vector_4D operator*(T scalar) const {
+    friend constexpr Vector_4D operator*(const Vector_4D &vector, T scalar) {
         Vector_4D result;
-        result.x = x * scalar;
-        result.y = y * scalar;
-        result.z = z * scalar;
-        result.w = w * scalar;
+        result.x = vector.x * scalar;
+        result.y = vector.y * scalar;
+        result.z = vector.z * scalar;
+        result.w = vector.w * scalar;
         return result;
     }
 
-    constexpr Vector_4D &operator*=(T scalar) {
-        x *= scalar;
-        y *= scalar;
-        z *= scalar;
-        w *= scalar;
-        return *this;
+    friend constexpr Vector_4D &operator*=(Vector_4D &vector, T scalar) {
+        vector.x *= scalar;
+        vector.y *= scalar;
+        vector.z *= scalar;
+        vector.w *= scalar;
+        return vector;
     }
 
-    constexpr Vector_4D operator/(T scalar) const {
+    friend constexpr Vector_4D operator/(const Vector_4D &vector, T scalar) {
         Vector_4D result;
-        result.x = x / scalar;
-        result.y = y / scalar;
-        result.z = z / scalar;
-        result.w = w / scalar;
+        result.x = vector.x / scalar;
+        result.y = vector.y / scalar;
+        result.z = vector.z / scalar;
+        result.w = vector.w / scalar;
         return result;
     }
 
-    constexpr Vector_4D &operator/=(T scalar) {
-        x /= scalar;
-        y /= scalar;
-        z /= scalar;
-        w /= scalar;
-        return *this;
+    friend constexpr Vector_4D &operator/=(Vector_4D &vector, T scalar) {
+        vector.x /= scalar;
+        vector.y /= scalar;
+        vector.z /= scalar;
+        vector.w /= scalar;
+        return vector;
     }
 };
 
