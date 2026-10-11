@@ -81,10 +81,12 @@ struct Fixed_Point {
 private:
     int64_t value;
     static constexpr int64_t MULTIPLIER = 1ll << 32;
+    static constexpr int64_t FRACTION_MASK = 0x8000'0000'FFFF'FFFF;
 
     static constexpr int64_t divide(int64_t first, int64_t second) {
         int64_t integers = (first / second) * MULTIPLIER;
-        int64_t fractions = first / truncate_round(second, 32);
+        int64_t fractions_product = first / truncate_round(second, 32);
+        int64_t fractions = std::abs(fractions_product) & FRACTION_MASK;
         int64_t result = integers + fractions;
         return result;
     }
@@ -123,7 +125,7 @@ private:
     }
 
     static constexpr int64_t fraction(int64_t fixed_point_integer) {
-        int64_t result = fixed_point_integer & 0x8000'0000'FFFF'FFFF;
+        int64_t result = fixed_point_integer & FRACTION_MASK;
         return result;
     }
 };
