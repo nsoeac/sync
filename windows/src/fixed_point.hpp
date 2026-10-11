@@ -3,17 +3,13 @@
 #include "vector.hpp"
 
 struct Fixed_Point {
-    static constexpr Fixed_Point from(int32_t value) {
-        Fixed_Point result;
-        result.value = value;
-        return result;
-    }
+    constexpr Fixed_Point() : value(0) {}
 
-    static constexpr Fixed_Point from(int64_t value, unsigned fraction_bits) {
-        Fixed_Point result;
+    constexpr Fixed_Point(int64_t value) : value(value * MULTIPLIER) {}
+
+    constexpr Fixed_Point(int64_t fixed_point_value, unsigned fraction_bits) {
         int64_t multiplier = 1ll << fraction_bits;
-        result.value = value * multiplier;
-        return result;
+        value = fixed_point_value * multiplier;
     }
 
     constexpr Fixed_Point operator+(const Fixed_Point &other) const {
@@ -49,6 +45,12 @@ struct Fixed_Point {
         return *this;
     }
 
+    friend constexpr Fixed_Point operator*(const Fixed_Point &fp, int64_t scalar) {
+        Fixed_Point result;
+        result.value = fp.value * scalar;
+        return result;
+    }
+
     constexpr Fixed_Point operator/(const Fixed_Point &other) const {
         Fixed_Point result;
         result.value = divide(value, other.value);
@@ -60,12 +62,24 @@ struct Fixed_Point {
         return *this;
     }
 
+    constexpr Fixed_Point operator/(int64_t scalar) const {
+        Fixed_Point other{ scalar };
+        Fixed_Point result = *this / other;
+        return result;
+    }
+
+    constexpr Fixed_Point &operator/=(int64_t scalar) {
+        Fixed_Point other{ scalar };
+        value = divide(value, other.value);
+        return *this;
+    }
+
     constexpr float to_float() const {
         float result = static_cast<float>(integer(value)) + static_cast<float>(fraction(value)) / MULTIPLIER;
         return result;
     }
 private:
-    int64_t value = 0;
+    int64_t value;
     static constexpr int64_t MULTIPLIER = 1ll << 32;
 
     static constexpr int64_t divide(int64_t first, int64_t second) {
