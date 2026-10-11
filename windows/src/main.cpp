@@ -1,12 +1,14 @@
-#include "fixed_point.hpp"
-
 #include "application.hpp"
+
+#include "font.hpp"
 
 #include "lib/lib.hpp"
 
 constexpr bool print_debug_strings = false;
 
 int main(int argc, char *argv[]) {
+    otf::parse_system_fonts();
+
     assert(argc == 2);
 
     {

@@ -60,3 +60,12 @@ std::vector<char> read_file(std::string_view filepath) {
     stream.close();
     return buffer;
 }
+
+std::string_view get_extension(std::string_view path) {
+    std::string_view::iterator after_period = std::ranges::find(std::ranges::reverse_view{ path }, '.').base();
+    if (after_period == path.end()) {
+        return {};
+    }
+
+    return { after_period, path.end() };
+}
