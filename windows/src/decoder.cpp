@@ -138,6 +138,10 @@ void Decoder::process_messages() {
 
     std::vector<Message> messages = get_messages();
 
+    if (messages.empty()) {
+        return;
+    }
+
     // TODO: This could be one loop.
 
     if (!started()) {
