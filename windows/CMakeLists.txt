@@ -10,6 +10,7 @@ add_executable(${CMAKE_PROJECT_NAME}
   "src/window.cpp"
   "src/application.cpp"
   src/font.cpp
+  src/font_rasterisation.cpp
 )
 target_compile_options(${CMAKE_PROJECT_NAME} PRIVATE /utf-8 /W4 /std:c++latest)
 target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE

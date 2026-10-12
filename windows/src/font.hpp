@@ -4,6 +4,46 @@
 
 namespace otf {
 
+constexpr Vector_2D<Fixed_Point> truncate(const Vector_2D<Fixed_Point> &point) {
+    Vector_2D<Fixed_Point> result;
+    result.x = fp::truncate(point.x);
+    result.y = fp::truncate(point.y);
+    return result;
+}
+
+constexpr bool between(const Fixed_Point &fixed_point, const Fixed_Point &first, const Fixed_Point &second) {
+    if (first <= second) {
+        if ((fixed_point < first) || (fixed_point > second)) {
+            return false;
+        }
+    } else {
+        if ((fixed_point < second) || (fixed_point > first)) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+constexpr bool between(const Vector_2D<Fixed_Point> &point, const Vector_2D<Fixed_Point> &first, const Vector_2D<Fixed_Point> &second) {
+    if (!between(point.x, first.x, second.x)) {
+        return false;
+    }
+
+    if (!between(point.y, first.y, second.y)) {
+        return false;
+    }
+
+    return true;
+}
+
+constexpr Vector_2D<Fixed_Point> point_between(const Vector_2D<Fixed_Point> &first, const Vector_2D<Fixed_Point> &second) {
+    Vector_2D<Fixed_Point> result;
+    result.x = (first.x + second.x) / 2;
+    result.y = (first.y + second.y) / 2;
+    return result;
+}
+
 class Reader {
     std::span<const char> buffer;
     size_t offset_ = 0;
@@ -51,6 +91,56 @@ public:
         T value = std::byteswap(read<T>());
         return value;
     }
+};
+
+template <typename K, typename V>
+struct Map {
+    constexpr Map() = default;
+
+    constexpr Map(size_t count) {
+        keys.reserve(count);
+        values.reserve(count);
+    }
+
+    constexpr size_t size() const {
+        return keys.size();
+    }
+
+    constexpr void reserve(size_t count) {
+        keys.reserve(count);
+        values.reserve(count);
+    }
+
+    constexpr V &operator[](const K &key) {
+        for (size_t i = 0; i < size(); i++) {
+            if (keys[i] == key) {
+                return values[i];
+            }
+        }
+
+        assert(!contains(key));
+
+        keys.push_back(key);
+        values.push_back({});
+        return values.back();
+    }
+
+    constexpr const V &operator[](const K &key) const {
+        for (size_t i = 0; i < size(); i++) {
+            if (keys[i] == key) {
+                return values[i];
+            }
+        }
+
+        throw std::runtime_error("Modifying Map objects is not possible in a const context");
+    }
+
+    bool contains(const K &key) const {
+        return std::ranges::any_of(keys, [&key](const auto &comparator) { return key == comparator; });
+    }
+private:
+    std::vector<K> keys;
+    std::vector<V> values;
 };
 
 struct Font {
@@ -455,5 +545,97 @@ struct Collection {
 
 std::variant<Collection, Font> parse(std::vector<char> &&buffer);
 void parse_system_fonts();
+
+struct Bitmap {
+    Vector_2D<int32_t> top_left;
+    uint32_t width;
+    uint32_t height;
+    uint32_t advance;
+    std::vector<char> data;
+};
+
+struct Resources {
+    Map<uint32_t, Bitmap> glyph_index_to_bitmap_map;
+    Map<uint32_t, uint32_t> glyph_index_to_bitmap_index_map;
+    Map<uint32_t, uint32_t> code_point_to_bitmap_index_map;
+    uint32_t line_height;
+    Fixed_Point scale_factor;
+    int32_t ascender;
+    int32_t descender;
+
+    Fixed_Point scale_value(int16_t value) const;
+    Vector_2D<Fixed_Point> scale_point(int16_t x, int16_t y) const;
+    Vector_2D<Fixed_Point> scale_point(const Vector_2D<int16_t> &point) const;
+};
+
+enum class Paragraph_Alignment {
+    Top,
+    Centre,
+    Bottom,
+};
+
+enum class Text_Alignment {
+    Left,
+    Centre,
+    Right,
+};
+
+struct Parameters {
+    Paragraph_Alignment paragraph_alignment = {};
+    Text_Alignment text_alignment = {};
+    bool wrap = false;
+};
+
+struct Rasterisation {
+    struct Cell {
+        uint32_t row;
+        uint32_t column;
+        int32_t fill;
+        int32_t coverage;
+    };
+
+    Vector_2D<Fixed_Point> min;
+    Vector_2D<Fixed_Point> max;
+    uint32_t columns;
+    uint32_t rows;
+
+    std::vector<std::vector<Cell>> cells;
+
+    void add_cell(uint32_t row, uint32_t column, int32_t fill, int32_t coverage);
+    uint32_t get_row_of_end_point(const Vector_2D<Fixed_Point> &point, bool dy_is_positive) const;
+    uint32_t get_row_of_current_point(const Vector_2D<Fixed_Point> &point, const Vector_2D<Fixed_Point> &end_point, bool dy_is_positive) const;
+    uint32_t get_column_of_end_point(const Vector_2D<Fixed_Point> &point, bool dx_is_positive) const;
+    uint32_t get_column_of_current_point(const Vector_2D<Fixed_Point> &point, const Vector_2D<Fixed_Point> &end_point, bool dx_is_positive) const;
+    Fixed_Point get_next_x(const Vector_2D<Fixed_Point> &point, const Vector_2D<Fixed_Point> &end_point, uint32_t current_column, uint32_t end_column, bool dx_is_positive) const;
+    Fixed_Point get_next_y(const Vector_2D<Fixed_Point> &point, const Vector_2D<Fixed_Point> &end_point, uint32_t current_row, uint32_t end_row, bool dy_is_positive) const;
+    static uint8_t get_shade_value(int32_t fill, int32_t coverage);
+    std::vector<char> rasterise();
+};
+
+struct Format {
+    struct Point_Descriptor {
+        Vector_2D<Fixed_Point> pos;
+        bool on_curve;
+    };
+
+    Resources &get_resources(uint32_t dpi);
+    void rasterise_glyphs(const std::vector<uint32_t> &glyph_indices, Resources &resources) const;
+    std::vector<uint32_t> get_new_unique_glyph_indices(const std::vector<uint32_t> &code_points, const Resources &resources);
+    uint32_t line_height(uint32_t dpi);
+
+    Map<uint32_t, uint32_t> code_point_to_glyph_index_map;
+    std::shared_ptr<Font> font;
+    int32_t point_size = 0;
+private:
+    void add_line(Rasterisation &r, const Vector_2D<Fixed_Point> &start, const Vector_2D<Fixed_Point> &end) const;
+    static Fixed_Point Get_Bezier_Length(Vector_2D<Fixed_Point> start, Vector_2D<Fixed_Point> control, Vector_2D<Fixed_Point> end);
+    void add_bezier(Rasterisation &r, Vector_2D<Fixed_Point> start, Vector_2D<Fixed_Point> control, Vector_2D<Fixed_Point> end) const;
+    Rasterisation get_rasterisation_state(const Resources &resources, const Font::Glyf &glyph) const;
+    Point_Descriptor get_point_desc(const Resources &resources, const Font::Glyf &glyph, uint16_t point_index) const;
+    Vector_2D<Fixed_Point> get_point_pos(const Resources &resources, const Font::Glyf &glyph, uint16_t point_index) const;
+    void rasterise(const Resources &resources, const Font::Glyf &glyph, Rasterisation &r) const;
+
+    Map<uint32_t, Resources> dpi_to_resources_map;
+};
 
 }
