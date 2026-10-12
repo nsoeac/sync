@@ -148,6 +148,7 @@ Application::Application(Wrapper *wrapper, Config &config) :
         set_name(state.buffer, utf::convert(std::format("NV12 Render State ({} x {})", width, height)));
         set_name(state.texture, utf::convert(std::format("NV12 Render State ({} x {})", width, height)));
     }
+    std::println("Returning render state to decoder");
     return state;
 }
 

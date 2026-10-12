@@ -14,6 +14,12 @@ struct Pipeline {
     Microsoft::WRL::ComPtr<ID3D12RootSignature> root_signature;
 };
 
+struct CBV_SRV_UAV_Heap_Reference {
+    uint32_t index;
+    size_t reference_count = 0;
+    CBV_SRV_UAV_Heap_Reference(uint32_t index) : index(index) {}
+};
+
 struct Renderer {
     Window *window = nullptr;
 
@@ -35,11 +41,12 @@ struct Renderer {
     std::array<Microsoft::WRL::ComPtr<ID3D12Resource>, FRAME_COUNT> backbuffers;
 
     std::mutex cbv_srv_uav_heap_index_mutex;
-    std::vector<uint32_t> allocated_cbv_srv_uav_heap_indices;
+    std::vector<CBV_SRV_UAV_Heap_Reference> cbv_srv_uav_heap_references;
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> cbv_srv_uav_heap;
     uint32_t cbv_srv_uav_descriptor_size = 0;
     uint32_t allocate_cbv_srv_uav_heap_index();
-    void deallocate_cbv_srv_uav_heap_index(uint32_t index);
+    void increment_cbv_srv_uav_heap_reference(uint32_t index);
+    void decrement_cbv_srv_uav_heap_reference(uint32_t index);
 
     Microsoft::WRL::ComPtr<ID3D12CommandAllocator> command_allocator;
     Microsoft::WRL::ComPtr<ID3D12CommandQueue> command_queue;

@@ -320,7 +320,10 @@ void Renderer::draw_nv12(NV12_Render_State *render_state) {
         auto srv_handle = CD3DX12_CPU_DESCRIPTOR_HANDLE(cbv_srv_uav_heap->GetCPUDescriptorHandleForHeapStart(), srv_index, cbv_srv_uav_descriptor_size);
         device->CreateShaderResourceView(texture.Get(), &srv_desc, srv_handle);
     }
-    return NV12_Render_State{ buffer, texture, uav_index, srv_index, texture_width, texture_height };
+
+    std::println("Returning render state");
+
+    return NV12_Render_State{ buffer, texture, uav_index, srv_index, texture_width, texture_height, this };
 }
 
 void Renderer::render() {
@@ -442,24 +445,127 @@ uint32_t Renderer::allocate_cbv_srv_uav_heap_index() {
     std::scoped_lock lock(cbv_srv_uav_heap_index_mutex);
 
     uint32_t index = 0;
-    for (auto it = allocated_cbv_srv_uav_heap_indices.begin();
-         it != allocated_cbv_srv_uav_heap_indices.end();
+    for (auto it = cbv_srv_uav_heap_references.begin();
+         it != cbv_srv_uav_heap_references.end();
          ++it, index++) {
-        if (*it != index) {
-            allocated_cbv_srv_uav_heap_indices.push_back(index);
+        auto &reference = *it;
+        if (reference.index != index) {
+            cbv_srv_uav_heap_references.emplace_back(index);
+
+            std::println("Allocating CBV/SRV/UAV heap index {}", index);
+
             return index;
         }
     }
 
-    allocated_cbv_srv_uav_heap_indices.push_back(index);
+    std::println("Allocating CBV/SRV/UAV heap index {}", index);
+
+    cbv_srv_uav_heap_references.emplace_back(index);
     return index;
 }
 
-void Renderer::deallocate_cbv_srv_uav_heap_index(uint32_t index) {
+void Renderer::increment_cbv_srv_uav_heap_reference(uint32_t index) {
     std::scoped_lock lock(cbv_srv_uav_heap_index_mutex);
-    auto it = std::ranges::find(allocated_cbv_srv_uav_heap_indices, index);
-    if (it == allocated_cbv_srv_uav_heap_indices.end()) {
-        throw std::runtime_error("Unexpected missing index");
+
+    auto it = std::ranges::find(cbv_srv_uav_heap_references, index, &CBV_SRV_UAV_Heap_Reference::index);
+    if (it == cbv_srv_uav_heap_references.end()) {
+        throw std::runtime_error("Unexpected missing reference");
     }
-    allocated_cbv_srv_uav_heap_indices.erase(it);
+    auto &reference = *it;
+
+    std::println("Incrementing CBV/SRV/UAV heap index {} reference count", reference.index);
+
+    reference.reference_count++;
+}
+
+void Renderer::decrement_cbv_srv_uav_heap_reference(uint32_t index) {
+    std::scoped_lock lock(cbv_srv_uav_heap_index_mutex);
+
+    auto it = std::ranges::find(cbv_srv_uav_heap_references, index, &CBV_SRV_UAV_Heap_Reference::index);
+    if (it == cbv_srv_uav_heap_references.end()) {
+        throw std::runtime_error("Unexpected missing reference");
+    }
+
+    auto &reference = *it;
+
+    std::println("Decrementing CBV/SRV/UAV heap index {} reference count", reference.index);
+
+    reference.reference_count--;
+
+    if (reference.reference_count == 0) {
+        std::println("Deallocating CBV/SRV/UAV heap index {}", reference.index);
+
+        cbv_srv_uav_heap_references.erase(it);
+    }
+}
+
+NV12_Render_State::NV12_Render_State(
+    ComPtr<ID3D12Resource> buffer,
+    ComPtr<ID3D12Resource> texture,
+    uint32_t uav_index,
+    uint32_t srv_index,
+    uint32_t width,
+    uint32_t height,
+    Renderer *renderer) :
+    buffer(buffer),
+    texture(texture),
+    uav_index(uav_index),
+    srv_index(srv_index),
+    width(width),
+    height(height),
+    renderer(renderer) {
+    renderer->increment_cbv_srv_uav_heap_reference(srv_index);
+    renderer->increment_cbv_srv_uav_heap_reference(uav_index);
+}
+
+NV12_Render_State::NV12_Render_State(const NV12_Render_State &other) {
+    buffer = other.buffer;
+    texture = other.texture;
+    uav_index = other.uav_index;
+    srv_index = other.srv_index;
+    width = other.width;
+    height = other.height;
+    renderer = other.renderer;
+
+    renderer->increment_cbv_srv_uav_heap_reference(srv_index);
+    renderer->increment_cbv_srv_uav_heap_reference(uav_index);
+}
+
+NV12_Render_State::NV12_Render_State(NV12_Render_State &&other) {
+    buffer = other.buffer;
+    texture = other.texture;
+    uav_index = other.uav_index;
+    srv_index = other.srv_index;
+    width = other.width;
+    height = other.height;
+    renderer = other.renderer;
+
+    renderer->increment_cbv_srv_uav_heap_reference(srv_index);
+    renderer->increment_cbv_srv_uav_heap_reference(uav_index);
+}
+
+NV12_Render_State &NV12_Render_State::operator=(NV12_Render_State &&other) {
+    if (srv_index != other.srv_index) {
+        assert(uav_index != other.uav_index);
+        renderer->decrement_cbv_srv_uav_heap_reference(srv_index);
+        renderer->decrement_cbv_srv_uav_heap_reference(uav_index);
+    }
+
+    buffer = other.buffer;
+    texture = other.texture;
+    uav_index = other.uav_index;
+    srv_index = other.srv_index;
+    width = other.width;
+    height = other.height;
+    renderer = other.renderer;
+
+    renderer->increment_cbv_srv_uav_heap_reference(srv_index);
+    renderer->increment_cbv_srv_uav_heap_reference(uav_index);
+
+    return *this;
+}
+
+NV12_Render_State::~NV12_Render_State() {
+    renderer->decrement_cbv_srv_uav_heap_reference(srv_index);
+    renderer->decrement_cbv_srv_uav_heap_reference(uav_index);
 }
