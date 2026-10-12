@@ -145,7 +145,7 @@ void Decoder::process_messages() {
     // TODO: This could be one loop.
 
     if (!started()) {
-        for (auto it = messages.begin(); it != messages.end();) {
+        for (auto it = messages.begin(); it != messages.end(); ++it) {
             Message &message = *it;
             if (message.header.frame_index == -1) {
                 Reader reader(message.buffer);

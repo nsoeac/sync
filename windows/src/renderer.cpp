@@ -354,7 +354,8 @@ void Renderer::render() {
         // TODO: This could be removed as the dimensions can be retrieved from the target texture.
         graphics_command_list->SetComputeRoot32BitConstant(2, rs->width, 0);
         graphics_command_list->SetComputeRoot32BitConstant(2, rs->height, 1);
-        graphics_command_list->SetComputeRootDescriptorTable(1, cbv_srv_uav_heap->GetGPUDescriptorHandleForHeapStart());
+        auto uav_handle = CD3DX12_GPU_DESCRIPTOR_HANDLE(cbv_srv_uav_heap->GetGPUDescriptorHandleForHeapStart(), rs->uav_index, cbv_srv_uav_descriptor_size);
+        graphics_command_list->SetComputeRootDescriptorTable(1, uav_handle);
         uint32_t groups_x = (rs->width + NUM_THREADS_X - 1) / NUM_THREADS_X;
         uint32_t groups_y = (rs->height + NUM_THREADS_Y - 1) / NUM_THREADS_Y;
         graphics_command_list->Dispatch(groups_x, groups_y, 1);
@@ -367,7 +368,8 @@ void Renderer::render() {
         graphics_command_list->SetPipelineState(texture_pipeline.state.Get());
         graphics_command_list->SetGraphicsRootSignature(texture_pipeline.root_signature.Get());
         graphics_command_list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-        graphics_command_list->SetGraphicsRootDescriptorTable(0, CD3DX12_GPU_DESCRIPTOR_HANDLE(cbv_srv_uav_heap->GetGPUDescriptorHandleForHeapStart(), 1, cbv_srv_uav_descriptor_size));
+        auto srv_handle = CD3DX12_GPU_DESCRIPTOR_HANDLE(cbv_srv_uav_heap->GetGPUDescriptorHandleForHeapStart(), rs->srv_index, cbv_srv_uav_descriptor_size);
+        graphics_command_list->SetGraphicsRootDescriptorTable(0, srv_handle);
         assert(vertex_buffer_view.SizeInBytes == (sizeof(Vertex) * 6));
         graphics_command_list->IASetVertexBuffers(0, 1, &vertex_buffer_view);
         graphics_command_list->DrawInstanced(6, 1, 0, 0);
@@ -444,10 +446,12 @@ uint32_t Renderer::allocate_cbv_srv_uav_heap_index() {
          it != allocated_cbv_srv_uav_heap_indices.end();
          ++it, index++) {
         if (*it != index) {
+            allocated_cbv_srv_uav_heap_indices.push_back(index);
             return index;
         }
     }
 
+    allocated_cbv_srv_uav_heap_indices.push_back(index);
     return index;
 }
 

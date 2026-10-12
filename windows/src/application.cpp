@@ -106,6 +106,9 @@ Application::Application(Wrapper *wrapper, Config &config) :
     while (true) {
         if (DWORD result = WaitForSingleObject(shutdown_event, 0); result == WAIT_TIMEOUT) {
             decoder.process_messages();
+            if (decoder.render_state) {
+                renderer.draw_nv12(&(*decoder.render_state));
+            }
             renderer.render();
         } else if (result == WAIT_OBJECT_0) {
             break;
