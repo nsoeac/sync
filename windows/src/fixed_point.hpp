@@ -199,6 +199,12 @@ constexpr int64_t truncate_down(Fixed_Point fixed_point) {
     return integer_part;
 }
 
+constexpr Fixed_Point absolute(Fixed_Point fixed_point) {
+    Fixed_Point result;
+    result.value = std::abs(fixed_point.value);
+    return result;
+}
+
 }
 
 using Fixed_Point = fp::Fixed_Point;
