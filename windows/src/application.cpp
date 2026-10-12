@@ -2,14 +2,7 @@
 
 #include "lib/lib.hpp"
 
-Decoding::Message Application::create_decoding_message(Saved_Message &&saved_message) {
-    Decoding::Message decoding_message = {};
-    decoding_message.buffer = std::move(saved_message.buffer);
-    decoding_message.frame = std::span(decoding_message.buffer.begin() + sizeof(Header), decoding_message.buffer.end());
-    decoding_message.frame_index = saved_message.header.frame_index;
-    decoding_message.timestamp = saved_message.header.timestamp;
-    return decoding_message;
-}
+using Microsoft::WRL::ComPtr;
 
 Message Application::create_message(std::span<const std::byte> message_buffer) {
     assert(message_buffer.size() >= sizeof(Header));
@@ -37,58 +30,13 @@ Saved_Message Application::create_saved_message(Message message) {
     return saved_message;
 }
 
-void Application::receive_video(std::span<const std::byte> payload) {
-    if (!decoding_started) {
-        Message message = create_message(payload);
-        std::println("{}", message.header);
-        if (message.header.frame_index == -1) {
-            std::span<int32_t> initial_values = { (int32_t *)(message.contents.data()), sizeof(int32_t) * 3 };
-            unsigned video_width = initial_values[0];
-            unsigned video_height = initial_values[1];
-            unsigned video_dpi = initial_values[2];
-
-            std::println("{{ video_width: {}, video_height: {}, video_dpi: {} }}", video_width, video_height, video_dpi);
-
-            decoder.init(video_width, video_height, video_dpi, &renderer);
-
-            decoding_started = true;
-
-            for (Saved_Message &saved_message : saved_messages) {
-                Decoding::Message decoding_message = create_decoding_message(std::move(saved_message));
-                decoder.process_message(std::move(decoding_message));
-            }
-
-            saved_messages.clear();
-        } else {
-            Saved_Message saved_message = create_saved_message(create_message(payload));
-            saved_messages.push_back(std::move(saved_message));
-        }
-    } else {
-        Message message = create_message(payload);
-
-        if (message.header.frame_index == -1) {
-            if (print_frame_debug_strings) {
-                std::println("Duplicate initial packet; dropping", message.header, message.contents.size());
-            }
-        } else {
-            if (print_frame_debug_strings) {
-                std::println("{}: {} bytes", message.header, message.contents.size());
-            }
-        }
-
-        // TODO: This is ugly...
-        Decoding::Message decoding_message = create_decoding_message(create_saved_message(message));
-        decoder.process_message(std::move(decoding_message));
-    }
-}
-
 void Application::receive(std::span<const std::byte> buffer) {
     Reader reader(buffer);
     Application_Header header;
     reader.get(&header, sizeof(header));
     switch (header.service) {
     case SERVICE_VIDEO:
-        receive_video(reader.remaining_span());
+        decoder.post_message(reader.remaining_span());
         break;
     case SERVICE_FILES:
         if (header.message_type & MESSAGE_TYPE_RESPONSE) {
@@ -129,14 +77,15 @@ void Application::send(Application_Header header, std::span<const std::byte> pay
 }
 
 Application::Application(Wrapper *wrapper, Config &config) :
-    wrapper(wrapper) {
+    wrapper(wrapper),
+    decoder(wrapper) {
     shutdown_event = CreateEventW(NULL, TRUE, FALSE, NULL);
     if (shutdown_event == NULL) {
         w32::error("CreateEventW");
     }
 
     window.init(shutdown_event);
-    renderer.start(window.handle, &decoder, &window);
+    renderer.start(window.handle, &window);
 
     {
         Connection_Manager_Thread_Resources resources;
@@ -154,11 +103,19 @@ Application::Application(Wrapper *wrapper, Config &config) :
         resources.cv.wait(lock, [&resources]() { return resources.resources_used; });
     }
 
-    std::vector<HANDLE> wait_objects{ shutdown_event, connection_manager_thread.handle() };
-    DWORD result = WaitForMultipleObjects(static_cast<DWORD>(wait_objects.size()), wait_objects.data(), TRUE, INFINITE);
-    bool succeeded = (result >= WAIT_OBJECT_0) && (result < (WAIT_OBJECT_0 + static_cast<DWORD>(wait_objects.size())));
-    if (!succeeded) {
-        w32::error("WaitForMultipleObjects");
+    while (true) {
+        if (DWORD result = WaitForSingleObject(shutdown_event, 0); result == WAIT_TIMEOUT) {
+            decoder.process_messages();
+            renderer.render();
+        } else if (result == WAIT_OBJECT_0) {
+            break;
+        } else {
+            w32::error("WaitForSingleObject");
+        }
+    }
+
+    if (WaitForSingleObject(connection_manager_thread.handle(), INFINITE) != WAIT_OBJECT_0) {
+        w32::error("WaitForSingleObject");
     }
 
     std::println("Finished waiting for shutdown and connection manager thread exit");
@@ -169,10 +126,6 @@ Application::Application(Wrapper *wrapper, Config &config) :
         w32::error("PostMessageW");
     }
 
-    if (renderer.thread.joinable()) {
-        renderer.thread.join();
-    }
-
     if (decoder.thread.joinable()) {
         decoder.thread.join();
     }
@@ -181,6 +134,18 @@ Application::Application(Wrapper *wrapper, Config &config) :
     window.shutting_down_condition_variable.notify_all();
 
     window.thread.join();
+}
+
+[[nodiscard]] NV12_Render_State Wrapper::create_nv12_render_state(uint32_t width, uint32_t height, std::string_view name) {
+    NV12_Render_State state = application.renderer.create_nv12_render_state(width, height);
+    if (!name.empty()) {
+        set_name(state.buffer, utf::convert(std::format("{} (NV12 Render State ({} x {}) buffer)", name, width, height)));
+        set_name(state.texture, utf::convert(std::format("{} (NV12 Render State ({} x {}) texture)", name, width, height)));
+    } else {
+        set_name(state.buffer, utf::convert(std::format("NV12 Render State ({} x {})", width, height)));
+        set_name(state.texture, utf::convert(std::format("NV12 Render State ({} x {})", width, height)));
+    }
+    return state;
 }
 
 Wrapper::Wrapper(Config &config) :

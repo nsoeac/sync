@@ -68,6 +68,7 @@
 #include <condition_variable>
 #include <variant>
 #include <numeric>
+#include <queue>
 
 using namespace std::literals;
 

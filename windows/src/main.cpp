@@ -7,8 +7,6 @@
 constexpr bool print_debug_strings = false;
 
 int main(int argc, char *argv[]) {
-    otf::parse_system_fonts();
-
     assert(argc == 2);
 
     {

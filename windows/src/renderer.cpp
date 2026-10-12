@@ -7,48 +7,7 @@
 
 using Microsoft::WRL::ComPtr;
 
-ComPtr<ID3D12Resource> &Double_Buffer::consumer_resource() {
-    return buffers[consumer_index].resource;
-}
-
-void Double_Buffer::update_consumer_index() {
-    if (consumer_index == producer_index) {
-        consumer_index = 1 - consumer_index;
-
-        if (print_debug_strings) {
-            std::println("Consumer index is now {}", consumer_index);
-        }
-    }
-
-    condition_variable.notify_all();
-}
-
-Double_Buffer::Buffer &Double_Buffer::producer_buffer() {
-    wait_for_producer_buffer();
-    return buffers[producer_index];
-}
-
-bool Double_Buffer::is_valid() const {
-    return buffers[consumer_index].version >= 0;
-}
-
-void Double_Buffer::update_producer_index() {
-    producer_index = 1 - producer_index;
-
-    if (print_debug_strings) {
-        std::println("Producer index is now {}", producer_index);
-    }
-}
-
-void Double_Buffer::wait_for_producer_buffer() {
-    if (producer_index == consumer_index) {
-        std::unique_lock lock(mutex);
-        condition_variable.wait(lock, [this]() { return consumer_index != producer_index; });
-    }
-}
-
-void Renderer::start(HWND window_handle, Decoder *decoder_, Window *window_) {
-    decoder = decoder_;
+void Renderer::start(HWND window_handle, Window *window_) {
     window = window_;
 
     std::println("Initialising factory and adapter");
@@ -101,10 +60,10 @@ void Renderer::start(HWND window_handle, Decoder *decoder_, Window *window_) {
         std::println("Initialising swap chain");
 
         DXGI_SWAP_CHAIN_DESC1 swap_chain_desc = {};
-        swap_chain_desc.BufferCount = frame_count;
+        swap_chain_desc.BufferCount = FRAME_COUNT;
         swap_chain_desc.Width = width;
         swap_chain_desc.Height = height;
-        swap_chain_desc.Format = swap_chain_format;
+        swap_chain_desc.Format = SWAP_CHAIN_FORMAT;
         swap_chain_desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
         swap_chain_desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
         swap_chain_desc.Flags = DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING;
@@ -181,7 +140,7 @@ void Renderer::start(HWND window_handle, Decoder *decoder_, Window *window_) {
         Microsoft::WRL::ComPtr<ID3DBlob> signature;
         Microsoft::WRL::ComPtr<ID3DBlob> error;
         w32::hresult(D3D12SerializeVersionedRootSignature(&root_signature_desc, &signature, &error));
-        w32::hresult(device->CreateRootSignature(0, signature->GetBufferPointer(), signature->GetBufferSize(), IID_PPV_ARGS(&nv12_render_root_signature)));
+        w32::hresult(device->CreateRootSignature(0, signature->GetBufferPointer(), signature->GetBufferSize(), IID_PPV_ARGS(&nv12_pipeline.root_signature)));
 
         compile_shader("nv12_render.hlsl", "VSMain", "vs_6_6", "nv12_render_vs.cso");
         compile_shader("nv12_render.hlsl", "PSMain", "ps_6_6", "nv12_render_ps.cso");
@@ -190,7 +149,7 @@ void Renderer::start(HWND window_handle, Decoder *decoder_, Window *window_) {
 
         D3D12_GRAPHICS_PIPELINE_STATE_DESC pso_desc = {};
         pso_desc.InputLayout = { input_elements.data(), (uint32_t)input_elements.size() };
-        pso_desc.pRootSignature = nv12_render_root_signature.Get();
+        pso_desc.pRootSignature = nv12_pipeline.root_signature.Get();
         pso_desc.VS = CD3DX12_SHADER_BYTECODE(vs.Get());
         pso_desc.PS = CD3DX12_SHADER_BYTECODE(ps.Get());
         pso_desc.RasterizerState = CD3DX12_RASTERIZER_DESC(D3D12_DEFAULT);
@@ -198,9 +157,9 @@ void Renderer::start(HWND window_handle, Decoder *decoder_, Window *window_) {
         pso_desc.SampleMask = UINT_MAX;
         pso_desc.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
         pso_desc.NumRenderTargets = 1;
-        pso_desc.RTVFormats[0] = swap_chain_format;
+        pso_desc.RTVFormats[0] = SWAP_CHAIN_FORMAT;
         pso_desc.SampleDesc.Count = 1;
-        w32::hresult(device->CreateGraphicsPipelineState(&pso_desc, IID_PPV_ARGS(&nv12_render_pipeline_state)));
+        w32::hresult(device->CreateGraphicsPipelineState(&pso_desc, IID_PPV_ARGS(&nv12_pipeline.state)));
     }
 
     std::println("Initialising texture pipeline");
@@ -240,7 +199,7 @@ void Renderer::start(HWND window_handle, Decoder *decoder_, Window *window_) {
         Microsoft::WRL::ComPtr<ID3DBlob> signature;
         Microsoft::WRL::ComPtr<ID3DBlob> error;
         w32::hresult(D3D12SerializeVersionedRootSignature(&root_signature_desc, &signature, &error));
-        w32::hresult(device->CreateRootSignature(0, signature->GetBufferPointer(), signature->GetBufferSize(), IID_PPV_ARGS(&texture_root_signature)));
+        w32::hresult(device->CreateRootSignature(0, signature->GetBufferPointer(), signature->GetBufferSize(), IID_PPV_ARGS(&texture_pipeline.root_signature)));
 
         compile_shader("texture.hlsl", "VSMain", "vs_6_6", "texture_vs.cso");
         compile_shader("texture.hlsl", "PSMain", "ps_6_6", "texture_ps.cso");
@@ -249,7 +208,7 @@ void Renderer::start(HWND window_handle, Decoder *decoder_, Window *window_) {
 
         D3D12_GRAPHICS_PIPELINE_STATE_DESC pso_desc = {};
         pso_desc.InputLayout = { input_elements.data(), (uint32_t)input_elements.size() };
-        pso_desc.pRootSignature = texture_root_signature.Get();
+        pso_desc.pRootSignature = texture_pipeline.root_signature.Get();
         pso_desc.VS = CD3DX12_SHADER_BYTECODE(vs.Get());
         pso_desc.PS = CD3DX12_SHADER_BYTECODE(ps.Get());
         pso_desc.RasterizerState = CD3DX12_RASTERIZER_DESC(D3D12_DEFAULT);
@@ -257,9 +216,9 @@ void Renderer::start(HWND window_handle, Decoder *decoder_, Window *window_) {
         pso_desc.SampleMask = UINT_MAX;
         pso_desc.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
         pso_desc.NumRenderTargets = 1;
-        pso_desc.RTVFormats[0] = swap_chain_format;
+        pso_desc.RTVFormats[0] = SWAP_CHAIN_FORMAT;
         pso_desc.SampleDesc.Count = 1;
-        w32::hresult(device->CreateGraphicsPipelineState(&pso_desc, IID_PPV_ARGS(&texture_pipeline_state)));
+        w32::hresult(device->CreateGraphicsPipelineState(&pso_desc, IID_PPV_ARGS(&texture_pipeline.state)));
     }
 
     std::println("Initialising compute pipeline");
@@ -279,15 +238,15 @@ void Renderer::start(HWND window_handle, Decoder *decoder_, Window *window_) {
         Microsoft::WRL::ComPtr<ID3DBlob> signature;
         Microsoft::WRL::ComPtr<ID3DBlob> error;
         w32::hresult(D3D12SerializeVersionedRootSignature(&root_signature_desc, &signature, &error));
-        w32::hresult(device->CreateRootSignature(0, signature->GetBufferPointer(), signature->GetBufferSize(), IID_PPV_ARGS(&compute_root_signature)));
+        w32::hresult(device->CreateRootSignature(0, signature->GetBufferPointer(), signature->GetBufferSize(), IID_PPV_ARGS(&compute_pipeline.root_signature)));
 
         compile_shader("nv12_unpack.hlsl", "CSMain", "cs_6_6", "nv12_unpack_cs.cso");
         Microsoft::WRL::ComPtr<ID3DBlob> cs = load_shader("nv12_unpack_cs.cso");
 
         D3D12_COMPUTE_PIPELINE_STATE_DESC pso_desc = {};
-        pso_desc.pRootSignature = compute_root_signature.Get();
+        pso_desc.pRootSignature = compute_pipeline.root_signature.Get();
         pso_desc.CS = CD3DX12_SHADER_BYTECODE(cs.Get());
-        w32::hresult(device->CreateComputePipelineState(&pso_desc, IID_PPV_ARGS(&compute_pipeline_state)));
+        w32::hresult(device->CreateComputePipelineState(&pso_desc, IID_PPV_ARGS(&compute_pipeline.state)));
     }
 
     // Upload vertices.
@@ -322,77 +281,59 @@ void Renderer::start(HWND window_handle, Decoder *decoder_, Window *window_) {
         vertex_buffer_view.StrideInBytes = sizeof(Vertex);
         vertex_buffer_view.SizeInBytes = (uint32_t)buffer_size;
     }
-
-    thread = std::thread(&Renderer::render_loop, this);
 }
 
-void Renderer::update_packed_texture(std::span<const uint8_t> buffer) {
-    auto &producer_buffer = packed_texture.producer_buffer();
-
-    if (producer_buffer.version < packed_texture.latest_version) {
-        create_producer_buffer(producer_buffer, (uint32_t)buffer.size());
+static size_t get_nv12_texture_size(uint32_t width, uint32_t height) {
+    size_t before_division = width * height * 3;
+    if ((before_division % 2) != 0) {
+        throw std::runtime_error("Invalid NV12 texture size");
     }
-
-    D3D12_RANGE read_range = {};
-
-    void *buffer_data = nullptr;
-    w32::hresult(producer_buffer.resource->Map(0, &read_range, &buffer_data));
-
-    std::memcpy(buffer_data, buffer.data(), buffer.size());
-
-    D3D12_RANGE written_range = {};
-    written_range.Begin = 0;
-    written_range.End = buffer.size();
-    producer_buffer.resource->Unmap(0, &written_range);
-
-    packed_texture.update_producer_index();
+    size_t after_division = before_division / 2;
+    return after_division;
 }
 
-bool Renderer::unpacked_texture_is_valid() const {
-    return (existing_unpacked_texture_width > 0) && (existing_unpacked_texture_height > 0);
+void Renderer::draw_nv12(NV12_Render_State *render_state) {
+    drawables.push_back(render_state);
 }
 
-void Renderer::create_producer_buffer(Double_Buffer::Buffer &producer_buffer, uint32_t buffer_size) {
-    std::scoped_lock lock(rendering_mutex);
-
-    producer_buffer.resource = nullptr;
-
-    D3D12_HEAP_PROPERTIES upload_heap = CD3DX12_HEAP_PROPERTIES(D3D12_HEAP_TYPE_UPLOAD);
-    D3D12_RESOURCE_DESC resource_desc = CD3DX12_RESOURCE_DESC::Buffer(buffer_size);
-    w32::hresult(device->CreateCommittedResource(&upload_heap, D3D12_HEAP_FLAG_NONE, &resource_desc, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr, IID_PPV_ARGS(&producer_buffer.resource)));
-
-    set_name(producer_buffer.resource, L"Packed texture");
-
-    producer_buffer.version = packed_texture.latest_version;
-}
-
-void Renderer::create_packed_texture(uint32_t buffer_size, uint32_t texture_width, uint32_t texture_height) {
-    packed_texture.latest_version++;
-
-    auto &producer_buffer = packed_texture.producer_buffer();
-    create_producer_buffer(producer_buffer, buffer_size);
-
-    packed_texture.update_producer_index();
-
-    std::scoped_lock lock(update_mutex);
-    unpacked_texture_width = texture_width;
-    unpacked_texture_height = texture_height;
+[[nodiscard]] NV12_Render_State Renderer::create_nv12_render_state(uint32_t texture_width, uint32_t texture_height) {
+    size_t size = get_nv12_texture_size(texture_width, texture_height);
+    ComPtr<ID3D12Resource> buffer;
+    ComPtr<ID3D12Resource> texture;
+    uint32_t uav_index = allocate_cbv_srv_uav_heap_index();
+    uint32_t srv_index = allocate_cbv_srv_uav_heap_index();
+    {
+        D3D12_RESOURCE_DESC desc = CD3DX12_RESOURCE_DESC::Buffer(size);
+        w32::hresult(device->CreateCommittedResource(&UPLOAD_HEAP_PROPERTIES, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr, IID_PPV_ARGS(&buffer)));
+    }
+    {
+        D3D12_RESOURCE_DESC desc = CD3DX12_RESOURCE_DESC::Tex2D(DXGI_FORMAT_R8G8B8A8_UNORM, texture_width, texture_height, 1, 1, 1, 0, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
+        w32::hresult(device->CreateCommittedResource(&DEFAULT_HEAP_PROPERTIES, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE, nullptr, IID_PPV_ARGS(&texture)));
+    }
+    {
+        auto uav_desc = CD3DX12_UNORDERED_ACCESS_VIEW_DESC::Tex2D(DXGI_FORMAT_R8G8B8A8_UNORM);
+        auto uav_handle = CD3DX12_CPU_DESCRIPTOR_HANDLE(cbv_srv_uav_heap->GetCPUDescriptorHandleForHeapStart(), uav_index, cbv_srv_uav_descriptor_size);
+        device->CreateUnorderedAccessView(texture.Get(), nullptr, &uav_desc, uav_handle);
+    }
+    {
+        auto srv_desc = CD3DX12_SHADER_RESOURCE_VIEW_DESC::Tex2D(DXGI_FORMAT_R8G8B8A8_UNORM);
+        auto srv_handle = CD3DX12_CPU_DESCRIPTOR_HANDLE(cbv_srv_uav_heap->GetCPUDescriptorHandleForHeapStart(), srv_index, cbv_srv_uav_descriptor_size);
+        device->CreateShaderResourceView(texture.Get(), &srv_desc, srv_handle);
+    }
+    return NV12_Render_State{ buffer, texture, uav_index, srv_index, texture_width, texture_height };
 }
 
 void Renderer::render() {
-    std::scoped_lock lock(rendering_mutex);
-
-    packed_texture.update_consumer_index();
+    update();
 
     w32::hresult(command_allocator->Reset());
-    w32::hresult(graphics_command_list->Reset(command_allocator.Get(), nv12_render_pipeline_state.Get()));
+    w32::hresult(graphics_command_list->Reset(command_allocator.Get(), nv12_pipeline.state.Get()));
 
     {
         std::vector<D3D12_RESOURCE_BARRIER> barriers;
-        barriers.reserve(2);
         barriers.push_back(CD3DX12_RESOURCE_BARRIER::Transition(backbuffers[frame_index].Get(), D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_RENDER_TARGET));
-        if (unpacked_texture_is_valid()) {
-            barriers.push_back(CD3DX12_RESOURCE_BARRIER::Transition(unpacked_texture.Get(), D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS));
+        for (NV12_Render_State *rs : drawables) {
+            barriers.push_back(CD3DX12_RESOURCE_BARRIER::Transition(rs->texture.Get(), D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS));
         }
         graphics_command_list->ResourceBarrier((UINT)barriers.size(), barriers.data());
     }
@@ -404,29 +345,27 @@ void Renderer::render() {
     FLOAT clear_colour[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
     graphics_command_list->ClearRenderTargetView(backbuffer_handle, clear_colour, 0, nullptr);
 
-    if (unpacked_texture_is_valid()) {
-        // Unpack texture.
-
-        graphics_command_list->SetPipelineState(compute_pipeline_state.Get());
-        graphics_command_list->SetComputeRootSignature(compute_root_signature.Get());
-        graphics_command_list->SetComputeRootShaderResourceView(0, packed_texture.consumer_resource()->GetGPUVirtualAddress());
+    for (NV12_Render_State *rs : drawables) {
+        graphics_command_list->SetPipelineState(compute_pipeline.state.Get());
+        graphics_command_list->SetComputeRootSignature(compute_pipeline.root_signature.Get());
+        graphics_command_list->SetComputeRootShaderResourceView(0, rs->buffer->GetGPUVirtualAddress());
         ID3D12DescriptorHeap *heaps[] = { cbv_srv_uav_heap.Get() };
         graphics_command_list->SetDescriptorHeaps(_countof(heaps), heaps);
         // TODO: This could be removed as the dimensions can be retrieved from the target texture.
-        graphics_command_list->SetComputeRoot32BitConstant(2, unpacked_texture_width, 0);
-        graphics_command_list->SetComputeRoot32BitConstant(2, unpacked_texture_height, 1);
+        graphics_command_list->SetComputeRoot32BitConstant(2, rs->width, 0);
+        graphics_command_list->SetComputeRoot32BitConstant(2, rs->height, 1);
         graphics_command_list->SetComputeRootDescriptorTable(1, cbv_srv_uav_heap->GetGPUDescriptorHandleForHeapStart());
-        uint32_t groups_x = (unpacked_texture_width + NUM_THREADS_X - 1) / NUM_THREADS_X;
-        uint32_t groups_y = (unpacked_texture_height + NUM_THREADS_Y - 1) / NUM_THREADS_Y;
+        uint32_t groups_x = (rs->width + NUM_THREADS_X - 1) / NUM_THREADS_X;
+        uint32_t groups_y = (rs->height + NUM_THREADS_Y - 1) / NUM_THREADS_Y;
         graphics_command_list->Dispatch(groups_x, groups_y, 1);
 
-        D3D12_RESOURCE_BARRIER barrier = CD3DX12_RESOURCE_BARRIER::Transition(unpacked_texture.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);
+        D3D12_RESOURCE_BARRIER barrier = CD3DX12_RESOURCE_BARRIER::Transition(rs->texture.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);
         graphics_command_list->ResourceBarrier(1, &barrier);
 
         // Draw texture onto backbuffer.
 
-        graphics_command_list->SetPipelineState(texture_pipeline_state.Get());
-        graphics_command_list->SetGraphicsRootSignature(texture_root_signature.Get());
+        graphics_command_list->SetPipelineState(texture_pipeline.state.Get());
+        graphics_command_list->SetGraphicsRootSignature(texture_pipeline.root_signature.Get());
         graphics_command_list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         graphics_command_list->SetGraphicsRootDescriptorTable(0, CD3DX12_GPU_DESCRIPTOR_HANDLE(cbv_srv_uav_heap->GetGPUDescriptorHandleForHeapStart(), 1, cbv_srv_uav_descriptor_size));
         assert(vertex_buffer_view.SizeInBytes == (sizeof(Vertex) * 6));
@@ -453,6 +392,8 @@ void Renderer::render() {
 
     wait_for_previous_frame();
     frame_index = swap_chain->GetCurrentBackBufferIndex();
+
+    drawables.clear();
 }
 
 void Renderer::wait_for_previous_frame() {
@@ -467,73 +408,54 @@ void Renderer::wait_for_previous_frame() {
 }
 
 void Renderer::update() {
-    {
-        std::scoped_lock lock(window->dimensions_mutex);
-        bool dimensions_changed = (window->width != width) || (window->height != height);
-        bool dimensions_valid = (window->width > 0) && (window->height > 0);
-        if (dimensions_changed && dimensions_valid) {
-            width = window->width;
-            height = window->height;
-            viewport = CD3DX12_VIEWPORT(0.0f, 0.0f, (float)width, (float)height);
-            scissor = { 0, 0, (long)width, (long)height };
+    std::scoped_lock lock(window->dimensions_mutex);
+    bool dimensions_changed = (window->width != width) || (window->height != height);
+    bool dimensions_valid = (window->width > 0) && (window->height > 0);
+    if (dimensions_changed && dimensions_valid) {
+        width = window->width;
+        height = window->height;
+        viewport = CD3DX12_VIEWPORT(0.0f, 0.0f, (float)width, (float)height);
+        scissor = { 0, 0, (long)width, (long)height };
 
-            for (auto &backbuffer : backbuffers) {
-                backbuffer = nullptr;
-            }
-
-            w32::hresult(swap_chain->ResizeBuffers(frame_count, width, height, swap_chain_format, DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING));
-            create_backbuffers();
-
-            frame_index = swap_chain->GetCurrentBackBufferIndex();
+        for (auto &backbuffer : backbuffers) {
+            backbuffer = nullptr;
         }
+
+        w32::hresult(swap_chain->ResizeBuffers(FRAME_COUNT, width, height, SWAP_CHAIN_FORMAT, DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING));
+        create_backbuffers();
+
+        frame_index = swap_chain->GetCurrentBackBufferIndex();
     }
-
-    {
-        std::scoped_lock lock(update_mutex);
-        std::scoped_lock lock_render(rendering_mutex);
-        if ((existing_unpacked_texture_width != unpacked_texture_width) || (existing_unpacked_texture_height != unpacked_texture_height)) {
-            if ((unpacked_texture_width > 0) && (unpacked_texture_height > 0)) {
-                existing_unpacked_texture_width = unpacked_texture_width;
-                existing_unpacked_texture_height = unpacked_texture_height;
-
-                std::println("Updating unpacked texture to size {}, {}", existing_unpacked_texture_width, existing_unpacked_texture_height);
-
-                D3D12_RESOURCE_DESC resource_desc = CD3DX12_RESOURCE_DESC::Tex2D(DXGI_FORMAT_R8G8B8A8_UNORM, existing_unpacked_texture_width, existing_unpacked_texture_height, 1, 1);
-                resource_desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
-                CD3DX12_HEAP_PROPERTIES heap_properties = CD3DX12_HEAP_PROPERTIES(D3D12_HEAP_TYPE_DEFAULT);
-                w32::hresult(device->CreateCommittedResource(&heap_properties, D3D12_HEAP_FLAG_NONE, &resource_desc, D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE, nullptr, IID_PPV_ARGS(&unpacked_texture)));
-
-                D3D12_UNORDERED_ACCESS_VIEW_DESC uav_desc = CD3DX12_UNORDERED_ACCESS_VIEW_DESC::Tex2D(DXGI_FORMAT_R8G8B8A8_UNORM);
-                device->CreateUnorderedAccessView(unpacked_texture.Get(), nullptr, &uav_desc, cbv_srv_uav_heap->GetCPUDescriptorHandleForHeapStart());
-                D3D12_SHADER_RESOURCE_VIEW_DESC srv_desc = CD3DX12_SHADER_RESOURCE_VIEW_DESC::Tex2D(DXGI_FORMAT_R8G8B8A8_UNORM);
-                device->CreateShaderResourceView(unpacked_texture.Get(), &srv_desc, CD3DX12_CPU_DESCRIPTOR_HANDLE(cbv_srv_uav_heap->GetCPUDescriptorHandleForHeapStart(), 1, cbv_srv_uav_descriptor_size));
-
-                set_name(unpacked_texture, L"Unpacked Texture");
-            } else {
-                if (unpacked_texture) {
-                    std::println("Destroying unpacked texture due to invalid size {}, {}", unpacked_texture_width, unpacked_texture_height);
-                    unpacked_texture = nullptr;
-                } else {
-                    std::println("Can't update unpacked texture to invalid size {}, {}", unpacked_texture_width, unpacked_texture_height);
-                }
-            }
-        }
-    }
-}
-
-void Renderer::render_loop() {
-    while (!window->shutting_down) {
-        update();
-        render();
-    }
-
-    std::println("Shutting renderer down");
 }
 
 void Renderer::create_backbuffers() {
-    for (unsigned i = 0; i < frame_count; i++) {
+    for (unsigned i = 0; i < FRAME_COUNT; i++) {
         D3D12_CPU_DESCRIPTOR_HANDLE rtv_handle = CD3DX12_CPU_DESCRIPTOR_HANDLE(rtv_heap->GetCPUDescriptorHandleForHeapStart(), i, rtv_descriptor_size);
         w32::hresult(swap_chain->GetBuffer(i, IID_PPV_ARGS(&backbuffers[i])));
         device->CreateRenderTargetView(backbuffers[i].Get(), nullptr, rtv_handle);
     }
+}
+
+uint32_t Renderer::allocate_cbv_srv_uav_heap_index() {
+    std::scoped_lock lock(cbv_srv_uav_heap_index_mutex);
+
+    uint32_t index = 0;
+    for (auto it = allocated_cbv_srv_uav_heap_indices.begin();
+         it != allocated_cbv_srv_uav_heap_indices.end();
+         ++it, index++) {
+        if (*it != index) {
+            return index;
+        }
+    }
+
+    return index;
+}
+
+void Renderer::deallocate_cbv_srv_uav_heap_index(uint32_t index) {
+    std::scoped_lock lock(cbv_srv_uav_heap_index_mutex);
+    auto it = std::ranges::find(allocated_cbv_srv_uav_heap_indices, index);
+    if (it == allocated_cbv_srv_uav_heap_indices.end()) {
+        throw std::runtime_error("Unexpected missing index");
+    }
+    allocated_cbv_srv_uav_heap_indices.erase(it);
 }

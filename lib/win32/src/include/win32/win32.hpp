@@ -20,12 +20,9 @@ namespace w32 {
 void hresult(HRESULT result);
 HANDLE module_handle();
 std::string cwd();
-void close(HANDLE& handle);
+void close(HANDLE &handle);
 
 struct Handle {
-private:
-    HANDLE handle_ = NULL;
-public:
     Handle() = default;
     Handle(HANDLE handle);
     ~Handle();
@@ -34,6 +31,8 @@ public:
     Handle(Handle &&other);
     Handle &operator=(Handle &&other);
     HANDLE handle() const;
+private:
+    HANDLE handle_ = NULL;
 };
 
 }

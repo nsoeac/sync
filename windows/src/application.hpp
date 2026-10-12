@@ -50,16 +50,13 @@ struct Application {
     Wrapper *wrapper = nullptr;
 
     static constexpr bool print_frame_debug_strings = false;
-    bool decoding_started = false;
     std::vector<Saved_Message> saved_messages;
 
     Application(Wrapper *wrapper, Config &config);
     Message create_message(std::span<const std::byte> message_buffer);
     Saved_Message create_saved_message(Message message);
-    Decoding::Message create_decoding_message(Saved_Message &&saved_message);
     void on_connected();
     void receive(std::span<const std::byte> buffer);
-    void receive_video(std::span<const std::byte> payload);
     void send(Application_Header header, std::span<const std::byte> payload);
 };
 
@@ -67,6 +64,7 @@ struct Wrapper {
     Connection_Manager connection_manager;
     Message_Manager<Application, Connection> message_manager;
     Application application;
+    [[nodiscard]] NV12_Render_State create_nv12_render_state(uint32_t width, uint32_t height, std::string_view name = "");
     Wrapper(Config &config);
 };
 
