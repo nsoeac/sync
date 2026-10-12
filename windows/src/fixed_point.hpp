@@ -162,7 +162,7 @@ constexpr int64_t fraction(Fixed_Point fixed_point) {
 }
 
 constexpr int64_t truncate(Fixed_Point fixed_point) {
-    return truncate(fixed_point);
+    return truncate(fixed_point.value);
 }
 
 constexpr int64_t truncate_towards_zero(Fixed_Point fixed_point) {
