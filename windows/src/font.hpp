@@ -1,6 +1,6 @@
 #pragma once
 
-#include "vector.hpp"
+#include "fixed_point.hpp"
 
 namespace otf {
 

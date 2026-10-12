@@ -2,7 +2,38 @@
 
 #include "vector.hpp"
 
+namespace fp {
+
+constexpr unsigned FRACTION_BITS = 32;
+constexpr int64_t MULTIPLIER = 1ll << FRACTION_BITS;
+constexpr int64_t FRACTION_MASK = 0x0000'0000'FFFF'FFFF;
+
+constexpr int64_t truncate(int64_t fixed_point_value, unsigned fraction_bits) {
+    int64_t rounding_bit_mask = 1ll << (fraction_bits - 1);
+    int64_t rounding = ((std::abs(fixed_point_value) & rounding_bit_mask) ? ((fixed_point_value > 0) ? 1 : -1) : 0);
+    int64_t multiplier = 1ll << fraction_bits;
+    int64_t result = fixed_point_value / multiplier + rounding;
+    return result;
+}
+
+constexpr int64_t truncate(int64_t fixed_point_value) {
+    return truncate(fixed_point_value, FRACTION_BITS);
+}
+
+constexpr int64_t integer(int64_t fixed_point_integer) {
+    int64_t unsigned_integer = std::abs(fixed_point_integer) / MULTIPLIER;
+    int64_t result = unsigned_integer * ((fixed_point_integer >= 0) ? 1 : -1);
+    return result;
+}
+
+constexpr int64_t fraction(int64_t fixed_point_integer) {
+    int64_t result = (std::abs(fixed_point_integer) & FRACTION_MASK) * ((fixed_point_integer >= 0) ? 1 : -1);
+    return result;
+}
+
 struct Fixed_Point {
+    int64_t value = 0;
+
     constexpr Fixed_Point() = default;
 
     constexpr Fixed_Point(int64_t value) : value(value * MULTIPLIER) {}
@@ -74,7 +105,7 @@ struct Fixed_Point {
         return *this;
     }
 
-    constexpr float to_float() const {
+    constexpr operator float() const {
         int64_t integer_part = integer(value);
         int64_t raw_fraction = fraction(value);
         float fraction_part = static_cast<float>(raw_fraction) / MULTIPLIER;
@@ -82,14 +113,9 @@ struct Fixed_Point {
         return result;
     }
 private:
-    int64_t value = 0;
-    static constexpr unsigned FRACTION_BITS = 32;
-    static constexpr int64_t MULTIPLIER = 1ll << FRACTION_BITS;
-    static constexpr int64_t FRACTION_MASK = 0x0000'0000'FFFF'FFFF;
-
     static constexpr int64_t divide(int64_t first, int64_t second) {
         int64_t integers = (first / second) * MULTIPLIER;
-        int64_t truncated_second = truncate_round(second, FRACTION_BITS);
+        int64_t truncated_second = truncate(second);
         if (truncated_second != 0) {
             int64_t fractions_product = first / truncated_second;
             int64_t fractions = (std::abs(fractions_product) & FRACTION_MASK) * ((fractions_product >= 0) ? 1 : -1);
@@ -110,29 +136,32 @@ private:
         int64_t first_int_by_second_frac = first_integer * second_fraction;
         int64_t integers = (first_integer * second_integer) * MULTIPLIER;
 
-        int64_t first_fraction_truncated = truncate_round(first_fraction, 1);
-        int64_t second_fraction_truncated = truncate_round(second_fraction, 1);
-        int64_t fractions = truncate_round(first_fraction_truncated * second_fraction_truncated, FRACTION_BITS - (1 * 2));
+        int64_t first_fraction_truncated = truncate(first_fraction, 1);
+        int64_t second_fraction_truncated = truncate(second_fraction, 1);
+        int64_t fractions = truncate(first_fraction_truncated * second_fraction_truncated, FRACTION_BITS - (1 * 2));
         int64_t result = first_frac_by_second_int + first_int_by_second_frac + integers + fractions;
         return result;
     }
-
-    static constexpr int64_t truncate_round(int64_t integer, unsigned fraction_bits) {
-        int64_t rounding_bit_mask = 1ll << (fraction_bits - 1);
-        int64_t rounding = ((std::abs(integer) & rounding_bit_mask) ? ((integer > 0) ? 1 : -1) : 0);
-        int64_t multiplier = 1ll << fraction_bits;
-        int64_t result = integer / multiplier + rounding;
-        return result;
-    }
-
-    static constexpr int64_t integer(int64_t fixed_point_integer) {
-        int64_t unsigned_integer = std::abs(fixed_point_integer) / MULTIPLIER;
-        int64_t result = unsigned_integer * ((fixed_point_integer >= 0) ? 1 : -1);
-        return result;
-    }
-
-    static constexpr int64_t fraction(int64_t fixed_point_integer) {
-        int64_t result = (std::abs(fixed_point_integer) & FRACTION_MASK) * ((fixed_point_integer >= 0) ? 1 : -1);
-        return result;
-    }
 };
+
+constexpr int64_t truncate(Fixed_Point fixed_point) {
+    return truncate(fixed_point.value);
+}
+
+constexpr int64_t truncate_towards_zero(Fixed_Point fixed_point) {
+    int64_t integer_part = integer(fixed_point.value);
+    return integer_part;
+}
+
+constexpr int64_t truncate_away_from_zero(Fixed_Point fixed_point) {
+    int64_t integer_part = integer(fixed_point.value);
+    int64_t fraction_part = fraction(fixed_point.value);
+    if (fraction_part > 0) {
+        integer_part += 1;
+    } else if (fraction_part < 0) {
+        integer_part -= 1;
+    }
+    return integer_part;
+}
+
+}
