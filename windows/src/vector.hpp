@@ -61,6 +61,8 @@ struct Vector_2D {
         vector.y /= scalar;
         return vector;
     }
+
+    constexpr bool operator==(const Vector_2D &) const = default;
 };
 
 template <typename T>
@@ -147,6 +149,8 @@ struct Vector_3D {
         vector.z /= scalar;
         return vector;
     }
+
+    constexpr bool operator==(const Vector_3D &) const = default;
 };
 
 template <typename T>
@@ -243,6 +247,8 @@ struct Vector_4D {
         vector.w /= scalar;
         return vector;
     }
+
+    constexpr bool operator==(const Vector_4D &) const = default;
 };
 
 template <typename T>
