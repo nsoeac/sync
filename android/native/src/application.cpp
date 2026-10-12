@@ -287,7 +287,7 @@ extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_initialise(JNIE
     env->ReleaseStringUTFChars(external_storage_path, external_storage_path_data);
 
     jfieldID wrapper_pointer_field_id = env->GetFieldID(sync_application_class, "wrapperPointer", "J");
-    env->SetLongField(sync_application, wrapper_pointer_field_id, reinterpret_cast<jlong>(sync));
+    env->SetLongField(sync_application, wrapper_pointer_field_id, reinterpret_cast<jlong>(wrapper));
     jfieldID video_frame_handler_pointer_field_id = env->GetFieldID(sync_application_class, "videoFrameHandlerPointer", "J");
     env->SetLongField(sync_application, video_frame_handler_pointer_field_id, reinterpret_cast<jlong>(&wrapper->frame_manager));
 }

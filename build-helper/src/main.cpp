@@ -23,7 +23,7 @@ int main(int argc, char *argv[]) {
     }
     {
         std::string wsl_path = std::format("{}\\{}", config.wsl_root, config.lib_source);
-        std::string windows_path = std::format("{}\\{}", config.windows_root, config.lib_source);
+        std::string windows_path = std::format("{}\\{}", config.windows_root, config.lib_destination);
         tracker.add(wsl_path, windows_path);
     }
 
