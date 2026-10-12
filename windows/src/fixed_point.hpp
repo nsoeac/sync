@@ -105,12 +105,21 @@ struct Fixed_Point {
         return *this;
     }
 
-    constexpr operator float() const {
-        int64_t integer_part = integer(value);
-        int64_t raw_fraction = fraction(value);
-        float fraction_part = static_cast<float>(raw_fraction) / MULTIPLIER;
-        float result = static_cast<float>(integer_part) + fraction_part;
-        return result;
+    constexpr bool operator==(const Fixed_Point &) const = default;
+
+    constexpr std::strong_ordering operator<=>(const Fixed_Point &other) const {
+        if (value < other.value) {
+            return std::strong_ordering::less;
+        } else if (value == other.value) {
+            return std::strong_ordering::equal;
+        } else {
+            return std::strong_ordering::greater;
+        }
+    }
+
+    constexpr std::strong_ordering operator<=>(int64_t scalar) const {
+        Fixed_Point other{ scalar };
+        return *this <=> other;
     }
 private:
     static constexpr int64_t divide(int64_t first, int64_t second) {
@@ -144,18 +153,26 @@ private:
     }
 };
 
+constexpr int64_t integer(Fixed_Point fixed_point) {
+    return integer(fixed_point.value);
+}
+
+constexpr int64_t fraction(Fixed_Point fixed_point) {
+    return fraction(fixed_point.value);
+}
+
 constexpr int64_t truncate(Fixed_Point fixed_point) {
-    return truncate(fixed_point.value);
+    return truncate(fixed_point);
 }
 
 constexpr int64_t truncate_towards_zero(Fixed_Point fixed_point) {
-    int64_t integer_part = integer(fixed_point.value);
+    int64_t integer_part = integer(fixed_point);
     return integer_part;
 }
 
 constexpr int64_t truncate_away_from_zero(Fixed_Point fixed_point) {
-    int64_t integer_part = integer(fixed_point.value);
-    int64_t fraction_part = fraction(fixed_point.value);
+    int64_t integer_part = integer(fixed_point);
+    int64_t fraction_part = fraction(fixed_point);
     if (fraction_part > 0) {
         integer_part += 1;
     } else if (fraction_part < 0) {
@@ -164,4 +181,24 @@ constexpr int64_t truncate_away_from_zero(Fixed_Point fixed_point) {
     return integer_part;
 }
 
+constexpr int64_t truncate_up(Fixed_Point fixed_point) {
+    int64_t integer_part = integer(fixed_point);
+    int64_t fraction_part = fraction(fixed_point);
+    if (fraction_part > 0) {
+        integer_part += 1;
+    }
+    return integer_part;
 }
+
+constexpr int64_t truncate_down(Fixed_Point fixed_point) {
+    int64_t integer_part = integer(fixed_point);
+    int64_t fraction_part = fraction(fixed_point);
+    if (fraction_part < 0) {
+        integer_part -= 1;
+    }
+    return integer_part;
+}
+
+}
+
+using Fixed_Point = fp::Fixed_Point;
