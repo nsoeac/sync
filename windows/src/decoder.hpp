@@ -55,4 +55,15 @@ private:
 
 }
 
+template <>
+struct std::formatter<Decoding::Header> {
+    constexpr auto parse(auto &context) {
+        return context.begin();
+    }
+
+    constexpr auto format(const Decoding::Header &header, std::format_context &context) const {
+        return std::format_to(context.out(), "{{ frame_index: {}, timestamp: {} }}", header.frame_index, header.timestamp);
+    }
+};
+
 using Decoder = Decoding::Decoder;

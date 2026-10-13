@@ -8,23 +8,6 @@
 
 #include "declaration.hpp"
 
-struct Header {
-    int64_t frame_index;
-    int64_t timestamp;
-};
-
-struct Message {
-    Header header;
-    std::span<const std::byte> buffer;
-    std::span<const std::byte> contents;
-};
-
-struct Saved_Message {
-    Header header;
-    std::vector<std::byte> buffer;
-    std::span<std::byte> contents;
-};
-
 enum Service : uint8_t {
     SERVICE_VIDEO = 1,
     SERVICE_FILES = 2,
@@ -48,13 +31,7 @@ struct Application {
     Decoder decoder;
     w32::Handle connection_manager_thread = NULL;
     Wrapper *wrapper = nullptr;
-
-    static constexpr bool print_frame_debug_strings = false;
-    std::vector<Saved_Message> saved_messages;
-
     Application(Wrapper *wrapper, Config &config);
-    Message create_message(std::span<const std::byte> message_buffer);
-    Saved_Message create_saved_message(Message message);
     void on_connected();
     void receive(std::span<const std::byte> buffer);
     void send(Application_Header header, std::span<const std::byte> payload);
@@ -66,15 +43,4 @@ struct Wrapper {
     Application application;
     [[nodiscard]] NV12_Render_State create_nv12_render_state(uint32_t width, uint32_t height, std::string_view name = "");
     Wrapper(Config &config);
-};
-
-template <>
-struct std::formatter<Header> {
-    constexpr auto parse(auto &context) {
-        return context.begin();
-    }
-
-    constexpr auto format(const Header &header, std::format_context &context) const {
-        return std::format_to(context.out(), "{{ frame_index: {}, timestamp: {} }}", header.frame_index, header.timestamp);
-    }
 };

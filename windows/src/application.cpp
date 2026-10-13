@@ -4,30 +4,12 @@
 
 using Microsoft::WRL::ComPtr;
 
-Message Application::create_message(std::span<const std::byte> message_buffer) {
-    assert(message_buffer.size() >= sizeof(Header));
-
-    Message message;
-    message.buffer = message_buffer;
-    std::memcpy(&message.header, message.buffer.data(), sizeof(Header));
-    message.contents = std::span(message.buffer.data() + sizeof(Header), message.buffer.data() + message.buffer.size());
-    return message;
-}
-
 void Application::on_connected() {
     std::println("Connected; requesting files");
     Application_Header header;
     header.service = SERVICE_FILES;
     header.message_type = static_cast<Message_Type>(MESSAGE_TYPE_REQUEST | FILES_FLAG_HOME_DIRECTORY);
     send(header, {});
-}
-
-Saved_Message Application::create_saved_message(Message message) {
-    Saved_Message saved_message;
-    saved_message.header = message.header;
-    saved_message.buffer.assign_range(message.buffer);
-    saved_message.contents = { saved_message.buffer.begin() + sizeof(Header), saved_message.buffer.end() };
-    return saved_message;
 }
 
 void Application::receive(std::span<const std::byte> buffer) {
