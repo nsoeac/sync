@@ -9,10 +9,22 @@ struct Vertex {
     float v;
 };
 
+template <typename T>
+struct Vertices {
+    using vertex_type = T;
+    std::vector<T> buffer;
+    D3D12_VERTEX_BUFFER_VIEW view = {};
+    Microsoft::WRL::ComPtr<ID3D12Resource> resource;
+};
+
+template <typename T, typename Vertex_State = std::conditional<std::same_as<T, std::monostate>, std::monostate, Vertices<T>>::type>
 struct Pipeline {
     Microsoft::WRL::ComPtr<ID3D12PipelineState> state;
     Microsoft::WRL::ComPtr<ID3D12RootSignature> root_signature;
+    Vertex_State vertices;
 };
+
+using Compute_Pipeline = Pipeline<std::monostate>;
 
 struct CBV_SRV_UAV_Heap_Reference {
     uint32_t index;
@@ -51,12 +63,8 @@ struct Renderer {
     Microsoft::WRL::ComPtr<ID3D12CommandAllocator> command_allocator;
     Microsoft::WRL::ComPtr<ID3D12CommandQueue> command_queue;
     Microsoft::WRL::ComPtr<ID3D12GraphicsCommandList> graphics_command_list;
-    Pipeline nv12_pipeline;
-    Pipeline texture_pipeline;
-    Pipeline compute_pipeline;
-
-    Microsoft::WRL::ComPtr<ID3D12Resource> vertex_buffer;
-    D3D12_VERTEX_BUFFER_VIEW vertex_buffer_view = {};
+    Pipeline<Vertex> texture_pipeline;
+    Compute_Pipeline nv12_pipeline;
 
     HANDLE fence_event = NULL;
     Microsoft::WRL::ComPtr<ID3D12Fence> fence;

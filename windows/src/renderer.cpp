@@ -107,61 +107,6 @@ void Renderer::start(HWND window_handle, Window *window_) {
         }
     }
 
-    std::println("Initialising pipeline");
-
-    {
-        static constexpr D3D12_BLEND_DESC blend_desc = {
-            .AlphaToCoverageEnable = FALSE,
-            .IndependentBlendEnable = FALSE,
-            .RenderTarget = { {
-                .BlendEnable = TRUE,
-                .LogicOpEnable = FALSE,
-                .SrcBlend = D3D12_BLEND_ONE,
-                .DestBlend = D3D12_BLEND_INV_SRC_ALPHA,
-                .BlendOp = D3D12_BLEND_OP_ADD,
-                .SrcBlendAlpha = D3D12_BLEND_ONE,
-                .DestBlendAlpha = D3D12_BLEND_INV_SRC_ALPHA,
-                .BlendOpAlpha = D3D12_BLEND_OP_ADD,
-                .RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL,
-            } },
-        };
-
-        CD3DX12_ROOT_PARAMETER1 root_parameters[2] = {};
-        root_parameters[0].InitAsShaderResourceView(0);
-        root_parameters[1].InitAsConstants(2, 0);
-
-        CD3DX12_VERSIONED_ROOT_SIGNATURE_DESC root_signature_desc = {};
-        root_signature_desc.Init_1_1(_countof(root_parameters), root_parameters, 0, nullptr, D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT);
-
-        std::vector<D3D12_INPUT_ELEMENT_DESC> input_elements = {
-            { "SV_POSITION", 0, DXGI_FORMAT_R32G32_FLOAT, 0, D3D12_APPEND_ALIGNED_ELEMENT, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
-        };
-
-        Microsoft::WRL::ComPtr<ID3DBlob> signature;
-        Microsoft::WRL::ComPtr<ID3DBlob> error;
-        w32::hresult(D3D12SerializeVersionedRootSignature(&root_signature_desc, &signature, &error));
-        w32::hresult(device->CreateRootSignature(0, signature->GetBufferPointer(), signature->GetBufferSize(), IID_PPV_ARGS(&nv12_pipeline.root_signature)));
-
-        compile_shader("nv12_render.hlsl", "VSMain", "vs_6_6", "nv12_render_vs.cso");
-        compile_shader("nv12_render.hlsl", "PSMain", "ps_6_6", "nv12_render_ps.cso");
-        Microsoft::WRL::ComPtr<ID3DBlob> vs = load_shader("nv12_render_vs.cso");
-        Microsoft::WRL::ComPtr<ID3DBlob> ps = load_shader("nv12_render_ps.cso");
-
-        D3D12_GRAPHICS_PIPELINE_STATE_DESC pso_desc = {};
-        pso_desc.InputLayout = { input_elements.data(), (uint32_t)input_elements.size() };
-        pso_desc.pRootSignature = nv12_pipeline.root_signature.Get();
-        pso_desc.VS = CD3DX12_SHADER_BYTECODE(vs.Get());
-        pso_desc.PS = CD3DX12_SHADER_BYTECODE(ps.Get());
-        pso_desc.RasterizerState = CD3DX12_RASTERIZER_DESC(D3D12_DEFAULT);
-        pso_desc.BlendState = blend_desc;
-        pso_desc.SampleMask = UINT_MAX;
-        pso_desc.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
-        pso_desc.NumRenderTargets = 1;
-        pso_desc.RTVFormats[0] = SWAP_CHAIN_FORMAT;
-        pso_desc.SampleDesc.Count = 1;
-        w32::hresult(device->CreateGraphicsPipelineState(&pso_desc, IID_PPV_ARGS(&nv12_pipeline.state)));
-    }
-
     std::println("Initialising texture pipeline");
 
     {
@@ -221,7 +166,7 @@ void Renderer::start(HWND window_handle, Window *window_) {
         w32::hresult(device->CreateGraphicsPipelineState(&pso_desc, IID_PPV_ARGS(&texture_pipeline.state)));
     }
 
-    std::println("Initialising compute pipeline");
+    std::println("Initialising NV12 pipeline");
 
     {
         std::vector<CD3DX12_DESCRIPTOR_RANGE1> descriptor_ranges(1);
@@ -238,15 +183,15 @@ void Renderer::start(HWND window_handle, Window *window_) {
         Microsoft::WRL::ComPtr<ID3DBlob> signature;
         Microsoft::WRL::ComPtr<ID3DBlob> error;
         w32::hresult(D3D12SerializeVersionedRootSignature(&root_signature_desc, &signature, &error));
-        w32::hresult(device->CreateRootSignature(0, signature->GetBufferPointer(), signature->GetBufferSize(), IID_PPV_ARGS(&compute_pipeline.root_signature)));
+        w32::hresult(device->CreateRootSignature(0, signature->GetBufferPointer(), signature->GetBufferSize(), IID_PPV_ARGS(&nv12_pipeline.root_signature)));
 
         compile_shader("nv12_unpack.hlsl", "CSMain", "cs_6_6", "nv12_unpack_cs.cso");
         Microsoft::WRL::ComPtr<ID3DBlob> cs = load_shader("nv12_unpack_cs.cso");
 
         D3D12_COMPUTE_PIPELINE_STATE_DESC pso_desc = {};
-        pso_desc.pRootSignature = compute_pipeline.root_signature.Get();
+        pso_desc.pRootSignature = nv12_pipeline.root_signature.Get();
         pso_desc.CS = CD3DX12_SHADER_BYTECODE(cs.Get());
-        w32::hresult(device->CreateComputePipelineState(&pso_desc, IID_PPV_ARGS(&compute_pipeline.state)));
+        w32::hresult(device->CreateComputePipelineState(&pso_desc, IID_PPV_ARGS(&nv12_pipeline.state)));
     }
 
     // Upload vertices.
@@ -266,20 +211,20 @@ void Renderer::start(HWND window_handle, Window *window_) {
         {
             D3D12_RESOURCE_DESC desc = CD3DX12_RESOURCE_DESC::Buffer(buffer_size);
             D3D12_HEAP_PROPERTIES upload_heap = CD3DX12_HEAP_PROPERTIES(D3D12_HEAP_TYPE_UPLOAD);
-            w32::hresult(device->CreateCommittedResource(&upload_heap, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr, IID_PPV_ARGS(&vertex_buffer)));
+            w32::hresult(device->CreateCommittedResource(&upload_heap, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr, IID_PPV_ARGS(&texture_pipeline.vertices.resource)));
         }
 
         {
             UINT8 *buffer = nullptr;
             CD3DX12_RANGE read_range(0, 0);
-            w32::hresult(vertex_buffer->Map(0, &read_range, reinterpret_cast<void **>(&buffer)));
+            w32::hresult(texture_pipeline.vertices.resource->Map(0, &read_range, reinterpret_cast<void **>(&buffer)));
             memcpy(buffer, vertices.data(), buffer_size);
-            vertex_buffer->Unmap(0, nullptr);
+            texture_pipeline.vertices.resource->Unmap(0, nullptr);
         }
 
-        vertex_buffer_view.BufferLocation = vertex_buffer->GetGPUVirtualAddress();
-        vertex_buffer_view.StrideInBytes = sizeof(Vertex);
-        vertex_buffer_view.SizeInBytes = (uint32_t)buffer_size;
+        texture_pipeline.vertices.view.BufferLocation = texture_pipeline.vertices.resource->GetGPUVirtualAddress();
+        texture_pipeline.vertices.view.StrideInBytes = sizeof(Vertex);
+        texture_pipeline.vertices.view.SizeInBytes = (uint32_t)buffer_size;
     }
 }
 
@@ -330,7 +275,7 @@ void Renderer::render() {
     update();
 
     w32::hresult(command_allocator->Reset());
-    w32::hresult(graphics_command_list->Reset(command_allocator.Get(), nv12_pipeline.state.Get()));
+    w32::hresult(graphics_command_list->Reset(command_allocator.Get(), nullptr));
 
     {
         std::vector<D3D12_RESOURCE_BARRIER> barriers;
@@ -349,8 +294,8 @@ void Renderer::render() {
     graphics_command_list->ClearRenderTargetView(backbuffer_handle, clear_colour, 0, nullptr);
 
     for (NV12_Render_State *rs : drawables) {
-        graphics_command_list->SetPipelineState(compute_pipeline.state.Get());
-        graphics_command_list->SetComputeRootSignature(compute_pipeline.root_signature.Get());
+        graphics_command_list->SetPipelineState(nv12_pipeline.state.Get());
+        graphics_command_list->SetComputeRootSignature(nv12_pipeline.root_signature.Get());
         graphics_command_list->SetComputeRootShaderResourceView(0, rs->buffer->GetGPUVirtualAddress());
         ID3D12DescriptorHeap *heaps[] = { cbv_srv_uav_heap.Get() };
         graphics_command_list->SetDescriptorHeaps(_countof(heaps), heaps);
@@ -373,8 +318,8 @@ void Renderer::render() {
         graphics_command_list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         auto srv_handle = CD3DX12_GPU_DESCRIPTOR_HANDLE(cbv_srv_uav_heap->GetGPUDescriptorHandleForHeapStart(), rs->srv_index, cbv_srv_uav_descriptor_size);
         graphics_command_list->SetGraphicsRootDescriptorTable(0, srv_handle);
-        assert(vertex_buffer_view.SizeInBytes == (sizeof(Vertex) * 6));
-        graphics_command_list->IASetVertexBuffers(0, 1, &vertex_buffer_view);
+        assert(texture_pipeline.vertices.view.SizeInBytes == (sizeof(Vertex) * 6));
+        graphics_command_list->IASetVertexBuffers(0, 1, &texture_pipeline.vertices.view);
         graphics_command_list->DrawInstanced(6, 1, 0, 0);
     }
 

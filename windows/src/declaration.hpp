@@ -25,4 +25,8 @@ struct NV12_Render_State {
     NV12_Render_State(NV12_Render_State &&other);
     NV12_Render_State &operator=(NV12_Render_State &&other);
     ~NV12_Render_State();
+
+    float aspect_ratio() const {
+        return static_cast<float>(width) / height;
+    }
 };
