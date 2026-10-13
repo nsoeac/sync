@@ -205,7 +205,9 @@ static size_t get_nv12_texture_size(uint32_t width, uint32_t height) {
 }
 
 void Renderer::draw_nv12(NV12_Render_State *state) {
-    texture_pipeline.vertices.buffer.append_range(state->vertices);
+    // TODO: Do this after the update so the window dimensions are recent.
+    std::scoped_lock l{ window->dimensions_mutex };
+    texture_pipeline.vertices.buffer.append_range(state->get_vertices(width, height));
     drawables.push_back(state);
 }
 
@@ -453,7 +455,9 @@ NV12_Render_State::NV12_Render_State(
     srv_index(srv_index),
     width(width),
     height(height),
-    renderer(renderer) {
+    renderer(renderer),
+    display_width(width),
+    display_height(height) {
     renderer->increment_cbv_srv_uav_heap_reference(srv_index);
     renderer->increment_cbv_srv_uav_heap_reference(uav_index);
 }
@@ -466,6 +470,8 @@ NV12_Render_State::NV12_Render_State(const NV12_Render_State &other) {
     width = other.width;
     height = other.height;
     renderer = other.renderer;
+    display_width = other.display_width;
+    display_height = other.display_height;
 
     renderer->increment_cbv_srv_uav_heap_reference(srv_index);
     renderer->increment_cbv_srv_uav_heap_reference(uav_index);
@@ -479,6 +485,8 @@ NV12_Render_State::NV12_Render_State(NV12_Render_State &&other) {
     width = other.width;
     height = other.height;
     renderer = other.renderer;
+    display_width = other.display_width;
+    display_height = other.display_height;
 
     renderer->increment_cbv_srv_uav_heap_reference(srv_index);
     renderer->increment_cbv_srv_uav_heap_reference(uav_index);

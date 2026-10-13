@@ -89,6 +89,10 @@ Application::Application(Wrapper *wrapper, Config &config) :
         if (DWORD result = WaitForSingleObject(shutdown_event, 0); result == WAIT_TIMEOUT) {
             decoder.process_messages();
             if (decoder.render_state) {
+                {
+                    std::scoped_lock l{ window.dimensions_mutex };
+                    (*decoder.render_state).set_size(window.width, window.height);
+                }
                 renderer.draw_nv12(&(*decoder.render_state));
             }
             renderer.render();
