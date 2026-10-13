@@ -1,3 +1,5 @@
+#pragma once
+
 template <typename T>
 struct Vector_2D {
     T x;

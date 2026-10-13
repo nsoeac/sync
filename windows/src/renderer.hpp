@@ -2,19 +2,28 @@
 
 #include "declaration.hpp"
 
-struct Vertex {
-    float x;
-    float y;
-    float u;
-    float v;
-};
-
 template <typename T>
 struct Vertices {
-    using vertex_type = T;
     std::vector<T> buffer;
     D3D12_VERTEX_BUFFER_VIEW view = {};
     Microsoft::WRL::ComPtr<ID3D12Resource> resource;
+
+    void reset() {
+        view = {};
+        resource = nullptr;
+    }
+
+    uint32_t view_size() const {
+        if (view.SizeInBytes == 0) {
+            return 0;
+        }
+
+        return view.SizeInBytes / view.StrideInBytes;
+    }
+
+    uint32_t buffer_size() const {
+        return static_cast<uint32_t>(buffer.size() * sizeof(T));
+    }
 };
 
 template <typename T, typename Vertex_State = std::conditional<std::same_as<T, std::monostate>, std::monostate, Vertices<T>>::type>
@@ -22,6 +31,11 @@ struct Pipeline {
     Microsoft::WRL::ComPtr<ID3D12PipelineState> state;
     Microsoft::WRL::ComPtr<ID3D12RootSignature> root_signature;
     Vertex_State vertices;
+
+    template <typename = std::enable_if_t<!std::same_as<T, std::monostate>>>
+    uint32_t vertex_size() const {
+        return sizeof(T);
+    }
 };
 
 using Compute_Pipeline = Pipeline<std::monostate>;
@@ -74,7 +88,7 @@ struct Renderer {
     std::vector<NV12_Render_State *> drawables; // Contrived example for now.
 
     void start(HWND window_handle, Window *window);
-    void draw_nv12(NV12_Render_State *render_state);
+    void draw_nv12(NV12_Render_State *state);
     [[nodiscard]] NV12_Render_State create_nv12_render_state(uint32_t width, uint32_t height);
     void render();
 private:

@@ -193,39 +193,6 @@ void Renderer::start(HWND window_handle, Window *window_) {
         pso_desc.CS = CD3DX12_SHADER_BYTECODE(cs.Get());
         w32::hresult(device->CreateComputePipelineState(&pso_desc, IID_PPV_ARGS(&nv12_pipeline.state)));
     }
-
-    // Upload vertices.
-
-    {
-        std::array<Vertex, 6> vertices = { {
-            { -1.0f, -1.0f, 0.0f, 1.0f },
-            { -1.0f, 1.0f, 0.0f, 0.0f },
-            { 1.0f, 1.0f, 1.0f, 0.0f },
-            { -1.0f, -1.0f, 0.0f, 1.0f },
-            { 1.0f, 1.0f, 1.0f, 0.0f },
-            { 1.0f, -1.0f, 1.0f, 1.0f },
-        } };
-
-        size_t buffer_size = sizeof(Vertex) * vertices.size();
-
-        {
-            D3D12_RESOURCE_DESC desc = CD3DX12_RESOURCE_DESC::Buffer(buffer_size);
-            D3D12_HEAP_PROPERTIES upload_heap = CD3DX12_HEAP_PROPERTIES(D3D12_HEAP_TYPE_UPLOAD);
-            w32::hresult(device->CreateCommittedResource(&upload_heap, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr, IID_PPV_ARGS(&texture_pipeline.vertices.resource)));
-        }
-
-        {
-            UINT8 *buffer = nullptr;
-            CD3DX12_RANGE read_range(0, 0);
-            w32::hresult(texture_pipeline.vertices.resource->Map(0, &read_range, reinterpret_cast<void **>(&buffer)));
-            memcpy(buffer, vertices.data(), buffer_size);
-            texture_pipeline.vertices.resource->Unmap(0, nullptr);
-        }
-
-        texture_pipeline.vertices.view.BufferLocation = texture_pipeline.vertices.resource->GetGPUVirtualAddress();
-        texture_pipeline.vertices.view.StrideInBytes = sizeof(Vertex);
-        texture_pipeline.vertices.view.SizeInBytes = (uint32_t)buffer_size;
-    }
 }
 
 static size_t get_nv12_texture_size(uint32_t width, uint32_t height) {
@@ -237,8 +204,9 @@ static size_t get_nv12_texture_size(uint32_t width, uint32_t height) {
     return after_division;
 }
 
-void Renderer::draw_nv12(NV12_Render_State *render_state) {
-    drawables.push_back(render_state);
+void Renderer::draw_nv12(NV12_Render_State *state) {
+    texture_pipeline.vertices.buffer.append_range(state->vertices);
+    drawables.push_back(state);
 }
 
 [[nodiscard]] NV12_Render_State Renderer::create_nv12_render_state(uint32_t texture_width, uint32_t texture_height) {
@@ -344,6 +312,7 @@ void Renderer::render() {
     frame_index = swap_chain->GetCurrentBackBufferIndex();
 
     drawables.clear();
+    texture_pipeline.vertices.buffer.clear();
 }
 
 void Renderer::wait_for_previous_frame() {
@@ -358,23 +327,49 @@ void Renderer::wait_for_previous_frame() {
 }
 
 void Renderer::update() {
-    std::scoped_lock lock(window->dimensions_mutex);
-    bool dimensions_changed = (window->width != width) || (window->height != height);
-    bool dimensions_valid = (window->width > 0) && (window->height > 0);
-    if (dimensions_changed && dimensions_valid) {
-        width = window->width;
-        height = window->height;
-        viewport = CD3DX12_VIEWPORT(0.0f, 0.0f, (float)width, (float)height);
-        scissor = { 0, 0, (long)width, (long)height };
+    {
+        std::scoped_lock lock(window->dimensions_mutex);
+        bool dimensions_changed = (window->width != width) || (window->height != height);
+        bool dimensions_valid = (window->width > 0) && (window->height > 0);
+        if (dimensions_changed && dimensions_valid) {
+            width = window->width;
+            height = window->height;
+            viewport = CD3DX12_VIEWPORT(0.0f, 0.0f, (float)width, (float)height);
+            scissor = { 0, 0, (long)width, (long)height };
 
-        for (auto &backbuffer : backbuffers) {
-            backbuffer = nullptr;
+            for (auto &backbuffer : backbuffers) {
+                backbuffer = nullptr;
+            }
+
+            w32::hresult(swap_chain->ResizeBuffers(FRAME_COUNT, width, height, SWAP_CHAIN_FORMAT, DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING));
+            create_backbuffers();
+
+            frame_index = swap_chain->GetCurrentBackBufferIndex();
+        }
+    }
+
+    if (texture_pipeline.vertices.buffer.size() > 0) {
+        UINT8 *buffer = nullptr;
+
+        if (texture_pipeline.vertices.buffer.size() > texture_pipeline.vertices.view_size()) {
+            if (texture_pipeline.vertices.resource) {
+                texture_pipeline.vertices.resource = nullptr;
+            }
+
+            D3D12_RESOURCE_DESC desc = CD3DX12_RESOURCE_DESC::Buffer(texture_pipeline.vertices.buffer_size());
+            w32::hresult(device->CreateCommittedResource(&UPLOAD_HEAP_PROPERTIES, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr, IID_PPV_ARGS(&texture_pipeline.vertices.resource)));
+
+            texture_pipeline.vertices.view.BufferLocation = texture_pipeline.vertices.resource->GetGPUVirtualAddress();
+            texture_pipeline.vertices.view.StrideInBytes = texture_pipeline.vertex_size();
+            texture_pipeline.vertices.view.SizeInBytes = texture_pipeline.vertices.buffer_size();
         }
 
-        w32::hresult(swap_chain->ResizeBuffers(FRAME_COUNT, width, height, SWAP_CHAIN_FORMAT, DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING));
-        create_backbuffers();
-
-        frame_index = swap_chain->GetCurrentBackBufferIndex();
+        CD3DX12_RANGE read_range(0, 0);
+        w32::hresult(texture_pipeline.vertices.resource->Map(0, &read_range, reinterpret_cast<void **>(&buffer)));
+        std::memcpy(buffer, texture_pipeline.vertices.buffer.data(), texture_pipeline.vertices.buffer_size());
+        texture_pipeline.vertices.resource->Unmap(0, nullptr);
+    } else {
+        texture_pipeline.vertices.reset();
     }
 }
 
