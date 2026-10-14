@@ -760,7 +760,27 @@ bool Font::parse_glyf(Reader &reader) {
     return true;
 }
 
-Font::Font(std::vector<char> &&buffer) : buffer(std::move(buffer)) {}
+void Font::parse(Reader &reader) {
+    if (!parse_table_directory(reader)) throw std::runtime_error("Failed to parse table directory");
+    if (!parse_cmap(reader)) throw std::runtime_error("Failed to parse cmap");
+    if (!parse_head(reader)) throw std::runtime_error("Failed to parse head");
+    if (!parse_hhea(reader)) throw std::runtime_error("Failed to parse hhea");
+    if (!parse_maxp(reader)) throw std::runtime_error("Failed to parse maxp");
+    if (!parse_hmtx(reader)) throw std::runtime_error("Failed to parse hmtx");
+    if (!parse_os_2(reader)) throw std::runtime_error("Failed to parse OS/2");
+    if (!parse_name(reader)) throw std::runtime_error("Failed to parse name");
+    if (!parse_loca(reader)) throw std::runtime_error("Failed to parse loca");
+    if (!parse_glyf(reader)) throw std::runtime_error("Failed to parse glyf");
+}
+
+Font::Font(Reader &reader) {
+    parse(reader);
+}
+
+Font::Font(std::vector<char> &&buffer_) : buffer(std::move(buffer_)) {
+    Reader reader{ *buffer };
+    parse(reader);
+}
 
 uint32_t Font::get_glyph_index(uint32_t code_point) const {
     using enum Cmap::Format;
@@ -796,37 +816,6 @@ uint32_t Font::get_glyph_index(uint32_t code_point) const {
     }
 
     throw std::runtime_error("Code point not supported or other format not checked"); // TODO.
-}
-
-Font parse_font(std::vector<char> &&buffer) {
-    Font font{ std::move(buffer) };
-    Reader reader{ *font.buffer };
-    if (!font.parse_table_directory(reader)) throw std::runtime_error("Failed to parse table directory");
-    if (!font.parse_cmap(reader)) throw std::runtime_error("Failed to parse cmap");
-    if (!font.parse_head(reader)) throw std::runtime_error("Failed to parse head");
-    if (!font.parse_hhea(reader)) throw std::runtime_error("Failed to parse hhea");
-    if (!font.parse_maxp(reader)) throw std::runtime_error("Failed to parse maxp");
-    if (!font.parse_hmtx(reader)) throw std::runtime_error("Failed to parse hmtx");
-    if (!font.parse_os_2(reader)) throw std::runtime_error("Failed to parse OS/2");
-    if (!font.parse_name(reader)) throw std::runtime_error("Failed to parse name");
-    if (!font.parse_loca(reader)) throw std::runtime_error("Failed to parse loca");
-    if (!font.parse_glyf(reader)) throw std::runtime_error("Failed to parse glyf");
-    return font;
-}
-
-Font parse_font(Reader &reader) {
-    Font font;
-    if (!font.parse_table_directory(reader)) throw std::runtime_error("Failed to parse table directory");
-    if (!font.parse_cmap(reader)) throw std::runtime_error("Failed to parse cmap");
-    if (!font.parse_head(reader)) throw std::runtime_error("Failed to parse head");
-    if (!font.parse_hhea(reader)) throw std::runtime_error("Failed to parse hhea");
-    if (!font.parse_maxp(reader)) throw std::runtime_error("Failed to parse maxp");
-    if (!font.parse_hmtx(reader)) throw std::runtime_error("Failed to parse hmtx");
-    if (!font.parse_os_2(reader)) throw std::runtime_error("Failed to parse OS/2");
-    if (!font.parse_name(reader)) throw std::runtime_error("Failed to parse name");
-    if (!font.parse_loca(reader)) throw std::runtime_error("Failed to parse loca");
-    if (!font.parse_glyf(reader)) throw std::runtime_error("Failed to parse glyf");
-    return font;
 }
 
 bool is_font_collection(Reader &reader) {
@@ -880,7 +869,7 @@ Collection parse_font_collection(std::vector<char> &&buffer) {
     for (uint32_t i = 0; i < numFonts; i++) {
         uint32_t table_directory_offset = tableDirectoryOffsets[i];
         reader.set_offset(table_directory_offset);
-        Font font = parse_font(reader);
+        Font font{ reader };
         collection.fonts.push_back(std::move(font));
     }
 
@@ -901,7 +890,7 @@ std::variant<Collection, Font> parse(std::vector<char> &&buffer) {
     if (is_font_collection(reader)) {
         return parse_font_collection(std::move(buffer));
     } else {
-        return parse_font(std::move(buffer));
+        return Font{ std::move(buffer) };
     }
 }
 
@@ -914,7 +903,7 @@ std::variant<Collection, Font> parse(std::vector<char> &&buffer) {
         Collection collection = parse_font_collection(std::move(font_data));
         return collection;
     } else {
-        Font font = parse_font(std::move(font_data));
+        Font font{ std::move(font_data) };
         return font;
     }
 }

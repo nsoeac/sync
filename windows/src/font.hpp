@@ -532,7 +532,8 @@ struct Font {
     bool parse_name(Reader &reader);
     bool parse_loca(Reader &reader);
     bool parse_glyf(Reader &reader);
-    Font() = default;
+    void parse(Reader &reader);
+    Font(Reader &reader);
     Font(std::vector<char> &&buffer);
 };
 
@@ -621,6 +622,8 @@ struct Point_Descriptor {
 struct Format {
     uint32_t point_size;
     uint32_t dpi;
+
+    Format(uint32_t point_size, uint32_t dpi) : point_size(point_size), dpi(dpi) {}
 
     Resources &get_resources(uint32_t dpi);
     void rasterise_glyphs(const std::vector<uint32_t> &glyph_indices, Resources &resources) const;
