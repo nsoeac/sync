@@ -876,11 +876,15 @@ Collection parse_font_collection(std::vector<char> &&buffer) {
     return collection;
 }
 
-Vector_2D<int16_t> Font::Font::Glyf::get_point(uint16_t point_index) const {
-    Vector_2D<int16_t> point = {};
-    point.x = xCoordinates[point_index];
-    point.y = yCoordinates[point_index];
-    return point;
+Vector_2D<int16_t> Font::Font::Glyf::get_point_position(uint16_t point_index) const {
+    if (point_index >= xCoordinates.size()) {
+        throw std::runtime_error("Invalid point index");
+    }
+
+    Vector_2D<int16_t> position;
+    position.x = xCoordinates[point_index];
+    position.y = yCoordinates[point_index];
+    return position;
 }
 
 Collection::Collection(std::vector<char> &&buffer) : buffer(std::move(buffer)) {}

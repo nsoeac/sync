@@ -18,44 +18,57 @@ static uint16_t get_contour_point_index(uint16_t base, int16_t offset, uint16_t 
 
 namespace otf {
 
-Fixed_Point Resources::scale_value(int16_t value) const {
-    Fixed_Point result = Fixed_Point{ value } * scale_factor;
-    return result;
+namespace {
+
+Vector_2D<Fixed_Point> scale_point(int16_t x, int16_t y, Fixed_Point scale_factor) {
+    Vector_2D<Fixed_Point> point;
+    point.x = scale_factor * x;
+    point.y = scale_factor * y;
+    return point;
 }
 
-Vector_2D<Fixed_Point> Resources::scale_point(int16_t x, int16_t y) const {
-    Vector_2D<Fixed_Point> result = { scale_value(x), scale_value(y) };
-    return result;
+Glyph_Rasterisation_State create_rasterisation_state(const Font &font, const Format &format, uint32_t glyph_index) {
+    const Font::Glyf &glyph = font.glyf[glyph_index];
+    Vector_2D<Fixed_Point> scaled_min = scale_point(glyph.xMin, glyph.yMin, format.scale_factor);
+    Vector_2D<Fixed_Point> scaled_max = scale_point(glyph.xMax, glyph.yMax, format.scale_factor);
+    Vector_2D<Fixed_Point> min = { fp::truncate_down(scaled_min.x), fp::truncate_down(scaled_min.y) };
+    Vector_2D<Fixed_Point> max = { fp::truncate_up(scaled_max.x), fp::truncate_up(scaled_max.y) };
+    uint32_t rows = static_cast<uint32_t>(fp::truncate(max.y) - fp::truncate(min.y));
+    uint32_t columns = static_cast<uint32_t>(fp::truncate(max.x) - fp::truncate(min.x));
+    return Glyph_Rasterisation_State{ glyph, format, min, max, rows, columns };
 }
 
-Vector_2D<Fixed_Point> Resources::scale_point(const Vector_2D<int16_t> &point) const {
-    Vector_2D<Fixed_Point> result = scale_point(point.x, point.y);
-    return result;
-}
-
-void Rasterisation::add_cell(uint32_t row, uint32_t column, int32_t fill, int32_t coverage) {
-    if ((coverage < -64) || (coverage > 64)) {
-        throw std::runtime_error("Coverage outside valid range");
+uint8_t get_shade_value(int32_t fill, int32_t coverage) {
+    // The coverage goes up to 64 and the fill goes up to 4096. 4096 means full shading.
+    int32_t provisional_shade_value = fill + coverage * 64;
+    int32_t scaled_shade_value = (provisional_shade_value * 255 + 2048) / 4096;
+    if (scaled_shade_value > UINT8_MAX) {
+        scaled_shade_value = UINT8_MAX;
+    } else if (scaled_shade_value < 0) {
+        scaled_shade_value = 0;
     }
-    if ((fill < -4096) || (fill > 4096)) {
-        throw std::runtime_error("Fill outside valid range");
-    }
-
-    if (coverage == 0) {
-        return;
-    }
-
-    Cell cell = {
-        .row = row,
-        .column = column,
-        .fill = fill,
-        .coverage = coverage,
-    };
-
-    cells[row].push_back(cell);
+    uint8_t cell_shade_value = (uint8_t)scaled_shade_value;
+    return cell_shade_value;
 }
 
-uint32_t Rasterisation::get_row_of_end_point(const Vector_2D<Fixed_Point> &point, bool dy_is_positive) const {
+Fixed_Point bezier_length(Vector_2D<Fixed_Point> start, Vector_2D<Fixed_Point> control, Vector_2D<Fixed_Point> end) {
+    Vector_2D<Fixed_Point> a = start - control;
+    Vector_2D<Fixed_Point> b = control - end;
+    Fixed_Point length = fp::absolute(a.x) + fp::absolute(a.y) + fp::absolute(b.x) + fp::absolute(b.y);
+    return length;
+}
+
+Vector_2D<Fixed_Point> get_scaled_position(const Font::Glyf &glyph, uint16_t point_index, Fixed_Point scale_factor) {
+    Vector_2D<Fixed_Point> point;
+    Vector_2D<int16_t> unscaled = glyph.get_point_position(point_index);
+    point.x = scale_factor * unscaled.x;
+    point.y = scale_factor * unscaled.y;
+    return point;
+}
+
+}
+
+uint32_t Glyph_Rasterisation_State::get_row_of_end_point(const Vector_2D<Fixed_Point> &point, bool dy_is_positive) const {
     if (point != truncate(point)) {
         throw std::runtime_error("Unexpected unrounded point");
     }
@@ -75,7 +88,7 @@ uint32_t Rasterisation::get_row_of_end_point(const Vector_2D<Fixed_Point> &point
     return row;
 }
 
-uint32_t Rasterisation::get_row_of_current_point(const Vector_2D<Fixed_Point> &point, const Vector_2D<Fixed_Point> &end_point, bool dy_is_positive) const {
+uint32_t Glyph_Rasterisation_State::get_row_of_current_point(const Vector_2D<Fixed_Point> &point, const Vector_2D<Fixed_Point> &end_point, bool dy_is_positive) const {
     if (point != truncate(point)) {
         throw std::runtime_error("Unexpected unrounded point");
     }
@@ -102,7 +115,7 @@ uint32_t Rasterisation::get_row_of_current_point(const Vector_2D<Fixed_Point> &p
     return row;
 }
 
-uint32_t Rasterisation::get_column_of_end_point(const Vector_2D<Fixed_Point> &point, bool dx_is_positive) const {
+uint32_t Glyph_Rasterisation_State::get_column_of_end_point(const Vector_2D<Fixed_Point> &point, bool dx_is_positive) const {
     if (point != truncate(point)) {
         throw std::runtime_error("Unexpected unrounded point");
     }
@@ -122,7 +135,7 @@ uint32_t Rasterisation::get_column_of_end_point(const Vector_2D<Fixed_Point> &po
     return column;
 }
 
-uint32_t Rasterisation::get_column_of_current_point(const Vector_2D<Fixed_Point> &point, const Vector_2D<Fixed_Point> &end_point, bool dx_is_positive) const {
+uint32_t Glyph_Rasterisation_State::get_column_of_current_point(const Vector_2D<Fixed_Point> &point, const Vector_2D<Fixed_Point> &end_point, bool dx_is_positive) const {
     if (point != truncate(point)) {
         throw std::runtime_error("Unexpected unrounded point");
     }
@@ -149,7 +162,7 @@ uint32_t Rasterisation::get_column_of_current_point(const Vector_2D<Fixed_Point>
     return column;
 }
 
-Fixed_Point Rasterisation::get_next_x(const Vector_2D<Fixed_Point> &point, const Vector_2D<Fixed_Point> &end_point, uint32_t current_column, uint32_t end_column, bool dx_is_positive) const {
+Fixed_Point Glyph_Rasterisation_State::get_next_x(const Vector_2D<Fixed_Point> &point, const Vector_2D<Fixed_Point> &end_point, uint32_t current_column, uint32_t end_column, bool dx_is_positive) const {
     if (point != truncate(point)) {
         throw std::runtime_error("Unexpected unrounded point");
     }
@@ -172,7 +185,7 @@ Fixed_Point Rasterisation::get_next_x(const Vector_2D<Fixed_Point> &point, const
     return result;
 }
 
-Fixed_Point Rasterisation::get_next_y(const Vector_2D<Fixed_Point> &point, const Vector_2D<Fixed_Point> &end_point, uint32_t current_row, uint32_t end_row, bool dy_is_positive) const {
+Fixed_Point Glyph_Rasterisation_State::get_next_y(const Vector_2D<Fixed_Point> &point, const Vector_2D<Fixed_Point> &end_point, uint32_t current_row, uint32_t end_row, bool dy_is_positive) const {
     if (point != truncate(point)) {
         throw std::runtime_error("Unexpected unrounded point");
     }
@@ -195,35 +208,173 @@ Fixed_Point Rasterisation::get_next_y(const Vector_2D<Fixed_Point> &point, const
     return result;
 }
 
-uint8_t Rasterisation::get_shade_value(int32_t fill, int32_t coverage) {
-    // The coverage goes up to 64 and the fill goes up to 4096. 4096 means full shading.
-    int32_t provisional_shade_value = fill + coverage * 64;
-    int32_t scaled_shade_value = (provisional_shade_value * 255 + 2048) / 4096;
-    if (scaled_shade_value > UINT8_MAX) {
-        scaled_shade_value = UINT8_MAX;
-    } else if (scaled_shade_value < 0) {
-        scaled_shade_value = 0;
+void Glyph_Rasterisation_State::add_line(const Vector_2D<Fixed_Point> &start, const Vector_2D<Fixed_Point> &end) {
+    Vector_2D<Fixed_Point> start_point = truncate(start);
+    Vector_2D<Fixed_Point> end_point = truncate(end);
+    int32_t expected_coverage = static_cast<int32_t>(fp::truncate((end_point - start_point).y * 64));
+    int32_t actual_coverage = 0;
+    Vector_2D<Fixed_Point> delta = end_point - start_point;
+
+    if (delta.y.value == 0) {
+        return;
     }
-    uint8_t cell_shade_value = (uint8_t)scaled_shade_value;
-    return cell_shade_value;
+
+    bool dx_is_positive = delta.x.value > 0;
+    bool dy_is_positive = delta.y.value >= 0;
+
+    Vector_2D<Fixed_Point> current_point = start_point;
+    uint32_t end_column = get_column_of_end_point(end_point, dx_is_positive);
+    uint32_t end_row = get_row_of_end_point(end_point, dy_is_positive);
+
+    int iteration_count = 0;
+    do {
+        iteration_count++;
+        assert(current_point == truncate(current_point));
+
+        uint32_t current_column = get_column_of_current_point(current_point, end_point, dx_is_positive);
+        uint32_t current_row = get_row_of_current_point(current_point, end_point, dy_is_positive);
+        Vector_2D<Fixed_Point> next_limits = Vector_2D<Fixed_Point>(get_next_x(current_point, end_point, current_column, end_column, dx_is_positive), get_next_y(current_point, end_point, current_row, end_row, dy_is_positive));
+        assert(next_limits == truncate(next_limits));
+
+        assert(between(current_point, start_point, end_point));
+        if (!between(next_limits, start_point, end_point)) {
+            assert(between(next_limits, start_point, end_point));
+        }
+
+        Vector_2D<Fixed_Point> current_delta = next_limits - start_point;
+        assert(current_delta == truncate(current_delta));
+        Fixed_Point distance_to_next_vertical_line = fp::absolute(current_delta.x * delta.y);
+        Fixed_Point distance_to_next_horizontal_line = fp::absolute(delta.x * current_delta.y);
+        bool intersects_horizontal_line = (distance_to_next_vertical_line >= distance_to_next_horizontal_line);
+        bool intersects_vertical_line = current_delta.x != 0;
+        Fixed_Point column_right = Fixed_Point(fp::truncate(min.x) + current_column + 1);
+        Vector_2D<Fixed_Point> next_point;
+        if (intersects_horizontal_line) {
+            next_point = Vector_2D<Fixed_Point>(((delta.x * (next_limits.y - end_point.y)) + (end_point.x * delta.y)) / delta.y, next_limits.y);
+        } else if (intersects_vertical_line) {
+            next_point = Vector_2D<Fixed_Point>(next_limits.x, ((delta.y * (next_limits.x - end_point.x)) + (delta.x * end_point.y)) / delta.x);
+        } else {
+            next_point = Vector_2D<Fixed_Point>(current_point.x, next_limits.y);
+        }
+
+        next_point = truncate(next_point);
+        assert((next_point.x - current_point.x) <= 1);
+        assert((next_point.y - current_point.y) <= 1);
+        assert((next_point.x - current_point.x) >= -1);
+        assert((next_point.y - current_point.y) >= -1);
+        Fixed_Point average_x = (current_point.x + next_point.x) / 2;
+        Fixed_Point width = column_right - average_x;
+        if (width < 0) {
+            throw std::runtime_error("Unexpected negative width");
+        }
+        Fixed_Point coverage = next_point.y - current_point.y; // Anti-clockwise winding order.
+        Fixed_Point fill = width * coverage;
+        assert((fill == 0) || ((fill >= 0) == (coverage >= 0)));
+        int32_t fill_integer = static_cast<int32_t>(fp::truncate(fill * (64 * 64)));
+        int32_t coverage_integer = static_cast<int32_t>(fp::truncate(coverage * 64));
+        if (current_column >= columns) {
+            throw std::runtime_error("Column out of range");
+        }
+        if (current_row >= rows) {
+            throw std::runtime_error("Row out of range");
+        }
+
+        if (coverage_integer != 0) {
+            cells.emplace_back(current_row, current_column, fill_integer, coverage_integer);
+        }
+        actual_coverage += coverage_integer;
+        current_point = next_point;
+    } while (current_point != end_point);
+
+    if (expected_coverage != actual_coverage) {
+        throw std::runtime_error("Unexpected coverage");
+    }
 }
 
-std::vector<char> Rasterisation::rasterise() {
-    std::vector<char> bitmap(rows * columns);
+void Glyph_Rasterisation_State::add_bezier(const Vector_2D<Fixed_Point> &start, const Vector_2D<Fixed_Point> &control, const Vector_2D<Fixed_Point> &end) {
+    Vector_2D<Fixed_Point> start_point = truncate(start);
+    Vector_2D<Fixed_Point> control_point = truncate(control);
+    Vector_2D<Fixed_Point> end_point = truncate(end);
+    unsigned n = 1;
+    Fixed_Point length = bezier_length(start_point, control_point, end_point);
+    Fixed_Point limit = Fixed_Point{ 1 } / 4;
+    while (length > limit) {
+        n += 1;
+        length = length / 2;
+    }
+    Fixed_Point h = Fixed_Point{ 1 } / n;
+    Fixed_Point h_2 = h * h;
+    Vector_2D<Fixed_Point> a = start_point - control_point * 2 + end_point;
+    Vector_2D<Fixed_Point> b = control_point - start_point;
+    Vector_2D<Fixed_Point> q = (b * h * 2) + (a * h_2);
+    Vector_2D<Fixed_Point> r_ = a * h_2 * 2;
+    Vector_2D<Fixed_Point> current_point = start_point;
+    for (unsigned i = 0; i < (n - 1); i++) {
+        Vector_2D<Fixed_Point> next_point = current_point + q;
+        q = q + r_;
+        add_line(current_point, next_point);
+        current_point = next_point;
+    }
+    add_line(current_point, end_point);
+};
+
+std::vector<std::byte> Glyph_Rasterisation_State::rasterise() {
+    for (uint16_t i = 0; i < glyph.endPtsOfContours.size(); i++) {
+        uint16_t contour_start_index = (i == 0) ? 0 : (glyph.endPtsOfContours[i - 1] + 1);
+        uint16_t contour_end_index = glyph.endPtsOfContours[i];
+        uint16_t current_point_index = contour_start_index;
+        Vector_2D<Fixed_Point> position;
+        if (!glyph.on_curve(current_point_index)) {
+            uint16_t next_index = get_contour_point_index(current_point_index, 1, contour_start_index, contour_end_index);
+            if (glyph.on_curve(next_index)) {
+                // OFF-ON. Start on the ON point.
+                current_point_index++;
+                position = get_scaled_position(glyph, current_point_index, scale_factor);
+            } else {
+                // OFF-OFF-?. Start between the offs.
+                Vector_2D<Fixed_Point> next_point = get_scaled_position(glyph, next_index, scale_factor);
+                position = point_between(position, next_point);
+            }
+        } else {
+            position = get_scaled_position(glyph, current_point_index, scale_factor);
+        }
+
+        for (; current_point_index <= contour_end_index; current_point_index++) {
+            uint16_t next_index = get_contour_point_index(current_point_index, 1, contour_start_index, contour_end_index);
+            Vector_2D<Fixed_Point> next_point = get_scaled_position(glyph, next_index, scale_factor);
+            if (glyph.on_curve(next_index)) {
+                add_line(position, next_point);
+                position = next_point;
+            } else {
+                uint16_t after_index = get_contour_point_index(current_point_index, 2, contour_start_index, contour_end_index);
+                Vector_2D<Fixed_Point> after_point = get_scaled_position(glyph, after_index, scale_factor);
+                if (glyph.on_curve(after_index)) {
+                    add_bezier(position, next_point, after_point);
+                    position = after_point;
+                    current_point_index += 1;
+                } else {
+                    Vector_2D<Fixed_Point> end_point = point_between(next_point, after_point);
+                    add_bezier(position, next_point, end_point);
+                    position = end_point;
+                }
+            }
+        }
+    }
+
+    std::ranges::sort(cells, std::less<>());
+
+    std::vector<std::byte> bitmap(rows * columns);
     for (uint32_t i = 0; i < rows; i++) {
-        size_t inverted_row_index = rows - i - 1;
-        std::span<char> bitmap_row = { bitmap.begin() + inverted_row_index * columns, bitmap.begin() + (inverted_row_index + 1) * columns };
-        const std::span<Cell> &cell_row = cells[i];
-        std::ranges::sort(cell_row, [](Cell &left, Cell &right) { return left.coverage > right.coverage; });
-        std::ranges::sort(cell_row, [](Cell &left, Cell &right) { return left.column < right.column; });
+        std::span<std::byte> bitmap_row = { bitmap.begin() + (i * columns), bitmap.begin() + ((i + 1) * columns) };
+        std::span<const Cell> cell_row = std::ranges::equal_range(cells, i, std::ranges::less(), &Cell::row);
 
         auto fill_range = [&](size_t range_start_column, size_t range_end_column, uint8_t value) {
-            std::span<char> range(bitmap_row.begin() + range_start_column, bitmap_row.begin() + range_end_column);
-            std::ranges::fill(range, value);
+            std::span<std::byte> range(bitmap_row.begin() + range_start_column, bitmap_row.begin() + range_end_column);
+            std::ranges::fill(range, std::byte(value));
         };
 
         auto fill_cell = [&](size_t column, uint8_t value) {
-            bitmap_row[column] = value;
+            bitmap_row[column] = std::byte(value);
         };
 
         int32_t cumulative_coverage = 0;
@@ -279,228 +430,14 @@ std::vector<char> Rasterisation::rasterise() {
     return bitmap;
 }
 
-Resources &Format::get_resources(uint32_t dpi) {
-    if (dpi_to_resources_map.contains(dpi)) {
-        return dpi_to_resources_map[dpi];
-    } else {
-        dpi_to_resources_map[dpi] = {};
-        Resources &result = dpi_to_resources_map[dpi];
-
-        uint32_t ppem = static_cast<uint32_t>(fp::truncate((Fixed_Point{ point_size } * Fixed_Point(dpi)) / 72));
-        result.scale_factor = Fixed_Point(ppem) / Fixed_Point(font->head.unitsPerEm);
-
-        result.line_height = static_cast<uint32_t>(fp::truncate_up(Fixed_Point((font->os_2.sTypoAscender - font->os_2.sTypoDescender) + font->os_2.sTypoLineGap) * result.scale_factor));
-
-        Fixed_Point ascender_untruncated = Fixed_Point(font->os_2.sTypoAscender) * result.scale_factor;
-        result.ascender = static_cast<int32_t>(fp::truncate_up(ascender_untruncated));
-
-        Fixed_Point descender_untruncated = Fixed_Point(font->os_2.sTypoDescender) * result.scale_factor;
-        result.descender = static_cast<int32_t>(fp::truncate_up(descender_untruncated));
-
-        return result;
-    }
-}
-
-void Format::add_line(Rasterisation &r, const Vector_2D<Fixed_Point> &start, const Vector_2D<Fixed_Point> &end) const {
-    Vector_2D<Fixed_Point> start_point = truncate(start);
-    Vector_2D<Fixed_Point> end_point = truncate(end);
-    int32_t expected_coverage = static_cast<int32_t>(fp::truncate((end_point - start_point).y * 64));
-    int32_t actual_coverage = 0;
-    Vector_2D<Fixed_Point> delta = end_point - start_point;
-
-    if (delta.y.value == 0) {
-        return;
-    }
-
-    bool dx_is_positive = delta.x.value > 0;
-    bool dy_is_positive = delta.y.value >= 0;
-
-    Vector_2D<Fixed_Point> current_point = start_point;
-    uint32_t end_column = r.get_column_of_end_point(end_point, dx_is_positive);
-    uint32_t end_row = r.get_row_of_end_point(end_point, dy_is_positive);
-
-    int iteration_count = 0;
-    do {
-        iteration_count++;
-        assert(current_point == truncate(current_point));
-
-        uint32_t current_column = r.get_column_of_current_point(current_point, end_point, dx_is_positive);
-        uint32_t current_row = r.get_row_of_current_point(current_point, end_point, dy_is_positive);
-        Vector_2D<Fixed_Point> next_limits = Vector_2D<Fixed_Point>(r.get_next_x(current_point, end_point, current_column, end_column, dx_is_positive), r.get_next_y(current_point, end_point, current_row, end_row, dy_is_positive));
-        assert(next_limits == truncate(next_limits));
-
-        assert(between(current_point, start_point, end_point));
-        if (!between(next_limits, start_point, end_point)) {
-            assert(between(next_limits, start_point, end_point));
-        }
-
-        Vector_2D<Fixed_Point> current_delta = next_limits - start_point;
-        assert(current_delta == truncate(current_delta));
-        Fixed_Point distance_to_next_vertical_line = fp::absolute(current_delta.x * delta.y);
-        Fixed_Point distance_to_next_horizontal_line = fp::absolute(delta.x * current_delta.y);
-        bool intersects_horizontal_line = (distance_to_next_vertical_line >= distance_to_next_horizontal_line);
-        bool intersects_vertical_line = current_delta.x != 0;
-        Fixed_Point column_right = Fixed_Point(fp::truncate(r.min.x) + current_column + 1);
-        Vector_2D<Fixed_Point> next_point;
-        if (intersects_horizontal_line) {
-            next_point = Vector_2D<Fixed_Point>(((delta.x * (next_limits.y - end_point.y)) + (end_point.x * delta.y)) / delta.y, next_limits.y);
-        } else if (intersects_vertical_line) {
-            next_point = Vector_2D<Fixed_Point>(next_limits.x, ((delta.y * (next_limits.x - end_point.x)) + (delta.x * end_point.y)) / delta.x);
-        } else {
-            next_point = Vector_2D<Fixed_Point>(current_point.x, next_limits.y);
-        }
-
-        next_point = truncate(next_point);
-        assert((next_point.x - current_point.x) <= 1);
-        assert((next_point.y - current_point.y) <= 1);
-        assert((next_point.x - current_point.x) >= -1);
-        assert((next_point.y - current_point.y) >= -1);
-        Fixed_Point average_x = (current_point.x + next_point.x) / 2;
-        Fixed_Point width = column_right - average_x;
-        if (width < 0) {
-            throw std::runtime_error("Unexpected negative width");
-        }
-        Fixed_Point coverage = next_point.y - current_point.y; // Anti-clockwise winding order.
-        Fixed_Point fill = width * coverage;
-        assert((fill == 0) || ((fill >= 0) == (coverage >= 0)));
-        int32_t fill_integer = static_cast<int32_t>(fp::truncate(fill * (64 * 64)));
-        int32_t coverage_integer = static_cast<int32_t>(fp::truncate(coverage * 64));
-        if (current_column >= r.columns) {
-            throw std::runtime_error("Column out of range");
-        }
-        if (current_row >= r.rows) {
-            throw std::runtime_error("Row out of range");
-        }
-
-        r.add_cell(current_row, current_column, fill_integer, coverage_integer);
-        actual_coverage += coverage_integer;
-        current_point = next_point;
-    } while (current_point != end_point);
-
-    if (expected_coverage != actual_coverage) {
-        throw std::runtime_error("Unexpected coverage");
-    }
-}
-
-Fixed_Point Format::Get_Bezier_Length(Vector_2D<Fixed_Point> start, Vector_2D<Fixed_Point> control, Vector_2D<Fixed_Point> end) {
-    Vector_2D<Fixed_Point> a = start - control;
-    Vector_2D<Fixed_Point> b = control - end;
-    Fixed_Point length = fp::absolute(a.x) + fp::absolute(a.y) + fp::absolute(b.x) + fp::absolute(b.y);
-    return length;
-}
-
-void Format::add_bezier(Rasterisation &r, Vector_2D<Fixed_Point> start, Vector_2D<Fixed_Point> control, Vector_2D<Fixed_Point> end) const {
-    Vector_2D<Fixed_Point> start_point = truncate(start);
-    Vector_2D<Fixed_Point> control_point = truncate(control);
-    Vector_2D<Fixed_Point> end_point = truncate(end);
-    unsigned n = 1;
-    Fixed_Point length = Get_Bezier_Length(start_point, control_point, end_point);
-    Fixed_Point limit = Fixed_Point{ 1 } / 4;
-    while (length > limit) {
-        n += 1;
-        length = length / 2;
-    }
-    Fixed_Point h = Fixed_Point{ 1 } / n;
-    Fixed_Point h_2 = h * h;
-    Vector_2D<Fixed_Point> a = start_point - control_point * 2 + end_point;
-    Vector_2D<Fixed_Point> b = control_point - start_point;
-    Vector_2D<Fixed_Point> q = (b * h * 2) + (a * h_2);
-    Vector_2D<Fixed_Point> r_ = a * h_2 * 2;
-    Vector_2D<Fixed_Point> current_point = start_point;
-    for (unsigned i = 0; i < (n - 1); i++) {
-        Vector_2D<Fixed_Point> next_point = current_point + q;
-        q = q + r_;
-        add_line(r, current_point, next_point);
-        current_point = next_point;
-    }
-    add_line(r, current_point, end_point);
-};
-
-Rasterisation Format::get_rasterisation_state(const Resources &resources, const Font::Glyf &glyph) const {
-    Vector_2D<Fixed_Point> min = resources.scale_point(glyph.xMin, glyph.yMin);
-    Vector_2D<Fixed_Point> max = resources.scale_point(glyph.xMax, glyph.yMax);
-
-    Rasterisation r;
-    r.min = { Fixed_Point(fp::truncate_down(min.x)), Fixed_Point(fp::truncate_down(min.y)) };
-    r.max = { Fixed_Point(fp::truncate_up(max.x)), Fixed_Point(fp::truncate_up(max.y)) };
-    r.rows = (uint32_t)(fp::truncate(r.max.y) - fp::truncate(r.min.y));
-    r.columns = (uint32_t)(fp::truncate(r.max.x) - fp::truncate(r.min.x));
-    r.cells.resize(r.rows);
-    return r;
-}
-
-Vector_2D<Fixed_Point> Format::get_point_pos(const Resources &resources, const Font::Glyf &glyph, uint16_t point_index) const {
-    return Vector_2D<Fixed_Point>(resources.scale_value(glyph.xCoordinates[point_index]), resources.scale_value(glyph.yCoordinates[point_index]));
-}
-
-Point_Descriptor Format::get_point_desc(const Resources &resources, const Font::Glyf &glyph, uint16_t point_index) const {
-    Point_Descriptor descriptor;
-    descriptor.pos = get_point_pos(resources, glyph, point_index);
-    descriptor.on_curve = glyph.on_curve(point_index);
-    return descriptor;
-}
-
-void Format::rasterise(const Resources &resources, const Font::Glyf &glyph, Rasterisation &r) const {
-    for (uint16_t i = 0; i < glyph.endPtsOfContours.size(); i++) {
-        uint16_t contour_start_index = (i == 0) ? 0 : (glyph.endPtsOfContours[i - 1] + 1);
-        uint16_t contour_end_index = glyph.endPtsOfContours[i];
-        uint16_t current_point_index = contour_start_index;
-        Vector_2D<Fixed_Point> current_pos = get_point_pos(resources, glyph, current_point_index);
-        if (!glyph.on_curve(current_point_index)) {
-            Point_Descriptor next_point = get_point_desc(resources, glyph, get_contour_point_index(current_point_index, 1, contour_start_index, contour_end_index));
-            if (next_point.on_curve) {
-                // OFF-ON. Start on the ON point.
-                current_point_index++;
-                current_pos = get_point_pos(resources, glyph, current_point_index);
-            } else {
-                // OFF-OFF-?. Start between the offs.
-                current_pos = point_between(current_pos, next_point.pos);
-            }
-        } else {
-            current_pos = get_point_pos(resources, glyph, current_point_index);
-        }
-
-        for (; current_point_index <= contour_end_index; current_point_index++) {
-            Point_Descriptor next = get_point_desc(resources, glyph, get_contour_point_index(current_point_index, 1, contour_start_index, contour_end_index));
-            if (next.on_curve) {
-                add_line(r, current_pos, next.pos);
-                current_pos = next.pos;
-            } else {
-                Point_Descriptor after = get_point_desc(resources, glyph, get_contour_point_index(current_point_index, 2, contour_start_index, contour_end_index));
-                if (after.on_curve) {
-                    add_bezier(r, current_pos, next.pos, after.pos);
-                    current_pos = after.pos;
-                    current_point_index += 1;
-                } else {
-                    Vector_2D<Fixed_Point> end = point_between(next.pos, after.pos);
-                    add_bezier(r, current_pos, next.pos, end);
-                    current_pos = end;
-                }
-            }
-        }
-    }
-}
-
-void Format::rasterise_glyphs(const std::vector<uint32_t> &glyph_indices, Resources &resources) const {
-    for (uint32_t glyph_index : glyph_indices) {
-        const struct Font::Font::Glyf &glyph = font->glyf[glyph_index];
-
-        Rasterisation r = get_rasterisation_state(resources, glyph);
-        rasterise(resources, glyph, r);
-
-        Bitmap bitmap = {};
-        bitmap.advance = static_cast<uint32_t>(fp::truncate_up(resources.scale_value((int16_t)font->hmtx[glyph_index].advanceWidth)));
-        bitmap.width = r.columns;
-        bitmap.height = r.rows;
-        {
-            int32_t horizontal_offset = static_cast<int32_t>(fp::truncate_down(resources.scale_value(font->hmtx[glyph_index].lsb)));
-            int32_t vertical_offset = static_cast<int32_t>(fp::truncate_up(resources.ascender - fp::truncate_up(r.max.y)));
-            bitmap.top_left = { horizontal_offset, vertical_offset };
-        }
-        bitmap.data = r.rasterise();
-
-        resources.glyph_index_to_bitmap_map[glyph_index] = std::move(bitmap);
-    }
+Glyph rasterise_glyph(Font_Resource &resource, uint32_t point_size, uint32_t dpi, uint32_t glyph_index) {
+    Format format = resource.get_format(point_size, dpi);
+    Glyph_Rasterisation_State state = create_rasterisation_state(resource.font, format, glyph_index);
+    std::vector<std::byte> buffer = state.rasterise();
+    int32_t horizontal_offset = static_cast<int32_t>(fp::truncate_down(format.scale_factor * resource.font.hmtx[glyph_index].lsb));
+    int32_t vertical_offset = static_cast<int32_t>(format.ascender - fp::truncate_up(state.max.y));
+    Glyph glyph{ std::move(buffer), state.columns, state.rows, horizontal_offset, vertical_offset };
+    return glyph;
 }
 
 }
