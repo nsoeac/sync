@@ -430,7 +430,7 @@ std::vector<std::byte> Glyph_Rasterisation_State::rasterise() {
     return bitmap;
 }
 
-Glyph rasterise_glyph(Font_Resource &resource, uint32_t point_size, uint32_t dpi, uint32_t glyph_index) {
+[[nodiscard]] Glyph rasterise_glyph(Font_Resource &resource, uint32_t point_size, uint32_t dpi, uint32_t glyph_index) {
     Format format = resource.get_format(point_size, dpi);
     Glyph_Rasterisation_State state = create_rasterisation_state(resource.font, format, glyph_index);
     std::vector<std::byte> buffer = state.rasterise();

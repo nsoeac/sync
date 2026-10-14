@@ -94,7 +94,35 @@ public:
 };
 
 template <typename K, typename V>
+struct Map_Iterator {
+    using iterator_type = std::tuple<typename std::vector<K>::iterator, typename std::vector<V>::iterator>;
+    iterator_type its;
+
+    Map_Iterator(iterator_type its) : its(its) {}
+
+    Map_Iterator &operator++() {
+        ++std::get<0>(its);
+        ++std::get<1>(its);
+        return *this;
+    }
+
+    auto operator*() {
+        return std::tie(*std::get<0>(its), *std::get<1>(its));
+    }
+
+    bool operator==(const Map_Iterator &other) const {
+        return std::get<0>(its) == std::get<0>(other.its);
+    }
+
+    operator iterator_type() const {
+        return its;
+    }
+};
+
+template <typename K, typename V>
 struct Map {
+    using iterator_type = Map_Iterator<K, V>;
+
     constexpr Map() = default;
 
     constexpr Map(size_t count) {
@@ -133,6 +161,14 @@ struct Map {
         }
 
         throw std::runtime_error("Modifying Map objects is not possible in a const context");
+    }
+
+    constexpr iterator_type begin() {
+        return std::make_tuple(keys.begin(), values.begin());
+    }
+
+    constexpr iterator_type end() {
+        return std::make_tuple(keys.end(), values.end());
     }
 
     bool contains(const K &key) const {
@@ -686,6 +722,6 @@ struct Font_Resource {
     }
 };
 
-Glyph rasterise_glyph(Font_Resource &resource, uint32_t point_size, uint32_t dpi, uint32_t glyph_index);
+[[nodiscard]] Glyph rasterise_glyph(Font_Resource &resource, uint32_t point_size, uint32_t dpi, uint32_t glyph_index);
 
 }

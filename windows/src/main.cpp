@@ -35,6 +35,16 @@ int main(int argc, char *argv[]) {
     auto variant = otf::parse_system_font("segoeui.ttf");
     if (std::holds_alternative<otf::Font>(variant)) {
         otf::Font &segoe_ui = std::get<otf::Font>(variant);
+        otf::Font_Resource resource{ std::move(segoe_ui) };
+        std::vector<uint32_t> code_points = utf::code_points("Hello, World!"sv);
+        otf::Map<uint32_t, uint32_t> code_point_to_glyph_index;
+        for (uint32_t code_point : code_points) {
+            code_point_to_glyph_index[code_point] = resource.font.get_glyph_index(code_point);
+        }
+        for (auto [code_point, glyph_index] : code_point_to_glyph_index) {
+            std::println("Rasterising glyph index {} for code point {}", glyph_index, code_point);
+            std::ignore = otf::rasterise_glyph(resource, 10, 96, glyph_index);
+        }
     } else {
         throw std::runtime_error("Unexpected variant");
     }
