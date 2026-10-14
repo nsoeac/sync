@@ -544,6 +544,7 @@ struct Collection {
 };
 
 std::variant<Collection, Font> parse(std::vector<char> &&buffer);
+[[nodiscard]] std::variant<Collection, Font> parse_system_font(std::string_view name);
 void parse_system_fonts();
 
 struct Bitmap {
@@ -612,11 +613,14 @@ struct Rasterisation {
     std::vector<char> rasterise();
 };
 
+struct Point_Descriptor {
+    Vector_2D<Fixed_Point> pos;
+    bool on_curve;
+};
+
 struct Format {
-    struct Point_Descriptor {
-        Vector_2D<Fixed_Point> pos;
-        bool on_curve;
-    };
+    uint32_t point_size;
+    uint32_t dpi;
 
     Resources &get_resources(uint32_t dpi);
     void rasterise_glyphs(const std::vector<uint32_t> &glyph_indices, Resources &resources) const;
@@ -625,7 +629,6 @@ struct Format {
 
     Map<uint32_t, uint32_t> code_point_to_glyph_index_map;
     std::shared_ptr<Font> font;
-    int32_t point_size = 0;
 private:
     void add_line(Rasterisation &r, const Vector_2D<Fixed_Point> &start, const Vector_2D<Fixed_Point> &end) const;
     static Fixed_Point Get_Bezier_Length(Vector_2D<Fixed_Point> start, Vector_2D<Fixed_Point> control, Vector_2D<Fixed_Point> end);

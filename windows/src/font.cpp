@@ -905,6 +905,20 @@ std::variant<Collection, Font> parse(std::vector<char> &&buffer) {
     }
 }
 
+[[nodiscard]] std::variant<Collection, Font> parse_system_font(std::string_view name) {
+    std::println("Parsing system font: {}", name);
+    std::string path = std::format("C:\\WINDOWS\\FONTS\\{}", name);
+    std::vector<char> font_data = read_file(path);
+    Reader reader(font_data);
+    if (is_font_collection(reader)) {
+        Collection collection = parse_font_collection(std::move(font_data));
+        return collection;
+    } else {
+        Font font = parse_font(std::move(font_data));
+        return font;
+    }
+}
+
 void parse_system_fonts() {
     WIN32_FIND_DATAW find_data = {};
     HANDLE find_handle = FindFirstFileW(L"C:\\WINDOWS\\FONTS\\*", &find_data);
@@ -918,16 +932,7 @@ void parse_system_fonts() {
             std::string_view extension = get_extension(filename);
             bool is_opentype_file = (extension == "ttf") || (extension == "otc") || (extension == "otf") || (extension == "ttc");
             if (is_opentype_file) {
-                std::println("Parsing OpenType file: {}", filename);
-
-                std::string path = std::format("C:\\WINDOWS\\FONTS\\{}", filename);
-                std::vector<char> font_data = read_file(path);
-                Reader reader(font_data);
-                if (is_font_collection(reader)) {
-                    Collection collection = parse_font_collection(std::move(font_data));
-                } else {
-                    Font font = parse_font(std::move(font_data));
-                }
+                std::ignore = parse_system_font(filename);
             } else {
                 std::println("Not an OpenType file: {}", filename);
             }

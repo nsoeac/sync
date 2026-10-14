@@ -433,7 +433,7 @@ Vector_2D<Fixed_Point> Format::get_point_pos(const Resources &resources, const F
     return Vector_2D<Fixed_Point>(resources.scale_value(glyph.xCoordinates[point_index]), resources.scale_value(glyph.yCoordinates[point_index]));
 }
 
-Format::Point_Descriptor Format::get_point_desc(const Resources &resources, const Font::Glyf &glyph, uint16_t point_index) const {
+Point_Descriptor Format::get_point_desc(const Resources &resources, const Font::Glyf &glyph, uint16_t point_index) const {
     Point_Descriptor descriptor;
     descriptor.pos = get_point_pos(resources, glyph, point_index);
     descriptor.on_curve = glyph.on_curve(point_index);

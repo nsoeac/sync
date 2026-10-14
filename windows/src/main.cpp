@@ -4,13 +4,11 @@
 
 #include "lib/lib.hpp"
 
-constexpr bool print_debug_strings = false;
-
-int main(int argc, char *argv[]) {
-    assert(argc == 2);
+void init_libraries() {
+    constexpr bool PRINT_DEBUG_STRINGS = false;
 
     {
-        if (print_debug_strings) {
+        if (PRINT_DEBUG_STRINGS) {
             std::println("Initialising COM");
         }
 
@@ -18,7 +16,7 @@ int main(int argc, char *argv[]) {
     }
 
     {
-        if (print_debug_strings) {
+        if (PRINT_DEBUG_STRINGS) {
             std::println("Initialising WSA");
         }
 
@@ -26,6 +24,19 @@ int main(int argc, char *argv[]) {
         if (WSAStartup(MAKEWORD(2, 2), &wsa_data) != 0) {
             w32::error_wsa("WSAStartup");
         }
+    }
+}
+
+int main(int argc, char *argv[]) {
+    assert(argc == 2);
+
+    init_libraries();
+
+    auto variant = otf::parse_system_font("segoeui.ttf");
+    if (std::holds_alternative<otf::Font>(variant)) {
+        otf::Font &segoe_ui = std::get<otf::Font>(variant);
+    } else {
+        throw std::runtime_error("Unexpected variant");
     }
 
     Config config = read_config(argv[1]);

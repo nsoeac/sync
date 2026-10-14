@@ -3,10 +3,10 @@
 #include "lib/lib.hpp"
 
 static constexpr int expected_config_line_count = 2;
-constexpr bool print_debug_strings = false;
+constexpr bool PRINT_DEBUG_STRINGS = false;
 
 Config read_config(std::string_view config_path) {
-    if (print_debug_strings) {
+    if (PRINT_DEBUG_STRINGS) {
         std::println("Reading config");
     }
 
