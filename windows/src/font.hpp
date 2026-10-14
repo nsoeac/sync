@@ -146,11 +146,7 @@ struct Map {
             }
         }
 
-        assert(!contains(key));
-
-        keys.push_back(key);
-        values.push_back({});
-        return values.back();
+        throw std::runtime_error("Key could not be found");
     }
 
     constexpr const V &operator[](const K &key) const {
@@ -598,14 +594,6 @@ std::variant<Collection, Font> parse(std::vector<char> &&buffer);
 [[nodiscard]] std::variant<Collection, Font> parse_system_font(std::string_view name);
 void parse_system_fonts();
 
-struct Bitmap {
-    Vector_2D<int32_t> top_left;
-    uint32_t width;
-    uint32_t height;
-    uint32_t advance;
-    std::vector<char> data;
-};
-
 enum class Paragraph_Alignment {
     Top,
     Centre,
@@ -689,14 +677,17 @@ struct Glyph_Rasterisation_State {
     void add_bezier(const Vector_2D<Fixed_Point> &start, const Vector_2D<Fixed_Point> &control, const Vector_2D<Fixed_Point> &end);
 };
 
-struct Glyph {
-    std::vector<std::byte> bitmap;
+struct Glyph_Layout {
     uint32_t width;
     uint32_t height;
     int32_t horizontal_offset;
     int32_t vertical_offset;
+    Glyph_Layout(uint32_t width, uint32_t height, int32_t horizontal_offset, int32_t vertical_offset) : width(width), height(height), horizontal_offset(horizontal_offset), vertical_offset(vertical_offset) {}
+};
 
-    Glyph(std::vector<std::byte> &&bitmap, uint32_t width, uint32_t height, int32_t horizontal_offset, int32_t vertical_offset) : bitmap(std::move(bitmap)), width(width), height(height), horizontal_offset(horizontal_offset), vertical_offset(vertical_offset) {}
+struct Glyph : public Glyph_Layout {
+    std::vector<std::byte> bitmap;
+    Glyph(std::vector<std::byte> &&bitmap, uint32_t width, uint32_t height, int32_t horizontal_offset, int32_t vertical_offset) : bitmap(std::move(bitmap)), Glyph_Layout{ width, height, horizontal_offset, vertical_offset } {}
 };
 
 struct Font_Resource {

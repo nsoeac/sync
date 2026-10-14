@@ -58,9 +58,10 @@ void Application::send(Application_Header header, std::span<const std::byte> pay
     wrapper->message_manager.send(buffer);
 }
 
-Application::Application(Wrapper *wrapper, Config &config) :
+Application::Application(Wrapper *wrapper, Config &config, otf::Font_Resource &&font_resource_) :
     wrapper(wrapper),
-    decoder(wrapper) {
+    decoder(wrapper),
+    font_resource(std::move(font_resource_)) {
     shutdown_event = CreateEventW(NULL, TRUE, FALSE, NULL);
     if (shutdown_event == NULL) {
         w32::error("CreateEventW");
@@ -68,6 +69,29 @@ Application::Application(Wrapper *wrapper, Config &config) :
 
     window.init(shutdown_event);
     renderer.start(window.handle, &window);
+
+    otf::Map<uint32_t, uint32_t> code_point_to_glyph_index;
+    std::vector<Texture_Reference> glyph_references;
+    otf::Map<uint32_t, otf::Glyph_Layout> glyph_index_to_glyph_layout;
+
+    {
+        std::vector<uint32_t> code_points = utf::code_points("Hello, World!"sv);
+        std::vector<uint32_t> new_glyph_indices;
+        for (uint32_t code_point : code_points) {
+            if (!code_point_to_glyph_index.contains(code_point)) {
+                uint32_t glyph_index = font_resource.font.get_glyph_index(code_point);
+                new_glyph_indices.push_back(glyph_index);
+                code_point_to_glyph_index[code_point] = glyph_index;
+            }
+        }
+
+        for (uint32_t glyph_index : new_glyph_indices) {
+            std::println("Rasterising glyph index {}", glyph_index);
+            otf::Glyph glyph = otf::rasterise_glyph(font_resource, 10, 96, glyph_index);
+            glyph_references.emplace_back(renderer.upload_bitmap(std::move(glyph.bitmap), glyph.width, glyph.height));
+            glyph_index_to_glyph_layout[glyph_index] = static_cast<otf::Glyph_Layout>(glyph);
+        }
+    }
 
     {
         Connection_Manager_Thread_Resources resources;
@@ -138,7 +162,18 @@ Application::Application(Wrapper *wrapper, Config &config) :
     return state;
 }
 
+Application create_application(Wrapper *wrapper, Config &config) {
+    auto variant = otf::parse_system_font("segoeui.ttf");
+    if (std::holds_alternative<otf::Font>(variant)) {
+        otf::Font &segoe_ui = std::get<otf::Font>(variant);
+        otf::Font_Resource resource{ std::move(segoe_ui) };
+        return Application{ wrapper, config, std::move(resource) };
+    } else {
+        throw std::runtime_error("Unexpected variant");
+    }
+}
+
 Wrapper::Wrapper(Config &config) :
-    application(this, config),
+    application(create_application(this, config)),
     connection_manager(this),
     message_manager(&application, &connection_manager.connection) {}

@@ -5,6 +5,7 @@
 #include "renderer.hpp"
 #include "connection.hpp"
 #include "decoder.hpp"
+#include "font.hpp"
 
 #include "declaration.hpp"
 
@@ -31,11 +32,14 @@ struct Application {
     Decoder decoder;
     w32::Handle connection_manager_thread = NULL;
     Wrapper *wrapper = nullptr;
-    Application(Wrapper *wrapper, Config &config);
+    otf::Font_Resource font_resource;
+    Application(Wrapper *wrapper, Config &config, otf::Font_Resource &&font_resource);
     void on_connected();
     void receive(std::span<const std::byte> buffer);
     void send(Application_Header header, std::span<const std::byte> payload);
 };
+
+Application create_application(Wrapper *wrapper, Config &config);
 
 struct Wrapper {
     Connection_Manager connection_manager;

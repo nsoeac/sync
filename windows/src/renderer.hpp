@@ -46,6 +46,21 @@ struct CBV_SRV_UAV_Heap_Reference {
     CBV_SRV_UAV_Heap_Reference(uint32_t index) : index(index) {}
 };
 
+struct Texture_Reference {
+    CBV_SRV_UAV_Heap_Reference heap_reference;
+    Microsoft::WRL::ComPtr<ID3D12Resource> resource;
+    Texture_Reference(CBV_SRV_UAV_Heap_Reference heap_reference, Microsoft::WRL::ComPtr<ID3D12Resource> resource) : heap_reference(heap_reference), resource(resource) {}
+};
+
+struct Pending_Bitmap {
+    std::vector<std::byte> buffer;
+    Microsoft::WRL::ComPtr<ID3D12Resource> upload_buffer;
+    Microsoft::WRL::ComPtr<ID3D12Resource> resource;
+    uint32_t width;
+    uint32_t height;
+    Pending_Bitmap(std::vector<std::byte> &&buffer, Microsoft::WRL::ComPtr<ID3D12Resource> upload_buffer, Microsoft::WRL::ComPtr<ID3D12Resource> resource, uint32_t width, uint32_t height) : buffer(std::move(buffer)), upload_buffer(upload_buffer), resource(resource), width(width), height(height) {}
+};
+
 struct Renderer {
     Window *window = nullptr;
 
@@ -86,12 +101,15 @@ struct Renderer {
     uint32_t frame_index = 0;
 
     std::vector<NV12_Render_State *> drawables; // Contrived example for now.
+    std::vector<Pending_Bitmap> pending_bitmaps;
 
     void start(HWND window_handle, Window *window);
     void draw_nv12(NV12_Render_State *state);
     [[nodiscard]] NV12_Render_State create_nv12_render_state(uint32_t width, uint32_t height);
+    [[nodiscard]] Texture_Reference upload_bitmap(std::vector<std::byte> &&data, uint32_t width, uint32_t height);
     void render();
 private:
+    void upload_pending_bitmaps();
     void update();
     void create_backbuffers();
     void wait_for_previous_frame();

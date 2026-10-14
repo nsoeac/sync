@@ -7,3 +7,8 @@ template <typename T>
 void set_name(Microsoft::WRL::ComPtr<T> object, std::wstring_view name) {
     reinterpret_cast<ID3D12Object *>(object.Get())->SetName(name.data());
 }
+
+template <typename T>
+void set_name(Microsoft::WRL::ComPtr<T> object, std::string_view name) {
+    set_name(object, utf::convert(name));
+}

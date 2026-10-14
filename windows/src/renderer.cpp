@@ -247,6 +247,8 @@ void Renderer::render() {
     w32::hresult(command_allocator->Reset());
     w32::hresult(graphics_command_list->Reset(command_allocator.Get(), nullptr));
 
+    upload_pending_bitmaps();
+
     {
         std::vector<D3D12_RESOURCE_BARRIER> barriers;
         barriers.push_back(CD3DX12_RESOURCE_BARRIER::Transition(backbuffers[frame_index].Get(), D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_RENDER_TARGET));
@@ -315,6 +317,7 @@ void Renderer::render() {
 
     drawables.clear();
     texture_pipeline.vertices.buffer.clear();
+    pending_bitmaps.clear();
 }
 
 void Renderer::wait_for_previous_frame() {
@@ -516,4 +519,45 @@ NV12_Render_State &NV12_Render_State::operator=(NV12_Render_State &&other) {
 NV12_Render_State::~NV12_Render_State() {
     renderer->decrement_cbv_srv_uav_heap_reference(srv_index);
     renderer->decrement_cbv_srv_uav_heap_reference(uav_index);
+}
+
+void Renderer::upload_pending_bitmaps() {
+    for (Pending_Bitmap &bitmap : pending_bitmaps) {
+        D3D12_SUBRESOURCE_DATA subresource_data = {};
+        subresource_data.pData = bitmap.buffer.data();
+        subresource_data.RowPitch = bitmap.width;
+        subresource_data.SlicePitch = bitmap.width * bitmap.height;
+        UpdateSubresources<1>(graphics_command_list.Get(), bitmap.resource.Get(), bitmap.upload_buffer.Get(), 0, 0, 1, &subresource_data);
+
+        auto barrier = CD3DX12_RESOURCE_BARRIER::Transition(bitmap.resource.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+        graphics_command_list->ResourceBarrier(1, &barrier);
+    }
+}
+
+[[nodiscard]] Texture_Reference Renderer::upload_bitmap(std::vector<std::byte> &&data, uint32_t bitmap_width, uint32_t bitmap_height) {
+    ComPtr<ID3D12Resource> resource;
+    uint32_t srv_index = allocate_cbv_srv_uav_heap_index();
+    D3D12_RESOURCE_DESC texture_desc = CD3DX12_RESOURCE_DESC::Tex2D(DXGI_FORMAT_R8_UNORM, bitmap_width, bitmap_height);
+    w32::hresult(device->CreateCommittedResource(&DEFAULT_HEAP_PROPERTIES, D3D12_HEAP_FLAG_NONE, &texture_desc, D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&resource)));
+    set_name(resource, std::format("Bitmap (SRV index: {})", srv_index));
+
+    D3D12_SHADER_RESOURCE_VIEW_DESC srv_desc = {};
+    srv_desc.Format = texture_desc.Format;
+    srv_desc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+    srv_desc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+    srv_desc.Texture2D = { .MipLevels = 1 };
+    auto handle = CD3DX12_CPU_DESCRIPTOR_HANDLE(cbv_srv_uav_heap->GetCPUDescriptorHandleForHeapStart(), srv_index, cbv_srv_uav_descriptor_size);
+    device->CreateShaderResourceView(resource.Get(), &srv_desc, handle);
+
+    ComPtr<ID3D12Resource> upload_buffer;
+    {
+        UINT64 size = GetRequiredIntermediateSize(resource.Get(), 0, 1);
+        auto desc = CD3DX12_RESOURCE_DESC::Buffer(size);
+        w32::hresult(device->CreateCommittedResource(&UPLOAD_HEAP_PROPERTIES, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr, IID_PPV_ARGS(&upload_buffer)));
+        set_name(upload_buffer, std::format("Texture Upload Buffer (for Bitmap with SRV index: {})", srv_index));
+    }
+
+    pending_bitmaps.emplace_back(std::move(data), upload_buffer, resource, bitmap_width, bitmap_height);
+    Texture_Reference reference{ CBV_SRV_UAV_Heap_Reference{ srv_index }, resource };
+    return reference;
 }
