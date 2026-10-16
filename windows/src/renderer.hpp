@@ -47,9 +47,9 @@ struct CBV_SRV_UAV_Heap_Reference {
 };
 
 struct Texture_Reference {
-    CBV_SRV_UAV_Heap_Reference heap_reference;
+    uint32_t srv_index;
     Microsoft::WRL::ComPtr<ID3D12Resource> resource;
-    Texture_Reference(CBV_SRV_UAV_Heap_Reference heap_reference, Microsoft::WRL::ComPtr<ID3D12Resource> resource) : heap_reference(heap_reference), resource(resource) {}
+    Texture_Reference(uint32_t srv_index, Microsoft::WRL::ComPtr<ID3D12Resource> resource) : srv_index(srv_index), resource(resource) {}
 };
 
 struct Pending_Bitmap {

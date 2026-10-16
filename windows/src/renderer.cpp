@@ -558,6 +558,6 @@ void Renderer::upload_pending_bitmaps() {
     }
 
     pending_bitmaps.emplace_back(std::move(data), upload_buffer, resource, bitmap_width, bitmap_height);
-    Texture_Reference reference{ CBV_SRV_UAV_Heap_Reference{ srv_index }, resource };
+    Texture_Reference reference{ srv_index, resource };
     return reference;
 }
