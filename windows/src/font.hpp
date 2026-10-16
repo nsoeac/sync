@@ -128,7 +128,8 @@ struct Map {
 
     constexpr V &get(const K &key) {
         if (auto key_it = std::ranges::find(keys, key); key_it != keys.end()) {
-            return values.begin() + std::distance(keys.begin(), key_it);
+            auto value_it = values.begin() + std::distance(keys.begin(), key_it);
+            return *value_it;
         } else {
             throw std::runtime_error("No entry");
         }
@@ -137,7 +138,8 @@ struct Map {
     // TODO: Merge with non-const code above.
     constexpr const V &get(const K &key) const {
         if (auto key_it = std::ranges::find(keys, key); key_it != keys.end()) {
-            return values.begin() + std::distance(keys.begin(), key_it);
+            auto value_it = values.begin() + std::distance(keys.begin(), key_it);
+            return *value_it;
         } else {
             throw std::runtime_error("No entry");
         }

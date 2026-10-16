@@ -17,10 +17,19 @@ static constexpr float y_ndc(uint32_t height, float y) {
     return ndc;
 }
 
-std::array<Vertex, 6> NV12_Render_State::get_vertices(uint32_t window_width, uint32_t window_height) {
-    float left_x = x_ndc(window_width, rect.left);
-    float top_y = y_ndc(window_height, rect.top);
+static constexpr std::array<Vertex, 6> texture_vertices(float left, float top, float right, float bottom) {
+    std::array<Vertex, 6> vertices{ {
+        { left, bottom, 0.0f, 1.0f },
+        { left, top, 0.0f, 0.0f },
+        { right, top, 1.0f, 0.0f },
+        { left, bottom, 0.0f, 1.0f },
+        { right, top, 1.0f, 0.0f },
+        { right, bottom, 1.0f, 1.0f },
+    } };
+    return vertices;
+};
 
+std::array<Vertex, 6> NV12_Render_State::get_vertices(uint32_t window_width, uint32_t window_height) {
     float aspect_ratio = static_cast<float>(width) / height;
     float rect_width = rect.width();
     float rect_height = rect.height();
@@ -31,19 +40,12 @@ std::array<Vertex, 6> NV12_Render_State::get_vertices(uint32_t window_width, uin
         rect_height = rect_width / aspect_ratio;
     }
 
-    float right_x = x_ndc(window_width, rect.left + rect_width);
-    float bottom_y = y_ndc(window_height, rect.top + rect_height);
-
-    check_coordinates({ left_x, top_y }, { right_x, bottom_y });
-
-    std::array<Vertex, 6> vertices{ {
-        { left_x, bottom_y, 0.0f, 1.0f },
-        { left_x, top_y, 0.0f, 0.0f },
-        { right_x, top_y, 1.0f, 0.0f },
-        { left_x, bottom_y, 0.0f, 1.0f },
-        { right_x, top_y, 1.0f, 0.0f },
-        { right_x, bottom_y, 1.0f, 1.0f },
-    } };
+    float left = x_ndc(window_width, rect.left);
+    float top = y_ndc(window_height, rect.top);
+    float right = x_ndc(window_width, rect.left + rect_width);
+    float bottom = y_ndc(window_height, rect.top + rect_height);
+    check_coordinates({ left, top }, { right, bottom });
+    std::array<Vertex, 6> vertices = texture_vertices(left, top, right, bottom);
     return vertices;
 }
 
@@ -269,10 +271,18 @@ static size_t get_nv12_texture_size(uint32_t width, uint32_t height) {
 }
 
 void Renderer::draw_nv12(NV12_Render_State *state) {
-    // TODO: Do this after the update so the window dimensions are recent.
-    std::scoped_lock l{ window->dimensions_mutex };
     texture_pipeline.vertices.buffer.append_range(state->get_vertices(width, height));
     drawables.push_back(state);
+}
+
+void Renderer::draw_texture(Texture_Reference *texture, Rect_i32 rect) {
+    float left = x_ndc(width, static_cast<float>(rect.left));
+    float right = x_ndc(width, static_cast<float>(rect.right));
+    float top = y_ndc(height, static_cast<float>(rect.top));
+    float bottom = y_ndc(height, static_cast<float>(rect.bottom));
+    std::array<Vertex, 6> vertices = texture_vertices(left, top, right, bottom);
+    texture_pipeline.vertices.buffer.append_range(vertices);
+    drawables.push_back(texture);
 }
 
 [[nodiscard]] NV12_Render_State Renderer::create_nv12_render_state(uint32_t texture_width, uint32_t texture_height) {
@@ -306,6 +316,17 @@ void Renderer::draw_nv12(NV12_Render_State *state) {
 }
 
 void Renderer::render() {
+    auto render_texture = [this](uint32_t srv_index, uint32_t &start_vertex) {
+        graphics_command_list->SetPipelineState(texture_pipeline.state.Get());
+        graphics_command_list->SetGraphicsRootSignature(texture_pipeline.root_signature.Get());
+        graphics_command_list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        auto srv_handle = CD3DX12_GPU_DESCRIPTOR_HANDLE(cbv_srv_uav_heap->GetGPUDescriptorHandleForHeapStart(), srv_index, cbv_srv_uav_descriptor_size);
+        graphics_command_list->SetGraphicsRootDescriptorTable(0, srv_handle);
+        graphics_command_list->IASetVertexBuffers(0, 1, &texture_pipeline.vertices.view);
+        graphics_command_list->DrawInstanced(6, 1, start_vertex, 0);
+        start_vertex += 6;
+    };
+
     update();
 
     w32::hresult(command_allocator->Reset());
@@ -316,8 +337,11 @@ void Renderer::render() {
     {
         std::vector<D3D12_RESOURCE_BARRIER> barriers;
         barriers.push_back(CD3DX12_RESOURCE_BARRIER::Transition(backbuffers[frame_index].Get(), D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_RENDER_TARGET));
-        for (NV12_Render_State *rs : drawables) {
-            barriers.push_back(CD3DX12_RESOURCE_BARRIER::Transition(rs->texture.Get(), D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS));
+        for (auto &drawable : drawables) {
+            if (std::holds_alternative<NV12_Render_State *>(drawable)) {
+                NV12_Render_State *rs = std::get<NV12_Render_State *>(drawable);
+                barriers.push_back(CD3DX12_RESOURCE_BARRIER::Transition(rs->texture.Get(), D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS));
+            }
         }
         graphics_command_list->ResourceBarrier((UINT)barriers.size(), barriers.data());
     }
@@ -329,34 +353,32 @@ void Renderer::render() {
     FLOAT clear_colour[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
     graphics_command_list->ClearRenderTargetView(backbuffer_handle, clear_colour, 0, nullptr);
 
-    for (NV12_Render_State *rs : drawables) {
-        graphics_command_list->SetPipelineState(nv12_pipeline.state.Get());
-        graphics_command_list->SetComputeRootSignature(nv12_pipeline.root_signature.Get());
-        graphics_command_list->SetComputeRootShaderResourceView(0, rs->buffer->GetGPUVirtualAddress());
-        ID3D12DescriptorHeap *heaps[] = { cbv_srv_uav_heap.Get() };
-        graphics_command_list->SetDescriptorHeaps(_countof(heaps), heaps);
-        // TODO: This could be removed as the dimensions can be retrieved from the target texture.
-        graphics_command_list->SetComputeRoot32BitConstant(2, rs->width, 0);
-        graphics_command_list->SetComputeRoot32BitConstant(2, rs->height, 1);
-        auto uav_handle = CD3DX12_GPU_DESCRIPTOR_HANDLE(cbv_srv_uav_heap->GetGPUDescriptorHandleForHeapStart(), rs->uav_index, cbv_srv_uav_descriptor_size);
-        graphics_command_list->SetComputeRootDescriptorTable(1, uav_handle);
-        uint32_t groups_x = (rs->width + NUM_THREADS_X - 1) / NUM_THREADS_X;
-        uint32_t groups_y = (rs->height + NUM_THREADS_Y - 1) / NUM_THREADS_Y;
-        graphics_command_list->Dispatch(groups_x, groups_y, 1);
+    uint32_t texture_start_vertex = 0;
+    for (auto &drawable : drawables) {
+        if (std::holds_alternative<NV12_Render_State *>(drawable)) {
+            NV12_Render_State *rs = std::get<NV12_Render_State *>(drawable);
+            graphics_command_list->SetPipelineState(nv12_pipeline.state.Get());
+            graphics_command_list->SetComputeRootSignature(nv12_pipeline.root_signature.Get());
+            graphics_command_list->SetComputeRootShaderResourceView(0, rs->buffer->GetGPUVirtualAddress());
+            ID3D12DescriptorHeap *heaps[] = { cbv_srv_uav_heap.Get() };
+            graphics_command_list->SetDescriptorHeaps(_countof(heaps), heaps);
+            // TODO: This could be removed as the dimensions can be retrieved from the target texture.
+            graphics_command_list->SetComputeRoot32BitConstant(2, rs->width, 0);
+            graphics_command_list->SetComputeRoot32BitConstant(2, rs->height, 1);
+            auto uav_handle = CD3DX12_GPU_DESCRIPTOR_HANDLE(cbv_srv_uav_heap->GetGPUDescriptorHandleForHeapStart(), rs->uav_index, cbv_srv_uav_descriptor_size);
+            graphics_command_list->SetComputeRootDescriptorTable(1, uav_handle);
+            uint32_t groups_x = (rs->width + NUM_THREADS_X - 1) / NUM_THREADS_X;
+            uint32_t groups_y = (rs->height + NUM_THREADS_Y - 1) / NUM_THREADS_Y;
+            graphics_command_list->Dispatch(groups_x, groups_y, 1);
 
-        D3D12_RESOURCE_BARRIER barrier = CD3DX12_RESOURCE_BARRIER::Transition(rs->texture.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);
-        graphics_command_list->ResourceBarrier(1, &barrier);
+            D3D12_RESOURCE_BARRIER barrier = CD3DX12_RESOURCE_BARRIER::Transition(rs->texture.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);
+            graphics_command_list->ResourceBarrier(1, &barrier);
 
-        // Draw texture onto backbuffer.
-
-        graphics_command_list->SetPipelineState(texture_pipeline.state.Get());
-        graphics_command_list->SetGraphicsRootSignature(texture_pipeline.root_signature.Get());
-        graphics_command_list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-        auto srv_handle = CD3DX12_GPU_DESCRIPTOR_HANDLE(cbv_srv_uav_heap->GetGPUDescriptorHandleForHeapStart(), rs->srv_index, cbv_srv_uav_descriptor_size);
-        graphics_command_list->SetGraphicsRootDescriptorTable(0, srv_handle);
-        assert(texture_pipeline.vertices.view.SizeInBytes == (sizeof(Vertex) * 6));
-        graphics_command_list->IASetVertexBuffers(0, 1, &texture_pipeline.vertices.view);
-        graphics_command_list->DrawInstanced(6, 1, 0, 0);
+            render_texture(rs->srv_index, texture_start_vertex);
+        } else if (std::holds_alternative<Texture_Reference *>(drawable)) {
+            Texture_Reference *t = std::get<Texture_Reference *>(drawable);
+            render_texture(t->srv_index, texture_start_vertex);
+        }
     }
 
     {
@@ -573,7 +595,7 @@ void Renderer::upload_pending_bitmaps() {
         subresource_data.SlicePitch = bitmap.width * bitmap.height;
         UpdateSubresources<1>(graphics_command_list.Get(), bitmap.resource.Get(), bitmap.upload_buffer.Get(), 0, 0, 1, &subresource_data);
 
-        auto barrier = CD3DX12_RESOURCE_BARRIER::Transition(bitmap.resource.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+        auto barrier = CD3DX12_RESOURCE_BARRIER::Transition(bitmap.resource.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
         graphics_command_list->ResourceBarrier(1, &barrier);
     }
 }

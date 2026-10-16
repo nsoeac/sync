@@ -100,12 +100,12 @@ struct Renderer {
     uint64_t fence_value = 0;
     uint32_t frame_index = 0;
 
-    std::vector<NV12_Render_State *> drawables; // Contrived example for now.
+    std::vector<std::variant<NV12_Render_State *, Texture_Reference *>> drawables; // Contrived example for now.
     std::vector<Pending_Bitmap> pending_bitmaps;
 
     void start(HWND window_handle, Window *window);
     void draw_nv12(NV12_Render_State *state);
-    void draw_texture(const Texture_Reference &texture, const Rect_F &rect);
+    void draw_texture(Texture_Reference *texture, Rect_i32 rect);
     [[nodiscard]] NV12_Render_State create_nv12_render_state(uint32_t width, uint32_t height);
     [[nodiscard]] Texture_Reference upload_bitmap(std::vector<std::byte> &&data, uint32_t width, uint32_t height);
     void render();

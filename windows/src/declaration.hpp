@@ -4,6 +4,8 @@
 #include "rect.hpp"
 
 using Rect_F = Rect<float>;
+using Rect_i32 = Rect<int32_t>;
+using Vec_2i32 = Vector_2D<int32_t>;
 using Vec_2F = Vector_2D<float>;
 
 struct Wrapper;
