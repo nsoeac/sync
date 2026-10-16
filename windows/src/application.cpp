@@ -128,6 +128,7 @@ Application::Application(Wrapper *wrapper, Config &config, otf::Font_Resource &&
                     int32_t right = cursor.y + layout.vertical_offset;
                     Rect_i32 rect{ left, right, static_cast<int32_t>(left + layout.width), static_cast<int32_t>(right + layout.height) };
                     renderer.draw_texture(&texture, rect);
+                    cursor += Vec_2i32{ static_cast<int32_t>(layout.width), 0 };
                 }
             }
             renderer.render();
