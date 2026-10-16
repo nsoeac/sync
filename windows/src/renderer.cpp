@@ -555,6 +555,8 @@ NV12_Render_State &NV12_Render_State::operator=(NV12_Render_State &&other) {
     }
 
     copy(other);
+    renderer->increment_cbv_srv_uav_heap_reference(srv_index);
+    renderer->increment_cbv_srv_uav_heap_reference(uav_index);
     return *this;
 }
 
