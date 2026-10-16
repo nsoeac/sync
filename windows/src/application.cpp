@@ -70,12 +70,12 @@ Application::Application(Wrapper *wrapper, Config &config, otf::Font_Resource &&
     window.init(shutdown_event);
     renderer.start(window.handle, &window);
 
-    otf::Map<uint32_t, uint32_t> code_point_to_glyph_index;
     std::vector<Texture_Reference> glyph_references;
+    std::vector<uint32_t> code_points = utf::code_points("Hello, World!"sv);
+    otf::Map<uint32_t, uint32_t> code_point_to_glyph_index;
     otf::Map<uint32_t, otf::Glyph_Layout> glyph_index_to_glyph_layout;
 
     {
-        std::vector<uint32_t> code_points = utf::code_points("Hello, World!"sv);
         std::vector<uint32_t> new_glyph_indices;
         for (uint32_t code_point : code_points) {
             if (!code_point_to_glyph_index.contains(code_point)) {
