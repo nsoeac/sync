@@ -119,10 +119,31 @@ struct Map_Iterator {
     }
 };
 
+template <typename K, typename V, template <typename, typename> typename M>
+struct Map_Index {
+    constexpr operator V &() {
+        return map.get(key);
+    }
+
+    constexpr operator const V &() const {
+        return map.get(key);
+    }
+
+    template <typename V>
+    constexpr void operator=(V &&value) {
+        map.set(key, std::forward<V>(value));
+    }
+private:
+    friend M<K, V>;
+
+    M<K, V> &map;
+    const K &key;
+
+    constexpr Map_Index(M<K, V> &map, const K &key) noexcept : map(map), key(key) {}
+};
+
 template <typename K, typename V>
 struct Map {
-    using iterator_type = Map_Iterator<K, V>;
-
     constexpr Map() = default;
 
     constexpr Map(size_t count) {
@@ -130,44 +151,47 @@ struct Map {
         values.reserve(count);
     }
 
-    constexpr size_t size() const {
-        return keys.size();
+    constexpr auto operator[](const K &key) {
+        return Map_Index(*this, key);
     }
 
-    constexpr void reserve(size_t count) {
-        keys.reserve(count);
-        values.reserve(count);
-    }
-
-    constexpr V &operator[](const K &key) {
-        for (size_t i = 0; i < size(); i++) {
-            if (keys[i] == key) {
-                return values[i];
-            }
+    template <typename V>
+    constexpr void set(const K &key, V &&value) {
+        if (auto key_it = std::ranges::find(keys, key); key_it != keys.end()) {
+            auto value_it = values.begin() + std::distance(keys.begin(), key_it);
+            *value_it = std::forward<V>(value);
+        } else {
+            keys.push_back(key);
+            values.emplace_back(std::forward<V>(value));
         }
-
-        throw std::runtime_error("Key could not be found");
     }
 
-    constexpr const V &operator[](const K &key) const {
-        for (size_t i = 0; i < size(); i++) {
-            if (keys[i] == key) {
-                return values[i];
-            }
+    constexpr V &get(const K &key) {
+        if (auto key_it = std::ranges::find(keys, key); key_it != keys.end()) {
+            return values.begin() + std::distance(keys.begin(), key_it);
+        } else {
+            throw std::runtime_error("No entry");
         }
-
-        throw std::runtime_error("Modifying Map objects is not possible in a const context");
     }
 
-    constexpr iterator_type begin() {
+    // TODO: Merge with non-const code above.
+    constexpr const V &get(const K &key) const {
+        if (auto key_it = std::ranges::find(keys, key); key_it != keys.end()) {
+            return values.begin() + std::distance(keys.begin(), key_it);
+        } else {
+            throw std::runtime_error("No entry");
+        }
+    }
+
+    constexpr Map_Iterator<K, V> begin() {
         return std::make_tuple(keys.begin(), values.begin());
     }
 
-    constexpr iterator_type end() {
+    constexpr Map_Iterator<K, V> end() {
         return std::make_tuple(keys.end(), values.end());
     }
 
-    bool contains(const K &key) const {
+    constexpr bool contains(const K &key) const {
         return std::ranges::any_of(keys, [&key](const auto &comparator) { return key == comparator; });
     }
 private:

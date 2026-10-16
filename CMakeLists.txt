@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.13)
 
 include("lib/encoding/encoding.cmake")
 include("lib/common/common.cmake")
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 if (CMAKE_HOST_SYSTEM_NAME STREQUAL "Windows")
   include("lib/win32/win32.cmake")
