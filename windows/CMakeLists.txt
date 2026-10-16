@@ -9,8 +9,8 @@ add_executable(${CMAKE_PROJECT_NAME}
   "src/renderer.cpp"
   "src/window.cpp"
   "src/application.cpp"
-  src/font.cpp
-  src/font_rasterisation.cpp
+  "src/font.cpp"
+  "src/font_rasterisation.cpp"
 )
 if (MSVC)
   target_compile_options(${CMAKE_PROJECT_NAME} PRIVATE /utf-8 /W4 /std:c++latest)

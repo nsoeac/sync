@@ -105,6 +105,7 @@ struct Renderer {
 
     void start(HWND window_handle, Window *window);
     void draw_nv12(NV12_Render_State *state);
+    void draw_texture(const Texture_Reference &texture, const Rect_F &rect);
     [[nodiscard]] NV12_Render_State create_nv12_render_state(uint32_t width, uint32_t height);
     [[nodiscard]] Texture_Reference upload_bitmap(std::vector<std::byte> &&data, uint32_t width, uint32_t height);
     void render();

@@ -7,32 +7,32 @@
 
 using Microsoft::WRL::ComPtr;
 
-static constexpr float x_ndc(uint32_t width, int32_t x) {
-    float ndc = (static_cast<float>(x) / width) * 2.0f - 1.0f;
+static constexpr float x_ndc(uint32_t width, float x) {
+    float ndc = (x / width) * 2.0f - 1.0f;
     return ndc;
 }
 
-static constexpr float y_ndc(uint32_t height, int32_t y) {
+static constexpr float y_ndc(uint32_t height, float y) {
     float ndc = x_ndc(height, height - y);
     return ndc;
 }
 
 std::array<Vertex, 6> NV12_Render_State::get_vertices(uint32_t window_width, uint32_t window_height) {
-    float left_x = x_ndc(window_width, position_x);
-    float top_y = y_ndc(window_height, position_y);
+    float left_x = x_ndc(window_width, rect.left);
+    float top_y = y_ndc(window_height, rect.top);
 
-    float aspect_ratio = get_aspect_ratio();
-    float render_width = static_cast<float>(display_width);
-    float render_height = static_cast<float>(display_height);
-    float rect_aspect_ratio = render_width / render_height;
+    float aspect_ratio = static_cast<float>(width) / height;
+    float rect_width = rect.width();
+    float rect_height = rect.height();
+    float rect_aspect_ratio = rect_width / rect_height;
     if (rect_aspect_ratio > aspect_ratio) {
-        render_width = aspect_ratio * render_height;
+        rect_width = aspect_ratio * rect_height;
     } else {
-        render_height = render_width / aspect_ratio;
+        rect_height = rect_width / aspect_ratio;
     }
 
-    float right_x = x_ndc(window_width, position_x + static_cast<uint32_t>(render_width));
-    float bottom_y = y_ndc(window_height, position_y + static_cast<uint32_t>(render_height));
+    float right_x = x_ndc(window_width, rect.left + rect_width);
+    float bottom_y = y_ndc(window_height, rect.top + rect_height);
 
     check_coordinates({ left_x, top_y }, { right_x, bottom_y });
 
@@ -48,17 +48,17 @@ std::array<Vertex, 6> NV12_Render_State::get_vertices(uint32_t window_width, uin
 }
 
 void NV12_Render_State::set_size(uint32_t new_width, uint32_t new_height) {
-    display_width = new_width;
-    display_height = new_height;
+    rect.right = rect.left + new_width;
+    rect.bottom = rect.top + new_height;
 }
 
 void NV12_Render_State::set_position(int32_t x, int32_t y) {
-    position_x = x;
-    position_y = y;
-}
-
-float NV12_Render_State::get_aspect_ratio() const {
-    return static_cast<float>(width) / height;
+    float rect_width = rect.width();
+    float rect_height = rect.height();
+    rect.left = static_cast<float>(x);
+    rect.top = static_cast<float>(y);
+    rect.right = rect.left + rect_width;
+    rect.bottom = rect.top + rect_height;
 }
 
 void NV12_Render_State::check_coordinates(Vector_2D<float> top_left, Vector_2D<float> bottom_right) const {
@@ -516,20 +516,23 @@ NV12_Render_State::NV12_Render_State(
     uint32_t width,
     uint32_t height,
     Renderer *renderer) :
-    buffer(buffer),
-    texture(texture),
-    uav_index(uav_index),
-    srv_index(srv_index),
-    width(width),
-    height(height),
-    renderer(renderer),
-    display_width(width),
-    display_height(height) {
+    buffer{ buffer },
+    texture{ texture },
+    uav_index{ uav_index },
+    srv_index{ srv_index },
+    width{ width },
+    height{ height },
+    renderer{ renderer },
+    rect{ 0.0f, 0.0f, 0.0f, 0.0f } {
     renderer->increment_cbv_srv_uav_heap_reference(srv_index);
     renderer->increment_cbv_srv_uav_heap_reference(uav_index);
 }
 
 NV12_Render_State::NV12_Render_State(const NV12_Render_State &other) {
+    copy(other);
+}
+
+void NV12_Render_State::copy(const NV12_Render_State &other) {
     buffer = other.buffer;
     texture = other.texture;
     uav_index = other.uav_index;
@@ -537,26 +540,11 @@ NV12_Render_State::NV12_Render_State(const NV12_Render_State &other) {
     width = other.width;
     height = other.height;
     renderer = other.renderer;
-    display_width = other.display_width;
-    display_height = other.display_height;
-
-    renderer->increment_cbv_srv_uav_heap_reference(srv_index);
-    renderer->increment_cbv_srv_uav_heap_reference(uav_index);
+    rect = other.rect;
 }
 
 NV12_Render_State::NV12_Render_State(NV12_Render_State &&other) {
-    buffer = other.buffer;
-    texture = other.texture;
-    uav_index = other.uav_index;
-    srv_index = other.srv_index;
-    width = other.width;
-    height = other.height;
-    renderer = other.renderer;
-    display_width = other.display_width;
-    display_height = other.display_height;
-
-    renderer->increment_cbv_srv_uav_heap_reference(srv_index);
-    renderer->increment_cbv_srv_uav_heap_reference(uav_index);
+    copy(other);
 }
 
 NV12_Render_State &NV12_Render_State::operator=(NV12_Render_State &&other) {
@@ -566,17 +554,7 @@ NV12_Render_State &NV12_Render_State::operator=(NV12_Render_State &&other) {
         renderer->decrement_cbv_srv_uav_heap_reference(uav_index);
     }
 
-    buffer = other.buffer;
-    texture = other.texture;
-    uav_index = other.uav_index;
-    srv_index = other.srv_index;
-    width = other.width;
-    height = other.height;
-    renderer = other.renderer;
-
-    renderer->increment_cbv_srv_uav_heap_reference(srv_index);
-    renderer->increment_cbv_srv_uav_heap_reference(uav_index);
-
+    copy(other);
     return *this;
 }
 
