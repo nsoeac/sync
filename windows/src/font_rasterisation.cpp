@@ -1,21 +1,5 @@
 #include "font.hpp"
 
-static uint16_t get_contour_point_index(uint16_t base, int16_t offset, uint16_t start, uint16_t end) {
-    if (offset == 0) {
-        throw std::logic_error("Expected non-zero offset");
-    }
-    int16_t requested = base + offset;
-    if ((requested >= start) && (requested <= end)) {
-        return requested;
-    } else if (requested > end) {
-        return requested - end - 1 + start;
-    } else if (requested < start) {
-        return end - (requested - start - 1);
-    } else {
-        throw std::runtime_error("Unexpected state");
-    }
-}
-
 namespace otf {
 
 namespace {
@@ -66,7 +50,90 @@ Vector_2D<Fixed_Point> get_scaled_position(const Font::Glyf &glyph, uint16_t poi
     return point;
 }
 
+Vector_2D<Fixed_Point> truncate(const Vector_2D<Fixed_Point> &point) {
+    Vector_2D<Fixed_Point> result;
+    result.x = fp::truncate(point.x);
+    result.y = fp::truncate(point.y);
+    return result;
 }
+
+bool between(const Fixed_Point &fixed_point, const Fixed_Point &first, const Fixed_Point &second) {
+    if (first <= second) {
+        if ((fixed_point < first) || (fixed_point > second)) {
+            return false;
+        }
+    } else {
+        if ((fixed_point < second) || (fixed_point > first)) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+bool between(const Vector_2D<Fixed_Point> &point, const Vector_2D<Fixed_Point> &first, const Vector_2D<Fixed_Point> &second) {
+    if (!between(point.x, first.x, second.x)) {
+        return false;
+    }
+
+    if (!between(point.y, first.y, second.y)) {
+        return false;
+    }
+
+    return true;
+}
+
+Vector_2D<Fixed_Point> point_between(const Vector_2D<Fixed_Point> &first, const Vector_2D<Fixed_Point> &second) {
+    Vector_2D<Fixed_Point> result;
+    result.x = (first.x + second.x) / 2;
+    result.y = (first.y + second.y) / 2;
+    return result;
+}
+
+uint16_t get_contour_point_index(uint16_t base, int16_t offset, uint16_t start, uint16_t end) {
+    if (offset == 0) {
+        throw std::logic_error("Expected non-zero offset");
+    }
+    int16_t requested = base + offset;
+    if ((requested >= start) && (requested <= end)) {
+        return requested;
+    } else if (requested > end) {
+        return requested - end - 1 + start;
+    } else if (requested < start) {
+        return end - (requested - start - 1);
+    } else {
+        throw std::runtime_error("Unexpected state");
+    }
+}
+
+}
+
+std::strong_ordering operator<=>(const Cell &first, const Cell &second) {
+    if (first.row < second.row) {
+        return std::strong_ordering::less;
+    } else if (first.row > second.row) {
+        return std::strong_ordering::greater;
+    } else if (first.coverage > second.coverage) {
+        return std::strong_ordering::less;
+    } else if (first.coverage < second.coverage) {
+        return std::strong_ordering::greater;
+    } else {
+        return first.column <=> second.column;
+    }
+}
+
+Cell::Cell(uint32_t row, uint32_t column, int32_t fill, int32_t coverage) : row(row), column(column), fill(fill), coverage(coverage) {
+    if ((coverage < -64) || (coverage > 64)) {
+        throw std::runtime_error("Coverage outside valid range");
+    }
+    if ((fill < -4096) || (fill > 4096)) {
+        throw std::runtime_error("Fill outside valid range");
+    }
+}
+
+Format::Format(uint32_t point_size, uint32_t dpi, Fixed_Point scale_factor, uint32_t line_height, int32_t ascender, int32_t descender) : point_size(point_size), dpi(dpi), scale_factor(scale_factor), line_height(line_height), ascender(ascender), descender(descender) {}
+
+Glyph_Rasterisation_State::Glyph_Rasterisation_State(const Font::Glyf &glyph, const Format &format, Vector_2D<Fixed_Point> min, Vector_2D<Fixed_Point> max, uint32_t rows, uint32_t columns) : glyph(glyph), format(format), min(min), max(max), rows(rows), columns(columns) {}
 
 uint32_t Glyph_Rasterisation_State::get_row_of_end_point(const Vector_2D<Fixed_Point> &point, bool dy_is_positive) const {
     if (point != truncate(point)) {
@@ -428,6 +495,28 @@ std::vector<std::byte> Glyph_Rasterisation_State::rasterise() {
     }
 
     return bitmap;
+}
+
+Glyph_Layout::Glyph_Layout(uint32_t width, uint32_t height, int32_t horizontal_offset, int32_t vertical_offset) : width(width), height(height), horizontal_offset(horizontal_offset), vertical_offset(vertical_offset) {}
+
+Glyph::Glyph(std::vector<std::byte> &&bitmap, uint32_t width, uint32_t height, int32_t horizontal_offset, int32_t vertical_offset) : bitmap(std::move(bitmap)), Glyph_Layout{ width, height, horizontal_offset, vertical_offset } {}
+
+Font_Resource::Font_Resource(Font &&font) : font(std::move(font)) {}
+
+Format Font_Resource::get_format(uint32_t point_size, uint32_t dpi) {
+    auto it = std::ranges::find_if(formats, [&point_size, &dpi](Format &format) { return (format.point_size == point_size) && (format.dpi == dpi); });
+    if (it != formats.end()) {
+        return *it;
+    } else {
+        uint32_t ppem = static_cast<uint32_t>(fp::truncate((Fixed_Point{ point_size } * dpi) / 72));
+        Fixed_Point scale_factor = Fixed_Point{ ppem } / font.head.unitsPerEm;
+        uint32_t line_height = static_cast<uint32_t>(fp::truncate_up(scale_factor * ((font.os_2.sTypoAscender - font.os_2.sTypoDescender) + font.os_2.sTypoLineGap)));
+        int32_t ascender = static_cast<int32_t>(fp::truncate_up(scale_factor * font.os_2.sTypoAscender));
+        int32_t descender = static_cast<int32_t>(fp::truncate_up(scale_factor * font.os_2.sTypoDescender));
+        Format format{ point_size, dpi, scale_factor, line_height, ascender, descender };
+        formats.push_back(format);
+        return format;
+    }
 }
 
 [[nodiscard]] Glyph rasterise_glyph(Font_Resource &resource, uint32_t point_size, uint32_t dpi, uint32_t glyph_index) {

@@ -4,46 +4,6 @@
 
 namespace otf {
 
-constexpr Vector_2D<Fixed_Point> truncate(const Vector_2D<Fixed_Point> &point) {
-    Vector_2D<Fixed_Point> result;
-    result.x = fp::truncate(point.x);
-    result.y = fp::truncate(point.y);
-    return result;
-}
-
-constexpr bool between(const Fixed_Point &fixed_point, const Fixed_Point &first, const Fixed_Point &second) {
-    if (first <= second) {
-        if ((fixed_point < first) || (fixed_point > second)) {
-            return false;
-        }
-    } else {
-        if ((fixed_point < second) || (fixed_point > first)) {
-            return false;
-        }
-    }
-
-    return true;
-}
-
-constexpr bool between(const Vector_2D<Fixed_Point> &point, const Vector_2D<Fixed_Point> &first, const Vector_2D<Fixed_Point> &second) {
-    if (!between(point.x, first.x, second.x)) {
-        return false;
-    }
-
-    if (!between(point.y, first.y, second.y)) {
-        return false;
-    }
-
-    return true;
-}
-
-constexpr Vector_2D<Fixed_Point> point_between(const Vector_2D<Fixed_Point> &first, const Vector_2D<Fixed_Point> &second) {
-    Vector_2D<Fixed_Point> result;
-    result.x = (first.x + second.x) / 2;
-    result.y = (first.y + second.y) / 2;
-    return result;
-}
-
 class Reader {
     std::span<const char> buffer;
     size_t offset_ = 0;
@@ -98,23 +58,23 @@ struct Map_Iterator {
     using iterator_type = std::tuple<typename std::vector<K>::iterator, typename std::vector<V>::iterator>;
     iterator_type its;
 
-    Map_Iterator(iterator_type its) : its(its) {}
+    constexpr Map_Iterator(iterator_type its) noexcept : its(its) {}
 
-    Map_Iterator &operator++() {
+    constexpr Map_Iterator &operator++() {
         ++std::get<0>(its);
         ++std::get<1>(its);
         return *this;
     }
 
-    auto operator*() {
+    constexpr auto operator*() {
         return std::tie(*std::get<0>(its), *std::get<1>(its));
     }
 
-    bool operator==(const Map_Iterator &other) const {
+    constexpr bool operator==(const Map_Iterator &other) const {
         return std::get<0>(its) == std::get<0>(other.its);
     }
 
-    operator iterator_type() const {
+    constexpr operator iterator_type() const {
         return its;
     }
 };
@@ -569,13 +529,7 @@ struct Font {
         std::vector<Component_Glyph_Record> components;
         bool on_curve(uint16_t point_index) const;
         Vector_2D<int16_t> get_point_position(uint16_t point_index) const;
-
-        Point get_point(uint16_t point_index) const {
-            Vector_2D<int16_t> position = get_point_position(point_index);
-            bool is_on_curve = on_curve(point_index);
-            Point point{ position, is_on_curve };
-            return point;
-        }
+        Point get_point(uint16_t point_index) const;
     };
 
     std::vector<Table_Record> directory;
@@ -641,30 +595,10 @@ struct Cell {
     uint32_t column;
     int32_t fill;
     int32_t coverage;
-
-    Cell(uint32_t row, uint32_t column, int32_t fill, int32_t coverage) : row(row), column(column), fill(fill), coverage(coverage) {
-        if ((coverage < -64) || (coverage > 64)) {
-            throw std::runtime_error("Coverage outside valid range");
-        }
-        if ((fill < -4096) || (fill > 4096)) {
-            throw std::runtime_error("Fill outside valid range");
-        }
-    }
+    Cell(uint32_t row, uint32_t column, int32_t fill, int32_t coverage);
 };
 
-inline std::strong_ordering operator<=>(const Cell &first, const Cell &second) {
-    if (first.row < second.row) {
-        return std::strong_ordering::less;
-    } else if (first.row > second.row) {
-        return std::strong_ordering::greater;
-    } else if (first.coverage > second.coverage) {
-        return std::strong_ordering::less;
-    } else if (first.coverage < second.coverage) {
-        return std::strong_ordering::greater;
-    } else {
-        return first.column <=> second.column;
-    }
-}
+std::strong_ordering operator<=>(const Cell &first, const Cell &second);
 
 struct Format {
     uint32_t point_size;
@@ -673,8 +607,7 @@ struct Format {
     uint32_t line_height;
     int32_t ascender;
     int32_t descender;
-
-    Format(uint32_t point_size, uint32_t dpi, Fixed_Point scale_factor, uint32_t line_height, int32_t ascender, int32_t descender) : point_size(point_size), dpi(dpi), scale_factor(scale_factor), line_height(line_height), ascender(ascender), descender(descender) {}
+    Format(uint32_t point_size, uint32_t dpi, Fixed_Point scale_factor, uint32_t line_height, int32_t ascender, int32_t descender);
 };
 
 struct Glyph_Rasterisation_State {
@@ -686,16 +619,13 @@ struct Glyph_Rasterisation_State {
     const uint32_t columns;
     const Fixed_Point scale_factor;
     std::vector<Cell> cells;
-
-    Glyph_Rasterisation_State(const Font::Glyf &glyph, const Format &format, Vector_2D<Fixed_Point> min, Vector_2D<Fixed_Point> max, uint32_t rows, uint32_t columns) : glyph(glyph), format(format), min(min), max(max), rows(rows), columns(columns) {}
-
+    Glyph_Rasterisation_State(const Font::Glyf &glyph, const Format &format, Vector_2D<Fixed_Point> min, Vector_2D<Fixed_Point> max, uint32_t rows, uint32_t columns);
     uint32_t get_row_of_end_point(const Vector_2D<Fixed_Point> &point, bool dy_is_positive) const;
     uint32_t get_row_of_current_point(const Vector_2D<Fixed_Point> &point, const Vector_2D<Fixed_Point> &end_point, bool dy_is_positive) const;
     uint32_t get_column_of_end_point(const Vector_2D<Fixed_Point> &point, bool dx_is_positive) const;
     uint32_t get_column_of_current_point(const Vector_2D<Fixed_Point> &point, const Vector_2D<Fixed_Point> &end_point, bool dx_is_positive) const;
     Fixed_Point get_next_x(const Vector_2D<Fixed_Point> &point, const Vector_2D<Fixed_Point> &end_point, uint32_t current_column, uint32_t end_column, bool dx_is_positive) const;
     Fixed_Point get_next_y(const Vector_2D<Fixed_Point> &point, const Vector_2D<Fixed_Point> &end_point, uint32_t current_row, uint32_t end_row, bool dy_is_positive) const;
-
     std::vector<std::byte> rasterise();
     void add_line(const Vector_2D<Fixed_Point> &start, const Vector_2D<Fixed_Point> &end);
     void add_bezier(const Vector_2D<Fixed_Point> &start, const Vector_2D<Fixed_Point> &control, const Vector_2D<Fixed_Point> &end);
@@ -706,35 +636,19 @@ struct Glyph_Layout {
     uint32_t height;
     int32_t horizontal_offset;
     int32_t vertical_offset;
-    Glyph_Layout(uint32_t width, uint32_t height, int32_t horizontal_offset, int32_t vertical_offset) : width(width), height(height), horizontal_offset(horizontal_offset), vertical_offset(vertical_offset) {}
+    Glyph_Layout(uint32_t width, uint32_t height, int32_t horizontal_offset, int32_t vertical_offset);
 };
 
 struct Glyph : public Glyph_Layout {
     std::vector<std::byte> bitmap;
-    Glyph(std::vector<std::byte> &&bitmap, uint32_t width, uint32_t height, int32_t horizontal_offset, int32_t vertical_offset) : bitmap(std::move(bitmap)), Glyph_Layout{ width, height, horizontal_offset, vertical_offset } {}
+    Glyph(std::vector<std::byte> &&bitmap, uint32_t width, uint32_t height, int32_t horizontal_offset, int32_t vertical_offset);
 };
 
 struct Font_Resource {
     Font font;
     std::vector<Format> formats;
-
-    Font_Resource(Font &&font) : font(std::move(font)) {}
-
-    Format get_format(uint32_t point_size, uint32_t dpi) {
-        auto it = std::ranges::find_if(formats, [&point_size, &dpi](Format &format) { return (format.point_size == point_size) && (format.dpi == dpi); });
-        if (it != formats.end()) {
-            return *it;
-        } else {
-            uint32_t ppem = static_cast<uint32_t>(fp::truncate((Fixed_Point{ point_size } * dpi) / 72));
-            Fixed_Point scale_factor = Fixed_Point{ ppem } / font.head.unitsPerEm;
-            uint32_t line_height = static_cast<uint32_t>(fp::truncate_up(scale_factor * ((font.os_2.sTypoAscender - font.os_2.sTypoDescender) + font.os_2.sTypoLineGap)));
-            int32_t ascender = static_cast<int32_t>(fp::truncate_up(scale_factor * font.os_2.sTypoAscender));
-            int32_t descender = static_cast<int32_t>(fp::truncate_up(scale_factor * font.os_2.sTypoDescender));
-            Format format{ point_size, dpi, scale_factor, line_height, ascender, descender };
-            formats.push_back(format);
-            return format;
-        }
-    }
+    Font_Resource(Font &&font);
+    Format get_format(uint32_t point_size, uint32_t dpi);
 };
 
 [[nodiscard]] Glyph rasterise_glyph(Font_Resource &resource, uint32_t point_size, uint32_t dpi, uint32_t glyph_index);

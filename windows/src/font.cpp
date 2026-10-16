@@ -887,6 +887,13 @@ Vector_2D<int16_t> Font::Font::Glyf::get_point_position(uint16_t point_index) co
     return position;
 }
 
+Point Font::Font::Glyf::get_point(uint16_t point_index) const {
+    Vector_2D<int16_t> position = get_point_position(point_index);
+    bool is_on_curve = on_curve(point_index);
+    Point point{ position, is_on_curve };
+    return point;
+}
+
 Collection::Collection(std::vector<char> &&buffer) : buffer(std::move(buffer)) {}
 
 std::variant<Collection, Font> parse(std::vector<char> &&buffer) {
