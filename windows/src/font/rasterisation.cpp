@@ -436,7 +436,8 @@ std::vector<std::byte> Glyph_Rasterisation_State::rasterise() {
 
     std::vector<std::byte> bitmap(rows * columns);
     for (uint32_t i = 0; i < rows; i++) {
-        std::span<std::byte> bitmap_row = { bitmap.begin() + (i * columns), bitmap.begin() + ((i + 1) * columns) };
+        uint32_t bitmap_row_index = rows - i - 1;
+        std::span<std::byte> bitmap_row = { bitmap.begin() + (bitmap_row_index * columns), bitmap.begin() + ((bitmap_row_index + 1) * columns) };
         std::span<const Cell> cell_row = std::ranges::equal_range(cells, i, std::ranges::less(), &Cell::row);
 
         auto fill_range = [&](size_t range_start_column, size_t range_end_column, uint8_t value) {
