@@ -113,6 +113,10 @@ std::strong_ordering operator<=>(const Cell &first, const Cell &second) {
         return std::strong_ordering::less;
     } else if (first.row > second.row) {
         return std::strong_ordering::greater;
+    } else if (first.column < second.column) {
+        return std::strong_ordering::less;
+    } else if (first.column > second.column) {
+        return std::strong_ordering::greater;
     } else if (first.coverage > second.coverage) {
         return std::strong_ordering::less;
     } else if (first.coverage < second.coverage) {
@@ -396,25 +400,25 @@ std::vector<std::byte> Glyph_Rasterisation_State::rasterise() {
             if (glyph.on_curve(next_index)) {
                 // OFF-ON. Start on the ON point.
                 current_point_index++;
-                position = get_scaled_position(glyph, current_point_index, scale_factor);
+                position = get_scaled_position(glyph, current_point_index, format.scale_factor);
             } else {
                 // OFF-OFF-?. Start between the offs.
-                Vector_2D<Fixed_Point> next_point = get_scaled_position(glyph, next_index, scale_factor);
+                Vector_2D<Fixed_Point> next_point = get_scaled_position(glyph, next_index, format.scale_factor);
                 position = point_between(position, next_point);
             }
         } else {
-            position = get_scaled_position(glyph, current_point_index, scale_factor);
+            position = get_scaled_position(glyph, current_point_index, format.scale_factor);
         }
 
         for (; current_point_index <= contour_end_index; current_point_index++) {
             uint16_t next_index = get_contour_point_index(current_point_index, 1, contour_start_index, contour_end_index);
-            Vector_2D<Fixed_Point> next_point = get_scaled_position(glyph, next_index, scale_factor);
+            Vector_2D<Fixed_Point> next_point = get_scaled_position(glyph, next_index, format.scale_factor);
             if (glyph.on_curve(next_index)) {
                 add_line(position, next_point);
                 position = next_point;
             } else {
                 uint16_t after_index = get_contour_point_index(current_point_index, 2, contour_start_index, contour_end_index);
-                Vector_2D<Fixed_Point> after_point = get_scaled_position(glyph, after_index, scale_factor);
+                Vector_2D<Fixed_Point> after_point = get_scaled_position(glyph, after_index, format.scale_factor);
                 if (glyph.on_curve(after_index)) {
                     add_bezier(position, next_point, after_point);
                     position = after_point;
