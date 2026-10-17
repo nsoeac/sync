@@ -61,3 +61,8 @@ private:
     void copy(const NV12_Render_State &other);
     void check_coordinates(Vector_2D<float> top_left, Vector_2D<float> bottom_right) const;
 };
+
+template <typename... Ts>
+struct Overloads : Ts... {
+    using Ts::operator()...;
+};
