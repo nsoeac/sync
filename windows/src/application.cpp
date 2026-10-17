@@ -88,7 +88,7 @@ Application::Application(Wrapper *wrapper, Config &config, otf::Font_Resource &&
 
         for (uint32_t glyph_index : new_glyph_indices) {
             std::println("Rasterising glyph index {}", glyph_index);
-            otf::Glyph glyph = otf::rasterise_glyph(font_resource, 10, 96, glyph_index);
+            otf::Glyph glyph = otf::rasterise_glyph(font_resource, 72, 96, glyph_index);
             glyph_index_to_texture_reference[glyph_index] = renderer.upload_bitmap(std::move(glyph.bitmap), glyph.width, glyph.height);
             glyph_index_to_glyph_layout[glyph_index] = static_cast<otf::Glyph_Layout>(glyph);
         }

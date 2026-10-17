@@ -513,8 +513,8 @@ Format Font_Resource::get_format(uint32_t point_size, uint32_t dpi) {
     if (it != formats.end()) {
         return *it;
     } else {
-        uint32_t ppem = static_cast<uint32_t>(fp::truncate((Fixed_Point{ point_size } * dpi) / 72));
-        Fixed_Point scale_factor = Fixed_Point{ ppem } / font.head.unitsPerEm;
+        Fixed_Point ppem = Fixed_Point{ point_size * dpi } / 72;
+        Fixed_Point scale_factor = ppem / font.head.unitsPerEm;
         uint32_t line_height = static_cast<uint32_t>(fp::truncate_up(scale_factor * ((font.os_2.sTypoAscender - font.os_2.sTypoDescender) + font.os_2.sTypoLineGap)));
         int32_t ascender = static_cast<int32_t>(fp::truncate_up(scale_factor * font.os_2.sTypoAscender));
         int32_t descender = static_cast<int32_t>(fp::truncate_up(scale_factor * font.os_2.sTypoDescender));
