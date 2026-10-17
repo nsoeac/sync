@@ -1,6 +1,6 @@
 #include "font.hpp"
 
-#include "lib/lib.hpp"
+#include "../lib/lib.hpp"
 
 namespace otf {
 

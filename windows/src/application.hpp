@@ -5,7 +5,7 @@
 #include "renderer/renderer.hpp"
 #include "connection.hpp"
 #include "decoder.hpp"
-#include "font.hpp"
+#include "font/font.hpp"
 
 #include "declaration.hpp"
 

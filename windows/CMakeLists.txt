@@ -9,8 +9,8 @@ add_executable(${CMAKE_PROJECT_NAME}
   "src/renderer/renderer.cpp"
   "src/window.cpp"
   "src/application.cpp"
-  "src/font.cpp"
-  "src/font_rasterisation.cpp"
+  "src/font/font.cpp"
+  "src/font/rasterisation.cpp"
   "src/renderer/pipelines.cpp"
 )
 if (MSVC)

@@ -1,7 +1,5 @@
 #include "application.hpp"
 
-#include "font.hpp"
-
 #include "lib/lib.hpp"
 
 void init_libraries() {
