@@ -116,6 +116,18 @@ struct Renderer {
     [[nodiscard]] NV12_Render_State create_nv12_render_state(uint32_t width, uint32_t height);
     [[nodiscard]] Texture_Reference upload_bitmap(std::vector<std::byte> &&data, uint32_t width, uint32_t height);
     void render();
+
+    template <typename T>
+    void draw_rect(Rect<T> rect, Vec_4F colour) {
+        Vec_2F p0{ static_cast<float>(rect.left), static_cast<float>(rect.bottom) };
+        Vec_2F p1{ static_cast<float>(rect.left), static_cast<float>(rect.top) };
+        Vec_2F p2{ static_cast<float>(rect.right), static_cast<float>(rect.top) };
+        Vec_2F p3{ static_cast<float>(rect.left), static_cast<float>(rect.bottom) };
+        Vec_2F p4{ static_cast<float>(rect.right), static_cast<float>(rect.top) };
+        Vec_2F p5{ static_cast<float>(rect.right), static_cast<float>(rect.bottom) };
+        draw_triangle(p0, p1, p2, colour);
+        draw_triangle(p3, p4, p5, colour);
+    }
 private:
     void upload_pending_bitmaps();
     void update();

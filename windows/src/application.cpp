@@ -88,7 +88,7 @@ Application::Application(Wrapper *wrapper, Config &config, otf::Font_Resource &&
 
         for (uint32_t glyph_index : new_glyph_indices) {
             std::println("Rasterising glyph index {}", glyph_index);
-            otf::Glyph glyph = otf::rasterise_glyph(font_resource, 36, 96, glyph_index);
+            otf::Glyph glyph = otf::rasterise_glyph(font_resource, 72, 96, glyph_index);
             glyph_index_to_texture_reference[glyph_index] = renderer.upload_bitmap(std::move(glyph.bitmap), glyph.width, glyph.height);
             glyph_index_to_glyph_layout[glyph_index] = static_cast<otf::Glyph_Layout>(glyph);
         }
@@ -128,16 +128,7 @@ Application::Application(Wrapper *wrapper, Config &config, otf::Font_Resource &&
                 int32_t left = cursor.x + layout.horizontal_offset;
                 int32_t right = cursor.y + layout.vertical_offset;
                 Rect_i32 rect{ left, right, static_cast<int32_t>(left + layout.width), static_cast<int32_t>(right + layout.height) };
-                {
-                    Vec_2F p0{ static_cast<float>(rect.left), static_cast<float>(rect.bottom) };
-                    Vec_2F p1{ static_cast<float>(rect.left), static_cast<float>(rect.top) };
-                    Vec_2F p2{ static_cast<float>(rect.right), static_cast<float>(rect.top) };
-                    Vec_2F p3{ static_cast<float>(rect.left), static_cast<float>(rect.bottom) };
-                    Vec_2F p4{ static_cast<float>(rect.right), static_cast<float>(rect.top) };
-                    Vec_2F p5{ static_cast<float>(rect.right), static_cast<float>(rect.bottom) };
-                    renderer.draw_triangle(p0, p1, p2, { 0.0f, 0.0f, 1.0f, 1.0f });
-                    renderer.draw_triangle(p3, p4, p5, { 0.0f, 0.0f, 1.0f, 1.0f });
-                }
+                renderer.draw_rect(rect, { 0.0f, 0.0f, 1.0f, 1.0f });
                 renderer.draw_text(&texture, { 1.0f, 0.0f, 0.0f, 1.0f }, rect);
                 cursor += Vec_2i32{ static_cast<int32_t>(layout.width), 0 };
             }
