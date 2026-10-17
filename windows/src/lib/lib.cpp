@@ -1,4 +1,4 @@
-#include "lib/lib.hpp"
+#include "lib.hpp"
 
 std::vector<char>::iterator find_next_line_ending(std::vector<char> &buffer, std::vector<char>::iterator it) {
     bool non_line_ending_read = false;

@@ -1,4 +1,4 @@
-#include "lib/lib.hpp"
+#include "../lib/lib.hpp"
 
 void compile_shader(std::string_view source_path, std::string_view entrypoint, std::string_view target, std::string_view output_path) {
     if (!std::filesystem::exists(source_path)) {

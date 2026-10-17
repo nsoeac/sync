@@ -6,11 +6,12 @@ add_executable(${CMAKE_PROJECT_NAME}
   "src/decoder.cpp"
   "src/config.cpp"
   "src/connection.cpp"
-  "src/renderer.cpp"
+  "src/renderer/renderer.cpp"
   "src/window.cpp"
   "src/application.cpp"
   "src/font.cpp"
   "src/font_rasterisation.cpp"
+  "src/renderer/pipelines.cpp"
 )
 if (MSVC)
   target_compile_options(${CMAKE_PROJECT_NAME} PRIVATE /utf-8 /W4 /std:c++latest)
@@ -23,7 +24,6 @@ target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE
   d3d12 dxguid d3dcompiler dxgi d3d11 # DirectX.
   iphlpapi
 )
-target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE src)
 target_include_directories(${CMAKE_PROJECT_NAME} SYSTEM BEFORE PRIVATE include)
 target_precompile_headers(${CMAKE_PROJECT_NAME} PRIVATE
   "src/pch.hpp"

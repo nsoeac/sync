@@ -1,6 +1,6 @@
 #include "decoder.hpp"
 
-#include "renderer.hpp"
+#include "renderer/renderer.hpp"
 #include "application.hpp"
 
 #include "lib/lib.hpp"

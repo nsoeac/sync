@@ -2,7 +2,7 @@
 
 #include "config.hpp"
 #include "window.hpp"
-#include "renderer.hpp"
+#include "renderer/renderer.hpp"
 #include "connection.hpp"
 #include "decoder.hpp"
 #include "font.hpp"

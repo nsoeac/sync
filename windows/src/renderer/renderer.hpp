@@ -1,6 +1,6 @@
 #pragma once
 
-#include "declaration.hpp"
+#include "../declaration.hpp"
 
 template <typename T>
 struct Vertices {
@@ -115,6 +115,8 @@ private:
     void update();
     void create_backbuffers();
     void wait_for_previous_frame();
+    void init_pipelines();
+    void init();
 
     template <typename T>
     void upload_vertices(Pipeline<T> &pipeline) {
