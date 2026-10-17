@@ -17,8 +17,8 @@ static constexpr float y_ndc(uint32_t height, float y) {
     return ndc;
 }
 
-static constexpr std::array<Vertex, 6> texture_vertices(float left, float top, float right, float bottom) {
-    std::array<Vertex, 6> vertices{ {
+static constexpr std::array<Texture_Vertex, 6> texture_vertices(float left, float top, float right, float bottom) {
+    std::array<Texture_Vertex, 6> vertices{ {
         { left, bottom, 0.0f, 1.0f },
         { left, top, 0.0f, 0.0f },
         { right, top, 1.0f, 0.0f },
@@ -41,7 +41,7 @@ static constexpr std::array<Text_Vertex, 6> text_vertices(float left, float top,
     return vertices;
 };
 
-std::array<Vertex, 6> NV12_Render_State::get_vertices(uint32_t window_width, uint32_t window_height) {
+std::array<Texture_Vertex, 6> NV12_Render_State::get_vertices(uint32_t window_width, uint32_t window_height) {
     float aspect_ratio = static_cast<float>(width) / height;
     float rect_width = rect.width();
     float rect_height = rect.height();
@@ -57,7 +57,7 @@ std::array<Vertex, 6> NV12_Render_State::get_vertices(uint32_t window_width, uin
     float right = x_ndc(window_width, rect.left + rect_width);
     float bottom = y_ndc(window_height, rect.top + rect_height);
     check_coordinates({ left, top }, { right, bottom });
-    std::array<Vertex, 6> vertices = texture_vertices(left, top, right, bottom);
+    std::array<Texture_Vertex, 6> vertices = texture_vertices(left, top, right, bottom);
     return vertices;
 }
 
@@ -331,6 +331,7 @@ void Renderer::render() {
     frame_index = swap_chain->GetCurrentBackBufferIndex();
 
     drawables.clear();
+    triangle_pipeline.vertices.buffer.clear();
     texture_pipeline.vertices.buffer.clear();
     text_pipeline.vertices.buffer.clear();
     pending_bitmaps.clear();
@@ -369,6 +370,7 @@ void Renderer::update() {
         }
     }
 
+    upload_vertices(triangle_pipeline);
     upload_vertices(texture_pipeline);
     upload_vertices(text_pipeline);
 }

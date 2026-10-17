@@ -93,7 +93,8 @@ struct Renderer {
     Microsoft::WRL::ComPtr<ID3D12CommandQueue> command_queue;
     Microsoft::WRL::ComPtr<ID3D12GraphicsCommandList> graphics_command_list;
     Pipeline<Text_Vertex> text_pipeline;
-    Pipeline<Vertex> texture_pipeline;
+    Pipeline<Texture_Vertex> texture_pipeline;
+    Pipeline<Vertex> triangle_pipeline;
     Compute_Pipeline nv12_pipeline;
 
     HANDLE fence_event = NULL;
@@ -116,7 +117,6 @@ private:
     void create_backbuffers();
     void wait_for_previous_frame();
     void init_pipelines();
-    void init();
 
     template <typename T>
     void upload_vertices(Pipeline<T> &pipeline) {

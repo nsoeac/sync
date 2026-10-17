@@ -19,6 +19,42 @@ static constexpr D3D12_BLEND_DESC ADDITIVE_BLEND_DESC = {
 };
 
 void Renderer::init_pipelines() {
+    std::println("Initialising triangle pipeline");
+
+    {
+        CD3DX12_VERSIONED_ROOT_SIGNATURE_DESC root_signature_desc = {};
+        root_signature_desc.Init_1_1(0, nullptr, 0, nullptr, D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT);
+
+        std::vector<D3D12_INPUT_ELEMENT_DESC> input_elements = {
+            { "SV_POSITION", 0, DXGI_FORMAT_R32G32_FLOAT, 0, D3D12_APPEND_ALIGNED_ELEMENT, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+            { "COLOR", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, D3D12_APPEND_ALIGNED_ELEMENT, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+        };
+
+        Microsoft::WRL::ComPtr<ID3DBlob> signature;
+        Microsoft::WRL::ComPtr<ID3DBlob> error;
+        w32::hresult(D3D12SerializeVersionedRootSignature(&root_signature_desc, &signature, &error));
+        w32::hresult(device->CreateRootSignature(0, signature->GetBufferPointer(), signature->GetBufferSize(), IID_PPV_ARGS(&triangle_pipeline.root_signature)));
+
+        compile_shader("triangle.hlsl", "VSMain", "vs_6_6", "triangle_vs.cso");
+        compile_shader("triangle.hlsl", "PSMain", "ps_6_6", "triangle_ps.cso");
+        Microsoft::WRL::ComPtr<ID3DBlob> vs = load_shader("triangle_vs.cso");
+        Microsoft::WRL::ComPtr<ID3DBlob> ps = load_shader("triangle_ps.cso");
+
+        D3D12_GRAPHICS_PIPELINE_STATE_DESC pso_desc = {};
+        pso_desc.InputLayout = { input_elements.data(), (uint32_t)input_elements.size() };
+        pso_desc.pRootSignature = triangle_pipeline.root_signature.Get();
+        pso_desc.VS = CD3DX12_SHADER_BYTECODE(vs.Get());
+        pso_desc.PS = CD3DX12_SHADER_BYTECODE(ps.Get());
+        pso_desc.RasterizerState = CD3DX12_RASTERIZER_DESC(D3D12_DEFAULT);
+        pso_desc.BlendState = ADDITIVE_BLEND_DESC;
+        pso_desc.SampleMask = UINT_MAX;
+        pso_desc.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+        pso_desc.NumRenderTargets = 1;
+        pso_desc.RTVFormats[0] = SWAP_CHAIN_FORMAT;
+        pso_desc.SampleDesc.Count = 1;
+        w32::hresult(device->CreateGraphicsPipelineState(&pso_desc, IID_PPV_ARGS(&triangle_pipeline.state)));
+    }
+
     std::println("Initialising texture pipeline");
 
     {
