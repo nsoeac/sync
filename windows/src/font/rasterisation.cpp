@@ -502,9 +502,9 @@ std::vector<std::byte> Glyph_Rasterisation_State::rasterise() {
     return bitmap;
 }
 
-Glyph_Layout::Glyph_Layout(uint32_t width, uint32_t height, int32_t horizontal_offset, int32_t vertical_offset) : width(width), height(height), horizontal_offset(horizontal_offset), vertical_offset(vertical_offset) {}
+Glyph_Layout::Glyph_Layout(uint32_t width, uint32_t height, int32_t horizontal_offset, int32_t vertical_offset, uint32_t advance) : width(width), height(height), horizontal_offset(horizontal_offset), vertical_offset(vertical_offset), advance(advance) {}
 
-Glyph::Glyph(std::vector<std::byte> &&bitmap, uint32_t width, uint32_t height, int32_t horizontal_offset, int32_t vertical_offset) : bitmap(std::move(bitmap)), Glyph_Layout{ width, height, horizontal_offset, vertical_offset } {}
+Glyph::Glyph(std::vector<std::byte> &&bitmap, uint32_t width, uint32_t height, int32_t horizontal_offset, int32_t vertical_offset, uint32_t advance) : bitmap(std::move(bitmap)), Glyph_Layout{ width, height, horizontal_offset, vertical_offset, advance } {}
 
 Font_Resource::Font_Resource(Font &&font) : font(std::move(font)) {}
 
@@ -530,7 +530,8 @@ Format Font_Resource::get_format(uint32_t point_size, uint32_t dpi) {
     std::vector<std::byte> buffer = state.rasterise();
     int32_t horizontal_offset = static_cast<int32_t>(fp::truncate_down(format.scale_factor * resource.font.hmtx[glyph_index].lsb));
     int32_t vertical_offset = static_cast<int32_t>(format.ascender - fp::truncate_up(state.max.y));
-    Glyph glyph{ std::move(buffer), state.columns, state.rows, horizontal_offset, vertical_offset };
+    uint32_t advance = static_cast<uint32_t>(fp::truncate_up(format.scale_factor * resource.font.hmtx[glyph_index].advanceWidth));
+    Glyph glyph{ std::move(buffer), state.columns, state.rows, horizontal_offset, vertical_offset, advance };
     return glyph;
 }
 

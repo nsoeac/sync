@@ -637,12 +637,13 @@ struct Glyph_Layout {
     uint32_t height;
     int32_t horizontal_offset;
     int32_t vertical_offset;
-    Glyph_Layout(uint32_t width, uint32_t height, int32_t horizontal_offset, int32_t vertical_offset);
+    uint32_t advance;
+    Glyph_Layout(uint32_t width, uint32_t height, int32_t horizontal_offset, int32_t vertical_offset, uint32_t advance);
 };
 
 struct Glyph : public Glyph_Layout {
     std::vector<std::byte> bitmap;
-    Glyph(std::vector<std::byte> &&bitmap, uint32_t width, uint32_t height, int32_t horizontal_offset, int32_t vertical_offset);
+    Glyph(std::vector<std::byte> &&bitmap, uint32_t width, uint32_t height, int32_t horizontal_offset, int32_t vertical_offset, uint32_t advance);
 };
 
 struct Font_Resource {
