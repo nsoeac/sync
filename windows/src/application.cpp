@@ -88,7 +88,7 @@ Application::Application(Wrapper *wrapper, Config &config, otf::Font_Resource &&
 
         for (uint32_t glyph_index : new_glyph_indices) {
             std::println("Rasterising glyph index {}", glyph_index);
-            otf::Glyph glyph = otf::rasterise_glyph(font_resource, 10, 96, glyph_index);
+            otf::Glyph glyph = otf::rasterise_glyph(font_resource, 36, 96, glyph_index);
             glyph_index_to_texture_reference[glyph_index] = renderer.upload_bitmap(std::move(glyph.bitmap), glyph.width, glyph.height);
             glyph_index_to_glyph_layout[glyph_index] = static_cast<otf::Glyph_Layout>(glyph);
         }
@@ -119,17 +119,17 @@ Application::Application(Wrapper *wrapper, Config &config, otf::Font_Resource &&
                     (*decoder.render_state).set_size(window.width, window.height);
                 }
                 renderer.draw_nv12(&(*decoder.render_state));
-                Vec_2i32 cursor{};
-                for (uint32_t code_point : code_points) {
-                    uint32_t glyph_index = code_point_to_glyph_index[code_point];
-                    otf::Glyph_Layout &layout = glyph_index_to_glyph_layout[glyph_index];
-                    Texture_Reference &texture = glyph_index_to_texture_reference[glyph_index];
-                    int32_t left = cursor.x + layout.horizontal_offset;
-                    int32_t right = cursor.y + layout.vertical_offset;
-                    Rect_i32 rect{ left, right, static_cast<int32_t>(left + layout.width), static_cast<int32_t>(right + layout.height) };
-                    renderer.draw_texture(&texture, rect);
-                    cursor += Vec_2i32{ static_cast<int32_t>(layout.width), 0 };
-                }
+            }
+            Vec_2i32 cursor{};
+            for (uint32_t code_point : code_points) {
+                uint32_t glyph_index = code_point_to_glyph_index[code_point];
+                otf::Glyph_Layout &layout = glyph_index_to_glyph_layout[glyph_index];
+                Texture_Reference &texture = glyph_index_to_texture_reference[glyph_index];
+                int32_t left = cursor.x + layout.horizontal_offset;
+                int32_t right = cursor.y + layout.vertical_offset;
+                Rect_i32 rect{ left, right, static_cast<int32_t>(left + layout.width), static_cast<int32_t>(right + layout.height) };
+                renderer.draw_text(&texture, { 1.0f, 0.0f, 0.0f, 1.0f }, rect);
+                cursor += Vec_2i32{ static_cast<int32_t>(layout.width), 0 };
             }
             renderer.render();
         } else if (result == WAIT_OBJECT_0) {

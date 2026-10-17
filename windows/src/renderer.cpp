@@ -29,6 +29,18 @@ static constexpr std::array<Vertex, 6> texture_vertices(float left, float top, f
     return vertices;
 };
 
+static constexpr std::array<Text_Vertex, 6> text_vertices(float left, float top, float right, float bottom, float r, float g, float b, float a) {
+    std::array<Text_Vertex, 6> vertices{ {
+        { left, bottom, r, g, b, a, 0.0f, 1.0f },
+        { left, top, r, g, b, a, 0.0f, 0.0f },
+        { right, top, r, g, b, a, 1.0f, 0.0f },
+        { left, bottom, r, g, b, a, 0.0f, 1.0f },
+        { right, top, r, g, b, a, 1.0f, 0.0f },
+        { right, bottom, r, g, b, a, 1.0f, 1.0f },
+    } };
+    return vertices;
+};
+
 std::array<Vertex, 6> NV12_Render_State::get_vertices(uint32_t window_width, uint32_t window_height) {
     float aspect_ratio = static_cast<float>(width) / height;
     float rect_width = rect.width();
@@ -202,34 +214,68 @@ void Renderer::start(HWND window_handle, Window *window_) {
         CD3DX12_VERSIONED_ROOT_SIGNATURE_DESC root_signature_desc = {};
         root_signature_desc.Init_1_1(_countof(root_parameters), root_parameters, 1, &sampler_desc, D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT);
 
-        std::vector<D3D12_INPUT_ELEMENT_DESC> input_elements = {
-            { "SV_POSITION", 0, DXGI_FORMAT_R32G32_FLOAT, 0, D3D12_APPEND_ALIGNED_ELEMENT, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
-            { "TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, D3D12_APPEND_ALIGNED_ELEMENT, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
-        };
+        {
+            std::vector<D3D12_INPUT_ELEMENT_DESC> input_elements = {
+                { "SV_POSITION", 0, DXGI_FORMAT_R32G32_FLOAT, 0, D3D12_APPEND_ALIGNED_ELEMENT, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+                { "TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, D3D12_APPEND_ALIGNED_ELEMENT, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+            };
 
-        Microsoft::WRL::ComPtr<ID3DBlob> signature;
-        Microsoft::WRL::ComPtr<ID3DBlob> error;
-        w32::hresult(D3D12SerializeVersionedRootSignature(&root_signature_desc, &signature, &error));
-        w32::hresult(device->CreateRootSignature(0, signature->GetBufferPointer(), signature->GetBufferSize(), IID_PPV_ARGS(&texture_pipeline.root_signature)));
+            Microsoft::WRL::ComPtr<ID3DBlob> signature;
+            Microsoft::WRL::ComPtr<ID3DBlob> error;
+            w32::hresult(D3D12SerializeVersionedRootSignature(&root_signature_desc, &signature, &error));
+            w32::hresult(device->CreateRootSignature(0, signature->GetBufferPointer(), signature->GetBufferSize(), IID_PPV_ARGS(&texture_pipeline.root_signature)));
 
-        compile_shader("texture.hlsl", "VSMain", "vs_6_6", "texture_vs.cso");
-        compile_shader("texture.hlsl", "PSMain", "ps_6_6", "texture_ps.cso");
-        Microsoft::WRL::ComPtr<ID3DBlob> vs = load_shader("texture_vs.cso");
-        Microsoft::WRL::ComPtr<ID3DBlob> ps = load_shader("texture_ps.cso");
+            compile_shader("texture.hlsl", "VSMain", "vs_6_6", "texture_vs.cso");
+            compile_shader("texture.hlsl", "PSMain", "ps_6_6", "texture_ps.cso");
+            Microsoft::WRL::ComPtr<ID3DBlob> vs = load_shader("texture_vs.cso");
+            Microsoft::WRL::ComPtr<ID3DBlob> ps = load_shader("texture_ps.cso");
 
-        D3D12_GRAPHICS_PIPELINE_STATE_DESC pso_desc = {};
-        pso_desc.InputLayout = { input_elements.data(), (uint32_t)input_elements.size() };
-        pso_desc.pRootSignature = texture_pipeline.root_signature.Get();
-        pso_desc.VS = CD3DX12_SHADER_BYTECODE(vs.Get());
-        pso_desc.PS = CD3DX12_SHADER_BYTECODE(ps.Get());
-        pso_desc.RasterizerState = CD3DX12_RASTERIZER_DESC(D3D12_DEFAULT);
-        pso_desc.BlendState = blend_desc;
-        pso_desc.SampleMask = UINT_MAX;
-        pso_desc.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
-        pso_desc.NumRenderTargets = 1;
-        pso_desc.RTVFormats[0] = SWAP_CHAIN_FORMAT;
-        pso_desc.SampleDesc.Count = 1;
-        w32::hresult(device->CreateGraphicsPipelineState(&pso_desc, IID_PPV_ARGS(&texture_pipeline.state)));
+            D3D12_GRAPHICS_PIPELINE_STATE_DESC pso_desc = {};
+            pso_desc.InputLayout = { input_elements.data(), (uint32_t)input_elements.size() };
+            pso_desc.pRootSignature = texture_pipeline.root_signature.Get();
+            pso_desc.VS = CD3DX12_SHADER_BYTECODE(vs.Get());
+            pso_desc.PS = CD3DX12_SHADER_BYTECODE(ps.Get());
+            pso_desc.RasterizerState = CD3DX12_RASTERIZER_DESC(D3D12_DEFAULT);
+            pso_desc.BlendState = blend_desc;
+            pso_desc.SampleMask = UINT_MAX;
+            pso_desc.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+            pso_desc.NumRenderTargets = 1;
+            pso_desc.RTVFormats[0] = SWAP_CHAIN_FORMAT;
+            pso_desc.SampleDesc.Count = 1;
+            w32::hresult(device->CreateGraphicsPipelineState(&pso_desc, IID_PPV_ARGS(&texture_pipeline.state)));
+        }
+
+        {
+            std::vector<D3D12_INPUT_ELEMENT_DESC> input_elements = {
+                { "SV_POSITION", 0, DXGI_FORMAT_R32G32_FLOAT, 0, D3D12_APPEND_ALIGNED_ELEMENT, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+                { "COLOR", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, D3D12_APPEND_ALIGNED_ELEMENT, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+                { "TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, D3D12_APPEND_ALIGNED_ELEMENT, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+            };
+
+            Microsoft::WRL::ComPtr<ID3DBlob> signature;
+            Microsoft::WRL::ComPtr<ID3DBlob> error;
+            w32::hresult(D3D12SerializeVersionedRootSignature(&root_signature_desc, &signature, &error));
+            w32::hresult(device->CreateRootSignature(0, signature->GetBufferPointer(), signature->GetBufferSize(), IID_PPV_ARGS(&text_pipeline.root_signature)));
+
+            compile_shader("text.hlsl", "VSMain", "vs_6_6", "text_vs.cso");
+            compile_shader("text.hlsl", "PSMain", "ps_6_6", "text_ps.cso");
+            Microsoft::WRL::ComPtr<ID3DBlob> vs = load_shader("text_vs.cso");
+            Microsoft::WRL::ComPtr<ID3DBlob> ps = load_shader("text_ps.cso");
+
+            D3D12_GRAPHICS_PIPELINE_STATE_DESC pso_desc = {};
+            pso_desc.InputLayout = { input_elements.data(), (uint32_t)input_elements.size() };
+            pso_desc.pRootSignature = text_pipeline.root_signature.Get();
+            pso_desc.VS = CD3DX12_SHADER_BYTECODE(vs.Get());
+            pso_desc.PS = CD3DX12_SHADER_BYTECODE(ps.Get());
+            pso_desc.RasterizerState = CD3DX12_RASTERIZER_DESC(D3D12_DEFAULT);
+            pso_desc.BlendState = blend_desc;
+            pso_desc.SampleMask = UINT_MAX;
+            pso_desc.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+            pso_desc.NumRenderTargets = 1;
+            pso_desc.RTVFormats[0] = SWAP_CHAIN_FORMAT;
+            pso_desc.SampleDesc.Count = 1;
+            w32::hresult(device->CreateGraphicsPipelineState(&pso_desc, IID_PPV_ARGS(&text_pipeline.state)));
+        }
     }
 
     std::println("Initialising NV12 pipeline");
@@ -275,13 +321,13 @@ void Renderer::draw_nv12(NV12_Render_State *state) {
     drawables.push_back(state);
 }
 
-void Renderer::draw_texture(Texture_Reference *texture, Rect_i32 rect) {
+void Renderer::draw_text(Texture_Reference *texture, Vec_4F colour, Rect_i32 rect) {
     float left = x_ndc(width, static_cast<float>(rect.left));
     float right = x_ndc(width, static_cast<float>(rect.right));
     float top = y_ndc(height, static_cast<float>(rect.top));
     float bottom = y_ndc(height, static_cast<float>(rect.bottom));
-    std::array<Vertex, 6> vertices = texture_vertices(left, top, right, bottom);
-    texture_pipeline.vertices.buffer.append_range(vertices);
+    std::array<Text_Vertex, 6> vertices = text_vertices(left, top, right, bottom, colour.x, colour.y, colour.z, colour.w);
+    text_pipeline.vertices.buffer.append_range(vertices);
     drawables.push_back(texture);
 }
 
@@ -316,13 +362,13 @@ void Renderer::draw_texture(Texture_Reference *texture, Rect_i32 rect) {
 }
 
 void Renderer::render() {
-    auto render_texture = [this](uint32_t srv_index, uint32_t &start_vertex) {
-        graphics_command_list->SetPipelineState(texture_pipeline.state.Get());
-        graphics_command_list->SetGraphicsRootSignature(texture_pipeline.root_signature.Get());
+    auto render_texture = [this]<typename T>(Pipeline<T> &pipeline, uint32_t srv_index, uint32_t &start_vertex) {
+        graphics_command_list->SetPipelineState(pipeline.state.Get());
+        graphics_command_list->SetGraphicsRootSignature(pipeline.root_signature.Get());
         graphics_command_list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         auto srv_handle = CD3DX12_GPU_DESCRIPTOR_HANDLE(cbv_srv_uav_heap->GetGPUDescriptorHandleForHeapStart(), srv_index, cbv_srv_uav_descriptor_size);
         graphics_command_list->SetGraphicsRootDescriptorTable(0, srv_handle);
-        graphics_command_list->IASetVertexBuffers(0, 1, &texture_pipeline.vertices.view);
+        graphics_command_list->IASetVertexBuffers(0, 1, &pipeline.vertices.view);
         graphics_command_list->DrawInstanced(6, 1, start_vertex, 0);
         start_vertex += 6;
     };
@@ -374,10 +420,12 @@ void Renderer::render() {
             D3D12_RESOURCE_BARRIER barrier = CD3DX12_RESOURCE_BARRIER::Transition(rs->texture.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);
             graphics_command_list->ResourceBarrier(1, &barrier);
 
-            render_texture(rs->srv_index, texture_start_vertex);
+            render_texture(texture_pipeline, rs->srv_index, texture_start_vertex);
         } else if (std::holds_alternative<Texture_Reference *>(drawable)) {
             Texture_Reference *t = std::get<Texture_Reference *>(drawable);
-            render_texture(t->srv_index, texture_start_vertex);
+            ID3D12DescriptorHeap *heaps[] = { cbv_srv_uav_heap.Get() };
+            graphics_command_list->SetDescriptorHeaps(_countof(heaps), heaps);
+            render_texture(text_pipeline, t->srv_index, texture_start_vertex);
         }
     }
 
@@ -403,6 +451,7 @@ void Renderer::render() {
 
     drawables.clear();
     texture_pipeline.vertices.buffer.clear();
+    text_pipeline.vertices.buffer.clear();
     pending_bitmaps.clear();
 }
 
@@ -439,29 +488,8 @@ void Renderer::update() {
         }
     }
 
-    if (texture_pipeline.vertices.buffer.size() > 0) {
-        UINT8 *buffer = nullptr;
-
-        if (texture_pipeline.vertices.buffer.size() > texture_pipeline.vertices.view_size()) {
-            if (texture_pipeline.vertices.resource) {
-                texture_pipeline.vertices.resource = nullptr;
-            }
-
-            D3D12_RESOURCE_DESC desc = CD3DX12_RESOURCE_DESC::Buffer(texture_pipeline.vertices.buffer_size());
-            w32::hresult(device->CreateCommittedResource(&UPLOAD_HEAP_PROPERTIES, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr, IID_PPV_ARGS(&texture_pipeline.vertices.resource)));
-
-            texture_pipeline.vertices.view.BufferLocation = texture_pipeline.vertices.resource->GetGPUVirtualAddress();
-            texture_pipeline.vertices.view.StrideInBytes = texture_pipeline.vertex_size();
-            texture_pipeline.vertices.view.SizeInBytes = texture_pipeline.vertices.buffer_size();
-        }
-
-        CD3DX12_RANGE read_range(0, 0);
-        w32::hresult(texture_pipeline.vertices.resource->Map(0, &read_range, reinterpret_cast<void **>(&buffer)));
-        std::memcpy(buffer, texture_pipeline.vertices.buffer.data(), texture_pipeline.vertices.buffer_size());
-        texture_pipeline.vertices.resource->Unmap(0, nullptr);
-    } else {
-        texture_pipeline.vertices.reset();
-    }
+    upload_vertices(texture_pipeline);
+    upload_vertices(text_pipeline);
 }
 
 void Renderer::create_backbuffers() {

@@ -26,7 +26,7 @@ struct Vertices {
     }
 };
 
-template <typename T, typename Vertex_State = std::conditional<std::same_as<T, std::monostate>, std::monostate, Vertices<T>>::type>
+template <typename T, typename Vertex_State = typename std::conditional<std::same_as<T, std::monostate>, std::monostate, Vertices<T>>::type>
 struct Pipeline {
     Microsoft::WRL::ComPtr<ID3D12PipelineState> state;
     Microsoft::WRL::ComPtr<ID3D12RootSignature> root_signature;
@@ -92,6 +92,7 @@ struct Renderer {
     Microsoft::WRL::ComPtr<ID3D12CommandAllocator> command_allocator;
     Microsoft::WRL::ComPtr<ID3D12CommandQueue> command_queue;
     Microsoft::WRL::ComPtr<ID3D12GraphicsCommandList> graphics_command_list;
+    Pipeline<Text_Vertex> text_pipeline;
     Pipeline<Vertex> texture_pipeline;
     Compute_Pipeline nv12_pipeline;
 
@@ -105,7 +106,7 @@ struct Renderer {
 
     void start(HWND window_handle, Window *window);
     void draw_nv12(NV12_Render_State *state);
-    void draw_texture(Texture_Reference *texture, Rect_i32 rect);
+    void draw_text(Texture_Reference *texture, Vec_4F colour, Rect_i32 rect);
     [[nodiscard]] NV12_Render_State create_nv12_render_state(uint32_t width, uint32_t height);
     [[nodiscard]] Texture_Reference upload_bitmap(std::vector<std::byte> &&data, uint32_t width, uint32_t height);
     void render();
@@ -114,4 +115,31 @@ private:
     void update();
     void create_backbuffers();
     void wait_for_previous_frame();
+
+    template <typename T>
+    void upload_vertices(Pipeline<T> &pipeline) {
+        if (pipeline.vertices.buffer.size() > 0) {
+            UINT8 *buffer = nullptr;
+
+            if (pipeline.vertices.buffer.size() > pipeline.vertices.view_size()) {
+                if (pipeline.vertices.resource) {
+                    pipeline.vertices.resource = nullptr;
+                }
+
+                D3D12_RESOURCE_DESC desc = CD3DX12_RESOURCE_DESC::Buffer(pipeline.vertices.buffer_size());
+                w32::hresult(device->CreateCommittedResource(&UPLOAD_HEAP_PROPERTIES, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr, IID_PPV_ARGS(&pipeline.vertices.resource)));
+
+                pipeline.vertices.view.BufferLocation = pipeline.vertices.resource->GetGPUVirtualAddress();
+                pipeline.vertices.view.StrideInBytes = pipeline.vertex_size();
+                pipeline.vertices.view.SizeInBytes = pipeline.vertices.buffer_size();
+            }
+
+            CD3DX12_RANGE read_range(0, 0);
+            w32::hresult(pipeline.vertices.resource->Map(0, &read_range, reinterpret_cast<void **>(&buffer)));
+            std::memcpy(buffer, pipeline.vertices.buffer.data(), pipeline.vertices.buffer_size());
+            pipeline.vertices.resource->Unmap(0, nullptr);
+        } else {
+            pipeline.vertices.reset();
+        }
+    }
 };

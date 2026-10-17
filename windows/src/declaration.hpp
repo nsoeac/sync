@@ -7,6 +7,7 @@ using Rect_F = Rect<float>;
 using Rect_i32 = Rect<int32_t>;
 using Vec_2i32 = Vector_2D<int32_t>;
 using Vec_2F = Vector_2D<float>;
+using Vec_4F = Vector_4D<float>;
 
 struct Wrapper;
 struct Window;
@@ -15,6 +16,17 @@ struct Renderer;
 struct Vertex {
     float x;
     float y;
+    float u;
+    float v;
+};
+
+struct Text_Vertex {
+    float x;
+    float y;
+    float r;
+    float g;
+    float b;
+    float a;
     float u;
     float v;
 };

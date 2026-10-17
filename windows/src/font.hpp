@@ -619,7 +619,6 @@ struct Glyph_Rasterisation_State {
     const Vector_2D<Fixed_Point> max;
     const uint32_t rows;
     const uint32_t columns;
-    const Fixed_Point scale_factor;
     std::vector<Cell> cells;
     Glyph_Rasterisation_State(const Font::Glyf &glyph, const Format &format, Vector_2D<Fixed_Point> min, Vector_2D<Fixed_Point> max, uint32_t rows, uint32_t columns);
     uint32_t get_row_of_end_point(const Vector_2D<Fixed_Point> &point, bool dy_is_positive) const;
