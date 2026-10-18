@@ -13,9 +13,9 @@ bool check_file_exists(std::string_view path) {
     return get_file_attributes(path) != INVALID_FILE_ATTRIBUTES;
 }
 
-w32::Handle open_file(std::string_view path) {
-    w32::Handle file = CreateFileW(utf::convert(path).data(), GENERIC_READ, 0, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
-    if (file.handle() != INVALID_HANDLE_VALUE) {
+w32::handle open_file(std::string_view path) {
+    w32::handle file = CreateFileW(utf::convert(path).data(), GENERIC_READ, 0, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (file.base() != INVALID_HANDLE_VALUE) {
         return file;
     } else {
         throw std::runtime_error("Couldn't open file");
@@ -23,8 +23,8 @@ w32::Handle open_file(std::string_view path) {
 }
 
 bool check_directory_exists(std::string_view path) {
-    w32::Handle file = CreateFileW(utf::convert(path).data(), GENERIC_READ, 0, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_BACKUP_SEMANTICS, NULL);
-    if (file.handle() != INVALID_HANDLE_VALUE) {
+    w32::handle file = CreateFileW(utf::convert(path).data(), GENERIC_READ, 0, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_BACKUP_SEMANTICS, NULL);
+    if (file.base() != INVALID_HANDLE_VALUE) {
         return true;
     } else {
         return false;
@@ -32,15 +32,15 @@ bool check_directory_exists(std::string_view path) {
 }
 
 [[nodiscard]] std::vector<std::byte> read_file(std::string_view path) {
-    w32::Handle file = CreateFileW(utf::convert(path).data(), GENERIC_READ, 0, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    w32::handle file = CreateFileW(utf::convert(path).data(), GENERIC_READ, 0, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
 
-    if (file.handle() == INVALID_HANDLE_VALUE) {
+    if (file.base() == INVALID_HANDLE_VALUE) {
         w32::error("CreateFileW");
     }
 
     LARGE_INTEGER file_size = {};
 
-    if (GetFileSizeEx(file.handle(), &file_size) == 0) {
+    if (GetFileSizeEx(file.base(), &file_size) == 0) {
         w32::error("GetFileSizeEx");
     }
 
@@ -53,7 +53,7 @@ bool check_directory_exists(std::string_view path) {
     std::vector<std::byte> contents{ static_cast<size_t>(file_size.QuadPart) };
     DWORD bytes_read = 0;
 
-    if (ReadFile(file.handle(), contents.data(), static_cast<DWORD>(contents.size()), &bytes_read, NULL) == FALSE) {
+    if (ReadFile(file.base(), contents.data(), static_cast<DWORD>(contents.size()), &bytes_read, NULL) == FALSE) {
         w32::error("ReadFile");
     }
 

@@ -48,7 +48,7 @@ struct Application {
     Window window;
     Renderer renderer;
     Decoder decoder;
-    w32::Handle connection_manager_thread = NULL;
+    w32::handle connection_manager_thread = NULL;
     Wrapper *wrapper = nullptr;
     otf::Font_Resource font_resource;
     Glyph_Manager gm;

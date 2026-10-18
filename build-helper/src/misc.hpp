@@ -101,9 +101,9 @@ inline File create_file(WIN32_FIND_DATAW &find_data, std::string_view base_path,
 }
 
 inline File_Times get_file_times(std::string_view path) {
-    w32::Handle file = open_file(path);
+    w32::handle file = open_file(path);
     File_Times ft;
-    if (GetFileTime(file.handle(), &ft.creation_time, &ft.last_access_time, &ft.last_write_time) != 0) {
+    if (GetFileTime(file.base(), &ft.creation_time, &ft.last_access_time, &ft.last_write_time) != 0) {
         return ft;
     } else {
         w32::error("GetFileTime");
@@ -146,11 +146,11 @@ struct Periodic_Timer {
     }
 
     void wait() {
-        if (SetWaitableTimer(timer.handle(), &due_time, period, NULL, NULL, FALSE) == 0) {
+        if (SetWaitableTimer(timer.base(), &due_time, period, NULL, NULL, FALSE) == 0) {
             w32::error("SetWaitableTimer");
         }
 
-        DWORD wait_result = WaitForSingleObject(timer.handle(), INFINITE);
+        DWORD wait_result = WaitForSingleObject(timer.base(), INFINITE);
 
         if (wait_result == WAIT_OBJECT_0) {
             return;
@@ -161,14 +161,14 @@ struct Periodic_Timer {
         }
     }
 private:
-    w32::Handle timer;
+    w32::handle timer;
     LARGE_INTEGER due_time = {};
     LONG period = 0;
 
     Periodic_Timer(LONG period, LONGLONG first_period) :
         period(period),
         due_time({ .QuadPart = -first_period }) {
-        if (timer = CreateWaitableTimerW(NULL, TRUE, NULL); timer.handle() == NULL) {
+        if (timer = CreateWaitableTimerW(NULL, TRUE, NULL); timer.base() == NULL) {
             w32::error("CreateWaitableTimerW");
         }
     }

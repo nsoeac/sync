@@ -135,26 +135,26 @@ void close(HANDLE &handle) {
     }
 }
 
-Handle::Handle(HANDLE handle) : handle_(handle) {}
+handle::handle(HANDLE handle) : handle_(handle) {}
 
-Handle::~Handle() {
+handle::~handle() {
     close(handle_);
 }
 
-Handle::Handle(Handle &&other) {
+handle::handle(handle &&other) {
     close(handle_);
     handle_ = other.handle_;
     other.handle_ = NULL;
 }
 
-Handle &Handle::operator=(Handle &&other) {
+handle &handle::operator=(handle &&other) {
     close(handle_);
     handle_ = other.handle_;
     other.handle_ = NULL;
     return *this;
 }
 
-HANDLE Handle::handle() const {
+HANDLE handle::base() const {
     return handle_;
 }
 

@@ -22,15 +22,15 @@ HANDLE module_handle();
 std::string cwd();
 void close(HANDLE &handle);
 
-struct Handle {
-    Handle() = default;
-    Handle(HANDLE handle);
-    ~Handle();
-    Handle(const Handle &) = delete;
-    Handle &operator=(const Handle &) = delete;
-    Handle(Handle &&other);
-    Handle &operator=(Handle &&other);
-    HANDLE handle() const;
+struct handle {
+    handle() = default;
+    handle(HANDLE handle);
+    ~handle();
+    handle(const handle &) = delete;
+    handle &operator=(const handle &) = delete;
+    handle(handle &&other);
+    handle &operator=(handle &&other);
+    HANDLE base() const;
 private:
     HANDLE handle_ = NULL;
 };

@@ -112,11 +112,11 @@ void Application::initialise_connection_manager(Config &config) {
     resources.connection_manager = &wrapper->connection_manager;
     resources.port = config.port;
     connection_manager_thread = CreateThread(NULL, 0, &Connection_Manager::thread_entry, &resources, 0, NULL);
-    if (connection_manager_thread.handle() == NULL) {
+    if (connection_manager_thread.base() == NULL) {
         w32::error("CreateThread");
     }
 
-    w32::hresult(SetThreadDescription(connection_manager_thread.handle(), L"Sync Connection Manager Thread"));
+    w32::hresult(SetThreadDescription(connection_manager_thread.base(), L"Sync Connection Manager Thread"));
 
     std::unique_lock lock(resources.mutex);
     resources.cv.wait(lock, [&resources]() { return resources.resources_used; });
@@ -161,7 +161,7 @@ Application::Application(Wrapper *wrapper, Config &config, otf::Font_Resource &&
         }
     }
 
-    if (WaitForSingleObject(connection_manager_thread.handle(), INFINITE) != WAIT_OBJECT_0) {
+    if (WaitForSingleObject(connection_manager_thread.base(), INFINITE) != WAIT_OBJECT_0) {
         w32::error("WaitForSingleObject");
     }
 
