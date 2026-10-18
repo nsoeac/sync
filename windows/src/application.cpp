@@ -4,6 +4,54 @@
 
 using Microsoft::WRL::ComPtr;
 
+Glyph_Manager::Glyph_Manager(Renderer *renderer) : renderer(renderer) {}
+
+otf::Glyph Glyph_Manager::get_glyph(otf::Font_Resource &resource, uint32_t point_size, uint32_t dpi, uint32_t code_point, uint32_t glyph_index) {
+    if (!otf::is_whitespace(code_point)) {
+        return otf::rasterise_glyph(resource, point_size, dpi, glyph_index);
+    } else {
+        return otf::get_whitespace_glyph(resource, point_size, dpi, glyph_index);
+    }
+}
+
+Glyph_Descriptor &Glyph_Manager::glyph_descriptor(uint32_t code_point) {
+    uint32_t glyph_index = code_point_to_glyph_index[code_point];
+    Glyph_Descriptor &glyph = glyph_index_to_glyph_descriptor[glyph_index];
+    return glyph;
+}
+
+void Glyph_Manager::render(Vec2I32 &cursor, uint32_t code_point, Vec4F colour) {
+    Glyph_Descriptor &glyph = glyph_descriptor(code_point);
+    if (glyph.layout.drawable()) {
+        int32_t left = cursor.x + glyph.layout.horizontal_offset;
+        int32_t right = cursor.y + glyph.layout.vertical_offset;
+        RectI32 rect{ left, right, static_cast<int32_t>(left + glyph.layout.width), static_cast<int32_t>(right + glyph.layout.height) };
+        renderer->draw_text(&*glyph.texture, colour, rect);
+    }
+    cursor += Vec2I32{ static_cast<int32_t>(glyph.layout.advance), 0 };
+}
+
+void Glyph_Manager::rasterise(otf::Font_Resource &font_resource, uint32_t code_point) {
+    if (!code_point_to_glyph_index.contains(code_point)) {
+        uint32_t glyph_index = font_resource.font.get_glyph_index(code_point);
+        code_point_to_glyph_index[code_point] = glyph_index;
+        otf::Glyph glyph = get_glyph(font_resource, 10, 96, code_point, glyph_index);
+        std::optional<Texture_Reference> texture_reference;
+        if (glyph.drawable()) {
+            texture_reference = renderer->upload_bitmap(std::move(glyph.bitmap), glyph.width, glyph.height);
+        }
+        glyph_index_to_glyph_descriptor[glyph_index] = Glyph_Descriptor{ glyph, texture_reference };
+    }
+}
+
+void Glyph_Manager::rasterise(otf::Font_Resource &font_resource, const std::vector<uint32_t> &code_points) {
+    for (uint32_t code_point : code_points) {
+        rasterise(font_resource, code_point);
+    }
+}
+
+Glyph_Descriptor::Glyph_Descriptor(otf::Glyph_Layout layout, std::optional<Texture_Reference> texture) : layout(layout), texture(texture) {}
+
 void Application::on_connected() {
     std::println("Connected; requesting files");
     Application_Header header;
@@ -58,10 +106,27 @@ void Application::send(Application_Header header, std::span<const std::byte> pay
     wrapper->message_manager.send(buffer);
 }
 
+void Application::initialise_connection_manager(Config &config) {
+    Connection_Manager_Thread_Resources resources;
+    resources.stop_event = shutdown_event;
+    resources.connection_manager = &wrapper->connection_manager;
+    resources.port = config.port;
+    connection_manager_thread = CreateThread(NULL, 0, &Connection_Manager::thread_entry, &resources, 0, NULL);
+    if (connection_manager_thread.handle() == NULL) {
+        w32::error("CreateThread");
+    }
+
+    w32::hresult(SetThreadDescription(connection_manager_thread.handle(), L"Sync Connection Manager Thread"));
+
+    std::unique_lock lock(resources.mutex);
+    resources.cv.wait(lock, [&resources]() { return resources.resources_used; });
+}
+
 Application::Application(Wrapper *wrapper, Config &config, otf::Font_Resource &&font_resource_) :
     wrapper(wrapper),
     decoder(wrapper),
-    font_resource(std::move(font_resource_)) {
+    font_resource(std::move(font_resource_)),
+    gm(&renderer) {
     shutdown_event = CreateEventW(NULL, TRUE, FALSE, NULL);
     if (shutdown_event == NULL) {
         w32::error("CreateEventW");
@@ -69,49 +134,10 @@ Application::Application(Wrapper *wrapper, Config &config, otf::Font_Resource &&
 
     window.init(shutdown_event);
     renderer.start(window.handle, &window);
+    initialise_connection_manager(config);
 
     std::vector<uint32_t> code_points = utf::code_points("Program Files (x86)"sv);
-    otf::Map<uint32_t, uint32_t> code_point_to_glyph_index;
-    // TODO: Combine these.
-    otf::Map<uint32_t, otf::Glyph_Layout> glyph_index_to_glyph_layout;
-    otf::Map<uint32_t, Texture_Reference> glyph_index_to_texture_reference;
-
-    {
-        auto get_glyph = [](otf::Font_Resource &resource, uint32_t point_size, uint32_t dpi, uint32_t code_point, uint32_t glyph_index) -> otf::Glyph {
-            if (!otf::is_whitespace(code_point)) {
-                return otf::rasterise_glyph(resource, point_size, dpi, glyph_index);
-            } else {
-                return otf::get_whitespace_glyph(resource, point_size, dpi, glyph_index);
-            }
-        };
-        for (uint32_t code_point : code_points) {
-            if (!code_point_to_glyph_index.contains(code_point)) {
-                uint32_t glyph_index = font_resource.font.get_glyph_index(code_point);
-                code_point_to_glyph_index[code_point] = glyph_index;
-                otf::Glyph glyph = get_glyph(font_resource, 10, 96, code_point, glyph_index);
-                if (glyph.drawable()) {
-                    glyph_index_to_texture_reference[glyph_index] = renderer.upload_bitmap(std::move(glyph.bitmap), glyph.width, glyph.height);
-                }
-                glyph_index_to_glyph_layout[glyph_index] = static_cast<otf::Glyph_Layout>(glyph);
-            }
-        }
-    }
-
-    {
-        Connection_Manager_Thread_Resources resources;
-        resources.stop_event = shutdown_event;
-        resources.connection_manager = &wrapper->connection_manager;
-        resources.port = config.port;
-        connection_manager_thread = CreateThread(NULL, 0, &Connection_Manager::thread_entry, &resources, 0, NULL);
-        if (connection_manager_thread.handle() == NULL) {
-            w32::error("CreateThread");
-        }
-
-        w32::hresult(SetThreadDescription(connection_manager_thread.handle(), L"Sync Connection Manager Thread"));
-
-        std::unique_lock lock(resources.mutex);
-        resources.cv.wait(lock, [&resources]() { return resources.resources_used; });
-    }
+    gm.rasterise(font_resource, code_points);
 
     while (true) {
         if (DWORD result = WaitForSingleObject(shutdown_event, 0); result == WAIT_TIMEOUT) {
@@ -125,16 +151,7 @@ Application::Application(Wrapper *wrapper, Config &config, otf::Font_Resource &&
             }
             Vec2I32 cursor{};
             for (uint32_t code_point : code_points) {
-                uint32_t glyph_index = code_point_to_glyph_index[code_point];
-                otf::Glyph_Layout &layout = glyph_index_to_glyph_layout[glyph_index];
-                if (layout.drawable()) {
-                    Texture_Reference &texture = glyph_index_to_texture_reference[glyph_index];
-                    int32_t left = cursor.x + layout.horizontal_offset;
-                    int32_t right = cursor.y + layout.vertical_offset;
-                    RectI32 rect{ left, right, static_cast<int32_t>(left + layout.width), static_cast<int32_t>(right + layout.height) };
-                    renderer.draw_text(&texture, { 0.0f, 0.0f, 0.0f, 1.0f }, rect);
-                }
-                cursor += Vec2I32{ static_cast<int32_t>(layout.advance), 0 };
+                gm.render(cursor, code_point, { 0.0f, 0.0f, 0.0f, 1.0f });
             }
             renderer.render();
         } else if (result == WAIT_OBJECT_0) {
