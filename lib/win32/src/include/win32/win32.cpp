@@ -135,10 +135,36 @@ void close(HANDLE &handle) {
     }
 }
 
+HANDLE duplicate(HANDLE handle) {
+    if (handle != NULL) {
+        HANDLE process = GetCurrentProcess();
+        HANDLE new_handle = NULL;
+        if (DuplicateHandle(process, handle, process, &new_handle, 0, FALSE, DUPLICATE_SAME_ACCESS) == 0) {
+            error("DuplicateHandle");
+        }
+        if (new_handle == NULL) {
+            throw std::runtime_error("DuplicateHandle failed silently");
+        }
+        return new_handle;
+    } else {
+        return NULL;
+    }
+}
+
 handle::handle(HANDLE handle) : handle_(handle) {}
 
 handle::~handle() {
     close(handle_);
+}
+
+handle::handle(const handle &other) {
+    handle_ = duplicate(other.handle_);
+}
+
+handle &handle::operator=(const handle &other) {
+    close(handle_);
+    handle_ = duplicate(other.handle_);
+    return *this;
 }
 
 handle::handle(handle &&other) {
@@ -156,6 +182,10 @@ handle &handle::operator=(handle &&other) {
 
 HANDLE handle::base() const {
     return handle_;
+}
+
+handle::operator bool() const {
+    return handle_ != NULL;
 }
 
 }

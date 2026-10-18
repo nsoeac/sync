@@ -21,16 +21,18 @@ void hresult(HRESULT result);
 HANDLE module_handle();
 std::string cwd();
 void close(HANDLE &handle);
+HANDLE duplicate(HANDLE handle);
 
 struct handle {
     handle() = default;
     handle(HANDLE handle);
     ~handle();
-    handle(const handle &) = delete;
-    handle &operator=(const handle &) = delete;
+    handle(const handle &);
+    handle &operator=(const handle &);
     handle(handle &&other);
     handle &operator=(handle &&other);
     HANDLE base() const;
+    operator bool() const;
 private:
     HANDLE handle_ = NULL;
 };
