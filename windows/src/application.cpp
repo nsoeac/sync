@@ -132,7 +132,6 @@ Application::Application(Wrapper *wrapper, Config &config, otf::Font_Resource &&
                     int32_t left = cursor.x + layout.horizontal_offset;
                     int32_t right = cursor.y + layout.vertical_offset;
                     RectI32 rect{ left, right, static_cast<int32_t>(left + layout.width), static_cast<int32_t>(right + layout.height) };
-                    renderer.draw_rect(rect, { 0.0f, 0.0f, 1.0f, 0.1f });
                     renderer.draw_text(&texture, { 0.0f, 0.0f, 0.0f, 1.0f }, rect);
                 }
                 cursor += Vec2I32{ static_cast<int32_t>(layout.advance), 0 };

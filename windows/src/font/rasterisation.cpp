@@ -365,7 +365,7 @@ void Glyph_Rasterisation_State::add_line(Vec2FP start_point, Vec2FP end_point) {
         if (coverage != 0) {
             FP column_right = fp::truncate_down(current.x + 1);
             FP width = column_right - average_x;
-            int32_t fill = static_cast<int32_t>(fp::truncate(width * coverage));
+            int32_t fill = static_cast<int32_t>(fp::truncate((width * 64) * coverage));
             cells.emplace_back(cell_reference.x, cell_reference.y, fill, coverage);
         }
     };
@@ -380,6 +380,7 @@ void Glyph_Rasterisation_State::add_line(Vec2FP start_point, Vec2FP end_point) {
     Vec2FP p = start;
     Vec2U32 cell = get_cell_reference(start, end, min, max, d);
     while (p.y != end.y) {
+        std::println("\t{}", p);
         FP next_y = next_coordinate(p.y, end.y);
         if (p.x != end.x) {
             FP next_x = next_coordinate(p.x, end.x);
