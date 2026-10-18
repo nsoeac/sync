@@ -372,15 +372,11 @@ void Glyph_Rasterisation_State::add_line(Vec2FP start_point, Vec2FP end_point) {
 
     const Vec2FP start = truncate(start_point);
     const Vec2FP end = truncate(end_point);
-
-    std::println("{} -> {}", start, end);
-
     const Vec2FP d = end - start;
     const FP m = (d.x != 0) ? (d.y / d.x) : 0;
     Vec2FP p = start;
     Vec2U32 cell = get_cell_reference(start, end, min, max, d);
     while (p.y != end.y) {
-        std::println("\t{}", p);
         FP next_y = next_coordinate(p.y, end.y);
         if (p.x != end.x) {
             FP next_x = next_coordinate(p.x, end.x);
@@ -415,9 +411,9 @@ void Glyph_Rasterisation_State::add_bezier(const Vec2FP &start, const Vec2FP &co
     Vec2FP end_point = truncate(end);
     unsigned n = 1;
     FP length = bezier_length(start_point, control_point, end_point);
-    FP limit = FP{ 1 } / 4;
+    FP limit = FP{ 1 } / 16;
     while (length > limit) {
-        n += 1;
+        n *= 2;
         length = length / 2;
     }
     FP h = FP{ 1 } / n;
