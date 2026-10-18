@@ -32,7 +32,9 @@ int main(int argc, char *argv[]) {
 
     Config config = read_config(argv[1]);
 
-    Wrapper app(config);
+    {
+        Wrapper app(config);
+    }
 
     std::println("Calling WSACleanup");
     if (WSACleanup() == SOCKET_ERROR) {

@@ -33,8 +33,20 @@ struct handle {
     handle &operator=(handle &&other);
     HANDLE base() const;
     operator bool() const;
-private:
+protected:
     HANDLE handle_ = NULL;
 };
+
+struct thread : handle {
+    thread() = default;
+    thread(HANDLE handle, std::string_view thread_name = "");
+    thread(const thread &) = delete;
+    thread &operator=(const thread &) = delete;
+    thread(thread &&) = default;
+    thread &operator=(thread &&) = default;
+    ~thread();
+};
+
+static_assert(sizeof(handle) == sizeof(HANDLE));
 
 }

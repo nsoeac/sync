@@ -3,10 +3,10 @@
 struct Window {
     Window(unsigned width = 1280, unsigned height = 720, std::string class_name = "Window Class", std::string window_name = "Main Window");
 
-    void init(HANDLE shutdown_event);
+    void initialise(w32::handle shutdown_event);
     void finish_shutting_down();
 
-    HANDLE shutdown_event;
+    w32::handle shutdown_event;
     std::mutex dimensions_mutex;
     std::condition_variable dimensions_condition_variable;
     unsigned width;
@@ -26,7 +26,6 @@ struct Window {
 
     std::mutex shutting_down_mutex;
     std::condition_variable shutting_down_condition_variable;
-    bool shutting_down = false;
     bool can_finish_shutting_down = false;
     void shutdown();
 private:

@@ -188,4 +188,21 @@ handle::operator bool() const {
     return handle_ != NULL;
 }
 
+thread::thread(HANDLE handle, std::string_view thread_name) : handle(handle) {
+    if (!thread_name.empty()) {
+        std::wstring wide_thread_name = utf::convert(thread_name);
+        hresult(SetThreadDescription(handle_, wide_thread_name.data()));
+    } else {
+        hresult(SetThreadDescription(handle_, L"Application-defined thread"));
+    }
+}
+
+thread::~thread() {
+    if (*this) {
+        if (WaitForSingleObject(handle_, INFINITE) != WAIT_OBJECT_0) {
+            error("WaitForSingleObject");
+        }
+    }
+}
+
 }

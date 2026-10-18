@@ -179,8 +179,8 @@ GOT_ADAPTER_ADDRESSES:;
     return result;
 }
 
-void set_timer(HANDLE timer, const LARGE_INTEGER &due, LONG period = 0) {
-    if (SetWaitableTimer(timer, &due, period, NULL, NULL, FALSE) == 0) {
+void set_timer(w32::handle &timer, const LARGE_INTEGER &due, LONG period = 0) {
+    if (SetWaitableTimer(timer.base(), &due, period, NULL, NULL, FALSE) == 0) {
         w32::error("SetWaitableTimer");
     }
 }
@@ -224,12 +224,6 @@ Connection::Connection(Wrapper *wrapper) :
 }
 
 void Connection::cleanup() {
-    w32::close(wait_objects[Receive_Event]);
-    w32::close(wait_objects[Interrupt_Socket_Event]);
-    w32::close(wait_objects[Heartbeat_Timer]);
-    w32::close(wait_objects[Peer_Heartbeat_Timer]);
-    w32::close(wait_objects[Request_Missing_Packets_Timer]);
-
     if (socket != INVALID_SOCKET) {
         if (closesocket(socket) == 0) {
             socket = INVALID_SOCKET;
@@ -251,7 +245,7 @@ void Connection::on_connected() {
     set_timer(wait_objects[Heartbeat_Timer], RELATIVE_DUE_NOW, HEARTBEAT_PERIOD);
     set_timer(wait_objects[Request_Missing_Packets_Timer], REQUEST_MISSING_PACKETS_RELATIVE_DUE, HEARTBEAT_PERIOD);
 
-    if (SetEvent(wait_objects[Interrupt_Socket_Event]) == 0) {
+    if (SetEvent(wait_objects[Interrupt_Socket_Event].base()) == 0) {
         w32::error("SetEvent");
     }
 
@@ -298,10 +292,10 @@ void Connection::disconnect() {
 
     status_ = Status::Listening;
 
-    if (CancelWaitableTimer(wait_objects[Heartbeat_Timer]) == 0) {
+    if (CancelWaitableTimer(wait_objects[Heartbeat_Timer].base()) == 0) {
         w32::error("CancelWaitableTimer");
     }
-    if (CancelWaitableTimer(wait_objects[Request_Missing_Packets_Timer]) == 0) {
+    if (CancelWaitableTimer(wait_objects[Request_Missing_Packets_Timer].base()) == 0) {
         w32::error("CancelWaitableTimer");
     }
 }
@@ -339,7 +333,6 @@ DWORD Connection::thread_entry(LPVOID thread_parameter) {
     resources.cv.notify_all();
 
     resources.connection->loop();
-    resources.connection->cleanup();
     return 0;
 }
 
@@ -460,10 +453,10 @@ PRIMED:;
 
 void Connection::loop() {
     assert(status_ == Status::Listening);
-    Receive_From_Resources resources(mtu, wait_objects[Receive_Event]);
+    Receive_From_Resources resources(mtu, wait_objects[Receive_Event].base());
     prime(resources);
     while (true) {
-        DWORD wait_result = WaitForMultipleObjects(static_cast<DWORD>(wait_objects.size()), wait_objects.data(), FALSE, INFINITE);
+        DWORD wait_result = WaitForMultipleObjects(static_cast<DWORD>(wait_objects.size()), reinterpret_cast<HANDLE *>(wait_objects.data()), FALSE, INFINITE);
         bool wait_succeeded = (wait_result >= WAIT_OBJECT_0) && (wait_result < (WAIT_OBJECT_0 + static_cast<DWORD>(wait_objects.size())));
         if (!wait_succeeded) {
             w32::error("WaitForMultipleObjects");
@@ -561,7 +554,7 @@ void Connection_Manager::handle_receive(Receive_From_Resources &resources) {
 }
 
 void Connection_Manager::loop() {
-    Receive_From_Resources resources(adapter_info.mtu, wait_objects[Receive_Event]);
+    Receive_From_Resources resources(adapter_info.mtu, wait_objects[Receive_Event].base());
 
     auto prime_receive = [this](Receive_From_Resources &resources) {
         int receive_result = 0;
@@ -582,7 +575,7 @@ void Connection_Manager::loop() {
     prime_receive(resources);
     std::println("Receiving on {} to {}", in_name_string(socket), in_peer_string(socket));
     while (true) {
-        DWORD wait_result = WaitForMultipleObjects(static_cast<DWORD>(wait_objects.size()), wait_objects.data(), FALSE, INFINITE);
+        DWORD wait_result = WaitForMultipleObjects(static_cast<DWORD>(wait_objects.size()), reinterpret_cast<HANDLE *>(wait_objects.data()), FALSE, INFINITE);
         bool wait_succeeded = (wait_result >= WAIT_OBJECT_0) && (wait_result < (WAIT_OBJECT_0 + static_cast<DWORD>(wait_objects.size())));
         if (!wait_succeeded) {
             w32::error("WaitForMultipleObjects");
@@ -636,10 +629,11 @@ void Connection_Manager::loop() {
         }
     }
 STOP:;
+    std::println("Connection manager finished");
 }
 
 bool Connection_Manager::reset_connection_cooldown() {
-    DWORD wait_result = WaitForSingleObject(connection_cooldown_timer, 0);
+    DWORD wait_result = WaitForSingleObject(connection_cooldown_timer.base(), 0);
     if (wait_result != WAIT_OBJECT_0) {
         if (wait_result == WAIT_TIMEOUT) {
             return false;
@@ -689,23 +683,12 @@ Connection_Manager::~Connection_Manager() {
 }
 
 void Connection_Manager::cleanup() {
-    if (connection_thread != NULL) {
-        if (WaitForSingleObject(connection_thread, INFINITE) != WAIT_OBJECT_0) {
-            w32::error("WaitForSingleObject");
-        }
-    }
-
-    w32::close(connection_cooldown_timer);
-    w32::close(wait_objects[Broadcast_Timer]);
-    w32::close(wait_objects[Receive_Event]);
-
     if (socket != INVALID_SOCKET) {
         closesocket(socket);
         socket = INVALID_SOCKET;
     }
 
     port = UINT16_MAX;
-    wait_objects[Stop_Event] = NULL;
 }
 
 void Connection_Manager::connect() {
@@ -729,11 +712,11 @@ void Connection_Manager::connect() {
         resources.connection = &connection;
         resources.mtu = static_cast<uint16_t>(adapter_info.mtu);
         resources.stop_event = wait_objects[Stop_Event];
-        if (connection_thread = CreateThread(NULL, 0, &Connection::thread_entry, &resources, 0, NULL); connection_thread == NULL) {
+        HANDLE thread_handle = CreateThread(NULL, 0, &Connection::thread_entry, &resources, 0, NULL);
+        if (thread_handle == NULL) {
             w32::error("CreateThread");
         }
-
-        w32::hresult(SetThreadDescription(connection_thread, L"Sync Connection Thread"));
+        connection_thread = std::move(w32::thread{ thread_handle, "Sync Connection Thread" });
 
         std::unique_lock lock(resources.mutex);
         resources.cv.wait(lock, [&resources]() { return resources.resources_used; });

@@ -132,7 +132,7 @@ Application::Application(Wrapper *wrapper, Config &config, otf::Font_Resource &&
         w32::error("CreateEventW");
     }
 
-    window.init(shutdown_event);
+    window.initialise(shutdown_event);
     renderer.start(window.handle, &window);
     initialise_connection_manager(config);
 
@@ -140,7 +140,7 @@ Application::Application(Wrapper *wrapper, Config &config, otf::Font_Resource &&
     gm.rasterise(font_resource, code_points);
 
     while (true) {
-        if (DWORD result = WaitForSingleObject(shutdown_event, 0); result == WAIT_TIMEOUT) {
+        if (DWORD result = WaitForSingleObject(shutdown_event.base(), 0); result == WAIT_TIMEOUT) {
             decoder.process_messages();
             if (decoder.render_state) {
                 {

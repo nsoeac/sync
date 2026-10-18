@@ -82,11 +82,11 @@ struct Connection_Thread_Resources {
     bool resources_used = false;
     struct Connection *connection = nullptr;
     uint16_t mtu = 0;
-    HANDLE stop_event = NULL;
+    w32::handle stop_event = NULL;
 };
 
 struct Connection {
-    Connection(Wrapper* wrapper);
+    Connection(Wrapper *wrapper);
     ~Connection();
     void cleanup();
     void connect(sockaddr_in peer_address, uint16_t mtu);
@@ -116,8 +116,8 @@ private:
         Request_Missing_Packets_Timer,
     };
 
-    Wrapper* wrapper = nullptr;
-    std::array<HANDLE, 6> wait_objects;
+    Wrapper *wrapper = nullptr;
+    std::array<w32::handle, 6> wait_objects;
 
     std::condition_variable cv;
     SOCKET socket = INVALID_SOCKET;
@@ -140,12 +140,12 @@ struct Connection_Manager_Thread_Resources {
     bool resources_used = false;
     struct Connection_Manager *connection_manager = nullptr;
     std::string_view port;
-    HANDLE stop_event = NULL;
+    w32::handle stop_event;
 };
 
 struct Connection_Manager {
     friend struct Connection;
-    Connection_Manager(Wrapper* wrapper);
+    Connection_Manager(Wrapper *wrapper);
     ~Connection_Manager();
     Connection connection;
     static DWORD thread_entry(LPVOID thread_parameter);
@@ -156,11 +156,11 @@ private:
         Broadcast_Timer,
     };
 
-    Wrapper* wrapper = nullptr;
-    std::array<HANDLE, 3> wait_objects;
-    HANDLE connection_cooldown_timer = NULL;
+    Wrapper *wrapper = nullptr;
+    std::array<w32::handle, 3> wait_objects;
+    w32::handle connection_cooldown_timer = NULL;
 
-    HANDLE connection_thread = NULL;
+    w32::thread connection_thread;
     SOCKET socket = INVALID_SOCKET;
     Adapter_Info adapter_info;
     uint16_t port = UINT16_MAX;
