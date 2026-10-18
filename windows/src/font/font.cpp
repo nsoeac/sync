@@ -951,4 +951,16 @@ void parse_system_fonts() {
     }
 }
 
+bool is_whitespace(uint32_t code_point) {
+    switch (code_point) {
+    case ' ':
+    case '\r':
+    case '\t':
+    case '\n':
+        return true;
+    default:
+        return false;
+    }
+}
+
 }

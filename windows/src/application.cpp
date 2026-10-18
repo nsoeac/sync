@@ -77,20 +77,23 @@ Application::Application(Wrapper *wrapper, Config &config, otf::Font_Resource &&
     otf::Map<uint32_t, Texture_Reference> glyph_index_to_texture_reference;
 
     {
-        std::vector<uint32_t> new_glyph_indices;
+        auto get_glyph = [](otf::Font_Resource &resource, uint32_t point_size, uint32_t dpi, uint32_t code_point, uint32_t glyph_index) -> otf::Glyph {
+            if (!otf::is_whitespace(code_point)) {
+                return otf::rasterise_glyph(resource, point_size, dpi, glyph_index);
+            } else {
+                return otf::get_whitespace_glyph(resource, point_size, dpi, glyph_index);
+            }
+        };
         for (uint32_t code_point : code_points) {
             if (!code_point_to_glyph_index.contains(code_point)) {
                 uint32_t glyph_index = font_resource.font.get_glyph_index(code_point);
-                new_glyph_indices.push_back(glyph_index);
                 code_point_to_glyph_index[code_point] = glyph_index;
+                otf::Glyph glyph = get_glyph(font_resource, 10, 96, code_point, glyph_index);
+                if (glyph.drawable()) {
+                    glyph_index_to_texture_reference[glyph_index] = renderer.upload_bitmap(std::move(glyph.bitmap), glyph.width, glyph.height);
+                }
+                glyph_index_to_glyph_layout[glyph_index] = static_cast<otf::Glyph_Layout>(glyph);
             }
-        }
-
-        for (uint32_t glyph_index : new_glyph_indices) {
-            std::println("Rasterising glyph index {}", glyph_index);
-            otf::Glyph glyph = otf::rasterise_glyph(font_resource, 10, 96, glyph_index);
-            glyph_index_to_texture_reference[glyph_index] = renderer.upload_bitmap(std::move(glyph.bitmap), glyph.width, glyph.height);
-            glyph_index_to_glyph_layout[glyph_index] = static_cast<otf::Glyph_Layout>(glyph);
         }
     }
 
@@ -124,12 +127,14 @@ Application::Application(Wrapper *wrapper, Config &config, otf::Font_Resource &&
             for (uint32_t code_point : code_points) {
                 uint32_t glyph_index = code_point_to_glyph_index[code_point];
                 otf::Glyph_Layout &layout = glyph_index_to_glyph_layout[glyph_index];
-                Texture_Reference &texture = glyph_index_to_texture_reference[glyph_index];
-                int32_t left = cursor.x + layout.horizontal_offset;
-                int32_t right = cursor.y + layout.vertical_offset;
-                RectI32 rect{ left, right, static_cast<int32_t>(left + layout.width), static_cast<int32_t>(right + layout.height) };
-                // renderer.draw_rect(rect, { 0.0f, 0.0f, 1.0f, 0.1f });
-                renderer.draw_text(&texture, { 1.0f, 0.0f, 0.0f, 1.0f }, rect);
+                if (layout.drawable()) {
+                    Texture_Reference &texture = glyph_index_to_texture_reference[glyph_index];
+                    int32_t left = cursor.x + layout.horizontal_offset;
+                    int32_t right = cursor.y + layout.vertical_offset;
+                    RectI32 rect{ left, right, static_cast<int32_t>(left + layout.width), static_cast<int32_t>(right + layout.height) };
+                    // renderer.draw_rect(rect, { 0.0f, 0.0f, 1.0f, 0.1f });
+                    renderer.draw_text(&texture, { 0.0f, 0.0f, 0.0f, 1.0f }, rect);
+                }
                 cursor += Vec2I32{ static_cast<int32_t>(layout.advance), 0 };
             }
             renderer.render();

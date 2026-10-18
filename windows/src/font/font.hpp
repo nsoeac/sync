@@ -639,6 +639,7 @@ struct Glyph_Layout {
     int32_t horizontal_offset;
     int32_t vertical_offset;
     uint32_t advance;
+    bool drawable() const;
     Glyph_Layout(uint32_t width, uint32_t height, int32_t horizontal_offset, int32_t vertical_offset, uint32_t advance);
 };
 
@@ -655,5 +656,7 @@ struct Font_Resource {
 };
 
 [[nodiscard]] Glyph rasterise_glyph(Font_Resource &resource, uint32_t point_size, uint32_t dpi, uint32_t glyph_index);
+[[nodiscard]] Glyph get_whitespace_glyph(Font_Resource &resource, uint32_t point_size, uint32_t dpi, uint32_t glyph_index);
+bool is_whitespace(uint32_t code_point);
 
 }
