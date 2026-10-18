@@ -70,7 +70,7 @@ Application::Application(Wrapper *wrapper, Config &config, otf::Font_Resource &&
     window.init(shutdown_event);
     renderer.start(window.handle, &window);
 
-    std::vector<uint32_t> code_points = utf::code_points("Hello, World!"sv);
+    std::vector<uint32_t> code_points = utf::code_points("Program Files (x86)"sv);
     otf::Map<uint32_t, uint32_t> code_point_to_glyph_index;
     // TODO: Combine these.
     otf::Map<uint32_t, otf::Glyph_Layout> glyph_index_to_glyph_layout;
@@ -132,7 +132,7 @@ Application::Application(Wrapper *wrapper, Config &config, otf::Font_Resource &&
                     int32_t left = cursor.x + layout.horizontal_offset;
                     int32_t right = cursor.y + layout.vertical_offset;
                     RectI32 rect{ left, right, static_cast<int32_t>(left + layout.width), static_cast<int32_t>(right + layout.height) };
-                    // renderer.draw_rect(rect, { 0.0f, 0.0f, 1.0f, 0.1f });
+                    renderer.draw_rect(rect, { 0.0f, 0.0f, 1.0f, 0.1f });
                     renderer.draw_text(&texture, { 0.0f, 0.0f, 0.0f, 1.0f }, rect);
                 }
                 cursor += Vec2I32{ static_cast<int32_t>(layout.advance), 0 };

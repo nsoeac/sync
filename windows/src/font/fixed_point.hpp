@@ -1,7 +1,5 @@
 #pragma once
 
-#include "../vector.hpp"
-
 namespace fp {
 
 constexpr unsigned FRACTION_BITS = 32;
