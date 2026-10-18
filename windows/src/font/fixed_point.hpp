@@ -43,6 +43,13 @@ struct Fixed_Point {
         value = fixed_point_value * multiplier;
     }
 
+    constexpr Fixed_Point(const Fixed_Point &other, unsigned fraction_bits) {
+        unsigned fraction_bits_to_truncate = FRACTION_BITS - fraction_bits;
+        int64_t multiplier = 1ll << (FRACTION_BITS - fraction_bits);
+        int64_t truncated = truncate(other.value, fraction_bits_to_truncate);
+        value = truncated * multiplier;
+    }
+
     constexpr Fixed_Point operator+(const Fixed_Point &other) const {
         Fixed_Point result;
         result.value = value + other.value;
@@ -123,33 +130,27 @@ struct Fixed_Point {
     }
 private:
     static constexpr int64_t divide(int64_t first, int64_t second) {
-        int64_t integers = (first / second) * MULTIPLIER;
-        int64_t truncated_second = truncate(second);
-        if (truncated_second != 0) {
-            int64_t fractions_product = first / truncated_second;
-            int64_t fractions = (std::abs(fractions_product) & FRACTION_MASK) * ((fractions_product >= 0) ? 1 : -1);
-            int64_t result = integers + fractions;
-            return result;
-        } else {
-            return integers;
+        if (second == 0) {
+            throw std::invalid_argument("Can't divide by zero");
         }
+        bool negative = (first < 0) ^ (second < 0);
+        uint64_t unsigned_numerator = std::abs(first);
+        uint64_t unsigned_denominator = std::abs(second);
+        uint64_t high_dividend = unsigned_numerator >> 32;
+        uint64_t low_dividend = unsigned_numerator << 32;
+        uint64_t remainder = 0;
+        int64_t quotient = static_cast<int64_t>(_udiv128(high_dividend, low_dividend, unsigned_denominator, &remainder));
+        int64_t result = negative ? -quotient : quotient;
+        return result;
     }
 
     static constexpr int64_t multiply(int64_t first, int64_t second) {
-        int64_t first_fraction = fraction(first);
-        int64_t second_fraction = fraction(second);
-        int64_t first_integer = integer(first);
-        int64_t second_integer = integer(second);
-
-        int64_t first_frac_by_second_int = first_fraction * second_integer;
-        int64_t first_int_by_second_frac = first_integer * second_fraction;
-        int64_t integers = (first_integer * second_integer) * MULTIPLIER;
-
-        int64_t first_fraction_truncated = truncate(first_fraction, 1);
-        int64_t second_fraction_truncated = truncate(second_fraction, 1);
-        int64_t fractions = truncate(first_fraction_truncated * second_fraction_truncated, FRACTION_BITS - (1 * 2));
-        int64_t result = first_frac_by_second_int + first_int_by_second_frac + integers + fractions;
-        return result;
+        int64_t high = 0;
+        int64_t low = _mul128(first, second, &high);
+        uint64_t unsigned_high = static_cast<uint64_t>(high);
+        uint64_t unsigned_low = static_cast<uint64_t>(low);
+        uint64_t result = (unsigned_low >> 32) | (unsigned_high << 32);
+        return static_cast<int64_t>(result);
     }
 };
 
@@ -207,4 +208,16 @@ constexpr Fixed_Point absolute(Fixed_Point fixed_point) {
 
 }
 
-using Fixed_Point = fp::Fixed_Point;
+template <>
+struct std::formatter<fp::Fixed_Point> {
+    constexpr auto parse(auto &context) {
+        return context.begin();
+    }
+
+    constexpr auto format(const fp::Fixed_Point &number, auto &context) const {
+        float integer_part = static_cast<float>(fp::integer(number));
+        float fraction_part = static_cast<float>(fp::fraction(number)) / fp::MULTIPLIER;
+        float sum = integer_part + fraction_part;
+        return std::format_to(context.out(), "{}", sum);
+    }
+};

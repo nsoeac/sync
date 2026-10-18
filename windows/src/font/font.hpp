@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../declaration.hpp"
 #include "fixed_point.hpp"
 
 namespace otf {
@@ -597,7 +598,7 @@ struct Cell {
     uint32_t column;
     int32_t fill;
     int32_t coverage;
-    Cell(uint32_t row, uint32_t column, int32_t fill, int32_t coverage);
+    Cell(uint32_t column, uint32_t row, int32_t fill, int32_t coverage);
 };
 
 std::strong_ordering operator<=>(const Cell &first, const Cell &second);
@@ -605,31 +606,31 @@ std::strong_ordering operator<=>(const Cell &first, const Cell &second);
 struct Format {
     uint32_t point_size;
     uint32_t dpi;
-    Fixed_Point scale_factor;
+    FP scale_factor;
     uint32_t line_height;
     int32_t ascender;
     int32_t descender;
-    Format(uint32_t point_size, uint32_t dpi, Fixed_Point scale_factor, uint32_t line_height, int32_t ascender, int32_t descender);
+    Format(uint32_t point_size, uint32_t dpi, FP scale_factor, uint32_t line_height, int32_t ascender, int32_t descender);
 };
 
 struct Glyph_Rasterisation_State {
     const Font::Glyf &glyph;
     const Format &format;
-    const Vector_2D<Fixed_Point> min;
-    const Vector_2D<Fixed_Point> max;
+    const Vec2FP min;
+    const Vec2FP max;
     const uint32_t rows;
     const uint32_t columns;
     std::vector<Cell> cells;
-    Glyph_Rasterisation_State(const Font::Glyf &glyph, const Format &format, Vector_2D<Fixed_Point> min, Vector_2D<Fixed_Point> max, uint32_t rows, uint32_t columns);
-    uint32_t get_row_of_end_point(const Vector_2D<Fixed_Point> &point, bool dy_is_positive) const;
-    uint32_t get_row_of_current_point(const Vector_2D<Fixed_Point> &point, const Vector_2D<Fixed_Point> &end_point, bool dy_is_positive) const;
-    uint32_t get_column_of_end_point(const Vector_2D<Fixed_Point> &point, bool dx_is_positive) const;
-    uint32_t get_column_of_current_point(const Vector_2D<Fixed_Point> &point, const Vector_2D<Fixed_Point> &end_point, bool dx_is_positive) const;
-    Fixed_Point get_next_x(const Vector_2D<Fixed_Point> &point, const Vector_2D<Fixed_Point> &end_point, uint32_t current_column, uint32_t end_column, bool dx_is_positive) const;
-    Fixed_Point get_next_y(const Vector_2D<Fixed_Point> &point, const Vector_2D<Fixed_Point> &end_point, uint32_t current_row, uint32_t end_row, bool dy_is_positive) const;
+    Glyph_Rasterisation_State(const Font::Glyf &glyph, const Format &format, Vec2FP min, Vec2FP max, uint32_t rows, uint32_t columns);
+    uint32_t get_row_of_end_point(const Vec2FP &point, bool dy_is_positive) const;
+    uint32_t get_row_of_current_point(const Vec2FP &point, const Vec2FP &end_point, bool dy_is_positive) const;
+    uint32_t get_column_of_end_point(const Vec2FP &point, bool dx_is_positive) const;
+    uint32_t get_column_of_current_point(const Vec2FP &point, const Vec2FP &end_point, bool dx_is_positive) const;
+    FP get_next_x(const Vec2FP &point, const Vec2FP &end_point, uint32_t current_column, uint32_t end_column, bool dx_is_positive) const;
+    FP get_next_y(const Vec2FP &point, const Vec2FP &end_point, uint32_t current_row, uint32_t end_row, bool dy_is_positive) const;
     std::vector<std::byte> rasterise();
-    void add_line(const Vector_2D<Fixed_Point> &start, const Vector_2D<Fixed_Point> &end);
-    void add_bezier(const Vector_2D<Fixed_Point> &start, const Vector_2D<Fixed_Point> &control, const Vector_2D<Fixed_Point> &end);
+    void add_line(Vec2FP start, Vec2FP end);
+    void add_bezier(const Vec2FP &start, const Vec2FP &control, const Vec2FP &end);
 };
 
 struct Glyph_Layout {

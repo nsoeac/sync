@@ -17,8 +17,8 @@ static constexpr float y_ndc(uint32_t height, float y) {
     return ndc;
 }
 
-static constexpr Vec_2F point_ndc(uint32_t width, uint32_t height, Vec_2F point) {
-    Vec_2F ndc;
+static constexpr Vec2F point_ndc(uint32_t width, uint32_t height, Vec2F point) {
+    Vec2F ndc;
     ndc.x = x_ndc(width, point.x);
     ndc.y = y_ndc(height, point.y);
     return ndc;
@@ -209,7 +209,7 @@ void Renderer::draw_nv12(NV12_Render_State *state) {
     drawables.push_back(state);
 }
 
-void Renderer::draw_text(Texture_Reference *texture, Vec_4F colour, Rect_i32 rect) {
+void Renderer::draw_text(Texture_Reference *texture, Vec4F colour, RectI32 rect) {
     float left = x_ndc(width, static_cast<float>(rect.left));
     float right = x_ndc(width, static_cast<float>(rect.right));
     float top = y_ndc(height, static_cast<float>(rect.top));
@@ -219,10 +219,10 @@ void Renderer::draw_text(Texture_Reference *texture, Vec_4F colour, Rect_i32 rec
     drawables.push_back(texture);
 }
 
-void Renderer::draw_triangle(Vec_2F first_point, Vec_2F second_point, Vec_2F third_point, Vec_4F colour) {
-    Vec_2F p0 = point_ndc(width, height, first_point);
-    Vec_2F p1 = point_ndc(width, height, second_point);
-    Vec_2F p2 = point_ndc(width, height, third_point);
+void Renderer::draw_triangle(Vec2F first_point, Vec2F second_point, Vec2F third_point, Vec4F colour) {
+    Vec2F p0 = point_ndc(width, height, first_point);
+    Vec2F p1 = point_ndc(width, height, second_point);
+    Vec2F p2 = point_ndc(width, height, third_point);
     std::array<Vertex, 3> vertices = { {
         { p0.x, p0.y, colour.x, colour.y, colour.z, colour.w },
         { p1.x, p1.y, colour.x, colour.y, colour.z, colour.w },

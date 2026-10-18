@@ -3,11 +3,18 @@
 #include "vector.hpp"
 #include "rect.hpp"
 
-using Rect_F = Rect<float>;
-using Rect_i32 = Rect<int32_t>;
-using Vec_2i32 = Vector_2D<int32_t>;
-using Vec_2F = Vector_2D<float>;
-using Vec_4F = Vector_4D<float>;
+namespace fp {
+struct Fixed_Point;
+}
+
+using RectF = Rect<float>;
+using RectI32 = Rect<int32_t>;
+using Vec2I32 = Vector_2D<int32_t>;
+using Vec2U32 = Vector_2D<uint32_t>;
+using Vec2F = Vector_2D<float>;
+using Vec4F = Vector_4D<float>;
+using FP = fp::Fixed_Point;
+using Vec2FP = Vector_2D<FP>;
 
 struct Wrapper;
 struct Window;
@@ -48,7 +55,7 @@ struct NV12_Render_State {
     uint32_t width;
     uint32_t height;
     Renderer *renderer; // For reference counting. Assumes the renderer doesn't go out of scope before this does and that the renderer pointer is stable.
-    Rect_F rect;
+    RectF rect;
     NV12_Render_State(Microsoft::WRL::ComPtr<ID3D12Resource> buffer, Microsoft::WRL::ComPtr<ID3D12Resource> texture, uint32_t uav_index, uint32_t srv_index, uint32_t width, uint32_t height, Renderer *renderer);
     NV12_Render_State(const NV12_Render_State &other);
     NV12_Render_State(NV12_Render_State &&other);
