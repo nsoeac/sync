@@ -17,8 +17,8 @@ Glyph_Rasterisation_State create_rasterisation_state(const Font &font, const For
     Vec2FP scaled_max = scale_point(glyph.xMax, glyph.yMax, format.scale_factor);
     Vec2FP min = { fp::truncate_down(scaled_min.x), fp::truncate_down(scaled_min.y) };
     Vec2FP max = { fp::truncate_up(scaled_max.x), fp::truncate_up(scaled_max.y) };
-    uint32_t rows = static_cast<uint32_t>(fp::truncate(max.y) - fp::truncate(min.y) + 1);
-    uint32_t columns = static_cast<uint32_t>(fp::truncate(max.x) - fp::truncate(min.x) + 1);
+    uint32_t rows = static_cast<uint32_t>(fp::truncate(max.y) - fp::truncate(min.y));
+    uint32_t columns = static_cast<uint32_t>(fp::truncate(max.x) - fp::truncate(min.x));
     return Glyph_Rasterisation_State{ glyph, format, min, max, rows, columns };
 }
 
@@ -304,16 +304,18 @@ static [[nodiscard]] uint32_t increment_cell_reference(uint32_t current, uint32_
 }
 
 static Vec2U32 get_cell_reference(Vec2FP start, Vec2FP end, Vec2FP min, Vec2FP max, Vec2FP d) {
-    auto get_reference = [](FP start, FP end, FP min, FP max, FP d) {
-        if (d >= 0) {
-            return static_cast<uint32_t>(fp::truncate_down(start - min));
-        } else {
-            return static_cast<uint32_t>(fp::truncate_up(start - min - 1));
-        }
-    };
     Vec2U32 cell;
-    cell.x = get_reference(start.x, end.x, min.x, max.x, d.x);
-    cell.y = get_reference(start.y, end.y, min.y, max.y, d.y);
+    if ((d.x >= 0) &&
+        !((start.x == max.x) && (end.x == max.x))) {
+        cell.x = static_cast<uint32_t>(fp::truncate_down(start.x - min.x));
+    } else {
+        cell.x = static_cast<uint32_t>(fp::truncate_up(start.x - min.x - 1));
+    }
+    if (d.y >= 0) {
+        cell.y = static_cast<uint32_t>(fp::truncate_down(start.y - min.y));
+    } else {
+        cell.y = static_cast<uint32_t>(fp::truncate_up(start.y - min.y - 1));
+    }
     return cell;
 }
 
