@@ -3,9 +3,6 @@
 
 // Windows.
 
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#define UNICODE
 #include <windows.h>
 #include <comdef.h>
 #include <wrl/client.h>

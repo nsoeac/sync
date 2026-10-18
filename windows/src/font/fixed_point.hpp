@@ -206,6 +206,7 @@ constexpr Fixed_Point absolute(Fixed_Point fixed_point) {
 
 }
 
+#if !defined(DISABLE_FIXED_POINT_FORMATTER)
 template <>
 struct std::formatter<fp::Fixed_Point> {
     constexpr auto parse(auto &context) {
@@ -219,3 +220,4 @@ struct std::formatter<fp::Fixed_Point> {
         return std::format_to(context.out(), "{}", sum);
     }
 };
+#endif

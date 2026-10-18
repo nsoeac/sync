@@ -1,25 +1,41 @@
 #include "font.hpp"
 
 template <>
-struct std::formatter<Vec2FP> {
+struct std::formatter<FP> {
     constexpr auto parse(auto &context) {
         return context.begin();
     }
 
-    constexpr auto format(const Vec2FP &p, auto &context) const {
-        int64_t x_integer = fp::integer(p.x);
-        int64_t y_integer = fp::integer(p.y);
-        int64_t x_fraction = 0;
-        int64_t y_fraction = 0;
-        if (fp::fraction(p.x) != 0) {
-            x_fraction = fp::fraction(p.x) / (1ll << (32 - 6));
+    constexpr auto format(const FP &fp, auto &context) const {
+        int64_t integer = fp::integer(fp);
+        int64_t fraction = 0;
+        if (fp::fraction(fp) != 0) {
+            fraction = fp::fraction(fp) / (1ll << (32 - 6));
         }
-        if (fp::fraction(p.y) != 0) {
-            y_fraction = fp::fraction(p.y) / (1ll << (32 - 6));
-        }
-        return std::format_to(context.out(), "{{ x: {}, y: {} }} or {{ x: {} {}/64, y: {} {}/64 }}", p.x, p.y, x_integer, x_fraction, y_integer, y_fraction);
+        return std::format_to(context.out(), "{} {}/64", integer, fraction);
     }
 };
+
+// template <>
+// struct std::formatter<Vec2FP> {
+//     constexpr auto parse(auto &context) {
+//         return context.begin();
+//     }
+
+//     constexpr auto format(const Vec2FP &p, auto &context) const {
+//         int64_t x_integer = fp::integer(p.x);
+//         int64_t y_integer = fp::integer(p.y);
+//         int64_t x_fraction = 0;
+//         int64_t y_fraction = 0;
+//         if (fp::fraction(p.x) != 0) {
+//             x_fraction = fp::fraction(p.x) / (1ll << (32 - 6));
+//         }
+//         if (fp::fraction(p.y) != 0) {
+//             y_fraction = fp::fraction(p.y) / (1ll << (32 - 6));
+//         }
+//         return std::format_to(context.out(), "{{ x: {}, y: {} }} or {{ x: {} {}/64, y: {} {}/64 }}", p.x, p.y, x_integer, x_fraction, y_integer, y_fraction);
+//     }
+// };
 
 namespace otf {
 
@@ -548,8 +564,10 @@ Format Font_Resource::get_format(uint32_t point_size, uint32_t dpi) {
     if (it != formats.end()) {
         return *it;
     } else {
-        FP ppem = FP{ point_size * dpi } / 72;
-        FP scale_factor = ppem / font.head.unitsPerEm;
+        int64_t ppem = fp::truncate(FP{ point_size * dpi } / 72);
+        std::println("ppem = pt {} * dpi {} / 72 = {}", point_size, dpi, ppem);
+        FP scale_factor = FP{ ppem } / font.head.unitsPerEm;
+        std::println("Scale factor = ppem {} / upem {} = {}", ppem, font.head.unitsPerEm, scale_factor);
         uint32_t line_height = static_cast<uint32_t>(fp::truncate_up(scale_factor * ((font.os_2.sTypoAscender - font.os_2.sTypoDescender) + font.os_2.sTypoLineGap)));
         int32_t ascender = static_cast<int32_t>(fp::truncate_up(scale_factor * font.os_2.sTypoAscender));
         int32_t descender = static_cast<int32_t>(fp::truncate_up(scale_factor * font.os_2.sTypoDescender));
