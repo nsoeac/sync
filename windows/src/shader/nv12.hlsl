@@ -1,3 +1,10 @@
+ByteAddressBuffer subsampled_texture : register(t0);
+RWTexture2D<float4> output_texture : register(u0);
+
+cbuffer image_dimensions : register(b0) {
+    uint2 dimensions;
+};
+
 uint get_luminance(ByteAddressBuffer subsampled_texture, uint2 dimensions, uint2 position) {
     uint pixel_index = position.y * dimensions.x + position.x;
     uint load_index = pixel_index & ~0x03;
@@ -36,4 +43,18 @@ float4 sample_nv12(ByteAddressBuffer texture, uint2 dimensions, uint2 position) 
     float g = (298.0f * c - 55.0f * d - 137.0f * e + 128.0f) / 256.0f;
     float b = (298.0f * c + 541.0f * d + 0.0f * e + 128.0f) / 256.0f;
     return float4(r / 255.0f, g / 255.0f, b / 255.0f, 1.0f);
+}
+
+[numthreads(8, 8, 1)]
+void CSMain(uint3 dispatch_thread_id : SV_DispatchThreadID) {
+    uint2 position = dispatch_thread_id.xy;
+    uint width;
+    uint height;
+    output_texture.GetDimensions(width, height);
+    if ((position.x >= width) ||
+        (position.y >= height)) {
+        return;
+    }
+    
+    output_texture[position] = sample_nv12(subsampled_texture, dimensions, position);
 }

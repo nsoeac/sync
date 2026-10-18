@@ -155,8 +155,8 @@ void Renderer::init_pipelines() {
         w32::hresult(D3D12SerializeVersionedRootSignature(&root_signature_desc, &signature, &error));
         w32::hresult(device->CreateRootSignature(0, signature->GetBufferPointer(), signature->GetBufferSize(), IID_PPV_ARGS(&nv12_pipeline.root_signature)));
 
-        compile_shader("nv12_unpack.hlsl", "CSMain", "cs_6_6", "nv12_unpack_cs.cso");
-        Microsoft::WRL::ComPtr<ID3DBlob> cs = load_shader("nv12_unpack_cs.cso");
+        compile_shader("nv12.hlsl", "CSMain", "cs_6_6", "nv12_cs.cso");
+        Microsoft::WRL::ComPtr<ID3DBlob> cs = load_shader("nv12_cs.cso");
 
         D3D12_COMPUTE_PIPELINE_STATE_DESC pso_desc = {};
         pso_desc.pRootSignature = nv12_pipeline.root_signature.Get();
