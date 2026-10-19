@@ -8,12 +8,22 @@ Window::Window(unsigned width, unsigned height, std::string class_name, std::str
     class_name(utf::convert(class_name)),
     window_name(utf::convert(window_name)) {}
 
+DWORD Window::thread_entry(LPVOID thread_parameter) {
+    Window *window = reinterpret_cast<Window *>(thread_parameter);
+    window->initialise_window();
+    return 0;
+}
+
 void Window::initialise(w32::handle shutdown_event_) {
     shutdown_event = shutdown_event_;
 
     std::unique_lock lock(initialised_mutex);
 
-    thread = std::thread(&Window::initialise_window, this);
+    HANDLE thread_handle = CreateThread(NULL, 0, &Window::thread_entry, this, 0, NULL);
+    if (thread_handle == NULL) {
+        w32::error("CreateThread");
+    }
+    thread = std::move(w32::thread{ thread_handle, "Sync Window Thread" });
 
     initialised_condition_variable.wait(lock, [this]() { return initialised; });
 }

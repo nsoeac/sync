@@ -13,7 +13,7 @@ struct Window {
     unsigned height;
     std::wstring class_name;
     std::wstring window_name;
-    std::thread thread;
+    w32::thread thread;
 
     HWND handle = NULL;
 
@@ -22,6 +22,7 @@ struct Window {
     bool initialised = false;
 
     static LRESULT window_procedure(HWND, UINT, WPARAM, LPARAM);
+    static DWORD thread_entry(LPVOID thread_parameter);
     LRESULT handle_message(UINT, WPARAM, LPARAM);
 
     std::mutex shutting_down_mutex;
