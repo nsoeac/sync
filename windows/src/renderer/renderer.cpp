@@ -250,21 +250,17 @@ void Renderer::draw_triangle(Vec2F first_point, Vec2F second_point, Vec2F third_
     }
 }
 
-void Renderer::draw_rounded_rect(RectF rect, Vec4F colour, float thickness, Vec4F radius) {
+void Renderer::draw_rounded_rect(RectF rect, Vec4F colour, uint32_t thickness, Vec4F radius) {
     Vec2F outer_dimensions{ rect.width() / 2.0f, rect.height() / 2.0f };
-    Vec2F inner_dimensions{ (rect.width() - thickness * 2.0f) / 2.0f, (rect.height() - thickness * 2.0f) / 2.0f };
-    float left = x_ndc(width, rect.left);
-    float right = x_ndc(width, rect.right);
-    float top = y_ndc(width, rect.top);
-    float bottom = y_ndc(width, rect.bottom);
+    Vec2F inner_dimensions{ (rect.width() - thickness) / 2.0f, (rect.height() - thickness) / 2.0f };
     Vec2F centre{ (rect.left + rect.right) / 2.0f, (rect.top + rect.bottom) / 2.0f };
     std::array<Rect_Vertex, 6> vertices = { {
-        { { left, bottom }, colour, centre, outer_dimensions, inner_dimensions, radius },
-        { { left, top }, colour, centre, outer_dimensions, inner_dimensions, radius },
-        { { right, top }, colour, centre, outer_dimensions, inner_dimensions, radius },
-        { { left, bottom }, colour, centre, outer_dimensions, inner_dimensions, radius },
-        { { right, top }, colour, centre, outer_dimensions, inner_dimensions, radius },
-        { { right, bottom }, colour, centre, outer_dimensions, inner_dimensions, radius },
+        { { rect.left, rect.bottom }, colour, centre, outer_dimensions, inner_dimensions, radius },
+        { { rect.left, rect.top }, colour, centre, outer_dimensions, inner_dimensions, radius },
+        { { rect.right, rect.top }, colour, centre, outer_dimensions, inner_dimensions, radius },
+        { { rect.left, rect.bottom }, colour, centre, outer_dimensions, inner_dimensions, radius },
+        { { rect.right, rect.top }, colour, centre, outer_dimensions, inner_dimensions, radius },
+        { { rect.right, rect.bottom }, colour, centre, outer_dimensions, inner_dimensions, radius },
     } };
     rect_pipeline.vertices.buffer.append_range(vertices);
     if (!drawables.empty() && std::holds_alternative<Rect_Drawable>(drawables.back())) {
@@ -357,6 +353,8 @@ void Renderer::render() {
         [&](Rect_Drawable drawable) {
             graphics_command_list->SetPipelineState(rect_pipeline.state.Get());
             graphics_command_list->SetGraphicsRootSignature(rect_pipeline.root_signature.Get());
+            graphics_command_list->SetGraphicsRoot32BitConstant(0, width, 0);
+            graphics_command_list->SetGraphicsRoot32BitConstant(0, height, 1);
             graphics_command_list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
             graphics_command_list->IASetVertexBuffers(0, 1, &rect_pipeline.vertices.view);
             graphics_command_list->DrawInstanced(drawable.vertex_count, 1, rect_start_vertex, 0);

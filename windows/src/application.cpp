@@ -153,7 +153,8 @@ Application::Application(Wrapper *wrapper, Config &config, otf::Font_Resource &&
             // for (uint32_t code_point : code_points) {
             //     gm.render(cursor, code_point, { 0.0f, 0.0f, 0.0f, 1.0f });
             // }
-            renderer.draw_rounded_rect({ 0.0f, 0.0f, 120.0f, 10.0f }, { 0.0f, 0.0f, 0.0f, 1.0f }, 1.0f, { 1.0f, 1.0f, 1.0f, 1.0f });
+            renderer.draw_rounded_rect({ 0.0f, 0.0f, 120.0f, 10.0f }, { 0.0f, 0.0f, 0.0f, 1.0f }, 1, { 1.0f, 1.0f, 1.0f, 1.0f });
+            renderer.draw_rounded_rect({ 100.0f, 100.0f, 1000.0f, 500.0f }, { 1.0f, 0.0f, 0.0f, 1.0f }, 2, { 20.0f, 30.0f, 40.0f, 50.0f });
             renderer.render();
         } else if (result == WAIT_OBJECT_0) {
             break;

@@ -16,6 +16,13 @@ float hollow_rounded_rect_sdf(float2 pos, float2 centre, float2 outer_dims, floa
     return mag;
 }
 
+float4 ndcs(float4 position, uint2 dimensions) {
+    float2 ndcs;
+    ndcs.x = (position.x / dimensions.x) * 2.0f - 1.0f;
+    ndcs.y = ((dimensions.y - position.y) / dimensions.y) * 2.0f - 1.0f;
+    return float4(ndcs, 0.0f, 1.0f);
+}
+
 struct PSInput {
     float4 position : SV_POSITION;
     float4 colour : COLOR;
@@ -25,9 +32,14 @@ struct PSInput {
     float4 radius : RADIUS;
 };
 
+cbuffer Window_Dimensions : register(b0) {
+    uint2 dimensions;
+};
+
 PSInput VSMain(float4 position : SV_POSITION, float4 colour : COLOR, float2 centre : CENTRE, float2 outer_dimensions : OUTER_DIMENSIONS, float2 inner_dimensions : INNER_DIMENSIONS, float4 radius : RADIUS) {
     PSInput result;
-    result.position = position;
+    // Position is passed in as pixel coordinates.
+    result.position = ndcs(position, dimensions);
     result.colour = colour;
     result.centre = centre;
     result.outer_dimensions = outer_dimensions;
@@ -38,5 +50,6 @@ PSInput VSMain(float4 position : SV_POSITION, float4 colour : COLOR, float2 cent
 
 float4 PSMain(PSInput input) : SV_TARGET {
     float mag = hollow_rounded_rect_sdf(input.position.xy, input.centre, input.outer_dimensions, input.inner_dimensions, input.radius);
-    return float4(input.colour.xyz, mag * input.colour.w);
+    float alpha = smoothstep(-0.5f, 0.5f, mag);
+    return float4(input.colour.xyz, alpha * input.colour.w);
 }

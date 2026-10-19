@@ -118,7 +118,7 @@ struct Renderer {
     void draw_nv12(NV12_Render_State *state);
     void draw_text(Texture_Reference *texture, Vec4F colour, RectI32 rect);
     void draw_triangle(Vec2F first_point, Vec2F second_point, Vec2F third_point, Vec4F colour);
-    void draw_rounded_rect(RectF rect, Vec4F colour, float thickness, Vec4F radius);
+    void draw_rounded_rect(RectF rect, Vec4F colour, uint32_t thickness, Vec4F radius);
     [[nodiscard]] NV12_Render_State create_nv12_render_state(uint32_t width, uint32_t height);
     [[nodiscard]] Texture_Reference upload_bitmap(std::vector<std::byte> &&data, uint32_t width, uint32_t height);
     void render();

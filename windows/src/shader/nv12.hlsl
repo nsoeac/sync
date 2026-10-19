@@ -1,7 +1,7 @@
 ByteAddressBuffer subsampled_texture : register(t0);
 RWTexture2D<float4> output_texture : register(u0);
 
-cbuffer image_dimensions : register(b0) {
+cbuffer Image_Dimensions : register(b0) {
     uint2 dimensions;
 };
 
