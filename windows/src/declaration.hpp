@@ -47,6 +47,15 @@ struct Text_Vertex {
     float v;
 };
 
+struct Rect_Vertex {
+    Vec4F colour;
+    Vec4F radius;
+    Vec2F position;
+    Vec2F centre;
+    Vec2F outer_dimensions;
+    Vec2F inner_dimensions;
+};
+
 struct NV12_Render_State {
     Microsoft::WRL::ComPtr<ID3D12Resource> buffer; // Contains packed NV12 texture data.
     Microsoft::WRL::ComPtr<ID3D12Resource> texture;

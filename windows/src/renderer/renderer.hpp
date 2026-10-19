@@ -56,6 +56,10 @@ struct Triangle_Drawable {
     uint32_t vertex_count = 3;
 };
 
+struct Rect_Drawable {
+    uint32_t vertex_count = 6;
+};
+
 struct Pending_Bitmap {
     std::vector<std::byte> buffer;
     Microsoft::WRL::ComPtr<ID3D12Resource> upload_buffer;
@@ -66,7 +70,7 @@ struct Pending_Bitmap {
 };
 
 struct Renderer {
-    using Drawable = std::variant<NV12_Render_State *, Texture_Reference *, Triangle_Drawable>;
+    using Drawable = std::variant<NV12_Render_State *, Texture_Reference *, Triangle_Drawable, Rect_Drawable>;
     Window *window = nullptr;
     static constexpr unsigned FRAME_COUNT = 2;
     static constexpr uint32_t NUM_THREADS_X = 8;
@@ -99,6 +103,7 @@ struct Renderer {
     Pipeline<Text_Vertex> text_pipeline;
     Pipeline<Texture_Vertex> texture_pipeline;
     Pipeline<Vertex> triangle_pipeline;
+    Pipeline<Rect_Vertex> rect_pipeline;
     Compute_Pipeline nv12_pipeline;
 
     HANDLE fence_event = NULL;
@@ -113,6 +118,7 @@ struct Renderer {
     void draw_nv12(NV12_Render_State *state);
     void draw_text(Texture_Reference *texture, Vec4F colour, RectI32 rect);
     void draw_triangle(Vec2F first_point, Vec2F second_point, Vec2F third_point, Vec4F colour);
+    void draw_rounded_rect(RectF rect, Vec4F colour, float thickness, Vec4F radius);
     [[nodiscard]] NV12_Render_State create_nv12_render_state(uint32_t width, uint32_t height);
     [[nodiscard]] Texture_Reference upload_bitmap(std::vector<std::byte> &&data, uint32_t width, uint32_t height);
     void render();

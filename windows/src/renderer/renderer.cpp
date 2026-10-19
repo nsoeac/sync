@@ -48,6 +48,16 @@ static constexpr std::array<Text_Vertex, 6> text_vertices(float left, float top,
     return vertices;
 };
 
+constexpr RectF offset_rect_for_border(RectF rect, float thickness) {
+    float half_thickness = thickness / 2.0f;
+    Rect result = translate(rect, half_thickness, half_thickness);
+    result.left -= 1.0f;
+    result.top -= 1.0f;
+    result.right += 1.0f;
+    result.bottom += 1.0f;
+    return result;
+}
+
 std::array<Texture_Vertex, 6> NV12_Render_State::get_vertices(uint32_t window_width, uint32_t window_height) {
     float aspect_ratio = static_cast<float>(width) / height;
     float rect_width = rect.width();
@@ -231,9 +241,35 @@ void Renderer::draw_triangle(Vec2F first_point, Vec2F second_point, Vec2F third_
     triangle_pipeline.vertices.buffer.append_range(vertices);
     if (!drawables.empty() && std::holds_alternative<Triangle_Drawable>(drawables.back())) {
         Triangle_Drawable &t = std::get<Triangle_Drawable>(drawables.back());
-        t.vertex_count += 3;
+        t.vertex_count += static_cast<uint32_t>(vertices.size());
     } else {
-        drawables.push_back(Triangle_Drawable{});
+        drawables.emplace_back();
+    }
+}
+
+void Renderer::draw_rounded_rect(RectF rect, Vec4F colour, float thickness, Vec4F radius) {
+    RectF render_rect = offset_rect_for_border(rect, thickness);
+    Vec2F outer_dimensions{ (render_rect.width() / 2.0f), (render_rect.height() / 2.0f) };
+    Vec2F inner_dimensions{ (render_rect.width() - thickness * 2.0f) / 2.0f, (render_rect.height() - thickness * 2.0f) / 2.0f };
+    float left = x_ndc(width, render_rect.left);
+    float right = x_ndc(width, render_rect.right);
+    float top = y_ndc(width, render_rect.top);
+    float bottom = y_ndc(width, render_rect.bottom);
+    Vec2F centre{ (rect.left + rect.right) / 2.0f, (rect.top + rect.bottom) / 2.0f };
+    std::array<Rect_Vertex, 6> vertices = { {
+        { colour, radius, { left, top }, centre, outer_dimensions, inner_dimensions },
+        { colour, radius, { right, top }, centre, outer_dimensions, inner_dimensions },
+        { colour, radius, { right, bottom }, centre, outer_dimensions, inner_dimensions },
+        { colour, radius, { right, bottom }, centre, outer_dimensions, inner_dimensions },
+        { colour, radius, { left, bottom }, centre, outer_dimensions, inner_dimensions },
+        { colour, radius, { left, top }, centre, outer_dimensions, inner_dimensions },
+    } };
+    rect_pipeline.vertices.buffer.append_range(vertices);
+    if (!drawables.empty() && std::holds_alternative<Rect_Drawable>(drawables.back())) {
+        Rect_Drawable &r = std::get<Rect_Drawable>(drawables.back());
+        r.vertex_count += static_cast<uint32_t>(vertices.size());
+    } else {
+        drawables.emplace_back();
     }
 }
 
@@ -281,6 +317,7 @@ void Renderer::render() {
 
     uint32_t texture_start_vertex = 0;
     uint32_t triangle_start_vertex = 0;
+    uint32_t rect_start_vertex = 0;
     auto draw_overloads = Overloads{
         [&](NV12_Render_State *drawable) {
             graphics_command_list->SetPipelineState(nv12_pipeline.state.Get());
@@ -314,6 +351,14 @@ void Renderer::render() {
             graphics_command_list->IASetVertexBuffers(0, 1, &triangle_pipeline.vertices.view);
             graphics_command_list->DrawInstanced(drawable.vertex_count, 1, triangle_start_vertex, 0);
             triangle_start_vertex += drawable.vertex_count;
+        },
+        [&](Rect_Drawable drawable) {
+            graphics_command_list->SetPipelineState(rect_pipeline.state.Get());
+            graphics_command_list->SetGraphicsRootSignature(rect_pipeline.root_signature.Get());
+            graphics_command_list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+            graphics_command_list->IASetVertexBuffers(0, 1, &rect_pipeline.vertices.view);
+            graphics_command_list->DrawInstanced(drawable.vertex_count, 1, rect_start_vertex, 0);
+            rect_start_vertex += drawable.vertex_count;
         },
         [](auto...) {
             throw std::runtime_error("Invalid overload");
@@ -369,8 +414,10 @@ void Renderer::render() {
     frame_index = swap_chain->GetCurrentBackBufferIndex();
 
     drawables.clear();
+    // TODO: Make a tuple and clear them more cleanly.
     triangle_pipeline.vertices.buffer.clear();
     texture_pipeline.vertices.buffer.clear();
+    rect_pipeline.vertices.buffer.clear();
     text_pipeline.vertices.buffer.clear();
     pending_bitmaps.clear();
 }
@@ -410,6 +457,7 @@ void Renderer::update() {
 
     upload_vertices(triangle_pipeline);
     upload_vertices(texture_pipeline);
+    upload_vertices(rect_pipeline);
     upload_vertices(text_pipeline);
 }
 

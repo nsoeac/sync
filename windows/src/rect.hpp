@@ -19,3 +19,13 @@ struct Rect {
         return bottom - top;
     }
 };
+
+template <typename T, typename U>
+constexpr Rect<T> translate(Rect<T> rect, U x, U y) {
+    Rect<T> result;
+    result.left = rect.left + static_cast<T>(x);
+    result.right = rect.right + static_cast<T>(x);
+    result.top = rect.top + static_cast<T>(y);
+    result.bottom = rect.bottom + static_cast<T>(y);
+    return result;
+}
