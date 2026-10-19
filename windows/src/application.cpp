@@ -106,22 +106,6 @@ void Application::send(Application_Header header, std::span<const std::byte> pay
     wrapper->message_manager.send(buffer);
 }
 
-void Application::initialise_connection_manager(Config &config) {
-    Connection_Manager_Thread_Resources resources;
-    resources.stop_event = shutdown_event;
-    resources.connection_manager = &wrapper->connection_manager;
-    resources.port = config.port;
-    connection_manager_thread = CreateThread(NULL, 0, &Connection_Manager::thread_entry, &resources, 0, NULL);
-    if (connection_manager_thread.base() == NULL) {
-        w32::error("CreateThread");
-    }
-
-    w32::hresult(SetThreadDescription(connection_manager_thread.base(), L"Sync Connection Manager Thread"));
-
-    std::unique_lock lock(resources.mutex);
-    resources.cv.wait(lock, [&resources]() { return resources.resources_used; });
-}
-
 Application::Application(Wrapper *wrapper, Config &config, otf::Font_Resource &&font_resource_) :
     wrapper(wrapper),
     decoder(wrapper),
@@ -134,7 +118,7 @@ Application::Application(Wrapper *wrapper, Config &config, otf::Font_Resource &&
 
     window.initialise(shutdown_event);
     renderer.start(window.handle, &window);
-    initialise_connection_manager(config);
+    wrapper->connection_manager.start(config.port, shutdown_event);
 
     std::vector<uint32_t> code_points = utf::code_points("Program Files (x86)"sv);
     gm.rasterise(font_resource, code_points);
@@ -161,9 +145,7 @@ Application::Application(Wrapper *wrapper, Config &config, otf::Font_Resource &&
         }
     }
 
-    if (WaitForSingleObject(connection_manager_thread.base(), INFINITE) != WAIT_OBJECT_0) {
-        w32::error("WaitForSingleObject");
-    }
+    wrapper->connection_manager.thread.join();
 
     std::println("Finished waiting for shutdown and connection manager thread exit");
 

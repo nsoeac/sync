@@ -726,18 +726,9 @@ void Connection_Manager::connect() {
 }
 
 DWORD Connection_Manager::thread_entry(LPVOID thread_parameter) {
-    Connection_Manager_Thread_Resources &resources = *reinterpret_cast<Connection_Manager_Thread_Resources *>(thread_parameter);
-    resources.connection_manager->port = static_cast<uint16_t>(std::atoi(resources.port.data()));
-    resources.connection_manager->wait_objects[Stop_Event] = resources.stop_event;
-
-    {
-        std::scoped_lock lock(resources.mutex);
-        resources.resources_used = true;
-    }
-    resources.cv.notify_all();
-
-    resources.connection_manager->connect();
-    resources.connection_manager->cleanup();
+    Connection_Manager *connection_manager = reinterpret_cast<Connection_Manager *>(thread_parameter);
+    connection_manager->connect();
+    connection_manager->cleanup();
     return 0;
 }
 
@@ -747,5 +738,25 @@ void Connection_Manager::send(std::span<const std::byte> packet_buffer) {
     if (WSASendTo(socket, &send_resources.wsabuf, 1, &send_resources.bytes_sent, 0, reinterpret_cast<sockaddr *>(&adapter_info.broadcast_address), sizeof(adapter_info.broadcast_address), NULL, NULL) != 0) {
         w32::error_wsa("WSASend");
     }
+}
+
+void Connection_Manager::start(std::string_view port_string_view, w32::handle stop_event) {
+    char *port_string_view_end = nullptr;
+    long raw_port = std::strtol(port_string_view.data(), &port_string_view_end, 10);
+    ptrdiff_t characters_read = port_string_view_end - port_string_view.data();
+    if (characters_read != static_cast<ptrdiff_t>(port_string_view.size())) {
+        throw std::runtime_error(std::format("strtol read a different number of characters for the port than expected (expected {} and got {})", port_string_view.size(), characters_read));
+    }
+    if ((raw_port <= 0) || (raw_port > std::numeric_limits<uint16_t>::max())) {
+        throw std::runtime_error(std::format("Invalid port: {}", raw_port));
+    }
+    port = static_cast<uint16_t>(raw_port);
+    wait_objects[Stop_Event] = stop_event;
+
+    HANDLE thread_handle = CreateThread(NULL, 0, &Connection_Manager::thread_entry, this, 0, NULL);
+    if (thread_handle == NULL) {
+        w32::error("CreateThread");
+    }
+    thread = std::move(w32::thread{ thread_handle, "Sync Connection Manager Thread" });
 }
 #pragma endregion

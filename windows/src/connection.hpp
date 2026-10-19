@@ -149,6 +149,8 @@ struct Connection_Manager {
     ~Connection_Manager();
     Connection connection;
     static DWORD thread_entry(LPVOID thread_parameter);
+    void start(std::string_view port, w32::handle stop_event);
+    w32::thread thread;
 private:
     enum Wait_Object {
         Receive_Event,

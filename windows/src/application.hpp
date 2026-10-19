@@ -48,7 +48,6 @@ struct Application {
     Window window;
     Renderer renderer;
     Decoder decoder;
-    w32::handle connection_manager_thread;
     Wrapper *wrapper = nullptr;
     otf::Font_Resource font_resource;
     Glyph_Manager gm;
@@ -56,7 +55,6 @@ struct Application {
     void on_connected();
     void receive(std::span<const std::byte> buffer);
     void send(Application_Header header, std::span<const std::byte> payload);
-    void initialise_connection_manager(Config &config);
 };
 
 Application create_application(Wrapper *wrapper, Config &config);
