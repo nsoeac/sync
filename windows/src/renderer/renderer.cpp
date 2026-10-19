@@ -215,6 +215,9 @@ static size_t get_nv12_texture_size(uint32_t width, uint32_t height) {
 }
 
 void Renderer::draw_nv12(NV12_Render_State *state) {
+    if (!*state) {
+        throw std::runtime_error("Invalid NV12 state");
+    }
     texture_pipeline.vertices.buffer.append_range(state->get_vertices(width, height));
     drawables.push_back(state);
 }
@@ -243,7 +246,7 @@ void Renderer::draw_triangle(Vec2F first_point, Vec2F second_point, Vec2F third_
         Triangle_Drawable &t = std::get<Triangle_Drawable>(drawables.back());
         t.vertex_count += static_cast<uint32_t>(vertices.size());
     } else {
-        drawables.emplace_back();
+        drawables.push_back(Triangle_Drawable{});
     }
 }
 
@@ -269,7 +272,7 @@ void Renderer::draw_rounded_rect(RectF rect, Vec4F colour, float thickness, Vec4
         Rect_Drawable &r = std::get<Rect_Drawable>(drawables.back());
         r.vertex_count += static_cast<uint32_t>(vertices.size());
     } else {
-        drawables.emplace_back();
+        drawables.push_back(Rect_Drawable{});
     }
 }
 
@@ -582,6 +585,10 @@ NV12_Render_State &NV12_Render_State::operator=(NV12_Render_State &&other) {
 NV12_Render_State::~NV12_Render_State() {
     renderer->decrement_cbv_srv_uav_heap_reference(srv_index);
     renderer->decrement_cbv_srv_uav_heap_reference(uav_index);
+}
+
+NV12_Render_State::operator bool() const {
+    return texture != nullptr;
 }
 
 void Renderer::upload_pending_bitmaps() {

@@ -70,6 +70,7 @@ struct NV12_Render_State {
     NV12_Render_State(NV12_Render_State &&other);
     NV12_Render_State &operator=(NV12_Render_State &&other);
     ~NV12_Render_State();
+    operator bool() const;
     std::array<Texture_Vertex, 6> get_vertices(uint32_t window_width, uint32_t window_height);
     void set_size(uint32_t new_width, uint32_t new_height);
     void set_position(int32_t x, int32_t y);

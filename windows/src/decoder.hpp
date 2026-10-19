@@ -18,7 +18,6 @@ struct Decoder {
     Decoder(Wrapper *wrapper);
     void post_message(std::span<const std::byte> buffer);
     void process_messages();
-    std::thread thread;
     std::optional<NV12_Render_State> render_state;
 private:
     Wrapper *wrapper = nullptr;
@@ -29,9 +28,9 @@ private:
     MFT_OUTPUT_DATA_BUFFER data_buffer = {};
     static constexpr bool PRINT_DEBUG_STRINGS = false;
 
-    unsigned width;
-    unsigned height;
-    unsigned dpi;
+    unsigned width = UINT_MAX;
+    unsigned height = UINT_MAX;
+    unsigned dpi = UINT_MAX;
     int64_t start_timestamp = INT64_MIN;
     int64_t sample_duration = INT64_MIN;
     bool has_parameter_sets = false;

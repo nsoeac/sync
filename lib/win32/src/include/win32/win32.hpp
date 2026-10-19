@@ -37,6 +37,8 @@ protected:
     HANDLE handle_ = NULL;
 };
 
+void wait(const handle &handle);
+
 struct thread : handle {
     thread() = default;
     thread(HANDLE handle, std::string_view thread_name = "");
@@ -45,6 +47,7 @@ struct thread : handle {
     thread(thread &&) = default;
     thread &operator=(thread &&) = default;
     ~thread();
+    void join();
 };
 
 static_assert(sizeof(handle) == sizeof(HANDLE));

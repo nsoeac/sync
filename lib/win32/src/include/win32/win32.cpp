@@ -188,6 +188,12 @@ handle::operator bool() const {
     return handle_ != NULL;
 }
 
+void wait(const handle &handle) {
+    if (WaitForSingleObject(handle.base(), INFINITE) != WAIT_OBJECT_0) {
+        error("WaitForSingleObject");
+    }
+}
+
 thread::thread(HANDLE handle, std::string_view thread_name) : handle(handle) {
     if (!thread_name.empty()) {
         std::wstring wide_thread_name = utf::convert(thread_name);
@@ -199,9 +205,16 @@ thread::thread(HANDLE handle, std::string_view thread_name) : handle(handle) {
 
 thread::~thread() {
     if (*this) {
-        if (WaitForSingleObject(handle_, INFINITE) != WAIT_OBJECT_0) {
-            error("WaitForSingleObject");
-        }
+        wait(*this);
+    }
+}
+
+void thread::join() {
+    if (*this) {
+        wait(*this);
+        close(handle_);
+    } else {
+        throw std::runtime_error("Can't wait on invalid thread");
     }
 }
 

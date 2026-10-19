@@ -153,6 +153,7 @@ Application::Application(Wrapper *wrapper, Config &config, otf::Font_Resource &&
             for (uint32_t code_point : code_points) {
                 gm.render(cursor, code_point, { 0.0f, 0.0f, 0.0f, 1.0f });
             }
+            renderer.draw_rounded_rect({ 0.0f, 0.0f, 120.0f, 10.0f }, { 0.0f, 0.0f, 0.0f, 1.0f }, 1.0f, { 1.0f, 1.0f, 1.0f, 1.0f });
             renderer.render();
         } else if (result == WAIT_OBJECT_0) {
             break;
@@ -171,10 +172,6 @@ Application::Application(Wrapper *wrapper, Config &config, otf::Font_Resource &&
 
     if (PostMessageW(window.handle, WM_CLOSE, 0, 0) == 0) {
         w32::error("PostMessageW");
-    }
-
-    if (decoder.thread.joinable()) {
-        decoder.thread.join();
     }
 
     window.can_finish_shutting_down = true;
