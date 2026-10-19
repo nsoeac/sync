@@ -251,21 +251,20 @@ void Renderer::draw_triangle(Vec2F first_point, Vec2F second_point, Vec2F third_
 }
 
 void Renderer::draw_rounded_rect(RectF rect, Vec4F colour, float thickness, Vec4F radius) {
-    RectF render_rect = offset_rect_for_border(rect, thickness);
-    Vec2F outer_dimensions{ (render_rect.width() / 2.0f), (render_rect.height() / 2.0f) };
-    Vec2F inner_dimensions{ (render_rect.width() - thickness * 2.0f) / 2.0f, (render_rect.height() - thickness * 2.0f) / 2.0f };
-    float left = x_ndc(width, render_rect.left);
-    float right = x_ndc(width, render_rect.right);
-    float top = y_ndc(width, render_rect.top);
-    float bottom = y_ndc(width, render_rect.bottom);
+    Vec2F outer_dimensions{ rect.width() / 2.0f, rect.height() / 2.0f };
+    Vec2F inner_dimensions{ (rect.width() - thickness * 2.0f) / 2.0f, (rect.height() - thickness * 2.0f) / 2.0f };
+    float left = x_ndc(width, rect.left);
+    float right = x_ndc(width, rect.right);
+    float top = y_ndc(width, rect.top);
+    float bottom = y_ndc(width, rect.bottom);
     Vec2F centre{ (rect.left + rect.right) / 2.0f, (rect.top + rect.bottom) / 2.0f };
     std::array<Rect_Vertex, 6> vertices = { {
-        { colour, radius, { left, top }, centre, outer_dimensions, inner_dimensions },
-        { colour, radius, { right, top }, centre, outer_dimensions, inner_dimensions },
-        { colour, radius, { right, bottom }, centre, outer_dimensions, inner_dimensions },
-        { colour, radius, { right, bottom }, centre, outer_dimensions, inner_dimensions },
-        { colour, radius, { left, bottom }, centre, outer_dimensions, inner_dimensions },
-        { colour, radius, { left, top }, centre, outer_dimensions, inner_dimensions },
+        { { left, bottom }, colour, centre, outer_dimensions, inner_dimensions, radius },
+        { { left, top }, colour, centre, outer_dimensions, inner_dimensions, radius },
+        { { right, top }, colour, centre, outer_dimensions, inner_dimensions, radius },
+        { { left, bottom }, colour, centre, outer_dimensions, inner_dimensions, radius },
+        { { right, top }, colour, centre, outer_dimensions, inner_dimensions, radius },
+        { { right, bottom }, colour, centre, outer_dimensions, inner_dimensions, radius },
     } };
     rect_pipeline.vertices.buffer.append_range(vertices);
     if (!drawables.empty() && std::holds_alternative<Rect_Drawable>(drawables.back())) {

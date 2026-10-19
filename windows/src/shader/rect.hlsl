@@ -17,26 +17,26 @@ float hollow_rounded_rect_sdf(float2 pos, float2 centre, float2 outer_dims, floa
 }
 
 struct PSInput {
+    float4 position : SV_POSITION;
     float4 colour : COLOR;
-    float4 radius : RADIUS;
-    float4 pos : SV_POSITION;
     float2 centre : CENTRE;
-    float2 outer_dims : OUTER_DIMENSIONS;
-    float2 inner_dims : INNER_DIMENSIONS;
+    float2 outer_dimensions : OUTER_DIMENSIONS;
+    float2 inner_dimensions : INNER_DIMENSIONS;
+    float4 radius : RADIUS;
 };
 
-PSInput VSMain(float4 colour : COLOR, float4 radius : RADIUS, float4 pos : SV_POSITION, float2 centre : CENTRE, float2 outer_dims : OUTER_DIMENSIONS, float2 inner_dims : INNER_DIMENSIONS) {
+PSInput VSMain(float4 position : SV_POSITION, float4 colour : COLOR, float2 centre : CENTRE, float2 outer_dimensions : OUTER_DIMENSIONS, float2 inner_dimensions : INNER_DIMENSIONS, float4 radius : RADIUS) {
     PSInput result;
-    result.pos = pos;
+    result.position = position;
     result.colour = colour;
     result.centre = centre;
-    result.outer_dims = outer_dims;
-    result.inner_dims = inner_dims;
+    result.outer_dimensions = outer_dimensions;
+    result.inner_dimensions = inner_dimensions;
     result.radius = radius;
     return result;
 }
 
 float4 PSMain(PSInput input) : SV_TARGET {
-    float mag = hollow_rounded_rect_sdf(input.pos.xy, input.centre, input.outer_dims, input.inner_dims, input.radius);
+    float mag = hollow_rounded_rect_sdf(input.position.xy, input.centre, input.outer_dimensions, input.inner_dimensions, input.radius);
     return float4(input.colour.xyz, mag * input.colour.w);
 }

@@ -149,10 +149,10 @@ Application::Application(Wrapper *wrapper, Config &config, otf::Font_Resource &&
                 }
                 renderer.draw_nv12(&(*decoder.render_state));
             }
-            Vec2I32 cursor{};
-            for (uint32_t code_point : code_points) {
-                gm.render(cursor, code_point, { 0.0f, 0.0f, 0.0f, 1.0f });
-            }
+            // Vec2I32 cursor{};
+            // for (uint32_t code_point : code_points) {
+            //     gm.render(cursor, code_point, { 0.0f, 0.0f, 0.0f, 1.0f });
+            // }
             renderer.draw_rounded_rect({ 0.0f, 0.0f, 120.0f, 10.0f }, { 0.0f, 0.0f, 0.0f, 1.0f }, 1.0f, { 1.0f, 1.0f, 1.0f, 1.0f });
             renderer.render();
         } else if (result == WAIT_OBJECT_0) {

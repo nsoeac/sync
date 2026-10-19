@@ -48,12 +48,12 @@ struct Text_Vertex {
 };
 
 struct Rect_Vertex {
-    Vec4F colour;
-    Vec4F radius;
     Vec2F position;
+    Vec4F colour;
     Vec2F centre;
     Vec2F outer_dimensions;
     Vec2F inner_dimensions;
+    Vec4F radius;
 };
 
 struct NV12_Render_State {
