@@ -58,7 +58,7 @@ constexpr RectF offset_rect_for_border(RectF rect, float thickness) {
     return result;
 }
 
-std::array<Texture_Vertex, 6> NV12_Render_State::get_vertices(uint32_t window_width, uint32_t window_height) {
+std::array<Texture_Vertex, 6> NV12_Render_State::get_vertices(uint32_t window_width, uint32_t window_height, RectF rect) {
     float aspect_ratio = static_cast<float>(width) / height;
     float rect_width = rect.width();
     float rect_height = rect.height();
@@ -78,21 +78,7 @@ std::array<Texture_Vertex, 6> NV12_Render_State::get_vertices(uint32_t window_wi
     return vertices;
 }
 
-void NV12_Render_State::set_size(uint32_t new_width, uint32_t new_height) {
-    rect.right = rect.left + new_width;
-    rect.bottom = rect.top + new_height;
-}
-
-void NV12_Render_State::set_position(int32_t x, int32_t y) {
-    float rect_width = rect.width();
-    float rect_height = rect.height();
-    rect.left = static_cast<float>(x);
-    rect.top = static_cast<float>(y);
-    rect.right = rect.left + rect_width;
-    rect.bottom = rect.top + rect_height;
-}
-
-void NV12_Render_State::check_coordinates(Vector_2D<float> top_left, Vector_2D<float> bottom_right) const {
+void NV12_Render_State::check_coordinates(Vector_2D<float> top_left, Vector_2D<float> bottom_right) {
     if ((top_left.x > 1.0f) || (top_left.y < -1.0f) || (bottom_right.x < -1.0f) || (bottom_right.y > 1.0f)) {
         throw std::runtime_error("Invalid position (out of bounds)");
     }
@@ -214,11 +200,11 @@ static size_t get_nv12_texture_size(uint32_t width, uint32_t height) {
     return after_division;
 }
 
-void Renderer::draw_nv12(NV12_Render_State *state) {
+void Renderer::draw_nv12(NV12_Render_State *state, RectF rect) {
     if (!*state) {
         throw std::runtime_error("Invalid NV12 state");
     }
-    texture_pipeline.vertices.buffer.append_range(state->get_vertices(width, height));
+    texture_pipeline.vertices.buffer.append_range(state->get_vertices(width, height, rect));
     drawables.push_back(state);
 }
 
@@ -541,8 +527,7 @@ NV12_Render_State::NV12_Render_State(
     srv_index{ srv_index },
     width{ width },
     height{ height },
-    renderer{ renderer },
-    rect{ 0.0f, 0.0f, 0.0f, 0.0f } {
+    renderer{ renderer } {
     renderer->increment_cbv_srv_uav_heap_reference(srv_index);
     renderer->increment_cbv_srv_uav_heap_reference(uav_index);
 }
@@ -559,7 +544,6 @@ void NV12_Render_State::copy(const NV12_Render_State &other) {
     width = other.width;
     height = other.height;
     renderer = other.renderer;
-    rect = other.rect;
 }
 
 NV12_Render_State::NV12_Render_State(NV12_Render_State &&other) {

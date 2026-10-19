@@ -143,11 +143,9 @@ Application::Application(Wrapper *wrapper, Config &config, otf::Font_Resource &&
         if (DWORD result = WaitForSingleObject(shutdown_event.base(), 0); result == WAIT_TIMEOUT) {
             decoder.process_messages();
             if (decoder.render_state) {
-                {
-                    std::scoped_lock l{ window.dimensions_mutex };
-                    (*decoder.render_state).set_size(window.width, window.height);
-                }
-                renderer.draw_nv12(&(*decoder.render_state));
+                NV12_Render_State &rs = *decoder.render_state;
+                RectF rect{ 0.0f, 0.0f, static_cast<float>(renderer.width), static_cast<float>(renderer.height) };
+                renderer.draw_nv12(&rs, rect);
             }
             Vec2I32 cursor{};
             for (uint32_t code_point : code_points) {

@@ -115,7 +115,7 @@ struct Renderer {
     std::vector<Pending_Bitmap> pending_bitmaps;
 
     void start(HWND window_handle, Window *window);
-    void draw_nv12(NV12_Render_State *state);
+    void draw_nv12(NV12_Render_State *state, RectF rect);
     void draw_text(Texture_Reference *texture, Vec4F colour, RectI32 rect);
     void draw_triangle(Vec2F first_point, Vec2F second_point, Vec2F third_point, Vec4F colour);
     void draw_rounded_rect(RectF rect, Vec4F colour, uint32_t thickness, Vec4F radius);
