@@ -78,15 +78,14 @@ struct Renderer {
     static const DXGI_FORMAT SWAP_CHAIN_FORMAT = DXGI_FORMAT_R8G8B8A8_UNORM;
     const D3D12_HEAP_PROPERTIES UPLOAD_HEAP_PROPERTIES = CD3DX12_HEAP_PROPERTIES(D3D12_HEAP_TYPE_UPLOAD);
     const D3D12_HEAP_PROPERTIES DEFAULT_HEAP_PROPERTIES = CD3DX12_HEAP_PROPERTIES(D3D12_HEAP_TYPE_DEFAULT);
-    unsigned width = 1280;
-    unsigned height = 720;
+    Vec2U32 window_dimensions{ 1280, 720 };
 
     Microsoft::WRL::ComPtr<ID3D12Device> device;
     Microsoft::WRL::ComPtr<IDXGISwapChain3> swap_chain;
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> rtv_heap;
     uint32_t rtv_descriptor_size = 0;
-    D3D12_VIEWPORT viewport = CD3DX12_VIEWPORT(0.0f, 0.0f, (float)width, (float)height);
-    D3D12_RECT scissor = { 0, 0, (long)width, (long)height };
+    D3D12_VIEWPORT viewport = CD3DX12_VIEWPORT(0.0f, 0.0f, static_cast<float>(window_dimensions.x), static_cast<float>(window_dimensions.y));
+    D3D12_RECT scissor{ 0, 0, static_cast<long>(window_dimensions.x), static_cast<long>(window_dimensions.y) };
     std::array<Microsoft::WRL::ComPtr<ID3D12Resource>, FRAME_COUNT> backbuffers;
 
     std::mutex cbv_srv_uav_heap_index_mutex;
@@ -115,6 +114,7 @@ struct Renderer {
     std::vector<Pending_Bitmap> pending_bitmaps;
 
     void start(HWND window_handle, Window *window);
+    void update_dimensions(uint32_t width, uint32_t height);
     void draw_nv12(NV12_Render_State *state, RectF rect);
     void draw_text(Texture_Reference *texture, Vec4F colour, RectI32 rect);
     void draw_triangle(Vec2F first_point, Vec2F second_point, Vec2F third_point, Vec4F colour);

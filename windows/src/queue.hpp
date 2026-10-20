@@ -147,5 +147,5 @@ struct Event_Batch_Iterator {
     }
 private:
     Event_Batch<T, S> &event_batch;
-    size_t index;
+    size_t index; // TODO: This is a hack to make the queue work with MSVC iterator checks. This ideally would be an iterator.
 };

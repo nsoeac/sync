@@ -126,9 +126,18 @@ Application::Application(Wrapper *wrapper, Config &config, otf::Font_Resource &&
     while (true) {
         if (DWORD result = WaitForSingleObject(shutdown_event.base(), 0); result == WAIT_TIMEOUT) {
             decoder.process_messages();
+
+            {
+                auto window_events = window.events.pull();
+                // Window events are currently all size changes.
+                for (Dimensions_Update &dimensions_update : window_events) {
+                    renderer.update_dimensions(dimensions_update.width, dimensions_update.height);
+                }
+            }
+
             if (decoder.render_state) {
                 NV12_Render_State &rs = *decoder.render_state;
-                RectF rect{ 0.0f, 0.0f, static_cast<float>(renderer.width), static_cast<float>(renderer.height) };
+                RectF rect{ 0.0f, 0.0f, static_cast<float>(renderer.window_dimensions.x), static_cast<float>(renderer.window_dimensions.y) };
                 renderer.draw_nv12(&rs, rect);
             }
             Vec2I32 cursor{};

@@ -2,6 +2,8 @@
 
 #include "lib/lib.hpp"
 
+Dimensions_Update::Dimensions_Update(uint32_t width, uint32_t height) : width(width), height(height) {}
+
 Window::Window(unsigned width, unsigned height, std::string class_name, std::string window_name) :
     width(width),
     height(height),
@@ -118,13 +120,9 @@ LRESULT Window::handle_message(UINT message, WPARAM w_param, LPARAM l_param) {
         PostQuitMessage(0);
         break;
     case WM_SIZE: {
-        {
-            std::unique_lock lock(dimensions_mutex);
-            width = LOWORD(l_param);
-            height = HIWORD(l_param);
-        }
-
-        dimensions_condition_variable.notify_all();
+        width = LOWORD(l_param);
+        height = HIWORD(l_param);
+        events.push(Dimensions_Update{ width, height });
         break;
     }
     default:

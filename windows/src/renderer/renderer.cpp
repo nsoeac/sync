@@ -142,8 +142,8 @@ void Renderer::start(HWND window_handle, Window *window_) {
 
         DXGI_SWAP_CHAIN_DESC1 swap_chain_desc = {};
         swap_chain_desc.BufferCount = FRAME_COUNT;
-        swap_chain_desc.Width = width;
-        swap_chain_desc.Height = height;
+        swap_chain_desc.Width = window_dimensions.x;
+        swap_chain_desc.Height = window_dimensions.y;
         swap_chain_desc.Format = SWAP_CHAIN_FORMAT;
         swap_chain_desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
         swap_chain_desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
@@ -204,24 +204,24 @@ void Renderer::draw_nv12(NV12_Render_State *state, RectF rect) {
     if (!*state) {
         throw std::runtime_error("Invalid NV12 state");
     }
-    texture_pipeline.vertices.buffer.append_range(state->get_vertices(width, height, rect));
+    texture_pipeline.vertices.buffer.append_range(state->get_vertices(window_dimensions.x, window_dimensions.y, rect));
     drawables.push_back(state);
 }
 
 void Renderer::draw_text(Texture_Reference *texture, Vec4F colour, RectI32 rect) {
-    float left = x_ndc(width, static_cast<float>(rect.left));
-    float right = x_ndc(width, static_cast<float>(rect.right));
-    float top = y_ndc(height, static_cast<float>(rect.top));
-    float bottom = y_ndc(height, static_cast<float>(rect.bottom));
+    float left = x_ndc(window_dimensions.x, static_cast<float>(rect.left));
+    float right = x_ndc(window_dimensions.x, static_cast<float>(rect.right));
+    float top = y_ndc(window_dimensions.y, static_cast<float>(rect.top));
+    float bottom = y_ndc(window_dimensions.y, static_cast<float>(rect.bottom));
     std::array<Text_Vertex, 6> vertices = text_vertices(left, top, right, bottom, colour.x, colour.y, colour.z, colour.w);
     text_pipeline.vertices.buffer.append_range(vertices);
     drawables.push_back(texture);
 }
 
 void Renderer::draw_triangle(Vec2F first_point, Vec2F second_point, Vec2F third_point, Vec4F colour) {
-    Vec2F p0 = point_ndc(width, height, first_point);
-    Vec2F p1 = point_ndc(width, height, second_point);
-    Vec2F p2 = point_ndc(width, height, third_point);
+    Vec2F p0 = point_ndc(window_dimensions.x, window_dimensions.y, first_point);
+    Vec2F p1 = point_ndc(window_dimensions.x, window_dimensions.y, second_point);
+    Vec2F p2 = point_ndc(window_dimensions.x, window_dimensions.y, third_point);
     std::array<Vertex, 3> vertices = { {
         { p0.x, p0.y, colour.x, colour.y, colour.z, colour.w },
         { p1.x, p1.y, colour.x, colour.y, colour.z, colour.w },
@@ -339,8 +339,8 @@ void Renderer::render() {
         [&](Rect_Drawable drawable) {
             graphics_command_list->SetPipelineState(rect_pipeline.state.Get());
             graphics_command_list->SetGraphicsRootSignature(rect_pipeline.root_signature.Get());
-            graphics_command_list->SetGraphicsRoot32BitConstant(0, width, 0);
-            graphics_command_list->SetGraphicsRoot32BitConstant(0, height, 1);
+            graphics_command_list->SetGraphicsRoot32BitConstant(0, window_dimensions.x, 0);
+            graphics_command_list->SetGraphicsRoot32BitConstant(0, window_dimensions.y, 1);
             graphics_command_list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
             graphics_command_list->IASetVertexBuffers(0, 1, &rect_pipeline.vertices.view);
             graphics_command_list->DrawInstanced(drawable.vertex_count, 1, rect_start_vertex, 0);
@@ -419,28 +419,33 @@ void Renderer::wait_for_previous_frame() {
     }
 }
 
-void Renderer::update() {
-    {
-        std::scoped_lock lock(window->dimensions_mutex);
-        bool dimensions_changed = (window->width != width) || (window->height != height);
-        bool dimensions_valid = (window->width > 0) && (window->height > 0);
-        if (dimensions_changed && dimensions_valid) {
-            width = window->width;
-            height = window->height;
-            viewport = CD3DX12_VIEWPORT(0.0f, 0.0f, (float)width, (float)height);
-            scissor = { 0, 0, (long)width, (long)height };
-
-            for (auto &backbuffer : backbuffers) {
-                backbuffer = nullptr;
-            }
-
-            w32::hresult(swap_chain->ResizeBuffers(FRAME_COUNT, width, height, SWAP_CHAIN_FORMAT, DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING));
-            create_backbuffers();
-
-            frame_index = swap_chain->GetCurrentBackBufferIndex();
-        }
+void Renderer::update_dimensions(uint32_t width, uint32_t height) {
+    bool dimensions_changed = (window_dimensions.x != width) || (window_dimensions.y != height);
+    if (!dimensions_changed) {
+        return;
     }
 
+    bool dimensions_valid = (width > 0) && (height > 0);
+    if (!dimensions_valid) {
+        return;
+    }
+
+    window_dimensions = { width, height };
+
+    viewport = CD3DX12_VIEWPORT(0.0f, 0.0f, static_cast<float>(window_dimensions.x), static_cast<float>(window_dimensions.y));
+    scissor = { 0, 0, static_cast<long>(window_dimensions.x), static_cast<long>(window_dimensions.y) };
+
+    for (auto &backbuffer : backbuffers) {
+        backbuffer = nullptr;
+    }
+
+    w32::hresult(swap_chain->ResizeBuffers(FRAME_COUNT, window_dimensions.x, window_dimensions.y, SWAP_CHAIN_FORMAT, DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING));
+    create_backbuffers();
+
+    frame_index = swap_chain->GetCurrentBackBufferIndex();
+}
+
+void Renderer::update() {
     upload_vertices(triangle_pipeline);
     upload_vertices(texture_pipeline);
     upload_vertices(rect_pipeline);
