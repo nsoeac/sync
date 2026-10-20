@@ -88,11 +88,11 @@ struct Event_Batch {
     }
 
     constexpr Event_Batch_Iterator<T, S> begin() {
-        return Event_Batch_Iterator(*this, first.begin());
+        return Event_Batch_Iterator{ *this, 0 };
     }
 
     constexpr Event_Batch_Iterator<T, S> end() {
-        return Event_Batch_Iterator(*this, second.end());
+        return Event_Batch_Iterator{ *this, first.size() + second.size() };
     }
 private:
     Event_Queue<T, S> &event_queue;
@@ -103,7 +103,7 @@ private:
 
 template <typename T, size_t S>
 struct Event_Batch_Iterator {
-    constexpr Event_Batch_Iterator(Event_Batch<T, S> &event_batch, std::span<T>::iterator span_iterator) noexcept : event_batch(event_batch), span_iterator(span_iterator) {}
+    constexpr Event_Batch_Iterator(Event_Batch<T, S> &event_batch, size_t index) noexcept : event_batch(event_batch), index(index) {}
 
     constexpr bool operator==(const Event_Batch_Iterator &other) const {
         if constexpr (DEBUG_ITERATORS) {
@@ -112,14 +112,16 @@ struct Event_Batch_Iterator {
             }
         }
 
-        return span_iterator == other.span_iterator;
+        return index == other.index;
     }
 
     constexpr Event_Batch_Iterator &operator++() {
-        ++span_iterator;
+        ++index;
 
-        if (span_iterator == event_batch.first.end()) {
-            span_iterator = event_batch.second.begin();
+        if constexpr (DEBUG_ITERATORS) {
+            if (index > (event_batch.first.size() + event_batch.second.size())) {
+                throw std::runtime_error("Seeking iterator after end");
+            }
         }
 
         return *this;
@@ -127,16 +129,23 @@ struct Event_Batch_Iterator {
 
     constexpr T &operator*() {
         if constexpr (DEBUG_ITERATORS) {
-            if (!((span_iterator >= event_batch.first.begin()) && (span_iterator < event_batch.first.end()))) {
-                if (!((span_iterator >= event_batch.second.begin()) && (span_iterator < event_batch.second.end()))) {
-                    throw std::runtime_error("Invalid iterator");
+            if (index < event_batch.first.size()) {
+                return event_batch.first[index];
+            } else {
+                size_t second_index = index - event_batch.first.size();
+                if constexpr (!DEBUG_ITERATORS) {
+                    return event_batch.second[second_index];
+                } else {
+                    if (second_index < event_batch.second.size()) {
+                        return event_batch.second[second_index];
+                    } else {
+                        throw std::runtime_error("Invalid iterator");
+                    }
                 }
             }
         }
-
-        return *span_iterator;
     }
 private:
     Event_Batch<T, S> &event_batch;
-    std::span<T>::iterator span_iterator;
+    size_t index;
 };
