@@ -4,7 +4,7 @@
 
 Window::Dimensions_Update::Dimensions_Update(uint32_t width, uint32_t height) : width(width), height(height) {}
 
-Window::Character_Input::Character_Input(wchar_t character) : character(character) {}
+Window::Character_Input::Character_Input(wchar_t leading, wchar_t trailing) : leading(leading), trailing(trailing) {}
 
 Window::Window(uint32_t width, uint32_t height, std::string class_name, std::string window_name) :
     width(width),
@@ -126,7 +126,10 @@ LRESULT Window::handle_message(UINT message, WPARAM w_param, LPARAM l_param) {
         events.push(Dimensions_Update{ width, height });
         break;
     case WM_CHAR:
-        events.push(Character_Input{ static_cast<wchar_t>(w_param) });
+        wchar_t pair[2];
+        static_assert(sizeof(pair) <= sizeof(w_param));
+        std::memcpy(pair, &w_param, sizeof(pair));
+        events.push(Character_Input{ pair[0], pair[1] });
         break;
     default:
         return DefWindowProcW(handle, message, w_param, l_param);

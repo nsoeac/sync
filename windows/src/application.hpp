@@ -6,6 +6,7 @@
 #include "connection.hpp"
 #include "decoder.hpp"
 #include "font/font.hpp"
+#include "text_field.hpp"
 
 #include "declaration.hpp"
 

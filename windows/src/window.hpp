@@ -10,8 +10,9 @@ struct Window {
     };
 
     struct Character_Input {
-        wchar_t character;
-        Character_Input(wchar_t character);
+        wchar_t leading;
+        wchar_t trailing;
+        Character_Input(wchar_t leading, wchar_t trailing);
     };
 
     using Event = std::variant<Dimensions_Update, Character_Input>;
