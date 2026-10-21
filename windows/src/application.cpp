@@ -73,9 +73,7 @@ void Application::handle_window_events() {
     };
 
     auto window_events = window.events.pull();
-    for (auto &event : window_events) {
-        std::visit(overloads, event);
-    }
+    std::ranges::for_each(window_events, [&overloads](auto &event) { std::visit(overloads, event); });
 }
 
 Application::Application(Wrapper *wrapper, Config &config, otf::Font_Resource &&font_resource_) :

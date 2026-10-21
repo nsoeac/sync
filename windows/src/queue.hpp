@@ -88,11 +88,11 @@ struct Batch {
     }
 
     constexpr Batch_Iterator<T, S> begin() {
-        return Batch_Iterator{ *this, 0 };
+        return Batch_Iterator{ this, 0 };
     }
 
     constexpr Batch_Iterator<T, S> end() {
-        return Batch_Iterator{ *this, first.size() + second.size() };
+        return Batch_Iterator{ this, first.size() + second.size() };
     }
 private:
     Queue<T, S> &event_queue;
@@ -103,11 +103,26 @@ private:
 
 template <typename T, size_t S>
 struct Batch_Iterator {
-    constexpr Batch_Iterator(Batch<T, S> &event_batch, size_t index) noexcept : event_batch(event_batch), index(index) {}
+    using value_type = T;
+    using difference_type = ptrdiff_t;
+
+    constexpr Batch_Iterator() noexcept : event_batch(nullptr), index(SIZE_MAX) {}
+
+    constexpr Batch_Iterator(Batch<T, S> *event_batch, size_t index) noexcept : event_batch(event_batch), index(index) {}
+
+    constexpr Batch_Iterator &operator=(const Batch_Iterator &other) {
+        event_batch = other.event_batch;
+        index = other.index;
+        return *this;
+    }
+
+    constexpr ptrdiff_t operator-(const Batch_Iterator &other) const {
+        return static_cast<ptrdiff_t>(index) - static_cast<ptrdiff_t>(other.index);
+    }
 
     constexpr bool operator==(const Batch_Iterator &other) const {
         if constexpr (DEBUG_ITERATORS) {
-            if (&event_batch != &other.event_batch) {
+            if (event_batch != other.event_batch) {
                 throw std::runtime_error("Incompatible iterators");
             }
         }
@@ -115,11 +130,11 @@ struct Batch_Iterator {
         return index == other.index;
     }
 
-    constexpr Batch_Iterator &operator++() {
-        ++index;
+    constexpr Batch_Iterator &operator++(int count) {
+        index += count;
 
         if constexpr (DEBUG_ITERATORS) {
-            if (index > (event_batch.first.size() + event_batch.second.size())) {
+            if (index > (event_batch->first.size() + event_batch->second.size())) {
                 throw std::runtime_error("Seeking iterator after end");
             }
         }
@@ -127,17 +142,21 @@ struct Batch_Iterator {
         return *this;
     }
 
-    constexpr T &operator*() {
+    constexpr Batch_Iterator &operator++() {
+        return (*this).operator++(1);
+    }
+
+    constexpr T &operator*() const {
         if constexpr (DEBUG_ITERATORS) {
-            if (index < event_batch.first.size()) {
-                return event_batch.first[index];
+            if (index < event_batch->first.size()) {
+                return event_batch->first[index];
             } else {
-                size_t second_index = index - event_batch.first.size();
+                size_t second_index = index - event_batch->first.size();
                 if constexpr (!DEBUG_ITERATORS) {
-                    return event_batch.second[second_index];
+                    return event_batch->second[second_index];
                 } else {
-                    if (second_index < event_batch.second.size()) {
-                        return event_batch.second[second_index];
+                    if (second_index < event_batch->second.size()) {
+                        return event_batch->second[second_index];
                     } else {
                         throw std::runtime_error("Invalid iterator");
                     }
@@ -146,6 +165,6 @@ struct Batch_Iterator {
         }
     }
 private:
-    Batch<T, S> &event_batch;
+    Batch<T, S> *event_batch;
     size_t index; // TODO: This is a hack to make the queue work with MSVC iterator checks. This ideally would be an iterator.
 };
