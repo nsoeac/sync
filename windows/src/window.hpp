@@ -9,8 +9,7 @@ struct Dimensions_Update {
 };
 
 struct Window {
-
-    Window(unsigned width = 1280, unsigned height = 720, std::string class_name = "Window Class", std::string window_name = "Main Window");
+    Window(uint32_t width = 1280, uint32_t height = 720, std::string class_name = "Window Class", std::string window_name = "Main Window");
 
     void initialise(w32::handle shutdown_event);
     void finish_shutting_down();

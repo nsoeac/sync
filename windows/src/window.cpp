@@ -4,7 +4,7 @@
 
 Dimensions_Update::Dimensions_Update(uint32_t width, uint32_t height) : width(width), height(height) {}
 
-Window::Window(unsigned width, unsigned height, std::string class_name, std::string window_name) :
+Window::Window(uint32_t width, uint32_t height, std::string class_name, std::string window_name) :
     width(width),
     height(height),
     class_name(utf::convert(class_name)),
