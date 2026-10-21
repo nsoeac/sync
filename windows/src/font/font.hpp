@@ -575,24 +575,6 @@ std::variant<Collection, Font> parse(std::vector<char> &&buffer);
 [[nodiscard]] std::variant<Collection, Font> parse_system_font(std::string_view name);
 void parse_system_fonts();
 
-enum class Paragraph_Alignment {
-    Top,
-    Centre,
-    Bottom,
-};
-
-enum class Text_Alignment {
-    Left,
-    Centre,
-    Right,
-};
-
-struct Parameters {
-    Paragraph_Alignment paragraph_alignment = {};
-    Text_Alignment text_alignment = {};
-    bool wrap = false;
-};
-
 struct Cell {
     uint32_t row;
     uint32_t column;

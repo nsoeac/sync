@@ -10,23 +10,7 @@
 
 #include "declaration.hpp"
 
-struct Glyph_Descriptor {
-    otf::Glyph_Layout layout;
-    std::optional<Texture_Reference> texture;
-    Glyph_Descriptor(otf::Glyph_Layout layout, std::optional<Texture_Reference> texture);
-};
 
-struct Glyph_Manager {
-    otf::Map<uint32_t, uint32_t> code_point_to_glyph_index;
-    otf::Map<uint32_t, Glyph_Descriptor> glyph_index_to_glyph_descriptor;
-    Renderer *renderer;
-    Glyph_Manager(Renderer *renderer);
-    static otf::Glyph get_glyph(otf::Font_Resource &resource, uint32_t point_size, uint32_t dpi, uint32_t code_point, uint32_t glyph_index);
-    Glyph_Descriptor &glyph_descriptor(uint32_t code_point);
-    void rasterise(otf::Font_Resource &font_resource, uint32_t code_point);
-    void rasterise(otf::Font_Resource &font_resource, const std::vector<uint32_t> &code_points);
-    void render(Vec2I32 &cursor, uint32_t code_point, Vec4F colour);
-};
 
 enum Service : uint8_t {
     SERVICE_VIDEO = 1,

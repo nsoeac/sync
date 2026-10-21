@@ -12,6 +12,7 @@ add_executable(${CMAKE_PROJECT_NAME}
   "src/font/font.cpp"
   "src/font/rasterisation.cpp"
   "src/renderer/pipelines.cpp"
+  "src/text_field.cpp"
 )
 if (MSVC)
   target_compile_options(${CMAKE_PROJECT_NAME} PRIVATE /utf-8 /W4 /std:c++latest)
