@@ -55,6 +55,7 @@ struct Application {
     void on_connected();
     void receive(std::span<const std::byte> buffer);
     void send(Application_Header header, std::span<const std::byte> payload);
+    void handle_window_events();
 };
 
 Application create_application(Wrapper *wrapper, Config &config);

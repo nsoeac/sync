@@ -2,13 +2,20 @@
 
 #include "queue.hpp"
 
-struct Dimensions_Update {
-    uint32_t width;
-    uint32_t height;
-    Dimensions_Update(uint32_t width, uint32_t height);
-};
-
 struct Window {
+    struct Dimensions_Update {
+        uint32_t width;
+        uint32_t height;
+        Dimensions_Update(uint32_t width, uint32_t height);
+    };
+
+    struct Character_Input {
+        wchar_t character;
+        Character_Input(wchar_t character);
+    };
+
+    using Event = std::variant<Dimensions_Update, Character_Input>;
+
     Window(uint32_t width = 1280, uint32_t height = 720, std::string class_name = "Window Class", std::string window_name = "Main Window");
 
     void initialise(w32::handle shutdown_event);
@@ -16,7 +23,7 @@ struct Window {
 
     w32::handle shutdown_event;
 
-    Queue<Dimensions_Update, 64> events;
+    Queue<Event, 256> events;
     std::wstring class_name;
     std::wstring window_name;
     w32::thread thread;

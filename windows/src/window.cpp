@@ -2,7 +2,9 @@
 
 #include "lib/lib.hpp"
 
-Dimensions_Update::Dimensions_Update(uint32_t width, uint32_t height) : width(width), height(height) {}
+Window::Dimensions_Update::Dimensions_Update(uint32_t width, uint32_t height) : width(width), height(height) {}
+
+Window::Character_Input::Character_Input(wchar_t character) : character(character) {}
 
 Window::Window(uint32_t width, uint32_t height, std::string class_name, std::string window_name) :
     width(width),
@@ -111,20 +113,21 @@ void Window::shutdown() {
 
 LRESULT Window::handle_message(UINT message, WPARAM w_param, LPARAM l_param) {
     switch (message) {
-    case WM_CLOSE: {
+    case WM_CLOSE:
         shutdown();
         DestroyWindow(handle);
         break;
-    }
     case WM_DESTROY:
         PostQuitMessage(0);
         break;
-    case WM_SIZE: {
+    case WM_SIZE:
         width = LOWORD(l_param);
         height = HIWORD(l_param);
         events.push(Dimensions_Update{ width, height });
         break;
-    }
+    case WM_CHAR:
+        events.push(Character_Input{ static_cast<wchar_t>(w_param) });
+        break;
     default:
         return DefWindowProcW(handle, message, w_param, l_param);
     }

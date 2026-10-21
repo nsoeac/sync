@@ -106,6 +106,26 @@ void Application::send(Application_Header header, std::span<const std::byte> pay
     wrapper->message_manager.send(buffer);
 }
 
+void Application::handle_window_events() {
+    auto overloads = Overloads{
+        [](Window::Character_Input &character_input) {
+            std::println("Got character input: UTF-16 character {}", static_cast<uint16_t>(character_input.character));
+        },
+        [this](Window::Dimensions_Update &dimensions_update) {
+            renderer.update_dimensions(dimensions_update.width, dimensions_update.height);
+        },
+        [](auto &event) {
+            std::ignore = event;
+            throw std::runtime_error("Unrecognised event");
+        }
+    };
+
+    auto window_events = window.events.pull();
+    for (auto &event : window_events) {
+        std::visit(overloads, event);
+    }
+}
+
 Application::Application(Wrapper *wrapper, Config &config, otf::Font_Resource &&font_resource_) :
     wrapper(wrapper),
     decoder(wrapper),
@@ -126,15 +146,7 @@ Application::Application(Wrapper *wrapper, Config &config, otf::Font_Resource &&
     while (true) {
         if (DWORD result = WaitForSingleObject(shutdown_event.base(), 0); result == WAIT_TIMEOUT) {
             decoder.process_messages();
-
-            {
-                auto window_events = window.events.pull();
-                // Window events are currently all size changes.
-                for (Dimensions_Update &dimensions_update : window_events) {
-                    renderer.update_dimensions(dimensions_update.width, dimensions_update.height);
-                }
-            }
-
+            handle_window_events();
             if (decoder.render_state) {
                 NV12_Render_State &rs = *decoder.render_state;
                 RectF rect{ 0.0f, 0.0f, static_cast<float>(renderer.window_dimensions.x), static_cast<float>(renderer.window_dimensions.y) };
