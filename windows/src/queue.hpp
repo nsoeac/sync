@@ -19,7 +19,7 @@ struct Queue {
 
     template <typename Event>
         requires std::same_as<std::remove_cvref_t<Event>, T>
-    void push(Event &&event) {
+    [[nodiscard]] constexpr void push(Event &&event) {
         size_t current_head = head.load(std::memory_order_acquire);
         size_t current_tail = tail.load(std::memory_order_relaxed);
 
@@ -34,7 +34,7 @@ struct Queue {
         tail.store(current_tail + 1, std::memory_order_release);
     }
 
-    Batch<T, S> pull() {
+    [[nodiscard]] constexpr Batch<T, S> pull() {
         size_t current_head = head.load(std::memory_order_relaxed);
         size_t current_tail = tail.load(std::memory_order_acquire);
 
