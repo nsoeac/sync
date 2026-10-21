@@ -18,7 +18,7 @@ struct Queue {
     friend struct Batch<T, S>;
 
     template <typename Event>
-        requires std::same_as<std::remove_cvref_t<Event>, T>
+        requires std::is_nothrow_convertible_v<std::remove_cvref_t<Event>, T>
     [[nodiscard]] constexpr void push(Event &&event) {
         size_t current_head = head.load(std::memory_order_acquire);
         size_t current_tail = tail.load(std::memory_order_relaxed);
