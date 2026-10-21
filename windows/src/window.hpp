@@ -17,7 +17,7 @@ struct Window {
 
     w32::handle shutdown_event;
 
-    Event_Queue<Dimensions_Update, 64> events;
+    Queue<Dimensions_Update, 64> events;
     std::wstring class_name;
     std::wstring window_name;
     w32::thread thread;

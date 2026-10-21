@@ -7,15 +7,15 @@ constexpr bool DEBUG_ITERATORS = false;
 #endif
 
 template <typename T, size_t S>
-struct Event_Batch;
+struct Batch;
 
 template <typename T, size_t S>
-struct Event_Batch_Iterator;
+struct Batch_Iterator;
 
 template <typename T, size_t S>
     requires(std::popcount(S) == 1) // So the head and tail can be monotonically increasing.
-struct Event_Queue {
-    friend struct Event_Batch<T, S>;
+struct Queue {
+    friend struct Batch<T, S>;
 
     template <typename Event>
         requires std::same_as<std::remove_cvref_t<Event>, T>
@@ -34,14 +34,14 @@ struct Event_Queue {
         tail.store(current_tail + 1, std::memory_order_release);
     }
 
-    Event_Batch<T, S> pull() {
+    Batch<T, S> pull() {
         size_t current_head = head.load(std::memory_order_relaxed);
         size_t current_tail = tail.load(std::memory_order_acquire);
 
         size_t available = current_tail - current_head;
 
         if (available == 0) {
-            return Event_Batch{ *this, available, {}, {} };
+            return Batch{ *this, available, {}, {} };
         }
 
         size_t head_index = current_head & (S - 1);
@@ -58,7 +58,7 @@ struct Event_Queue {
             second = { start, tail_index };
         }
 
-        return Event_Batch{ *this, available, first, second };
+        return Batch{ *this, available, first, second };
     }
 private:
     alignas(T) std::byte buffer[sizeof(T) * S];
@@ -67,12 +67,12 @@ private:
 };
 
 template <typename T, size_t S>
-struct Event_Batch {
-    friend struct Event_Batch_Iterator<T, S>;
+struct Batch {
+    friend struct Batch_Iterator<T, S>;
 
-    constexpr Event_Batch(Event_Queue<T, S> &event_queue, size_t count, std::span<T> first, std::span<T> second) noexcept : event_queue(event_queue), count(count), first(first), second(second) {}
+    constexpr Batch(Queue<T, S> &event_queue, size_t count, std::span<T> first, std::span<T> second) noexcept : event_queue(event_queue), count(count), first(first), second(second) {}
 
-    constexpr ~Event_Batch() {
+    constexpr ~Batch() {
         if (!first.empty() || !second.empty()) {
             for (auto &item : first) {
                 item.~T();
@@ -87,25 +87,25 @@ struct Event_Batch {
         }
     }
 
-    constexpr Event_Batch_Iterator<T, S> begin() {
-        return Event_Batch_Iterator{ *this, 0 };
+    constexpr Batch_Iterator<T, S> begin() {
+        return Batch_Iterator{ *this, 0 };
     }
 
-    constexpr Event_Batch_Iterator<T, S> end() {
-        return Event_Batch_Iterator{ *this, first.size() + second.size() };
+    constexpr Batch_Iterator<T, S> end() {
+        return Batch_Iterator{ *this, first.size() + second.size() };
     }
 private:
-    Event_Queue<T, S> &event_queue;
+    Queue<T, S> &event_queue;
     size_t count;
     std::span<T> first;
     std::span<T> second;
 };
 
 template <typename T, size_t S>
-struct Event_Batch_Iterator {
-    constexpr Event_Batch_Iterator(Event_Batch<T, S> &event_batch, size_t index) noexcept : event_batch(event_batch), index(index) {}
+struct Batch_Iterator {
+    constexpr Batch_Iterator(Batch<T, S> &event_batch, size_t index) noexcept : event_batch(event_batch), index(index) {}
 
-    constexpr bool operator==(const Event_Batch_Iterator &other) const {
+    constexpr bool operator==(const Batch_Iterator &other) const {
         if constexpr (DEBUG_ITERATORS) {
             if (&event_batch != &other.event_batch) {
                 throw std::runtime_error("Incompatible iterators");
@@ -115,7 +115,7 @@ struct Event_Batch_Iterator {
         return index == other.index;
     }
 
-    constexpr Event_Batch_Iterator &operator++() {
+    constexpr Batch_Iterator &operator++() {
         ++index;
 
         if constexpr (DEBUG_ITERATORS) {
@@ -146,6 +146,6 @@ struct Event_Batch_Iterator {
         }
     }
 private:
-    Event_Batch<T, S> &event_batch;
+    Batch<T, S> &event_batch;
     size_t index; // TODO: This is a hack to make the queue work with MSVC iterator checks. This ideally would be an iterator.
 };
