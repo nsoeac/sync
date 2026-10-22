@@ -41,6 +41,7 @@ struct Application {
     void receive(std::span<const std::byte> buffer);
     void send(Application_Header header, std::span<const std::byte> payload);
     void handle_window_events();
+    void loop();
 };
 
 Application create_application(Wrapper *wrapper, Config &config);

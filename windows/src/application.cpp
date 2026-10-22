@@ -90,6 +90,25 @@ Application::Application(Wrapper *wrapper, Config &config, otf::Font_Resource &&
     renderer.start(window.handle, &window);
     wrapper->connection_manager.start(config.port, shutdown_event);
 
+    loop();
+
+    wrapper->connection_manager.thread.join();
+
+    std::println("Finished waiting for shutdown and connection manager thread exit");
+
+    // TODO: Is this needed?
+
+    if (PostMessageW(window.handle, WM_CLOSE, 0, 0) == 0) {
+        w32::error("PostMessageW");
+    }
+
+    window.can_finish_shutting_down = true;
+    window.shutting_down_condition_variable.notify_all();
+
+    window.thread.join();
+}
+
+void Application::loop() {
     std::vector<uint32_t> code_points = utf::code_points("Program Files (x86)"sv);
     gm.rasterise(font_resource, code_points);
 
@@ -115,21 +134,6 @@ Application::Application(Wrapper *wrapper, Config &config, otf::Font_Resource &&
             w32::error("WaitForSingleObject");
         }
     }
-
-    wrapper->connection_manager.thread.join();
-
-    std::println("Finished waiting for shutdown and connection manager thread exit");
-
-    // TODO: Is this needed?
-
-    if (PostMessageW(window.handle, WM_CLOSE, 0, 0) == 0) {
-        w32::error("PostMessageW");
-    }
-
-    window.can_finish_shutting_down = true;
-    window.shutting_down_condition_variable.notify_all();
-
-    window.thread.join();
 }
 
 [[nodiscard]] NV12_Render_State Wrapper::create_nv12_render_state(uint32_t width, uint32_t height, std::string_view name) {
