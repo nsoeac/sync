@@ -82,11 +82,10 @@ void Application::handle_window_events() {
     std::ranges::for_each(window_events, [&overloads](auto &event) { std::visit(overloads, event); });
 }
 
-Application::Application(Wrapper *wrapper, Config &config, otf::Font_Resource &&font_resource_) :
+Application::Application(Wrapper *wrapper, Config &config) :
     wrapper(wrapper),
     decoder(wrapper),
-    font_resource(std::move(font_resource_)),
-    gm(&renderer) {
+    fm(&renderer) {
     shutdown_event = CreateEventW(NULL, TRUE, FALSE, NULL);
     if (shutdown_event == NULL) {
         w32::error("CreateEventW");
@@ -117,9 +116,6 @@ Application::Application(Wrapper *wrapper, Config &config, otf::Font_Resource &&
 void Application::loop() {
     constexpr Vec4F BLACK{ 0.0f, 0.0f, 0.0f, 1.0f };
 
-    std::vector<uint32_t> code_points = utf::code_points("Program Files (x86)"sv);
-    gm.rasterise(font_resource, code_points);
-
     while (true) {
         if (DWORD result = WaitForSingleObject(shutdown_event.base(), 0); result == WAIT_TIMEOUT) {
             decoder.process_messages();
@@ -128,10 +124,6 @@ void Application::loop() {
                 NV12_Render_State &rs = *decoder.render_state;
                 RectF rect{ 0.0f, 0.0f, static_cast<float>(renderer.window_dimensions.x), static_cast<float>(renderer.window_dimensions.y) };
                 renderer.draw_nv12(&rs, rect);
-            }
-            Vec2I32 cursor{};
-            for (uint32_t code_point : code_points) {
-                gm.render(cursor, code_point, { 0.0f, 0.0f, 0.0f, 1.0f });
             }
 
             {
@@ -146,10 +138,7 @@ void Application::loop() {
                     static_cast<int32_t>(renderer.window_dimensions.y - quarter_height),
                 };
                 RectI32 outer_rect = expand(inner_rect, BORDER_THICKNESS + PADDING);
-                gm.rasterise(font_resource, ui.text_field.code_points);
-                Layout layout = ui.text_field.create_layout(font_resource.formats[0], gm, inner_rect); // TODO: Rework formats.
                 renderer.draw_rounded_rect(cast<float>(outer_rect), BLACK, BORDER_THICKNESS, {});
-                gm.render(layout, ui.text_field, BLACK);
             }
 
             renderer.draw_rounded_rect({ 0.0f, 0.0f, 120.0f, 10.0f }, BLACK, 1, { 1.0f, 1.0f, 1.0f, 1.0f });
@@ -178,13 +167,7 @@ void Application::loop() {
 
 Application create_application(Wrapper *wrapper, Config &config) {
     auto variant = otf::parse_system_font("segoeui.ttf");
-    if (std::holds_alternative<otf::Font>(variant)) {
-        otf::Font &segoe_ui = std::get<otf::Font>(variant);
-        otf::Font_Resource resource{ std::move(segoe_ui) };
-        return Application{ wrapper, config, std::move(resource) };
-    } else {
-        throw std::runtime_error("Unexpected variant");
-    }
+    return Application{ wrapper, config };
 }
 
 Wrapper::Wrapper(Config &config) :

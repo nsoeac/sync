@@ -48,15 +48,15 @@ Vec2FP scale_point(int16_t x, int16_t y, FP scale_factor) {
     return point;
 }
 
-Glyph_Rasterisation_State create_rasterisation_state(const Font &font, const Format &format, uint32_t glyph_index) {
+Glyph_Rasterisation_State create_rasterisation_state(Font &font, Metrics &metrics, uint32_t glyph_index) {
     const Font::Glyf &glyph = font.glyf[glyph_index];
-    Vec2FP scaled_min = scale_point(glyph.xMin, glyph.yMin, format.scale_factor);
-    Vec2FP scaled_max = scale_point(glyph.xMax, glyph.yMax, format.scale_factor);
+    Vec2FP scaled_min = scale_point(glyph.xMin, glyph.yMin, metrics.scale_factor);
+    Vec2FP scaled_max = scale_point(glyph.xMax, glyph.yMax, metrics.scale_factor);
     Vec2FP min = { fp::truncate_down(scaled_min.x), fp::truncate_down(scaled_min.y) };
     Vec2FP max = { fp::truncate_up(scaled_max.x), fp::truncate_up(scaled_max.y) };
     uint32_t rows = static_cast<uint32_t>(fp::truncate(max.y) - fp::truncate(min.y));
     uint32_t columns = static_cast<uint32_t>(fp::truncate(max.x) - fp::truncate(min.x));
-    return Glyph_Rasterisation_State{ glyph, format, min, max, rows, columns };
+    return Glyph_Rasterisation_State{ glyph, metrics, min, max, rows, columns };
 }
 
 uint8_t get_shade_value(int32_t fill, int32_t coverage) {
@@ -173,9 +173,7 @@ Cell::Cell(uint32_t column, uint32_t row, int32_t fill, int32_t coverage) : colu
     }
 }
 
-Format::Format(uint32_t point_size, uint32_t dpi, FP scale_factor, uint32_t line_height, int32_t ascender, int32_t descender) : point_size(point_size), dpi(dpi), scale_factor(scale_factor), line_height(line_height), ascender(ascender), descender(descender) {}
-
-Glyph_Rasterisation_State::Glyph_Rasterisation_State(const Font::Glyf &glyph, const Format &format, Vec2FP min, Vec2FP max, uint32_t rows, uint32_t columns) : glyph(glyph), format(format), min(min), max(max), rows(rows), columns(columns) {}
+Glyph_Rasterisation_State::Glyph_Rasterisation_State(const Font::Glyf &glyph, Metrics metrics, Vec2FP min, Vec2FP max, uint32_t rows, uint32_t columns) : glyph(glyph), metrics(metrics), min(min), max(max), rows(rows), columns(columns) {}
 
 uint32_t Glyph_Rasterisation_State::get_row_of_end_point(const Vec2FP &point, bool dy_is_positive) const {
     if (point != truncate(point)) {
@@ -443,26 +441,26 @@ std::vector<std::byte> Glyph_Rasterisation_State::rasterise() {
             if (glyph.on_curve(next_index)) {
                 // OFF-ON. Start on the ON point.
                 current_point_index++;
-                position = get_scaled_position(glyph, current_point_index, format.scale_factor);
+                position = get_scaled_position(glyph, current_point_index, metrics.scale_factor);
             } else {
                 // OFF-OFF-?. Start between the offs.
-                Vec2FP last_point = get_scaled_position(glyph, contour_end_index, format.scale_factor);
-                Vec2FP next_point = get_scaled_position(glyph, next_index, format.scale_factor);
+                Vec2FP last_point = get_scaled_position(glyph, contour_end_index, metrics.scale_factor);
+                Vec2FP next_point = get_scaled_position(glyph, next_index, metrics.scale_factor);
                 position = point_between(last_point, next_point);
             }
         } else {
-            position = get_scaled_position(glyph, current_point_index, format.scale_factor);
+            position = get_scaled_position(glyph, current_point_index, metrics.scale_factor);
         }
 
         for (; current_point_index <= contour_end_index; current_point_index++) {
             uint16_t next_index = get_contour_point_index(current_point_index, 1, contour_start_index, contour_end_index);
-            Vec2FP next_point = get_scaled_position(glyph, next_index, format.scale_factor);
+            Vec2FP next_point = get_scaled_position(glyph, next_index, metrics.scale_factor);
             if (glyph.on_curve(next_index)) {
                 add_line(position, next_point);
                 position = next_point;
             } else {
                 uint16_t after_index = get_contour_point_index(current_point_index, 2, contour_start_index, contour_end_index);
-                Vec2FP after_point = get_scaled_position(glyph, after_index, format.scale_factor);
+                Vec2FP after_point = get_scaled_position(glyph, after_index, metrics.scale_factor);
                 if (glyph.on_curve(after_index)) {
                     add_bezier(position, next_point, after_point);
                     position = after_point;
@@ -554,40 +552,30 @@ bool Glyph_Layout::drawable() const {
 
 Glyph::Glyph(std::vector<std::byte> &&bitmap, uint32_t width, uint32_t height, int32_t horizontal_offset, int32_t vertical_offset, uint32_t advance) : bitmap(std::move(bitmap)), Glyph_Layout{ width, height, horizontal_offset, vertical_offset, advance } {}
 
-Font_Resource::Font_Resource(Font &&font) : font(std::move(font)) {}
-
-Format Font_Resource::get_format(uint32_t point_size, uint32_t dpi) {
-    auto it = std::ranges::find_if(formats, [&point_size, &dpi](Format &format) { return (format.point_size == point_size) && (format.dpi == dpi); });
-    if (it != formats.end()) {
-        return *it;
-    } else {
-        int64_t ppem = fp::truncate(FP{ point_size * dpi } / 72);
-        std::println("ppem = pt {} * dpi {} / 72 = {}", point_size, dpi, ppem);
-        FP scale_factor = FP{ ppem } / font.head.unitsPerEm;
-        std::println("Scale factor = ppem {} / upem {} = {}", ppem, font.head.unitsPerEm, scale_factor);
-        uint32_t line_height = static_cast<uint32_t>(fp::truncate_up(scale_factor * ((font.os_2.sTypoAscender - font.os_2.sTypoDescender) + font.os_2.sTypoLineGap)));
-        int32_t ascender = static_cast<int32_t>(fp::truncate_up(scale_factor * font.os_2.sTypoAscender));
-        int32_t descender = static_cast<int32_t>(fp::truncate_up(scale_factor * font.os_2.sTypoDescender));
-        Format format{ point_size, dpi, scale_factor, line_height, ascender, descender };
-        formats.push_back(format);
-        return format;
-    }
+Metrics create_metrics(otf::Font &font, Format format) {
+    int64_t ppem = fp::truncate(FP{ format.point_size * format.dpi } / 72);
+    std::println("ppem = pt {} * dpi {} / 72 = {}", format.point_size, format.dpi, ppem);
+    FP scale_factor = FP{ ppem } / font.head.unitsPerEm;
+    std::println("Scale factor = ppem {} / upem {} = {}", ppem, font.head.unitsPerEm, scale_factor);
+    uint32_t line_height = static_cast<uint32_t>(fp::truncate_up(scale_factor * ((font.os_2.sTypoAscender - font.os_2.sTypoDescender) + font.os_2.sTypoLineGap)));
+    int32_t ascender = static_cast<int32_t>(fp::truncate_up(scale_factor * font.os_2.sTypoAscender));
+    int32_t descender = static_cast<int32_t>(fp::truncate_up(scale_factor * font.os_2.sTypoDescender));
+    Metrics metrics{ scale_factor, line_height, ascender, descender };
+    return metrics;
 }
 
-[[nodiscard]] Glyph rasterise_glyph(Font_Resource &resource, uint32_t point_size, uint32_t dpi, uint32_t glyph_index) {
-    Format format = resource.get_format(point_size, dpi);
-    Glyph_Rasterisation_State state = create_rasterisation_state(resource.font, format, glyph_index);
+[[nodiscard]] Glyph rasterise_glyph(Font &font, Metrics &metrics, uint32_t glyph_index) {
+    Glyph_Rasterisation_State state = create_rasterisation_state(font, metrics, glyph_index);
     std::vector<std::byte> buffer = state.rasterise();
-    int32_t horizontal_offset = static_cast<int32_t>(fp::truncate_down(format.scale_factor * resource.font.hmtx[glyph_index].lsb));
-    int32_t vertical_offset = static_cast<int32_t>(format.ascender - fp::truncate_up(state.max.y));
-    uint32_t advance = static_cast<uint32_t>(fp::truncate_up(format.scale_factor * resource.font.hmtx[glyph_index].advanceWidth));
+    int32_t horizontal_offset = static_cast<int32_t>(fp::truncate_down(metrics.scale_factor * font.hmtx[glyph_index].lsb));
+    int32_t vertical_offset = static_cast<int32_t>(metrics.ascender - fp::truncate_up(state.max.y));
+    uint32_t advance = static_cast<uint32_t>(fp::truncate_up(metrics.scale_factor * font.hmtx[glyph_index].advanceWidth));
     Glyph glyph{ std::move(buffer), state.columns, state.rows, horizontal_offset, vertical_offset, advance };
     return glyph;
 }
 
-[[nodiscard]] Glyph get_whitespace_glyph(Font_Resource &resource, uint32_t point_size, uint32_t dpi, uint32_t glyph_index) {
-    Format format = resource.get_format(point_size, dpi);
-    uint32_t advance = static_cast<uint32_t>(fp::truncate_up(format.scale_factor * resource.font.hmtx[glyph_index].advanceWidth));
+[[nodiscard]] Glyph get_whitespace_glyph(Font &font, Metrics &metrics, uint32_t glyph_index) {
+    uint32_t advance = static_cast<uint32_t>(fp::truncate_up(metrics.scale_factor * font.hmtx[glyph_index].advanceWidth));
     Glyph glyph{ {}, {}, {}, {}, {}, advance };
     return glyph;
 }

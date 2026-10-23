@@ -91,8 +91,8 @@ struct Map_Index {
     }
 
     template <typename V>
-    constexpr void operator=(V &&value) {
-        map.set(key, std::forward<V>(value));
+    constexpr V &operator=(V &&value) {
+        return map.set(key, std::forward<V>(value));
     }
 private:
     friend M<K, V>;
@@ -117,13 +117,15 @@ struct Map {
     }
 
     template <typename V>
-    constexpr void set(const K &key, V &&value) {
+    constexpr V &set(const K &key, V &&value) {
         if (auto key_it = std::ranges::find(keys, key); key_it != keys.end()) {
             auto value_it = values.begin() + std::distance(keys.begin(), key_it);
             *value_it = std::forward<V>(value);
+            return *value_it;
         } else {
             keys.push_back(key);
             values.emplace_back(std::forward<V>(value));
+            return values.back();
         }
     }
 
@@ -588,22 +590,41 @@ std::strong_ordering operator<=>(const Cell &first, const Cell &second);
 struct Format {
     uint32_t point_size;
     uint32_t dpi;
+
+    Format(uint32_t point_size, uint32_t dpi) : point_size(point_size), dpi(dpi) {}
+
+    bool operator==(const Format &) const = default;
+
+    friend std::strong_ordering operator<=>(const Format &left, const Format &right) {
+        auto point_size_comp = left.point_size <=> right.point_size;
+        if (point_size_comp != std::strong_ordering::equal) {
+            return point_size_comp;
+        } else {
+            return left.dpi <=> right.point_size;
+        }
+    }
+};
+
+struct Metrics {
     FP scale_factor;
     uint32_t line_height;
     int32_t ascender;
     int32_t descender;
-    Format(uint32_t point_size, uint32_t dpi, FP scale_factor, uint32_t line_height, int32_t ascender, int32_t descender);
+
+    Metrics(FP scale_factor, uint32_t line_height, int32_t ascender, int32_t descender) : scale_factor(scale_factor), line_height(line_height), ascender(ascender), descender(descender) {}
 };
+
+Metrics create_metrics(otf::Font &font, Format format);
 
 struct Glyph_Rasterisation_State {
     const Font::Glyf &glyph;
-    const Format &format;
+    const Metrics metrics;
     const Vec2FP min;
     const Vec2FP max;
     const uint32_t rows;
     const uint32_t columns;
     std::vector<Cell> cells;
-    Glyph_Rasterisation_State(const Font::Glyf &glyph, const Format &format, Vec2FP min, Vec2FP max, uint32_t rows, uint32_t columns);
+    Glyph_Rasterisation_State(const Font::Glyf &glyph, Metrics metrics, Vec2FP min, Vec2FP max, uint32_t rows, uint32_t columns);
     uint32_t get_row_of_end_point(const Vec2FP &point, bool dy_is_positive) const;
     uint32_t get_row_of_current_point(const Vec2FP &point, const Vec2FP &end_point, bool dy_is_positive) const;
     uint32_t get_column_of_end_point(const Vec2FP &point, bool dx_is_positive) const;
@@ -630,15 +651,8 @@ struct Glyph : public Glyph_Layout {
     Glyph(std::vector<std::byte> &&bitmap, uint32_t width, uint32_t height, int32_t horizontal_offset, int32_t vertical_offset, uint32_t advance);
 };
 
-struct Font_Resource {
-    Font font;
-    std::vector<Format> formats;
-    Font_Resource(Font &&font);
-    Format get_format(uint32_t point_size, uint32_t dpi);
-};
-
-[[nodiscard]] Glyph rasterise_glyph(Font_Resource &resource, uint32_t point_size, uint32_t dpi, uint32_t glyph_index);
-[[nodiscard]] Glyph get_whitespace_glyph(Font_Resource &resource, uint32_t point_size, uint32_t dpi, uint32_t glyph_index);
+[[nodiscard]] Glyph rasterise_glyph(Font &font, Metrics &metrics, uint32_t glyph_index);
+[[nodiscard]] Glyph get_whitespace_glyph(Font &font, Metrics &metrics, uint32_t glyph_index);
 bool is_whitespace(uint32_t code_point);
 
 }

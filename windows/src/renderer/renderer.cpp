@@ -208,14 +208,14 @@ void Renderer::draw_nv12(NV12_Render_State *state, RectF rect) {
     drawables.push_back(state);
 }
 
-void Renderer::draw_text(Texture_Reference *texture, Vec4F colour, RectI32 rect) {
+void Renderer::draw_text(uint32_t srv_index, Vec4F colour, RectI32 rect) {
     float left = x_ndc(window_dimensions.x, static_cast<float>(rect.left));
     float right = x_ndc(window_dimensions.x, static_cast<float>(rect.right));
     float top = y_ndc(window_dimensions.y, static_cast<float>(rect.top));
     float bottom = y_ndc(window_dimensions.y, static_cast<float>(rect.bottom));
     std::array<Text_Vertex, 6> vertices = text_vertices(left, top, right, bottom, colour.x, colour.y, colour.z, colour.w);
     text_pipeline.vertices.buffer.append_range(vertices);
-    drawables.push_back(texture);
+    drawables.push_back(Texture_Reference{ srv_index });
 }
 
 void Renderer::draw_triangle(Vec2F first_point, Vec2F second_point, Vec2F third_point, Vec4F colour) {
@@ -614,6 +614,5 @@ void Renderer::upload_pending_bitmaps() {
     }
 
     pending_bitmaps.emplace_back(std::move(data), upload_buffer, resource, bitmap_width, bitmap_height);
-    Texture_Reference reference{ srv_index, resource };
-    return reference;
+    return Texture_Reference{ srv_index };
 }
