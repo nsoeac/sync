@@ -22,18 +22,44 @@ struct Rect {
 
 template <typename T, typename U>
 constexpr [[nodiscard]] Rect<T> translate(Rect<T> rect, U x, U y) {
-    Rect<T> result;
-    result.left = rect.left + static_cast<T>(x);
-    result.right = rect.right + static_cast<T>(x);
-    result.top = rect.top + static_cast<T>(y);
-    result.bottom = rect.bottom + static_cast<T>(y);
+    Rect<T> result{
+        rect.left + static_cast<T>(x),
+        rect.right + static_cast<T>(x),
+        rect.top + static_cast<T>(y),
+        rect.bottom + static_cast<T>(y),
+    };
     return result;
 }
 
 template <typename T, typename U>
 constexpr [[nodiscard]] Rect<T> resize(Rect<T> rect, U x, U y) {
-    Rect<T> result;
-    result.right = rect.left + static_cast<T>(x);
-    result.bottom = rect.top + static_cast<T>(y);
+    Rect<T> result{
+        rect.left,
+        rect.top,
+        rect.left + static_cast<T>(x),
+        rect.top + static_cast<T>(y),
+    };
+    return result;
+}
+
+template <typename U, typename T>
+constexpr [[nodiscard]] Rect<U> cast(Rect<T> rect) {
+    Rect<U> result{
+        static_cast<U>(rect.left),
+        static_cast<U>(rect.top),
+        static_cast<U>(rect.right),
+        static_cast<U>(rect.bottom),
+    };
+    return result;
+}
+
+template <typename T>
+constexpr [[nodiscard]] Rect<T> expand(Rect<T> rect, T magnitude) {
+    Rect<T> result{
+        rect.left - magnitude,
+        rect.top - magnitude,
+        rect.right + magnitude,
+        rect.bottom + magnitude,
+    };
     return result;
 }
