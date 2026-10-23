@@ -27,6 +27,19 @@ void Glyph_Manager::render(Vec2I32 &cursor, uint32_t code_point, Vec4F colour) {
     cursor += Vec2I32{ static_cast<int32_t>(glyph.layout.advance), 0 };
 }
 
+void Glyph_Manager::render(struct Layout &layout, struct Text &text, Vec4F colour) {
+    assert(layout.rects.size() == text.code_points.size());
+    for (size_t i = 0; i < text.code_points.size(); i++) {
+        uint32_t code_point = text.code_points[i];
+        RectI32 rect = layout.rects[i];
+        Glyph_Descriptor &glyph = glyph_descriptor(code_point);
+        if (glyph.layout.drawable()) {
+            renderer->draw_text(&*glyph.texture, colour, rect);
+        }
+    }
+    renderer->draw_rect(layout.cursor_rect, colour);
+}
+
 void Glyph_Manager::rasterise(otf::Font_Resource &font_resource, uint32_t code_point) {
     if (!code_point_to_glyph_index.contains(code_point)) {
         uint32_t glyph_index = font_resource.font.get_glyph_index(code_point);

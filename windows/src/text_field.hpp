@@ -20,6 +20,7 @@ struct Glyph_Manager {
     void rasterise(otf::Font_Resource &font_resource, uint32_t code_point);
     void rasterise(otf::Font_Resource &font_resource, const std::vector<uint32_t> &code_points);
     void render(Vec2I32 &cursor, uint32_t code_point, Vec4F colour);
+    void render(struct Layout &layout, struct Text &text, Vec4F colour);
 };
 
 enum class Text_Alignment {
@@ -50,10 +51,9 @@ struct Text {
     Text_Alignment text_alignment;
     Paragraph_Alignment paragraph_alignment;
 
-    Text(Text_Alignment text_alignment, Paragraph_Alignment paragraph_alignment) : text_alignment(text_alignment), paragraph_alignment(paragraph_alignment) {}
+    Text(Text_Alignment text_alignment = Text_Alignment::Left, Paragraph_Alignment paragraph_alignment = Paragraph_Alignment::Top) : text_alignment(text_alignment), paragraph_alignment(paragraph_alignment) {}
 
-    void add_character(wchar_t leading, wchar_t trailing) {
-        uint32_t code_point = utf::code_point(leading, trailing);
+    void add_character(uint32_t code_point) {
         auto it = std::next(code_points.begin(), cursor_code_point_index);
         code_points.insert(it, code_point); // TODO: Handle backspaces.
     }

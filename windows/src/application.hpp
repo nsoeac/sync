@@ -10,8 +10,6 @@
 
 #include "declaration.hpp"
 
-
-
 enum Service : uint8_t {
     SERVICE_VIDEO = 1,
     SERVICE_FILES = 2,
@@ -28,6 +26,11 @@ struct Application_Header {
     Message_Type message_type;
 };
 
+struct UI {
+    Text text_field;
+    void handle_text_input(uint32_t code_point);
+};
+
 struct Application {
     w32::handle shutdown_event;
     Window window;
@@ -36,6 +39,7 @@ struct Application {
     Wrapper *wrapper = nullptr;
     otf::Font_Resource font_resource;
     Glyph_Manager gm;
+    UI ui;
     Application(Wrapper *wrapper, Config &config, otf::Font_Resource &&font_resource);
     void on_connected();
     void receive(std::span<const std::byte> buffer);

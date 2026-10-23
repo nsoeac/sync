@@ -4,6 +4,10 @@
 
 using Microsoft::WRL::ComPtr;
 
+void UI::handle_text_input(uint32_t code_point) {
+    text_field.add_character(code_point);
+}
+
 void Application::on_connected() {
     std::println("Connected; requesting files");
     Application_Header header;
@@ -60,8 +64,10 @@ void Application::send(Application_Header header, std::span<const std::byte> pay
 
 void Application::handle_window_events() {
     auto overloads = Overloads{
-        [](Window::Character_Input &character_input) {
-            std::println("Got character input: code point {}", utf::code_point(character_input.leading, character_input.trailing));
+        [this](Window::Character_Input &character_input) {
+            uint32_t code_point = utf::code_point(character_input.leading, character_input.trailing);
+            std::println("Got character input: code point {}", code_point);
+            ui.handle_text_input(code_point);
         },
         [this](Window::Dimensions_Update &dimensions_update) {
             renderer.update_dimensions(dimensions_update.width, dimensions_update.height);
@@ -109,6 +115,8 @@ Application::Application(Wrapper *wrapper, Config &config, otf::Font_Resource &&
 }
 
 void Application::loop() {
+    constexpr Vec4F BLACK{ 0.0f, 0.0f, 0.0f, 1.0f };
+
     std::vector<uint32_t> code_points = utf::code_points("Program Files (x86)"sv);
     gm.rasterise(font_resource, code_points);
 
@@ -125,7 +133,26 @@ void Application::loop() {
             for (uint32_t code_point : code_points) {
                 gm.render(cursor, code_point, { 0.0f, 0.0f, 0.0f, 1.0f });
             }
-            renderer.draw_rounded_rect({ 0.0f, 0.0f, 120.0f, 10.0f }, { 0.0f, 0.0f, 0.0f, 1.0f }, 1, { 1.0f, 1.0f, 1.0f, 1.0f });
+
+            {
+                constexpr int32_t BORDER_THICKNESS = 2;
+                constexpr int32_t PADDING = 2;
+                int32_t quarter_width = renderer.window_dimensions.x / 4;
+                int32_t quarter_height = renderer.window_dimensions.y / 4;
+                RectI32 inner_rect{
+                    quarter_width,
+                    quarter_height,
+                    static_cast<int32_t>(renderer.window_dimensions.x - quarter_width),
+                    static_cast<int32_t>(renderer.window_dimensions.y - quarter_height),
+                };
+                RectI32 outer_rect = expand(inner_rect, BORDER_THICKNESS + PADDING);
+                gm.rasterise(font_resource, ui.text_field.code_points);
+                Layout layout = ui.text_field.create_layout(font_resource.formats[0], gm, inner_rect); // TODO: Rework formats.
+                renderer.draw_rounded_rect(cast<float>(outer_rect), BLACK, BORDER_THICKNESS, {});
+                gm.render(layout, ui.text_field, BLACK);
+            }
+
+            renderer.draw_rounded_rect({ 0.0f, 0.0f, 120.0f, 10.0f }, BLACK, 1, { 1.0f, 1.0f, 1.0f, 1.0f });
             renderer.draw_rounded_rect({ 100.0f, 100.0f, 1000.0f, 500.0f }, { 1.0f, 0.0f, 0.0f, 1.0f }, 2, { 20.0f, 30.0f, 40.0f, 50.0f });
             renderer.render();
         } else if (result == WAIT_OBJECT_0) {
