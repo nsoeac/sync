@@ -24,8 +24,8 @@ template <typename T, typename U>
 constexpr [[nodiscard]] Rect<T> translate(Rect<T> rect, U x, U y) {
     Rect<T> result{
         rect.left + static_cast<T>(x),
-        rect.right + static_cast<T>(x),
         rect.top + static_cast<T>(y),
+        rect.right + static_cast<T>(x),
         rect.bottom + static_cast<T>(y),
     };
     return result;
