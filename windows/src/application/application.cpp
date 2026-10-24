@@ -64,11 +64,11 @@ void Application::send(Application_Header header, std::span<const std::byte> pay
 
 void Application::handle_window_events() {
     auto overloads = Overloads{
-        [this](Window::Character_Input &character_input) {
+        [this](Character_Input &character_input) {
             uint32_t code_point = utf::code_point(character_input.leading, character_input.trailing);
             ui.handle_text_input(code_point);
         },
-        [this](Window::Dimensions_Update &dimensions_update) {
+        [this](Dimensions_Update &dimensions_update) {
             renderer.update_dimensions(dimensions_update.width, dimensions_update.height);
         },
         [](auto &event) {

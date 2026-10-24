@@ -2,15 +2,24 @@
 
 #include "lib/lib.hpp"
 
-Window::Dimensions_Update::Dimensions_Update(uint32_t width, uint32_t height) : width(width), height(height) {}
+#include <windowsx.h>
 
-Window::Character_Input::Character_Input(wchar_t leading, wchar_t trailing) : leading(leading), trailing(trailing) {}
+Dimensions_Update::Dimensions_Update(uint32_t width, uint32_t height) : width(width), height(height) {}
+
+Character_Input::Character_Input(wchar_t leading, wchar_t trailing) : leading(leading), trailing(trailing) {}
+
+Mouse_Movement::Mouse_Movement(Vec2I32 position) : position(position) {}
 
 Window::Window(uint32_t width, uint32_t height, std::string class_name, std::string window_name) :
     width(width),
     height(height),
     class_name(utf::convert(class_name)),
-    window_name(utf::convert(window_name)) {}
+    window_name(utf::convert(window_name)) {
+    initialised_event = CreateEventW(NULL, TRUE, FALSE, NULL);
+    if (initialised_event == NULL) {
+        w32::error("CreateEventW");
+    }
+}
 
 DWORD Window::thread_entry(LPVOID thread_parameter) {
     Window *window = reinterpret_cast<Window *>(thread_parameter);
@@ -21,15 +30,13 @@ DWORD Window::thread_entry(LPVOID thread_parameter) {
 void Window::initialise(w32::handle shutdown_event_) {
     shutdown_event = shutdown_event_;
 
-    std::unique_lock lock(initialised_mutex);
-
     HANDLE thread_handle = CreateThread(NULL, 0, &Window::thread_entry, this, 0, NULL);
     if (thread_handle == NULL) {
         w32::error("CreateThread");
     }
     thread = std::move(w32::thread{ thread_handle, "Sync Window Thread" });
 
-    initialised_condition_variable.wait(lock, [this]() { return initialised; });
+    w32::wait(initialised_event);
 }
 
 void Window::initialise_window() {
@@ -52,12 +59,7 @@ void Window::initialise_window() {
 
     ShowWindow(handle, SW_NORMAL);
 
-    {
-        std::scoped_lock lock(initialised_mutex);
-        initialised = true;
-    }
-
-    initialised_condition_variable.notify_all();
+    SetEvent(initialised_event.base());
 
     MSG message = {};
     while (GetMessageW(&message, NULL, 0, 0) > 0) {
