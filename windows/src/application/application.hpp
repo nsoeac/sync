@@ -26,6 +26,26 @@ struct Application_Header {
     Message_Type message_type;
 };
 
+struct Checkbox {
+    static constexpr Vec2U32 DIMENSIONS{ 16, 16 };
+    bool checked;
+    Vec2I32 position;
+
+    Checkbox(Vec2I32 position, bool checked = false) : position(position), checked(checked) {}
+
+    RectI32 rect() const {
+        RectI32 result{
+            position.x,
+            position.y,
+            static_cast<int32_t>(position.x + DIMENSIONS.x),
+            static_cast<int32_t>(position.y + DIMENSIONS.y),
+        };
+        return result;
+    }
+};
+
+using UI_Element = std::variant<Text_Field, Checkbox>;
+
 struct UI {
     Text_Field text_field;
     void handle_text_input(uint32_t code_point);
