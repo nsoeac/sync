@@ -24,15 +24,35 @@ struct Application_Header {
     Message_Type message_type;
 };
 
+struct Frame_State {
+    Vec2I32 mouse_position;
+    size_t hovered_hash = SIZE_MAX;
+
+    Frame_State(Vec2I32 mouse_position) : mouse_position{ mouse_position } {}
+
+    [[nodiscard]] bool hovered(size_t hash) {
+        if (hash == hovered_hash) {
+            hovered_hash = SIZE_MAX;
+            return true;
+        }
+        return false;
+    }
+};
+
 struct Checkbox {
     static constexpr Vec2U32 DIMENSIONS{ 16, 16 };
     bool checked;
     bool hovered = false;
     Vec2I32 position;
+    size_t hash;
 
-    Checkbox(Vec2I32 position, bool checked = false) : position(position), checked(checked) {}
+    Checkbox(std::string_view name, Vec2I32 position, Frame_State &frame_state, bool checked = false) : position(position), checked(checked), hash(std::hash<std::string_view>{}(name)) {
+        if (frame_state.hovered(hash)) {
+            hovered = true;
+        }
+    }
 
-    RectI32 rect() const {
+    [[nodiscard]] RectI32 rect() const {
         RectI32 result{
             position.x,
             position.y,
@@ -45,7 +65,7 @@ struct Checkbox {
 
 struct UI {
     Text_Field text_field;
-    std::vector<Checkbox> ui_elements; // Will be a variant.
+    std::vector<Checkbox> elements; // Will be a variant.
     void handle_text_input(uint32_t code_point);
 };
 
@@ -84,6 +104,7 @@ private:
 
 struct Application {
     w32::handle shutdown_event;
+    Vec2I32 last_mouse_position{ INT32_MIN, INT32_MIN };
     Window window;
     Renderer renderer;
     Decoder decoder;
@@ -94,7 +115,7 @@ struct Application {
     void on_connected();
     void receive(std::span<const std::byte> buffer);
     void send(Application_Header header, std::span<const std::byte> payload);
-    void handle_window_events();
+    [[nodiscard]] Frame_State handle_window_events();
     void loop();
 };
 

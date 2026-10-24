@@ -533,9 +533,7 @@ Glyph::Glyph(std::vector<std::byte> &&bitmap, uint32_t width, uint32_t height, i
 
 Metrics create_metrics(otf::Font &font, Format format) {
     int64_t ppem = fp::truncate(FP{ format.point_size * format.dpi } / 72);
-    std::println("ppem = pt {} * dpi {} / 72 = {}", format.point_size, format.dpi, ppem);
     FP scale_factor = FP{ ppem } / font.head.unitsPerEm;
-    std::println("Scale factor = ppem {} / upem {} = {}", ppem, font.head.unitsPerEm, scale_factor);
     uint32_t line_height = static_cast<uint32_t>(fp::truncate_up(scale_factor * ((font.os_2.sTypoAscender - font.os_2.sTypoDescender) + font.os_2.sTypoLineGap)));
     int32_t ascender = static_cast<int32_t>(fp::truncate_up(scale_factor * font.os_2.sTypoAscender));
     int32_t descender = static_cast<int32_t>(fp::truncate_up(scale_factor * font.os_2.sTypoDescender));

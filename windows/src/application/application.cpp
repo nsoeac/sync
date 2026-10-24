@@ -62,7 +62,22 @@ void Application::send(Application_Header header, std::span<const std::byte> pay
     wrapper->message_manager.send(buffer);
 }
 
-void Application::handle_window_events() {
+[[nodiscard]] Frame_State Application::handle_window_events() {
+    bool was_mouse_position_updated = false;
+    Frame_State frame_state{ last_mouse_position };
+
+    auto handle_mouse_movement = [&](Vec2I32 position) {
+        was_mouse_position_updated = true;
+        last_mouse_position = position;
+        for (Checkbox &checkbox : std::ranges::reverse_view(ui.elements)) {
+            auto rect = checkbox.rect();
+            if (contains(rect, position)) {
+                frame_state.hovered_hash = checkbox.hash;
+                break;
+            }
+        }
+    };
+
     std::optional<Dimensions_Update> last_dimensions_update;
 
     auto overloads = Overloads{
@@ -73,11 +88,8 @@ void Application::handle_window_events() {
         [&last_dimensions_update](Dimensions_Update &dimensions_update) {
             last_dimensions_update = dimensions_update;
         },
-        [this](Mouse_Movement &mouse_movement) {
-            // TODO: This is just a demonstrator with the one type.
-
-            for (Checkbox &checkbox : std::ranges::reverse_view(ui.ui_elements)) {
-            }
+        [&](Mouse_Movement &mouse_movement) {
+            handle_mouse_movement(mouse_movement.position);
         },
         [](auto &event) {
             std::ignore = event;
@@ -88,10 +100,17 @@ void Application::handle_window_events() {
     auto window_events = window.events.pull();
     std::ranges::for_each(window_events, [&overloads](auto &event) { std::visit(overloads, event); });
 
+    if (!was_mouse_position_updated) {
+        handle_mouse_movement(last_mouse_position);
+    }
+
     if (last_dimensions_update) {
         Dimensions_Update dimensions_update = *last_dimensions_update;
         renderer.update_dimensions(dimensions_update.width, dimensions_update.height);
     }
+
+    ui.elements.clear();
+    return frame_state;
 }
 
 Application::Application(Wrapper *wrapper, Config &config) :
@@ -127,6 +146,7 @@ Application::Application(Wrapper *wrapper, Config &config) :
 
 void Application::loop() {
     constexpr Vec4F BLACK{ 0.0f, 0.0f, 0.0f, 1.0f };
+    constexpr Vec4F LIGHT_GREY{ 0.8f, 0.8f, 0.8f, 1.0f };
     constexpr uint32_t OUTER_PADDING = 4;
     constexpr uint32_t PADDING = 2;
     constexpr uint32_t BORDER_THICKNESS = 2;
@@ -139,7 +159,7 @@ void Application::loop() {
     while (true) {
         if (DWORD result = WaitForSingleObject(shutdown_event.base(), 0); result == WAIT_TIMEOUT) {
             decoder.process_messages();
-            handle_window_events();
+            Frame_State frame_state = handle_window_events();
 
             const RectI32 canvas{
                 OUTER_PADDING,
@@ -152,8 +172,12 @@ void Application::loop() {
 
             {
                 Vec2I32 checkbox_position = next_element_position + CHECKBOX_PADDING;
-                Checkbox checkbox{ checkbox_position };
-                renderer.draw_rounded_rect(cast<float>(checkbox.rect()), BLACK, BORDER_THICKNESS, {});
+                Checkbox checkbox{ "my_checkbox", checkbox_position, frame_state };
+                if (checkbox.hovered) {
+                    renderer.draw_rect(cast<float>(checkbox.rect()), LIGHT_GREY);
+                }
+                renderer.draw_rounded_rect(cast<float>(checkbox.rect()), BLACK, BORDER_THICKNESS, {1.0f, 1.0f, 1.0f, 1.0f});
+                ui.elements.push_back(checkbox);
             }
 
             if (decoder.render_state) {

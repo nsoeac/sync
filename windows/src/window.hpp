@@ -31,7 +31,7 @@ struct Window {
     std::wstring window_name;
     w32::thread thread;
 
-    Queue<Event, 256> events;
+    Queue<Event, 1'024> events;
 
     std::mutex shutting_down_mutex;
     std::condition_variable shutting_down_condition_variable;
