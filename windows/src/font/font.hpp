@@ -5,55 +5,6 @@
 
 namespace otf {
 
-class Reader {
-    std::span<const char> buffer;
-    size_t offset_ = 0;
-public:
-    Reader(std::span<const char> buffer);
-    operator bool() const;
-    void set_offset(size_t new_offset);
-    size_t offset() const;
-    std::string read_utf16be_string(size_t size);
-    std::span<const char> get_span() const;
-
-    template <typename T>
-        requires(sizeof(T) > 3)
-    T read_3() {
-        size_t new_offset = offset() + 3;
-        assert(new_offset <= buffer.size());
-        uint32_t value = *(uint32_t *)(buffer.data() + offset_);
-        T adjusted_value = (T)(value & 0x00FF'FFFF);
-        offset_ = new_offset;
-        return adjusted_value;
-    }
-
-    template <typename T>
-        requires(sizeof(T) > 3)
-    T read_3_bs() {
-        size_t new_offset = offset() + 3;
-        assert(new_offset <= buffer.size());
-        uint32_t value = *(uint32_t *)(buffer.data() + offset_);
-        T adjusted_value = (T)(((value & 0x00FF'0000) >> 16) | (value & 0x0000'FF00) | ((value & 0x0000'00FF) << 16));
-        offset_ = new_offset;
-        return adjusted_value;
-    }
-
-    template <typename T>
-    T read() {
-        size_t new_offset = offset() + sizeof(T);
-        assert(new_offset <= buffer.size());
-        T value = *(T *)(buffer.data() + offset_);
-        offset_ = new_offset;
-        return value;
-    }
-
-    template <typename T>
-    T read_bs() {
-        T value = std::byteswap(read<T>());
-        return value;
-    }
-};
-
 template <typename K, typename V>
 struct Map_Iterator {
     using iterator_type = std::tuple<typename std::vector<K>::iterator, typename std::vector<V>::iterator>;
@@ -558,7 +509,6 @@ struct Font {
     OS_2 os_2;
     std::vector<Glyf> glyf;
     std::vector<uint32_t> loca;
-    std::optional<std::vector<char>> buffer;
     uint32_t get_glyph_index(uint32_t code_point) const;
     std::vector<int16_t> read_coords(Reader &reader, const std::vector<uint8_t> &flags, int16_t min, int16_t max, Glyf::Simple_Flags short_flag, Glyf::Simple_Flags same_flag);
     bool go_to(Reader &reader, Tag tag, size_t offset = 0);
@@ -573,18 +523,15 @@ struct Font {
     bool parse_loca(Reader &reader);
     bool parse_glyf(Reader &reader);
     void parse(Reader &reader);
-    Font(Reader &reader);
-    Font(std::vector<char> &&buffer);
+    Font(std::span<const std::byte> reader);
 };
 
 struct Collection {
-    std::span<const char> dsig;
     std::vector<Font> fonts;
-    std::vector<char> buffer;
-    Collection(std::vector<char> &&buffer);
+    Collection(std::vector<Font> &&fonts);
 };
 
-std::variant<Collection, Font> parse(std::vector<char> &&buffer);
+std::variant<Collection, Font> parse(std::span<const std::byte> buffer);
 [[nodiscard]] std::variant<Collection, Font> parse_system_font(std::string_view name);
 void parse_system_fonts();
 

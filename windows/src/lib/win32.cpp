@@ -25,9 +25,9 @@ void compile_shader(std::string_view source_path, std::string_view entrypoint, s
 
 Microsoft::WRL::ComPtr<ID3DBlob> load_shader(std::string_view filepath) {
     Microsoft::WRL::ComPtr<ID3DBlob> shader;
-    std::vector<char> shader_code = read_file(filepath.data());
+    std::vector<std::byte> shader_code = read_file(filepath.data());
     w32::hresult(D3DCreateBlob(shader_code.size(), &shader));
-    std::span<char> data_buffer((char *)shader->GetBufferPointer(), shader->GetBufferSize());
+    std::span<std::byte> data_buffer{ reinterpret_cast<std::byte *>(shader->GetBufferPointer()), shader->GetBufferSize() };
     std::ranges::copy(shader_code, data_buffer.begin());
     return shader;
 }

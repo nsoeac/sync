@@ -4,48 +4,6 @@
 
 namespace otf {
 
-Reader::Reader(std::span<const char> buffer) : buffer(buffer) {}
-
-Reader::operator bool() const {
-    return offset_ < buffer.size();
-}
-
-void Reader::set_offset(size_t new_offset) {
-    assert(new_offset <= buffer.size());
-    offset_ = new_offset;
-}
-
-size_t Reader::offset() const {
-    return offset_;
-}
-
-std::string Reader::read_utf16be_string(size_t size) {
-    assert((size % sizeof(wchar_t)) == 0);
-
-    size_t new_offset = offset_ + size;
-    assert(new_offset <= buffer.size());
-
-    size_t count = size / sizeof(wchar_t);
-
-    std::wstring utf16;
-    utf16.reserve(count);
-    const uint16_t *buffer_start = (uint16_t *)(buffer.data() + offset_);
-    for (size_t i = 0; i < count; i++) {
-        uint16_t big_endian = buffer_start[i];
-        wchar_t unit = std::byteswap(big_endian);
-        utf16.push_back(unit);
-    }
-
-    std::string utf8 = utf::convert(utf16);
-    offset_ = new_offset;
-    return utf8;
-}
-
-std::span<const char> Reader::get_span() const {
-    std::span<const char> span(buffer.begin(), buffer.end());
-    return span;
-}
-
 bool Font::Glyf::on_curve(uint16_t point_index) const {
     assert(!endPtsOfContours.empty());
     assert(point_index <= endPtsOfContours.back());
@@ -773,12 +731,8 @@ void Font::parse(Reader &reader) {
     if (!parse_glyf(reader)) throw std::runtime_error("Failed to parse glyf");
 }
 
-Font::Font(Reader &reader) {
-    parse(reader);
-}
-
-Font::Font(std::vector<char> &&buffer_) : buffer(std::move(buffer_)) {
-    Reader reader{ *buffer };
+Font::Font(std::span<const std::byte> buffer) {
+    Reader reader{ buffer };
     parse(reader);
 }
 
@@ -826,9 +780,10 @@ bool is_font_collection(Reader &reader) {
     return is_font_collection;
 }
 
-Collection parse_font_collection(std::vector<char> &&buffer) {
-    Collection collection{ std::move(buffer) };
-    Reader reader{ collection.buffer };
+Collection parse_font_collection(std::span<const std::byte> buffer) {
+    std::vector<Font> fonts;
+    std::span<const std::byte> dsig;
+    Reader reader{ buffer };
 
     Font::Tag tag = (Font::Tag)reader.read<uint32_t>();
     assert(tag == Font::Tag::ttcf);
@@ -839,7 +794,7 @@ Collection parse_font_collection(std::vector<char> &&buffer) {
     assert(majorVersion <= 2);
 
     uint32_t numFonts = reader.read_bs<uint32_t>();
-    collection.fonts.reserve(numFonts);
+    fonts.reserve(numFonts);
 
     std::println("\tCollection with {} fonts", numFonts);
 
@@ -850,7 +805,7 @@ Collection parse_font_collection(std::vector<char> &&buffer) {
         tableDirectoryOffsets.push_back(table_directory_offset);
     }
 
-    std::span<const char> span = reader.get_span();
+    std::span<const std::byte> span = reader.get_span();
 
     if (majorVersion == 2) {
         Font::Tag dsigTag = (Font::Tag)reader.read<uint32_t>();
@@ -862,18 +817,18 @@ Collection parse_font_collection(std::vector<char> &&buffer) {
         uint32_t dsigOffset = reader.read_bs<uint32_t>();
 
         if (dsigTag == Font::Tag::DSIG) {
-            collection.dsig = { span.begin() + dsigOffset, span.begin() + dsigOffset + dsigLength };
+            dsig = { span.begin() + dsigOffset, span.begin() + dsigOffset + dsigLength };
         }
     }
 
     for (uint32_t i = 0; i < numFonts; i++) {
         uint32_t table_directory_offset = tableDirectoryOffsets[i];
         reader.set_offset(table_directory_offset);
-        Font font{ reader };
-        collection.fonts.push_back(std::move(font));
+        Font font{ reader.remaining_span() };
+        fonts.push_back(std::move(font));
     }
 
-    return collection;
+    return Collection{ std::move(fonts) };
 }
 
 Vector_2D<int16_t> Font::Font::Glyf::get_point_position(uint16_t point_index) const {
@@ -894,27 +849,27 @@ Point Font::Font::Glyf::get_point(uint16_t point_index) const {
     return point;
 }
 
-Collection::Collection(std::vector<char> &&buffer) : buffer(std::move(buffer)) {}
+Collection::Collection(std::vector<Font> &&fonts) : fonts(std::move(fonts)) {}
 
-std::variant<Collection, Font> parse(std::vector<char> &&buffer) {
+std::variant<Collection, Font> parse(std::span<const std::byte> buffer) {
     Reader reader(buffer);
     if (is_font_collection(reader)) {
-        return parse_font_collection(std::move(buffer));
+        return parse_font_collection(buffer);
     } else {
-        return Font{ std::move(buffer) };
+        return Font{ buffer };
     }
 }
 
 [[nodiscard]] std::variant<Collection, Font> parse_system_font(std::string_view name) {
     std::println("Parsing system font: {}", name);
     std::string path = std::format("C:\\WINDOWS\\FONTS\\{}", name);
-    std::vector<char> font_data = read_file(path);
+    std::vector<std::byte> font_data = read_file(path);
     Reader reader(font_data);
     if (is_font_collection(reader)) {
-        Collection collection = parse_font_collection(std::move(font_data));
+        Collection collection = parse_font_collection(font_data);
         return collection;
     } else {
-        Font font{ std::move(font_data) };
+        Font font{ font_data };
         return font;
     }
 }

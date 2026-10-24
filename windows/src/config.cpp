@@ -10,8 +10,9 @@ Config read_config(std::string_view config_path) {
         std::println("Reading config");
     }
 
-    std::vector<char> buffer = read_file(config_path);
-    std::vector<std::span<char>> lines = read_lines(buffer);
+    std::vector<std::byte> buffer = read_file(config_path);
+    std::span<const char> span{ reinterpret_cast<char *>(buffer.data()), buffer.size() };
+    std::vector<std::span<const char>> lines = read_lines(span);
 
     if (lines.size() != expected_config_line_count) {
         throw std::runtime_error(std::format("Expected {} config lines; got {} lines", expected_config_line_count, lines.size()));

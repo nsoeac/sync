@@ -20,9 +20,9 @@ std::vector<char>::iterator find_next_line_ending(std::vector<char> &buffer, std
     return it;
 }
 
-std::vector<std::span<char>> read_lines(std::vector<char> &buffer) {
+std::vector<std::span<const char>> read_lines(std::span<const char> buffer) {
     auto it = buffer.begin();
-    std::vector<std::span<char>> lines;
+    std::vector<std::span<const char>> lines;
 
     while (it != buffer.end()) {
         auto line_beginning = it;
@@ -43,20 +43,20 @@ std::vector<std::span<char>> read_lines(std::vector<char> &buffer) {
             ++it;
         }
 
-        std::span<char> line(line_beginning, line_ending);
+        std::span<const char> line(line_beginning, line_ending);
         lines.push_back(line);
     }
 
     return lines;
 }
 
-std::vector<char> read_file(std::string_view filepath) {
+std::vector<std::byte> read_file(std::string_view filepath) {
     std::ifstream stream(filepath.data(), std::ios::in | std::ios::binary | std::ios::ate);
     auto size = stream.tellg();
     assert(size != -1);
     stream.seekg(0);
-    std::vector<char> buffer((size_t)size);
-    stream.read(buffer.data(), size);
+    std::vector<std::byte> buffer(size);
+    stream.read(reinterpret_cast<char *>(buffer.data()), size);
     stream.close();
     return buffer;
 }
