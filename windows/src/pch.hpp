@@ -77,7 +77,6 @@ using namespace std::literals;
 #include <common/serialiser.hpp>
 #include <common/map.hpp>
 #include <common/rect.hpp>
-#include <common/vector.hpp>
 #include <common/fixed_point.hpp>
 #include <common/queue.hpp>
 

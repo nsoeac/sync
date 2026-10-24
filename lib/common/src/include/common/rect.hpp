@@ -1,5 +1,7 @@
 #pragma once
 
+#include "vector.hpp"
+
 template <typename T>
 struct Rect {
     T left;
@@ -64,3 +66,24 @@ constexpr [[nodiscard]] Rect<T> expand(Rect<T> rect, U magnitude) {
     };
     return result;
 }
+
+template <typename T>
+constexpr [[nodiscard]] bool contains(Rect<T> rect, Vector_2D<T> point) {
+    if ((rect.left <= point.x) && (point.x < rect.right)) {
+        if ((rect.top <= point.y) && (point.y < rect.bottom)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+template <typename T>
+struct std::formatter<Rect<T>> {
+    constexpr auto parse(auto &context) {
+        return context.begin();
+    }
+
+    auto format(const Rect<T> &rect, auto &context) const {
+        return std::format_to(context.out(), "{{ left: {}, top: {}, right: {}, bottom: {} }}", rect.left, rect.top, rect.right, rect.bottom);
+    }
+};
