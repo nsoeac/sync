@@ -245,16 +245,15 @@ void Renderer::draw_triangle(Vec2F first_point, Vec2F second_point, Vec2F third_
 }
 
 void Renderer::draw_rounded_rect(RectF rect, Vec4F colour, uint32_t thickness, Vec4F radius) {
-    Vec2F outer_dimensions{ rect.width() / 2.0f, rect.height() / 2.0f };
-    Vec2F inner_dimensions{ (rect.width() - thickness) / 2.0f, (rect.height() - thickness) / 2.0f };
+    Vec2F dimensions{ rect.width() / 2.0f, rect.height() / 2.0f };
     Vec2F centre{ (rect.left + rect.right) / 2.0f, (rect.top + rect.bottom) / 2.0f };
     std::array<Rect_Vertex, 6> vertices = { {
-        { { rect.left, rect.bottom }, colour, centre, outer_dimensions, inner_dimensions, radius },
-        { { rect.left, rect.top }, colour, centre, outer_dimensions, inner_dimensions, radius },
-        { { rect.right, rect.top }, colour, centre, outer_dimensions, inner_dimensions, radius },
-        { { rect.left, rect.bottom }, colour, centre, outer_dimensions, inner_dimensions, radius },
-        { { rect.right, rect.top }, colour, centre, outer_dimensions, inner_dimensions, radius },
-        { { rect.right, rect.bottom }, colour, centre, outer_dimensions, inner_dimensions, radius },
+        { { rect.left, rect.bottom }, colour, centre, dimensions, static_cast<float>(thickness), radius },
+        { { rect.left, rect.top }, colour, centre, dimensions, static_cast<float>(thickness), radius },
+        { { rect.right, rect.top }, colour, centre, dimensions, static_cast<float>(thickness), radius },
+        { { rect.left, rect.bottom }, colour, centre, dimensions, static_cast<float>(thickness), radius },
+        { { rect.right, rect.top }, colour, centre, dimensions, static_cast<float>(thickness), radius },
+        { { rect.right, rect.bottom }, colour, centre, dimensions, static_cast<float>(thickness), radius },
     } };
     rect_pipeline.vertices.buffer.append_range(vertices);
     if (!drawables.empty() && std::holds_alternative<Rect_Drawable>(drawables.back())) {

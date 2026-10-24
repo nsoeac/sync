@@ -48,8 +48,8 @@ struct Rect_Vertex {
     Vec2F position;
     Vec4F colour;
     Vec2F centre;
-    Vec2F outer_dimensions;
-    Vec2F inner_dimensions;
+    Vec2F dimensions;
+    float thickness;
     Vec4F radius;
 };
 

@@ -147,9 +147,10 @@ Application::Application(Wrapper *wrapper, Config &config) :
 void Application::loop() {
     constexpr Vec4F BLACK{ 0.0f, 0.0f, 0.0f, 1.0f };
     constexpr Vec4F LIGHT_GREY{ 0.8f, 0.8f, 0.8f, 1.0f };
+    constexpr Vec4F RED{ 1.0f, 0.0f, 0.0f, 1.0f };
     constexpr uint32_t OUTER_PADDING = 4;
     constexpr uint32_t PADDING = 2;
-    constexpr uint32_t BORDER_THICKNESS = 2;
+    constexpr uint32_t BORDER_THICKNESS = 3;
     constexpr uint32_t EXPECTED_TEXT_HEIGHT = 12 * 96 / 72;
     constexpr uint32_t LINE_HEIGHT = EXPECTED_TEXT_HEIGHT + 2 * PADDING + 2 * BORDER_THICKNESS;
     constexpr int32_t CHECKBOX_PAD = (LINE_HEIGHT - Checkbox::DIMENSIONS.y) / 2;
@@ -176,7 +177,7 @@ void Application::loop() {
                 if (checkbox.hovered) {
                     renderer.draw_rect(cast<float>(checkbox.rect()), LIGHT_GREY);
                 }
-                renderer.draw_rounded_rect(cast<float>(checkbox.rect()), BLACK, BORDER_THICKNESS, {1.0f, 1.0f, 1.0f, 1.0f});
+                renderer.draw_rounded_rect(cast<float>(checkbox.rect()), BLACK, BORDER_THICKNESS, {});
                 ui.elements.push_back(checkbox);
             }
 
@@ -201,7 +202,8 @@ void Application::loop() {
             }
 
             renderer.draw_rounded_rect({ 0.0f, 0.0f, 120.0f, 10.0f }, BLACK, 1, { 1.0f, 1.0f, 1.0f, 1.0f });
-            renderer.draw_rounded_rect({ 100.0f, 100.0f, 1000.0f, 500.0f }, { 1.0f, 0.0f, 0.0f, 1.0f }, 2, { 20.0f, 30.0f, 40.0f, 50.0f });
+            renderer.draw_rounded_rect({ 50.0f, 50.0f, 170.0f, 60.0f }, BLACK, 1, { 1.0f, 1.0f, 1.0f, 1.0f });
+            renderer.draw_rounded_rect({ 100.0f, 100.0f, 1000.0f, 500.0f }, RED, 2, { 20.0f, 30.0f, 40.0f, 50.0f });
             renderer.render();
         } else if (result == WAIT_OBJECT_0) {
             break;
