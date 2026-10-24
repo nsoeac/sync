@@ -1,7 +1,5 @@
 #pragma once
 
-#include "../declaration.hpp"
-
 template <typename T>
 struct Vertices {
     std::vector<T> buffer;

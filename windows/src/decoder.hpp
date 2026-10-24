@@ -1,7 +1,5 @@
 #pragma once
 
-#include "declaration.hpp"
-
 namespace Decoding {
 
 struct Header {

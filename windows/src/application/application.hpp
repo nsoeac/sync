@@ -8,8 +8,6 @@
 #include "../font/font.hpp"
 #include "text_field.hpp"
 
-#include "../declaration.hpp"
-
 enum Service : uint8_t {
     SERVICE_VIDEO = 1,
     SERVICE_FILES = 2,

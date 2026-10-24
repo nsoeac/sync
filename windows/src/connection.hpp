@@ -1,7 +1,5 @@
 #pragma once
 
-#include "declaration.hpp"
-
 static constexpr bool PRINT_CONNECTION_DEBUG_STRINGS = true;
 static constexpr ADDRINFOW HINTS = { .ai_family = AF_INET, .ai_socktype = SOCK_DGRAM, .ai_protocol = IPPROTO_UDP };
 static constexpr sockaddr EMPTY_ADDRESS = {};
