@@ -148,6 +148,17 @@ struct Map {
         }
     }
 
+    constexpr Map_Iterator<K, V> find(const K &key) {
+        auto it = std::ranges::find(keys, key);
+        if (it != keys.end()) {
+            auto value_it = values.begin() + std::distance(keys.begin(), it);
+            return std::make_tuple(it, value_it);
+        } else {
+            auto value_it = values.end();
+            return std::make_tuple(it, value_it);
+        }
+    }
+
     constexpr Map_Iterator<K, V> begin() {
         return std::make_tuple(keys.begin(), values.begin());
     }

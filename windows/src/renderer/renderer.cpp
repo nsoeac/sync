@@ -323,10 +323,10 @@ void Renderer::render() {
 
             render_texture(texture_pipeline, drawable->srv_index, texture_start_vertex);
         },
-        [&](Texture_Reference *drawable) {
+        [&](Texture_Reference drawable) {
             ID3D12DescriptorHeap *heaps[] = { cbv_srv_uav_heap.Get() };
             graphics_command_list->SetDescriptorHeaps(_countof(heaps), heaps);
-            render_texture(text_pipeline, drawable->srv_index, texture_start_vertex);
+            render_texture(text_pipeline, drawable.srv_index, texture_start_vertex);
         },
         [&](Triangle_Drawable drawable) {
             graphics_command_list->SetPipelineState(triangle_pipeline.state.Get());
@@ -583,19 +583,19 @@ void Renderer::upload_pending_bitmaps() {
         subresource_data.pData = bitmap.buffer.data();
         subresource_data.RowPitch = bitmap.width;
         subresource_data.SlicePitch = bitmap.width * bitmap.height;
-        UpdateSubresources<1>(graphics_command_list.Get(), bitmap.resource.Get(), bitmap.upload_buffer.Get(), 0, 0, 1, &subresource_data);
+        UpdateSubresources<1>(graphics_command_list.Get(), bitmap.resource, bitmap.upload_buffer.Get(), 0, 0, 1, &subresource_data);
 
-        auto barrier = CD3DX12_RESOURCE_BARRIER::Transition(bitmap.resource.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        auto barrier = CD3DX12_RESOURCE_BARRIER::Transition(bitmap.resource, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
         graphics_command_list->ResourceBarrier(1, &barrier);
     }
 }
 
 [[nodiscard]] Texture_Reference Renderer::upload_bitmap(std::vector<std::byte> &&data, uint32_t bitmap_width, uint32_t bitmap_height) {
-    ComPtr<ID3D12Resource> resource;
+    ComPtr<ID3D12Resource> resource_handle;
     uint32_t srv_index = allocate_cbv_srv_uav_heap_index();
     D3D12_RESOURCE_DESC texture_desc = CD3DX12_RESOURCE_DESC::Tex2D(DXGI_FORMAT_R8_UNORM, bitmap_width, bitmap_height);
-    w32::hresult(device->CreateCommittedResource(&DEFAULT_HEAP_PROPERTIES, D3D12_HEAP_FLAG_NONE, &texture_desc, D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&resource)));
-    set_name(resource, std::format("Bitmap (SRV index: {})", srv_index));
+    w32::hresult(device->CreateCommittedResource(&DEFAULT_HEAP_PROPERTIES, D3D12_HEAP_FLAG_NONE, &texture_desc, D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&resource_handle)));
+    set_name(resource_handle, std::format("Bitmap (SRV index: {})", srv_index));
 
     D3D12_SHADER_RESOURCE_VIEW_DESC srv_desc = {};
     srv_desc.Format = texture_desc.Format;
@@ -603,16 +603,19 @@ void Renderer::upload_pending_bitmaps() {
     srv_desc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
     srv_desc.Texture2D = { .MipLevels = 1 };
     auto handle = CD3DX12_CPU_DESCRIPTOR_HANDLE(cbv_srv_uav_heap->GetCPUDescriptorHandleForHeapStart(), srv_index, cbv_srv_uav_descriptor_size);
-    device->CreateShaderResourceView(resource.Get(), &srv_desc, handle);
+    device->CreateShaderResourceView(resource_handle.Get(), &srv_desc, handle);
 
     ComPtr<ID3D12Resource> upload_buffer;
     {
-        UINT64 size = GetRequiredIntermediateSize(resource.Get(), 0, 1);
+        UINT64 size = GetRequiredIntermediateSize(resource_handle.Get(), 0, 1);
         auto desc = CD3DX12_RESOURCE_DESC::Buffer(size);
         w32::hresult(device->CreateCommittedResource(&UPLOAD_HEAP_PROPERTIES, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr, IID_PPV_ARGS(&upload_buffer)));
         set_name(upload_buffer, std::format("Texture Upload Buffer (for Bitmap with SRV index: {})", srv_index));
     }
 
-    pending_bitmaps.emplace_back(std::move(data), upload_buffer, resource, bitmap_width, bitmap_height);
+    pending_bitmaps.emplace_back(std::move(data), upload_buffer, resource_handle.Get(), bitmap_width, bitmap_height);
+    Resource resource{ std::move(resource_handle) };
+    resource.srv_index = srv_index;
+    resources.push_back(std::move(resource));
     return Texture_Reference{ srv_index };
 }

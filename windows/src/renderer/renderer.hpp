@@ -59,13 +59,19 @@ struct Rect_Drawable {
     uint32_t vertex_count = 6;
 };
 
+struct Resource {
+    Microsoft::WRL::ComPtr<ID3D12Resource> resource;
+    uint32_t srv_index = UINT32_MAX;
+    Resource(Microsoft::WRL::ComPtr<ID3D12Resource> &&resource) : resource(std::move(resource)) {}
+};
+
 struct Pending_Bitmap {
     std::vector<std::byte> buffer;
     Microsoft::WRL::ComPtr<ID3D12Resource> upload_buffer;
-    Microsoft::WRL::ComPtr<ID3D12Resource> resource;
+    ID3D12Resource *resource; // We do not want ref counting on this as it's tracked by the ComPtr in Resource.
     uint32_t width;
     uint32_t height;
-    Pending_Bitmap(std::vector<std::byte> &&buffer, Microsoft::WRL::ComPtr<ID3D12Resource> upload_buffer, Microsoft::WRL::ComPtr<ID3D12Resource> resource, uint32_t width, uint32_t height) : buffer(std::move(buffer)), upload_buffer(upload_buffer), resource(resource), width(width), height(height) {}
+    Pending_Bitmap(std::vector<std::byte> &&buffer, Microsoft::WRL::ComPtr<ID3D12Resource> upload_buffer, ID3D12Resource *resource, uint32_t width, uint32_t height) : buffer(std::move(buffer)), upload_buffer(upload_buffer), resource(resource), width(width), height(height) {}
 };
 
 struct Renderer {
@@ -89,6 +95,7 @@ struct Renderer {
 
     std::mutex cbv_srv_uav_heap_index_mutex;
     std::vector<CBV_SRV_UAV_Heap_Reference> cbv_srv_uav_heap_references;
+    std::vector<Resource> resources;
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> cbv_srv_uav_heap;
     uint32_t cbv_srv_uav_descriptor_size = 0;
     uint32_t allocate_cbv_srv_uav_heap_index();

@@ -66,7 +66,6 @@ void Application::handle_window_events() {
     auto overloads = Overloads{
         [this](Window::Character_Input &character_input) {
             uint32_t code_point = utf::code_point(character_input.leading, character_input.trailing);
-            std::println("Got character input: code point {}", code_point);
             ui.handle_text_input(code_point);
         },
         [this](Window::Dimensions_Update &dimensions_update) {
@@ -115,6 +114,7 @@ Application::Application(Wrapper *wrapper, Config &config) :
 
 void Application::loop() {
     constexpr Vec4F BLACK{ 0.0f, 0.0f, 0.0f, 1.0f };
+    otf::Format format{ 10, 96 };
 
     while (true) {
         if (DWORD result = WaitForSingleObject(shutdown_event.base(), 0); result == WAIT_TIMEOUT) {
@@ -139,6 +139,7 @@ void Application::loop() {
                 };
                 RectI32 outer_rect = expand(inner_rect, BORDER_THICKNESS + PADDING);
                 renderer.draw_rounded_rect(cast<float>(outer_rect), BLACK, BORDER_THICKNESS, {});
+                fm.draw_text_field("segoeui.ttf", format, ui.text_field, inner_rect, BLACK);
             }
 
             renderer.draw_rounded_rect({ 0.0f, 0.0f, 120.0f, 10.0f }, BLACK, 1, { 1.0f, 1.0f, 1.0f, 1.0f });

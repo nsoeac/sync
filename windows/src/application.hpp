@@ -131,7 +131,10 @@ private:
         } else {
             uint32_t glyph_index = state.font.get_glyph_index(code_point);
             state.code_point_to_glyph_index[code_point] = glyph_index;
-            if (!glyph_state.glyph_index_to_glyph_descriptor.contains(glyph_index)) {
+            auto glyph_descriptor_it = glyph_state.glyph_index_to_glyph_descriptor.find(glyph_index);
+            if (glyph_descriptor_it != glyph_state.glyph_index_to_glyph_descriptor.end()) {
+                return *std::get<1>(glyph_descriptor_it.its);
+            } else {
                 if (!otf::is_whitespace(code_point)) {
                     otf::Glyph glyph = otf::rasterise_glyph(state.font, glyph_state.metrics, glyph_index);
                     Texture_Reference reference = renderer->upload_bitmap(std::move(glyph.bitmap), glyph.width, glyph.height);
