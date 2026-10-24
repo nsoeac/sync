@@ -97,7 +97,7 @@ void Application::send(Application_Header header, std::span<const std::byte> pay
         }
     };
 
-    auto window_events = window.events.pull();
+    auto window_events = window.events.pull(); // TODO: Maybe copy here so that the batch object can go out of scope and the queue can be used again?
     std::ranges::for_each(window_events, [&overloads](auto &event) { std::visit(overloads, event); });
 
     if (!was_mouse_position_updated) {
@@ -150,7 +150,8 @@ void Application::loop() {
     constexpr Vec4F RED{ 1.0f, 0.0f, 0.0f, 1.0f };
     constexpr uint32_t OUTER_PADDING = 4;
     constexpr uint32_t PADDING = 2;
-    constexpr uint32_t BORDER_THICKNESS = 3;
+    constexpr uint32_t BORDER_THICKNESS = 1;
+    constexpr Vec4F RADIUS{ 3.0f, 3.0f, 3.0f, 3.0f };
     constexpr uint32_t EXPECTED_TEXT_HEIGHT = 12 * 96 / 72;
     constexpr uint32_t LINE_HEIGHT = EXPECTED_TEXT_HEIGHT + 2 * PADDING + 2 * BORDER_THICKNESS;
     constexpr int32_t CHECKBOX_PAD = (LINE_HEIGHT - Checkbox::DIMENSIONS.y) / 2;
@@ -175,9 +176,9 @@ void Application::loop() {
                 Vec2I32 checkbox_position = next_element_position + CHECKBOX_PADDING;
                 Checkbox checkbox{ "my_checkbox", checkbox_position, frame_state };
                 if (checkbox.hovered) {
-                    renderer.draw_rect(cast<float>(checkbox.rect()), LIGHT_GREY);
+                    renderer.fill_rounded_rect(cast<float>(checkbox.rect()), LIGHT_GREY, RADIUS);
                 }
-                renderer.draw_rounded_rect(cast<float>(checkbox.rect()), BLACK, BORDER_THICKNESS, {});
+                renderer.draw_rounded_rect(cast<float>(checkbox.rect()), BLACK, BORDER_THICKNESS, RADIUS);
                 ui.elements.push_back(checkbox);
             }
 
@@ -197,7 +198,7 @@ void Application::loop() {
                     static_cast<int32_t>(renderer.window_dimensions.y - quarter_height),
                 };
                 RectI32 outer_rect = expand(inner_rect, BORDER_THICKNESS + PADDING);
-                renderer.draw_rounded_rect(cast<float>(outer_rect), BLACK, BORDER_THICKNESS, {});
+                renderer.draw_rounded_rect(cast<float>(outer_rect), BLACK, BORDER_THICKNESS, RADIUS);
                 fm.draw_text_field("segoeui.ttf", format, ui.text_field, inner_rect, BLACK);
             }
 

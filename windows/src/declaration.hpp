@@ -53,6 +53,14 @@ struct Rect_Vertex {
     Vec4F radius;
 };
 
+struct Filled_Rect_Vertex {
+    Vec2F position;
+    Vec4F colour;
+    Vec2F centre;
+    Vec2F dimensions;
+    Vec4F radius;
+};
+
 struct NV12_Render_State {
     Microsoft::WRL::ComPtr<ID3D12Resource> buffer; // Contains packed NV12 texture data.
     Microsoft::WRL::ComPtr<ID3D12Resource> texture;

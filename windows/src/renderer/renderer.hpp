@@ -57,6 +57,8 @@ struct Rect_Drawable {
     uint32_t vertex_count = 6;
 };
 
+struct Filled_Rect_Drawable : Rect_Drawable {};
+
 struct Resource {
     Microsoft::WRL::ComPtr<ID3D12Resource> resource;
     uint32_t srv_index = UINT32_MAX;
@@ -73,7 +75,7 @@ struct Pending_Bitmap {
 };
 
 struct Renderer {
-    using Drawable = std::variant<NV12_Render_State *, Texture_Reference, Triangle_Drawable, Rect_Drawable>;
+    using Drawable = std::variant<NV12_Render_State *, Texture_Reference, Triangle_Drawable, Rect_Drawable, Filled_Rect_Drawable>;
     Window *window = nullptr;
     static constexpr unsigned FRAME_COUNT = 2;
     static constexpr uint32_t NUM_THREADS_X = 8;
@@ -107,6 +109,7 @@ struct Renderer {
     Pipeline<Texture_Vertex> texture_pipeline;
     Pipeline<Vertex> triangle_pipeline;
     Pipeline<Rect_Vertex> rect_pipeline;
+    Pipeline<Filled_Rect_Vertex> filled_rect_pipeline;
     Compute_Pipeline nv12_pipeline;
 
     HANDLE fence_event = NULL;
@@ -123,6 +126,7 @@ struct Renderer {
     void draw_text(uint32_t srv_index, Vec4F colour, RectI32 rect);
     void draw_triangle(Vec2F first_point, Vec2F second_point, Vec2F third_point, Vec4F colour);
     void draw_rounded_rect(RectF rect, Vec4F colour, uint32_t thickness, Vec4F radius);
+    void fill_rounded_rect(RectF rect, Vec4F colour, Vec4F radius);
     void draw_rect(RectF rect, Vec4F colour);
     [[nodiscard]] NV12_Render_State create_nv12_render_state(uint32_t width, uint32_t height);
     [[nodiscard]] Texture_Reference upload_bitmap(std::vector<std::byte> &&data, uint32_t width, uint32_t height);

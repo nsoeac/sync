@@ -264,6 +264,26 @@ void Renderer::draw_rounded_rect(RectF rect, Vec4F colour, uint32_t thickness, V
     }
 }
 
+void Renderer::fill_rounded_rect(RectF rect, Vec4F colour, Vec4F radius) {
+    Vec2F dimensions{ rect.width() / 2.0f, rect.height() / 2.0f };
+    Vec2F centre{ (rect.left + rect.right) / 2.0f, (rect.top + rect.bottom) / 2.0f };
+    std::array<Filled_Rect_Vertex, 6> vertices = { {
+        { { rect.left, rect.bottom }, colour, centre, dimensions, radius },
+        { { rect.left, rect.top }, colour, centre, dimensions, radius },
+        { { rect.right, rect.top }, colour, centre, dimensions, radius },
+        { { rect.left, rect.bottom }, colour, centre, dimensions, radius },
+        { { rect.right, rect.top }, colour, centre, dimensions, radius },
+        { { rect.right, rect.bottom }, colour, centre, dimensions, radius },
+    } };
+    filled_rect_pipeline.vertices.buffer.append_range(vertices);
+    if (!drawables.empty() && std::holds_alternative<Filled_Rect_Drawable>(drawables.back())) {
+        Filled_Rect_Drawable &r = std::get<Filled_Rect_Drawable>(drawables.back());
+        r.vertex_count += static_cast<uint32_t>(vertices.size());
+    } else {
+        drawables.push_back(Filled_Rect_Drawable{});
+    }
+}
+
 [[nodiscard]] NV12_Render_State Renderer::create_nv12_render_state(uint32_t texture_width, uint32_t texture_height) {
     size_t size = get_nv12_texture_size(texture_width, texture_height);
     ComPtr<ID3D12Resource> buffer;
@@ -306,9 +326,21 @@ void Renderer::render() {
         start_vertex += 6;
     };
 
+    auto render_rounded_rect = [this]<typename T>(Pipeline<T> &pipeline, Rect_Drawable &drawable, uint32_t &start_vertex) {
+        graphics_command_list->SetPipelineState(pipeline.state.Get());
+        graphics_command_list->SetGraphicsRootSignature(pipeline.root_signature.Get());
+        graphics_command_list->SetGraphicsRoot32BitConstant(0, window_dimensions.x, 0);
+        graphics_command_list->SetGraphicsRoot32BitConstant(0, window_dimensions.y, 1);
+        graphics_command_list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        graphics_command_list->IASetVertexBuffers(0, 1, &pipeline.vertices.view);
+        graphics_command_list->DrawInstanced(drawable.vertex_count, 1, start_vertex, 0);
+        start_vertex += drawable.vertex_count;
+    };
+
     uint32_t texture_start_vertex = 0;
     uint32_t triangle_start_vertex = 0;
     uint32_t rect_start_vertex = 0;
+    uint32_t filled_rect_start_vertex = 0;
     auto draw_overloads = Overloads{
         [&](NV12_Render_State *drawable) {
             graphics_command_list->SetPipelineState(nv12_pipeline.state.Get());
@@ -344,18 +376,11 @@ void Renderer::render() {
             triangle_start_vertex += drawable.vertex_count;
         },
         [&](Rect_Drawable drawable) {
-            graphics_command_list->SetPipelineState(rect_pipeline.state.Get());
-            graphics_command_list->SetGraphicsRootSignature(rect_pipeline.root_signature.Get());
-            graphics_command_list->SetGraphicsRoot32BitConstant(0, window_dimensions.x, 0);
-            graphics_command_list->SetGraphicsRoot32BitConstant(0, window_dimensions.y, 1);
-            graphics_command_list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-            graphics_command_list->IASetVertexBuffers(0, 1, &rect_pipeline.vertices.view);
-            graphics_command_list->DrawInstanced(drawable.vertex_count, 1, rect_start_vertex, 0);
-            rect_start_vertex += drawable.vertex_count;
+            render_rounded_rect(rect_pipeline, drawable, rect_start_vertex);
         },
-        [](auto...) {
-            throw std::runtime_error("Invalid overload");
-        }
+        [&](Filled_Rect_Drawable drawable) {
+            render_rounded_rect(filled_rect_pipeline, drawable, filled_rect_start_vertex);
+        },
     };
 
     update();
@@ -411,6 +436,7 @@ void Renderer::render() {
     triangle_pipeline.vertices.buffer.clear();
     texture_pipeline.vertices.buffer.clear();
     rect_pipeline.vertices.buffer.clear();
+    filled_rect_pipeline.vertices.buffer.clear();
     text_pipeline.vertices.buffer.clear();
     pending_bitmaps.clear();
 }
@@ -456,6 +482,7 @@ void Renderer::update() {
     upload_vertices(triangle_pipeline);
     upload_vertices(texture_pipeline);
     upload_vertices(rect_pipeline);
+    upload_vertices(filled_rect_pipeline);
     upload_vertices(text_pipeline);
 }
 

@@ -55,7 +55,82 @@ void Renderer::init_pipelines() {
         w32::hresult(device->CreateGraphicsPipelineState(&pso_desc, IID_PPV_ARGS(&triangle_pipeline.state)));
     }
 
-    std::println("Initialising rect pipeline");
+    std::println("Initialising rect pipelines");
+
+    {
+        CD3DX12_ROOT_PARAMETER1 root_parameters[1] = {};
+        root_parameters[0].InitAsConstants(2, 0);
+
+        CD3DX12_VERSIONED_ROOT_SIGNATURE_DESC root_signature_desc = {};
+        root_signature_desc.Init_1_1(_countof(root_parameters), root_parameters, 0, nullptr, D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT);
+
+        Microsoft::WRL::ComPtr<ID3DBlob> signature;
+        Microsoft::WRL::ComPtr<ID3DBlob> error;
+        w32::hresult(D3D12SerializeVersionedRootSignature(&root_signature_desc, &signature, &error));
+
+        {
+            w32::hresult(device->CreateRootSignature(0, signature->GetBufferPointer(), signature->GetBufferSize(), IID_PPV_ARGS(&rect_pipeline.root_signature)));
+
+            compile_shader("rect.hlsl", "VSMain", "vs_6_6", "rect_vs.cso");
+            compile_shader("rect.hlsl", "PSMain", "ps_6_6", "rect_ps.cso");
+            Microsoft::WRL::ComPtr<ID3DBlob> vs = load_shader("rect_vs.cso");
+            Microsoft::WRL::ComPtr<ID3DBlob> ps = load_shader("rect_ps.cso");
+
+            std::vector<D3D12_INPUT_ELEMENT_DESC> input_elements = {
+                { "SV_POSITION", 0, DXGI_FORMAT_R32G32_FLOAT, 0, D3D12_APPEND_ALIGNED_ELEMENT, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+                { "COLOR", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, D3D12_APPEND_ALIGNED_ELEMENT, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+                { "CENTRE", 0, DXGI_FORMAT_R32G32_FLOAT, 0, D3D12_APPEND_ALIGNED_ELEMENT, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+                { "DIMENSIONS", 0, DXGI_FORMAT_R32G32_FLOAT, 0, D3D12_APPEND_ALIGNED_ELEMENT, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+                { "THICKNESS", 0, DXGI_FORMAT_R32_FLOAT, 0, D3D12_APPEND_ALIGNED_ELEMENT, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+                { "RADIUS", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, D3D12_APPEND_ALIGNED_ELEMENT, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+            };
+
+            D3D12_GRAPHICS_PIPELINE_STATE_DESC pso_desc = {};
+            pso_desc.InputLayout = { input_elements.data(), (uint32_t)input_elements.size() };
+            pso_desc.pRootSignature = rect_pipeline.root_signature.Get();
+            pso_desc.VS = CD3DX12_SHADER_BYTECODE(vs.Get());
+            pso_desc.PS = CD3DX12_SHADER_BYTECODE(ps.Get());
+            pso_desc.RasterizerState = CD3DX12_RASTERIZER_DESC(D3D12_DEFAULT);
+            pso_desc.BlendState = ADDITIVE_BLEND_DESC;
+            pso_desc.SampleMask = UINT_MAX;
+            pso_desc.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+            pso_desc.NumRenderTargets = 1;
+            pso_desc.RTVFormats[0] = SWAP_CHAIN_FORMAT;
+            pso_desc.SampleDesc.Count = 1;
+            w32::hresult(device->CreateGraphicsPipelineState(&pso_desc, IID_PPV_ARGS(&rect_pipeline.state)));
+        }
+
+        {
+            w32::hresult(device->CreateRootSignature(0, signature->GetBufferPointer(), signature->GetBufferSize(), IID_PPV_ARGS(&filled_rect_pipeline.root_signature)));
+
+            compile_shader("rect_fill.hlsl", "VSMain", "vs_6_6", "rect_fill_vs.cso");
+            compile_shader("rect_fill.hlsl", "PSMain", "ps_6_6", "rect_fill_ps.cso");
+            Microsoft::WRL::ComPtr<ID3DBlob> vs = load_shader("rect_fill_vs.cso");
+            Microsoft::WRL::ComPtr<ID3DBlob> ps = load_shader("rect_fill_ps.cso");
+
+            std::vector<D3D12_INPUT_ELEMENT_DESC> input_elements = {
+                { "SV_POSITION", 0, DXGI_FORMAT_R32G32_FLOAT, 0, D3D12_APPEND_ALIGNED_ELEMENT, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+                { "COLOR", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, D3D12_APPEND_ALIGNED_ELEMENT, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+                { "CENTRE", 0, DXGI_FORMAT_R32G32_FLOAT, 0, D3D12_APPEND_ALIGNED_ELEMENT, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+                { "DIMENSIONS", 0, DXGI_FORMAT_R32G32_FLOAT, 0, D3D12_APPEND_ALIGNED_ELEMENT, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+                { "RADIUS", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, D3D12_APPEND_ALIGNED_ELEMENT, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+            };
+
+            D3D12_GRAPHICS_PIPELINE_STATE_DESC pso_desc = {};
+            pso_desc.InputLayout = { input_elements.data(), (uint32_t)input_elements.size() };
+            pso_desc.pRootSignature = rect_pipeline.root_signature.Get();
+            pso_desc.VS = CD3DX12_SHADER_BYTECODE(vs.Get());
+            pso_desc.PS = CD3DX12_SHADER_BYTECODE(ps.Get());
+            pso_desc.RasterizerState = CD3DX12_RASTERIZER_DESC(D3D12_DEFAULT);
+            pso_desc.BlendState = ADDITIVE_BLEND_DESC;
+            pso_desc.SampleMask = UINT_MAX;
+            pso_desc.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+            pso_desc.NumRenderTargets = 1;
+            pso_desc.RTVFormats[0] = SWAP_CHAIN_FORMAT;
+            pso_desc.SampleDesc.Count = 1;
+            w32::hresult(device->CreateGraphicsPipelineState(&pso_desc, IID_PPV_ARGS(&filled_rect_pipeline.state)));
+        }
+    }
 
     {
         CD3DX12_ROOT_PARAMETER1 root_parameters[1] = {};
