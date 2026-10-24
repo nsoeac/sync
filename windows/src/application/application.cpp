@@ -114,12 +114,35 @@ Application::Application(Wrapper *wrapper, Config &config) :
 
 void Application::loop() {
     constexpr Vec4F BLACK{ 0.0f, 0.0f, 0.0f, 1.0f };
-    otf::Format format{ 10, 96 };
+    constexpr uint32_t OUTER_PADDING = 4;
+    constexpr uint32_t PADDING = 2;
+    constexpr uint32_t BORDER_THICKNESS = 2;
+    constexpr uint32_t EXPECTED_TEXT_HEIGHT = 12 * 96 / 72;
+    constexpr uint32_t LINE_HEIGHT = EXPECTED_TEXT_HEIGHT + 2 * PADDING + 2 * BORDER_THICKNESS;
+    constexpr int32_t CHECKBOX_PAD = (LINE_HEIGHT - Checkbox::DIMENSIONS.y) / 2;
+    constexpr Vec2I32 CHECKBOX_PADDING{ CHECKBOX_PAD, CHECKBOX_PAD };
+    otf::Format format{ 12, 96 };
 
     while (true) {
         if (DWORD result = WaitForSingleObject(shutdown_event.base(), 0); result == WAIT_TIMEOUT) {
             decoder.process_messages();
             handle_window_events();
+
+            const RectI32 canvas{
+                OUTER_PADDING,
+                OUTER_PADDING,
+                static_cast<int32_t>(renderer.window_dimensions.x - 2 * OUTER_PADDING),
+                static_cast<int32_t>(renderer.window_dimensions.y - 2 * OUTER_PADDING),
+            };
+
+            Vec2I32 next_element_position{ canvas.left, canvas.top };
+
+            {
+                Vec2I32 checkbox_position = next_element_position + CHECKBOX_PADDING;
+                Checkbox checkbox{ checkbox_position };
+                renderer.draw_rounded_rect(cast<float>(checkbox.rect()), BLACK, BORDER_THICKNESS, {});
+            }
+
             if (decoder.render_state) {
                 NV12_Render_State &rs = *decoder.render_state;
                 RectF rect{ 0.0f, 0.0f, static_cast<float>(renderer.window_dimensions.x), static_cast<float>(renderer.window_dimensions.y) };
@@ -127,8 +150,6 @@ void Application::loop() {
             }
 
             {
-                constexpr int32_t BORDER_THICKNESS = 2;
-                constexpr int32_t PADDING = 2;
                 int32_t quarter_width = renderer.window_dimensions.x / 4;
                 int32_t quarter_height = renderer.window_dimensions.y / 4;
                 RectI32 inner_rect{

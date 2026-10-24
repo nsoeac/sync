@@ -53,13 +53,14 @@ constexpr [[nodiscard]] Rect<U> cast(Rect<T> rect) {
     return result;
 }
 
-template <typename T>
-constexpr [[nodiscard]] Rect<T> expand(Rect<T> rect, T magnitude) {
+template <typename T, typename U>
+    requires std::same_as<T, U> || std::same_as<T, std::make_signed_t<U>>
+constexpr [[nodiscard]] Rect<T> expand(Rect<T> rect, U magnitude) {
     Rect<T> result{
-        rect.left - magnitude,
-        rect.top - magnitude,
-        rect.right + magnitude,
-        rect.bottom + magnitude,
+        static_cast<T>(rect.left - magnitude),
+        static_cast<T>(rect.top - magnitude),
+        static_cast<T>(rect.right + magnitude),
+        static_cast<T>(rect.bottom + magnitude),
     };
     return result;
 }

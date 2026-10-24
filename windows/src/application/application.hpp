@@ -44,10 +44,9 @@ struct Checkbox {
     }
 };
 
-using UI_Element = std::variant<Text_Field, Checkbox>;
-
 struct UI {
     Text_Field text_field;
+    std::vector<Checkbox> ui_elements; // Will be a variant.
     void handle_text_input(uint32_t code_point);
 };
 
