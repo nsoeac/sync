@@ -115,23 +115,29 @@ void Window::shutdown() {
 
 LRESULT Window::handle_message(UINT message, WPARAM w_param, LPARAM l_param) {
     switch (message) {
-    case WM_CLOSE:
-        shutdown();
-        DestroyWindow(handle);
-        break;
-    case WM_DESTROY:
-        PostQuitMessage(0);
-        break;
-    case WM_SIZE:
-        width = LOWORD(l_param);
-        height = HIWORD(l_param);
-        events.push(Dimensions_Update{ width, height });
+    case WM_MOUSEMOVE:
+        Vec2I32 position;
+        position.x = GET_X_LPARAM(l_param),
+        position.y = GET_Y_LPARAM(l_param),
+        events.push(Mouse_Movement{ position });
         break;
     case WM_CHAR:
         wchar_t pair[2];
         static_assert(sizeof(pair) <= sizeof(w_param));
         std::memcpy(pair, &w_param, sizeof(pair));
         events.push(Character_Input{ pair[0], pair[1] });
+        break;
+    case WM_SIZE:
+        width = LOWORD(l_param);
+        height = HIWORD(l_param);
+        events.push(Dimensions_Update{ width, height });
+        break;
+    case WM_CLOSE:
+        shutdown();
+        DestroyWindow(handle);
+        break;
+    case WM_DESTROY:
+        PostQuitMessage(0);
         break;
     default:
         return DefWindowProcW(handle, message, w_param, l_param);
