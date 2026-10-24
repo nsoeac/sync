@@ -112,7 +112,7 @@ Decoder::Decoder(Wrapper *wrapper) : wrapper(wrapper), decoder(create_decoder())
 void Decoder::post_message(std::span<const std::byte> buffer) {
     Reader reader(buffer);
     Message message;
-    reader.get(&message.header, sizeof(message.header));
+    reader.read(&message.header);
     message.buffer.assign_range(reader.remaining_span());
 
     std::scoped_lock lock(queue_mutex);

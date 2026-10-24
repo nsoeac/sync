@@ -19,11 +19,11 @@ std::vector<int16_t> Font::read_coords(Reader &reader, const std::vector<uint8_t
         int16_t delta = 0;
         uint8_t flag = flags[i];
         if (flag & std::to_underlying(short_flag)) {
-            uint8_t value = reader.read<uint8_t>();
+            uint8_t value = reader.get<uint8_t>();
             bool is_positive = flag & std::to_underlying(same_flag);
             delta = (int16_t)value * (is_positive ? 1 : -1);
         } else if (!(flag & std::to_underlying(same_flag))) {
-            delta = reader.read_bs<int16_t>();
+            delta = reader.get_bs<int16_t>();
         }
 
         int16_t coordinate = ((i == 0) ? 0 : coords[i - 1]) + delta;
@@ -39,7 +39,7 @@ std::vector<int16_t> Font::read_coords(Reader &reader, const std::vector<uint8_t
 bool Font::go_to(Reader &reader, Tag tag, size_t offset) {
     for (const auto &record : directory) {
         if (record.tableTag == tag) {
-            reader.set_offset(record.offset + offset);
+            reader.set_position(record.offset + offset);
             return true;
         }
     }
@@ -49,18 +49,18 @@ bool Font::go_to(Reader &reader, Tag tag, size_t offset) {
 }
 
 bool Font::parse_table_directory(Reader &reader) {
-    uint32_t sfntVersion = reader.read<uint32_t>();
+    uint32_t sfntVersion = reader.get<uint32_t>();
 
     if (sfntVersion != std::byteswap(0x00010000u)) {
         std::println("Invalid sfntVersion");
         return false;
     }
 
-    uint16_t numTables = reader.read_bs<uint16_t>();
+    uint16_t numTables = reader.get_bs<uint16_t>();
     {
-        uint16_t searchRange = reader.read_bs<uint16_t>();
-        uint16_t entrySelector = reader.read_bs<uint16_t>();
-        uint16_t rangeShift = reader.read_bs<uint16_t>();
+        uint16_t searchRange = reader.get_bs<uint16_t>();
+        uint16_t entrySelector = reader.get_bs<uint16_t>();
+        uint16_t rangeShift = reader.get_bs<uint16_t>();
         std::ignore = searchRange;
         std::ignore = entrySelector;
         std::ignore = rangeShift;
@@ -69,10 +69,10 @@ bool Font::parse_table_directory(Reader &reader) {
     directory.reserve(numTables);
     for (uint16_t i = 0; i < numTables; i++) {
         Table_Record record = {};
-        record.tableTag = (Tag)reader.read<uint32_t>();
-        record.checksum = reader.read_bs<uint32_t>();
-        record.offset = reader.read_bs<uint32_t>();
-        record.length = reader.read_bs<uint32_t>();
+        record.tableTag = (Tag)reader.get<uint32_t>();
+        record.checksum = reader.get_bs<uint32_t>();
+        record.offset = reader.get_bs<uint32_t>();
+        record.length = reader.get_bs<uint32_t>();
         directory.push_back(record);
     }
 
@@ -84,30 +84,30 @@ bool Font::parse_cmap(Reader &reader) {
         return false;
     }
 
-    uint16_t version = reader.read_bs<uint16_t>();
+    uint16_t version = reader.get_bs<uint16_t>();
 
     if (version != 0) {
         std::println("Invalid cmap version");
         return false;
     }
 
-    uint16_t numTables = reader.read_bs<uint16_t>();
+    uint16_t numTables = reader.get_bs<uint16_t>();
 
     std::vector<Cmap::Encoding_Record> encoding_records;
     encoding_records.reserve(numTables);
     for (uint16_t i = 0; i < numTables; i++) {
         Cmap::Encoding_Record record;
-        record.platformID = (Cmap::Platform_ID)reader.read_bs<uint16_t>();
-        record.encodingID = reader.read_bs<uint16_t>();
-        record.subtableOffset = reader.read_bs<uint32_t>();
+        record.platformID = (Cmap::Platform_ID)reader.get_bs<uint16_t>();
+        record.encodingID = reader.get_bs<uint16_t>();
+        record.subtableOffset = reader.get_bs<uint32_t>();
         encoding_records.push_back(record);
     }
 
     for (const Cmap::Encoding_Record &record : encoding_records) {
         go_to(reader, Tag::cmap, record.subtableOffset);
-        size_t cmap_subtable_start_position = reader.offset();
+        size_t cmap_subtable_start_position = reader.position();
 
-        Cmap::Format format = (Cmap::Format)reader.read_bs<uint16_t>();
+        Cmap::Format format = (Cmap::Format)reader.get_bs<uint16_t>();
 
         using enum Cmap::Format;
         switch (format) {
@@ -116,15 +116,15 @@ bool Font::parse_cmap(Reader &reader) {
             byte_encoding_table.glyphIdArray.reserve(256);
 
             {
-                uint16_t length = reader.read_bs<uint16_t>();
-                uint16_t language = reader.read_bs<uint16_t>();
+                uint16_t length = reader.get_bs<uint16_t>();
+                uint16_t language = reader.get_bs<uint16_t>();
 
                 std::ignore = length;
                 std::ignore = language;
             }
 
             for (int i = 0; i < 256; i++) {
-                uint8_t glyph_index = reader.read<uint8_t>();
+                uint8_t glyph_index = reader.get<uint8_t>();
                 byte_encoding_table.glyphIdArray.push_back(glyph_index);
             }
 
@@ -134,14 +134,14 @@ bool Font::parse_cmap(Reader &reader) {
         case Segment_Mapping_To_Delta_Values: {
             Cmap::Segment_Mapping_To_Delta_Values segment_mapping_to_delta_values;
 
-            uint16_t length = reader.read_bs<uint16_t>();
+            uint16_t length = reader.get_bs<uint16_t>();
 
             {
-                uint16_t language = reader.read_bs<uint16_t>();
+                uint16_t language = reader.get_bs<uint16_t>();
                 std::ignore = language;
             }
 
-            uint16_t segCountX2 = reader.read_bs<uint16_t>();
+            uint16_t segCountX2 = reader.get_bs<uint16_t>();
 
             if ((segCountX2 % 2) != 0) {
                 std::println("segCountX2 is invalid");
@@ -151,9 +151,9 @@ bool Font::parse_cmap(Reader &reader) {
             uint16_t segCount = segCountX2 / 2;
 
             {
-                uint16_t searchRange = reader.read_bs<uint16_t>();
-                uint16_t entrySelector = reader.read_bs<uint16_t>();
-                uint16_t rangeShift = reader.read_bs<uint16_t>();
+                uint16_t searchRange = reader.get_bs<uint16_t>();
+                uint16_t entrySelector = reader.get_bs<uint16_t>();
+                uint16_t rangeShift = reader.get_bs<uint16_t>();
                 std::ignore = searchRange;
                 std::ignore = entrySelector;
                 std::ignore = rangeShift;
@@ -166,7 +166,7 @@ bool Font::parse_cmap(Reader &reader) {
             segment_mapping_to_delta_values.glyphIdArray.reserve(segCount);
 
             for (uint16_t i = 0; i < segCount; i++) {
-                uint16_t end_code = reader.read_bs<uint16_t>();
+                uint16_t end_code = reader.get_bs<uint16_t>();
                 segment_mapping_to_delta_values.endCode.push_back(end_code);
             }
 
@@ -175,7 +175,7 @@ bool Font::parse_cmap(Reader &reader) {
                 return false;
             }
 
-            uint16_t reservedPad = reader.read<uint16_t>();
+            uint16_t reservedPad = reader.get<uint16_t>();
 
             if (reservedPad != 0) {
                 std::println("reservedPad is invalid");
@@ -183,22 +183,22 @@ bool Font::parse_cmap(Reader &reader) {
             }
 
             for (uint16_t i = 0; i < segCount; i++) {
-                uint16_t start_code = reader.read_bs<uint16_t>();
+                uint16_t start_code = reader.get_bs<uint16_t>();
                 segment_mapping_to_delta_values.startCode.push_back(start_code);
             }
             for (uint16_t i = 0; i < segCount; i++) {
-                int16_t id_delta = reader.read_bs<int16_t>();
+                int16_t id_delta = reader.get_bs<int16_t>();
                 segment_mapping_to_delta_values.idDelta.push_back(id_delta);
             }
             for (uint16_t i = 0; i < segCount; i++) {
-                uint16_t id_range_offset = reader.read_bs<uint16_t>();
+                uint16_t id_range_offset = reader.get_bs<uint16_t>();
                 segment_mapping_to_delta_values.idRangeOffset.push_back(id_range_offset);
             }
 
             size_t end_offset = cmap_subtable_start_position + length;
 
-            while (reader.offset() < end_offset) {
-                uint16_t glyph_id = reader.read_bs<uint16_t>();
+            while (reader.position() < end_offset) {
+                uint16_t glyph_id = reader.get_bs<uint16_t>();
                 segment_mapping_to_delta_values.glyphIdArray.push_back(glyph_id);
             }
 
@@ -209,19 +209,19 @@ bool Font::parse_cmap(Reader &reader) {
             Cmap::Trimmed_Table_Mapping trimmed_table_mapping;
 
             {
-                uint16_t length = reader.read_bs<uint16_t>();
-                uint16_t language = reader.read_bs<uint16_t>();
+                uint16_t length = reader.get_bs<uint16_t>();
+                uint16_t language = reader.get_bs<uint16_t>();
 
                 std::ignore = length;
                 std::ignore = language;
             }
 
-            trimmed_table_mapping.firstCode = reader.read_bs<uint16_t>();
-            uint16_t entryCount = reader.read_bs<uint16_t>();
+            trimmed_table_mapping.firstCode = reader.get_bs<uint16_t>();
+            uint16_t entryCount = reader.get_bs<uint16_t>();
             trimmed_table_mapping.glyphIdArray.reserve(entryCount);
 
             for (uint16_t i = 0; i < entryCount; i++) {
-                uint16_t glyph_id = reader.read_bs<uint16_t>();
+                uint16_t glyph_id = reader.get_bs<uint16_t>();
                 trimmed_table_mapping.glyphIdArray.push_back(glyph_id);
             }
 
@@ -230,19 +230,19 @@ bool Font::parse_cmap(Reader &reader) {
         }
         case Segmented_Coverage: {
             Cmap::Segmented_Coverage segmented_coverage;
-            uint16_t reserved = reader.read<uint16_t>();
-            uint32_t length = reader.read_bs<uint32_t>();
-            uint32_t language = reader.read<uint32_t>();
+            uint16_t reserved = reader.get<uint16_t>();
+            uint32_t length = reader.get_bs<uint32_t>();
+            uint32_t language = reader.get<uint32_t>();
             std::ignore = reserved;
             std::ignore = length;
             std::ignore = language;
-            uint32_t numGroups = reader.read_bs<uint32_t>();
+            uint32_t numGroups = reader.get_bs<uint32_t>();
             segmented_coverage.sequential_map_groups.reserve(numGroups);
             for (size_t i = 0; i < numGroups; i++) {
                 Cmap::Sequential_Map_Group group;
-                group.startCharCode = reader.read_bs<uint32_t>();
-                group.endCharCode = reader.read_bs<uint32_t>();
-                group.startGlyphID = reader.read_bs<uint32_t>();
+                group.startCharCode = reader.get_bs<uint32_t>();
+                group.endCharCode = reader.get_bs<uint32_t>();
+                group.startGlyphID = reader.get_bs<uint32_t>();
                 segmented_coverage.sequential_map_groups.push_back(group);
             }
 
@@ -255,10 +255,10 @@ bool Font::parse_cmap(Reader &reader) {
 
             Cmap::Unicode_Variation_Sequences unicode_variation_sequences;
 
-            uint32_t length = reader.read_bs<uint32_t>();
+            uint32_t length = reader.get_bs<uint32_t>();
             std::ignore = length;
 
-            uint32_t numVarSelectorRecords = reader.read_bs<uint32_t>();
+            uint32_t numVarSelectorRecords = reader.get_bs<uint32_t>();
             std::vector<Cmap::Variation_Selector> variation_selectors;
             variation_selectors.reserve(numVarSelectorRecords);
             unicode_variation_sequences.variation_sequences.reserve(numVarSelectorRecords);
@@ -266,8 +266,8 @@ bool Font::parse_cmap(Reader &reader) {
             for (uint32_t i = 0; i < numVarSelectorRecords; i++) {
                 Cmap::Variation_Selector variation_selector;
                 variation_selector.varSelector = reader.read_3_bs<uint32_t>();
-                variation_selector.defaultUVSOffset = reader.read_bs<uint32_t>();
-                variation_selector.nonDefaultUVSOffset = reader.read_bs<uint32_t>();
+                variation_selector.defaultUVSOffset = reader.get_bs<uint32_t>();
+                variation_selector.nonDefaultUVSOffset = reader.get_bs<uint32_t>();
 
                 if (!variation_selectors.empty()) {
                     uint32_t last_var_selector = variation_selectors.back().varSelector;
@@ -284,14 +284,14 @@ bool Font::parse_cmap(Reader &reader) {
                 sequence.varSelector = vs.varSelector;
 
                 if (vs.defaultUVSOffset != 0) {
-                    reader.set_offset(cmap_subtable_start_position + vs.defaultUVSOffset);
-                    uint32_t numUnicodeValueRanges = reader.read_bs<uint32_t>();
+                    reader.set_position(cmap_subtable_start_position + vs.defaultUVSOffset);
+                    uint32_t numUnicodeValueRanges = reader.get_bs<uint32_t>();
                     sequence.ranges.reserve(numUnicodeValueRanges);
 
                     for (uint32_t j = 0; j < numUnicodeValueRanges; j++) {
                         Cmap::Unicode_Range range;
                         range.startUnicodeValue = reader.read_3_bs<uint32_t>();
-                        range.additionalCount = reader.read<uint8_t>();
+                        range.additionalCount = reader.get<uint8_t>();
 
                         if (!sequence.ranges.empty()) {
                             uint32_t previous_final_value = sequence.ranges.back().startUnicodeValue + sequence.ranges.back().additionalCount;
@@ -303,13 +303,13 @@ bool Font::parse_cmap(Reader &reader) {
                 }
 
                 if (vs.nonDefaultUVSOffset != 0) {
-                    reader.set_offset(cmap_subtable_start_position + vs.nonDefaultUVSOffset);
-                    uint32_t numUVSMappings = reader.read_bs<uint32_t>();
+                    reader.set_position(cmap_subtable_start_position + vs.nonDefaultUVSOffset);
+                    uint32_t numUVSMappings = reader.get_bs<uint32_t>();
                     sequence.uvsMappings.reserve(numUVSMappings);
                     for (uint32_t j = 0; j < numUVSMappings; j++) {
                         Cmap::UVS_Mapping_Record uvs_mapping;
                         uvs_mapping.unicodeValue = reader.read_3_bs<uint32_t>();
-                        uvs_mapping.glyphID = reader.read_bs<uint16_t>();
+                        uvs_mapping.glyphID = reader.get_bs<uint16_t>();
 
                         if (!sequence.uvsMappings.empty()) {
                             uint32_t previous_unicode_value = sequence.uvsMappings.back().unicodeValue;
@@ -338,36 +338,36 @@ bool Font::parse_head(Reader &reader) {
         return false;
     }
 
-    head.majorVersion = reader.read<uint16_t>();
-    head.minorVersion = reader.read<uint16_t>();
-    head.fontRevision = reader.read<uint32_t>();
-    head.checksumAdjustment = reader.read<uint32_t>();
-    head.magicNumber = reader.read_bs<uint32_t>();
+    head.majorVersion = reader.get<uint16_t>();
+    head.minorVersion = reader.get<uint16_t>();
+    head.fontRevision = reader.get<uint32_t>();
+    head.checksumAdjustment = reader.get<uint32_t>();
+    head.magicNumber = reader.get_bs<uint32_t>();
 
     if (head.magicNumber != 0x5F0F3CF5) {
         std::println("Invalid magicNumber");
         return false;
     }
 
-    head.flags = reader.read<uint16_t>();
-    head.unitsPerEm = reader.read_bs<uint16_t>();
-    head.created = reader.read<uint64_t>();
-    head.modified = reader.read<uint64_t>();
-    head.xMin = reader.read_bs<int16_t>();
-    head.yMin = reader.read_bs<int16_t>();
-    head.xMax = reader.read_bs<int16_t>();
-    head.yMax = reader.read_bs<int16_t>();
-    head.macStyle = reader.read<uint16_t>();
-    head.lowestRecPPEM = reader.read<uint16_t>();
-    head.fontDirectionHint = reader.read<int16_t>();
-    head.indexToLocFormat = reader.read_bs<int16_t>();
+    head.flags = reader.get<uint16_t>();
+    head.unitsPerEm = reader.get_bs<uint16_t>();
+    head.created = reader.get<uint64_t>();
+    head.modified = reader.get<uint64_t>();
+    head.xMin = reader.get_bs<int16_t>();
+    head.yMin = reader.get_bs<int16_t>();
+    head.xMax = reader.get_bs<int16_t>();
+    head.yMax = reader.get_bs<int16_t>();
+    head.macStyle = reader.get<uint16_t>();
+    head.lowestRecPPEM = reader.get<uint16_t>();
+    head.fontDirectionHint = reader.get<int16_t>();
+    head.indexToLocFormat = reader.get_bs<int16_t>();
 
     if (!((head.indexToLocFormat == 0) || (head.indexToLocFormat == 1))) {
         std::println("Invalid indexToLocFormat");
         return false;
     }
 
-    head.glyphDataFormat = reader.read<int16_t>();
+    head.glyphDataFormat = reader.get<int16_t>();
 
     if (head.glyphDataFormat != 0) {
         std::println("Invalid glyphDataFormat");
@@ -382,26 +382,26 @@ bool Font::parse_hhea(Reader &reader) {
         return false;
     }
 
-    hhea.majorVersion = reader.read_bs<uint16_t>();
-    hhea.minorVersion = reader.read_bs<uint16_t>();
-    hhea.ascender = reader.read_bs<FWORD>();
-    hhea.descender = reader.read_bs<FWORD>();
-    hhea.lineGap = reader.read_bs<FWORD>();
-    hhea.advanceWidthMax = reader.read_bs<UFWORD>();
-    hhea.minLeftSideBearing = reader.read_bs<FWORD>();
-    hhea.minRightSideBearing = reader.read_bs<FWORD>();
-    hhea.xMaxExtent = reader.read_bs<FWORD>();
-    hhea.caretSlopeRise = reader.read_bs<int16_t>();
-    hhea.caretSlopeRun = reader.read_bs<int16_t>();
-    hhea.caretOffset = reader.read_bs<int16_t>();
+    hhea.majorVersion = reader.get_bs<uint16_t>();
+    hhea.minorVersion = reader.get_bs<uint16_t>();
+    hhea.ascender = reader.get_bs<FWORD>();
+    hhea.descender = reader.get_bs<FWORD>();
+    hhea.lineGap = reader.get_bs<FWORD>();
+    hhea.advanceWidthMax = reader.get_bs<UFWORD>();
+    hhea.minLeftSideBearing = reader.get_bs<FWORD>();
+    hhea.minRightSideBearing = reader.get_bs<FWORD>();
+    hhea.xMaxExtent = reader.get_bs<FWORD>();
+    hhea.caretSlopeRise = reader.get_bs<int16_t>();
+    hhea.caretSlopeRun = reader.get_bs<int16_t>();
+    hhea.caretOffset = reader.get_bs<int16_t>();
 
-    if (reader.read<int64_t>() != 0) {
+    if (reader.get<int64_t>() != 0) {
         std::println("Invalid hhea reserved fields");
         return false;
     }
 
-    hhea.metricDataFormat = reader.read_bs<int16_t>();
-    hhea.numberOfHMetrics = reader.read_bs<uint16_t>();
+    hhea.metricDataFormat = reader.get_bs<int16_t>();
+    hhea.numberOfHMetrics = reader.get_bs<uint16_t>();
 
     return true;
 }
@@ -411,22 +411,22 @@ bool Font::parse_maxp(Reader &reader) {
         return false;
     }
 
-    maxp.version = reader.read_bs<uint32_t>();
+    maxp.version = reader.get_bs<uint32_t>();
     if (maxp.version > 0) {
-        maxp.numGlyphs = reader.read_bs<uint16_t>();
-        maxp.maxPoints = reader.read_bs<uint16_t>();
-        maxp.maxContours = reader.read_bs<uint16_t>();
-        maxp.maxCompositePoints = reader.read_bs<uint16_t>();
-        maxp.maxCompositeContours = reader.read_bs<uint16_t>();
-        maxp.maxZones = reader.read_bs<uint16_t>();
-        maxp.maxTwilightPoints = reader.read_bs<uint16_t>();
-        maxp.maxStorage = reader.read_bs<uint16_t>();
-        maxp.maxFunctionDefs = reader.read_bs<uint16_t>();
-        maxp.maxInstructionDefs = reader.read_bs<uint16_t>();
-        maxp.maxStackElements = reader.read_bs<uint16_t>();
-        maxp.maxSizeOfInstructions = reader.read_bs<uint16_t>();
-        maxp.maxComponentElements = reader.read_bs<uint16_t>();
-        maxp.maxComponentDepth = reader.read_bs<uint16_t>();
+        maxp.numGlyphs = reader.get_bs<uint16_t>();
+        maxp.maxPoints = reader.get_bs<uint16_t>();
+        maxp.maxContours = reader.get_bs<uint16_t>();
+        maxp.maxCompositePoints = reader.get_bs<uint16_t>();
+        maxp.maxCompositeContours = reader.get_bs<uint16_t>();
+        maxp.maxZones = reader.get_bs<uint16_t>();
+        maxp.maxTwilightPoints = reader.get_bs<uint16_t>();
+        maxp.maxStorage = reader.get_bs<uint16_t>();
+        maxp.maxFunctionDefs = reader.get_bs<uint16_t>();
+        maxp.maxInstructionDefs = reader.get_bs<uint16_t>();
+        maxp.maxStackElements = reader.get_bs<uint16_t>();
+        maxp.maxSizeOfInstructions = reader.get_bs<uint16_t>();
+        maxp.maxComponentElements = reader.get_bs<uint16_t>();
+        maxp.maxComponentDepth = reader.get_bs<uint16_t>();
     }
 
     return true;
@@ -440,15 +440,15 @@ bool Font::parse_hmtx(Reader &reader) {
     hmtx.reserve(maxp.numGlyphs);
     for (uint16_t i = 0; i < hhea.numberOfHMetrics; i++) {
         Long_Hor_Metric long_hor_metric = {};
-        long_hor_metric.advanceWidth = reader.read_bs<uint16_t>();
-        long_hor_metric.lsb = reader.read_bs<int16_t>();
+        long_hor_metric.advanceWidth = reader.get_bs<uint16_t>();
+        long_hor_metric.lsb = reader.get_bs<int16_t>();
         hmtx.push_back(long_hor_metric);
     }
 
     for (uint16_t i = hhea.numberOfHMetrics; i < maxp.numGlyphs; i++) {
         Long_Hor_Metric long_hor_metric = {};
         long_hor_metric.advanceWidth = hmtx.back().advanceWidth;
-        long_hor_metric.lsb = reader.read_bs<int16_t>();
+        long_hor_metric.lsb = reader.get_bs<int16_t>();
         hmtx.push_back(long_hor_metric);
     }
 
@@ -460,50 +460,50 @@ bool Font::parse_os_2(Reader &reader) {
         return false;
     }
 
-    os_2.version = reader.read_bs<uint16_t>();
-    os_2.xAvgCharWidth = reader.read_bs<FWORD>();
-    os_2.usWeightClass = reader.read_bs<uint16_t>();
-    os_2.usWidthClass = reader.read_bs<uint16_t>();
-    os_2.fsType = reader.read_bs<uint16_t>();
-    os_2.ySubscriptXSize = reader.read_bs<FWORD>();
-    os_2.ySubscriptYSize = reader.read_bs<FWORD>();
-    os_2.ySubscriptXOffset = reader.read_bs<FWORD>();
-    os_2.ySubscriptYOffset = reader.read_bs<FWORD>();
-    os_2.ySuperscriptXSize = reader.read_bs<FWORD>();
-    os_2.ySuperscriptYSize = reader.read_bs<FWORD>();
-    os_2.ySuperscriptXOffset = reader.read_bs<FWORD>();
-    os_2.ySuperscriptYOffset = reader.read_bs<FWORD>();
-    os_2.yStrikeoutSize = reader.read_bs<FWORD>();
-    os_2.yStrikeoutPosition = reader.read_bs<FWORD>();
-    os_2.sFamilyClass = reader.read_bs<int16_t>();
+    os_2.version = reader.get_bs<uint16_t>();
+    os_2.xAvgCharWidth = reader.get_bs<FWORD>();
+    os_2.usWeightClass = reader.get_bs<uint16_t>();
+    os_2.usWidthClass = reader.get_bs<uint16_t>();
+    os_2.fsType = reader.get_bs<uint16_t>();
+    os_2.ySubscriptXSize = reader.get_bs<FWORD>();
+    os_2.ySubscriptYSize = reader.get_bs<FWORD>();
+    os_2.ySubscriptXOffset = reader.get_bs<FWORD>();
+    os_2.ySubscriptYOffset = reader.get_bs<FWORD>();
+    os_2.ySuperscriptXSize = reader.get_bs<FWORD>();
+    os_2.ySuperscriptYSize = reader.get_bs<FWORD>();
+    os_2.ySuperscriptXOffset = reader.get_bs<FWORD>();
+    os_2.ySuperscriptYOffset = reader.get_bs<FWORD>();
+    os_2.yStrikeoutSize = reader.get_bs<FWORD>();
+    os_2.yStrikeoutPosition = reader.get_bs<FWORD>();
+    os_2.sFamilyClass = reader.get_bs<int16_t>();
     for (uint8_t &panose_entry : os_2.panose) {
-        panose_entry = reader.read<uint8_t>();
+        panose_entry = reader.get<uint8_t>();
     }
-    os_2.ulUnicodeRange1 = reader.read_bs<uint32_t>();
-    os_2.ulUnicodeRange2 = reader.read_bs<uint32_t>();
-    os_2.ulUnicodeRange3 = reader.read_bs<uint32_t>();
-    os_2.ulUnicodeRange4 = reader.read_bs<uint32_t>();
-    *(uint32_t *)os_2.achVendID = reader.read<uint32_t>();
-    os_2.fsSelection = reader.read_bs<uint16_t>();
-    os_2.usFirstCharIndex = reader.read_bs<uint16_t>();
-    os_2.usLastCharIndex = reader.read_bs<uint16_t>();
-    os_2.sTypoAscender = reader.read_bs<FWORD>();
-    os_2.sTypoDescender = reader.read_bs<FWORD>();
-    os_2.sTypoLineGap = reader.read_bs<FWORD>();
-    os_2.usWinAscent = reader.read_bs<UFWORD>();
-    os_2.usWinDescent = reader.read_bs<UFWORD>();
+    os_2.ulUnicodeRange1 = reader.get_bs<uint32_t>();
+    os_2.ulUnicodeRange2 = reader.get_bs<uint32_t>();
+    os_2.ulUnicodeRange3 = reader.get_bs<uint32_t>();
+    os_2.ulUnicodeRange4 = reader.get_bs<uint32_t>();
+    *(uint32_t *)os_2.achVendID = reader.get<uint32_t>();
+    os_2.fsSelection = reader.get_bs<uint16_t>();
+    os_2.usFirstCharIndex = reader.get_bs<uint16_t>();
+    os_2.usLastCharIndex = reader.get_bs<uint16_t>();
+    os_2.sTypoAscender = reader.get_bs<FWORD>();
+    os_2.sTypoDescender = reader.get_bs<FWORD>();
+    os_2.sTypoLineGap = reader.get_bs<FWORD>();
+    os_2.usWinAscent = reader.get_bs<UFWORD>();
+    os_2.usWinDescent = reader.get_bs<UFWORD>();
     if (os_2.version > 0) {
-        os_2.ulCodePageRange1 = reader.read_bs<uint32_t>();
-        os_2.ulCodePageRange2 = reader.read_bs<uint32_t>();
+        os_2.ulCodePageRange1 = reader.get_bs<uint32_t>();
+        os_2.ulCodePageRange2 = reader.get_bs<uint32_t>();
         if (os_2.version > 1) {
-            os_2.sxHeight = reader.read_bs<FWORD>();
-            os_2.sCapHeight = reader.read_bs<FWORD>();
-            os_2.usDefaultChar = reader.read_bs<uint16_t>();
-            os_2.usBreakChar = reader.read_bs<uint16_t>();
-            os_2.usMaxContext = reader.read_bs<uint16_t>();
+            os_2.sxHeight = reader.get_bs<FWORD>();
+            os_2.sCapHeight = reader.get_bs<FWORD>();
+            os_2.usDefaultChar = reader.get_bs<uint16_t>();
+            os_2.usBreakChar = reader.get_bs<uint16_t>();
+            os_2.usMaxContext = reader.get_bs<uint16_t>();
             if (os_2.version > 4) {
-                os_2.usLowerOpticalPointSize = reader.read_bs<uint16_t>();
-                os_2.usUpperOpticalPointSize = reader.read_bs<uint16_t>();
+                os_2.usLowerOpticalPointSize = reader.get_bs<uint16_t>();
+                os_2.usUpperOpticalPointSize = reader.get_bs<uint16_t>();
             }
         }
     }
@@ -516,45 +516,45 @@ bool Font::parse_name(Reader &reader) {
         return false;
     }
 
-    size_t table_offset = reader.offset();
+    size_t table_offset = reader.position();
 
-    uint16_t version = reader.read_bs<uint16_t>();
+    uint16_t version = reader.get_bs<uint16_t>();
 
     if (version > 1) {
         std::println("Invalid name version");
         return false;
     }
 
-    uint16_t count = reader.read_bs<uint16_t>();
+    uint16_t count = reader.get_bs<uint16_t>();
     name.nameRecords.reserve(count);
-    uint16_t storageOffset = reader.read_bs<uint16_t>();
+    uint16_t storageOffset = reader.get_bs<uint16_t>();
 
     for (size_t i = 0; i < count; i++) {
         Name::Name_Record name_record = {};
-        name_record.platformID = reader.read_bs<uint16_t>();
-        name_record.encodingID = reader.read_bs<uint16_t>();
-        name_record.languageID = reader.read_bs<uint16_t>();
-        name_record.nameID = reader.read_bs<uint16_t>();
-        name_record.length = reader.read_bs<uint16_t>();
-        name_record.stringOffset = reader.read_bs<uint16_t>();
+        name_record.platformID = reader.get_bs<uint16_t>();
+        name_record.encodingID = reader.get_bs<uint16_t>();
+        name_record.languageID = reader.get_bs<uint16_t>();
+        name_record.nameID = reader.get_bs<uint16_t>();
+        name_record.length = reader.get_bs<uint16_t>();
+        name_record.stringOffset = reader.get_bs<uint16_t>();
         name.nameRecords.push_back(name_record);
     }
 
     if (version == 1) {
-        uint16_t langTagCount = reader.read_bs<uint16_t>();
+        uint16_t langTagCount = reader.get_bs<uint16_t>();
         name.langTagRecords.reserve(langTagCount);
 
         for (size_t i = 0; i < langTagCount; i++) {
             Name::Lang_Tag_Record lang_tag_record = {};
-            lang_tag_record.length = reader.read_bs<uint16_t>();
-            lang_tag_record.langTagOffset = reader.read_bs<uint16_t>();
+            lang_tag_record.length = reader.get_bs<uint16_t>();
+            lang_tag_record.langTagOffset = reader.get_bs<uint16_t>();
             name.langTagRecords.push_back(lang_tag_record);
         }
     }
 
     for (size_t i = 0; i < count; i++) {
         Name::Name_Record &record = name.nameRecords[i];
-        reader.set_offset(table_offset + storageOffset + record.stringOffset);
+        reader.set_position(table_offset + storageOffset + record.stringOffset);
 
         switch ((Cmap::Platform_ID)record.platformID) {
         case Cmap::Platform_ID::Unicode:
@@ -570,7 +570,7 @@ bool Font::parse_name(Reader &reader) {
     }
 
     for (Name::Lang_Tag_Record &record : name.langTagRecords) {
-        reader.set_offset(storageOffset + record.langTagOffset);
+        reader.set_position(storageOffset + record.langTagOffset);
         record.string = reader.read_utf16be_string(record.length);
     }
 
@@ -586,9 +586,9 @@ bool Font::parse_loca(Reader &reader) {
     for (uint32_t i = 0; i < (uint32_t)(maxp.numGlyphs + 1); i++) {
         uint32_t index = 0;
         if (head.indexToLocFormat == 0) {
-            index = reader.read_bs<uint16_t>() * 2;
+            index = reader.get_bs<uint16_t>() * 2;
         } else {
-            index = reader.read_bs<uint32_t>();
+            index = reader.get_bs<uint32_t>();
         }
         loca.push_back(index);
     }
@@ -604,28 +604,28 @@ bool Font::parse_glyf(Reader &reader) {
         }
 
         struct Glyf glyph;
-        glyph.numberOfContours = reader.read_bs<int16_t>();
+        glyph.numberOfContours = reader.get_bs<int16_t>();
         if (glyph.numberOfContours == 0) {
             glyf.push_back(glyph);
             continue;
         }
 
-        glyph.xMin = reader.read_bs<int16_t>();
-        glyph.yMin = reader.read_bs<int16_t>();
-        glyph.xMax = reader.read_bs<int16_t>();
-        glyph.yMax = reader.read_bs<int16_t>();
+        glyph.xMin = reader.get_bs<int16_t>();
+        glyph.yMin = reader.get_bs<int16_t>();
+        glyph.xMax = reader.get_bs<int16_t>();
+        glyph.yMax = reader.get_bs<int16_t>();
         if (glyph.numberOfContours > 0) {
             using enum Glyf::Simple_Flags;
             glyph.endPtsOfContours.reserve(glyph.numberOfContours);
             for (int16_t i = 0; i < glyph.numberOfContours; i++) {
-                uint16_t end_point = reader.read_bs<uint16_t>();
+                uint16_t end_point = reader.get_bs<uint16_t>();
                 glyph.endPtsOfContours.push_back(end_point);
             }
 
-            uint16_t instructionLength = reader.read_bs<uint16_t>();
+            uint16_t instructionLength = reader.get_bs<uint16_t>();
             glyph.instructions.reserve(instructionLength);
             for (uint16_t i = 0; i < instructionLength; i++) {
-                uint8_t instruction = reader.read<uint8_t>();
+                uint8_t instruction = reader.get<uint8_t>();
                 glyph.instructions.push_back(instruction);
             }
 
@@ -633,7 +633,7 @@ bool Font::parse_glyf(Reader &reader) {
             glyph.flags.reserve(point_count);
 
             while (glyph.flags.size() < point_count) {
-                uint8_t flag = reader.read<uint8_t>();
+                uint8_t flag = reader.get<uint8_t>();
 
                 if (flag & std::to_underlying(Reserved)) {
                     std::println("Reserved simple glyph flag detected");
@@ -642,7 +642,7 @@ bool Font::parse_glyf(Reader &reader) {
 
                 glyph.flags.push_back(flag);
                 if (flag & std::to_underlying(Repeat_Flag)) {
-                    uint8_t repeat_count = reader.read<uint8_t>();
+                    uint8_t repeat_count = reader.get<uint8_t>();
                     for (uint8_t i = 0; i < repeat_count; i++) {
                         glyph.flags.push_back(flag);
                     }
@@ -655,41 +655,41 @@ bool Font::parse_glyf(Reader &reader) {
             using enum Glyf::Component_Flags;
             do {
                 Glyf::Component_Glyph_Record record = {};
-                record.flags = (uint16_t)reader.read_bs<uint16_t>();
+                record.flags = (uint16_t)reader.get_bs<uint16_t>();
                 // assert(!(record.flags & std::to_underlying(Reserved)));
-                record.glyphIndex = reader.read_bs<uint16_t>();
+                record.glyphIndex = reader.get_bs<uint16_t>();
                 if (record.flags & std::to_underlying(Args_1_And_2_Are_Words)) {
                     if (record.flags & std::to_underlying(Args_Are_Xy_Values)) {
-                        record.argument1 = reader.read_bs<int16_t>();
-                        record.argument2 = reader.read_bs<int16_t>();
+                        record.argument1 = reader.get_bs<int16_t>();
+                        record.argument2 = reader.get_bs<int16_t>();
                     } else {
-                        record.argument1 = reader.read_bs<uint16_t>();
-                        record.argument2 = reader.read_bs<uint16_t>();
+                        record.argument1 = reader.get_bs<uint16_t>();
+                        record.argument2 = reader.get_bs<uint16_t>();
                     }
                 } else {
                     if (record.flags & std::to_underlying(Args_Are_Xy_Values)) {
-                        record.argument1 = reader.read<int8_t>();
-                        record.argument2 = reader.read<int8_t>();
+                        record.argument1 = reader.get<int8_t>();
+                        record.argument2 = reader.get<int8_t>();
                     } else {
-                        record.argument1 = reader.read<uint8_t>();
-                        record.argument2 = reader.read<uint8_t>();
+                        record.argument1 = reader.get<uint8_t>();
+                        record.argument2 = reader.get<uint8_t>();
                     }
                 }
 
                 if (record.flags & std::to_underlying(We_Have_A_Scale)) {
-                    int16_t scale = reader.read_bs<int16_t>();
+                    int16_t scale = reader.get_bs<int16_t>();
                     record.xscale = scale;
                     record.yscale = scale;
                 } else if (record.flags & std::to_underlying(We_Have_An_X_And_Y_Scale)) {
-                    int16_t yscale = reader.read_bs<int16_t>();
-                    int16_t xscale = reader.read_bs<int16_t>();
+                    int16_t yscale = reader.get_bs<int16_t>();
+                    int16_t xscale = reader.get_bs<int16_t>();
                     record.xscale = xscale;
                     record.yscale = yscale;
                 } else if (record.flags & std::to_underlying(We_Have_A_Two_By_Two)) {
-                    int16_t yscale = reader.read_bs<int16_t>();
-                    int16_t scale01 = reader.read_bs<int16_t>();
-                    int16_t scale10 = reader.read_bs<int16_t>();
-                    int16_t xscale = reader.read_bs<int16_t>();
+                    int16_t yscale = reader.get_bs<int16_t>();
+                    int16_t scale01 = reader.get_bs<int16_t>();
+                    int16_t scale10 = reader.get_bs<int16_t>();
+                    int16_t xscale = reader.get_bs<int16_t>();
                     record.xscale = xscale;
                     record.scale01 = scale01;
                     record.scale10 = scale10;
@@ -700,10 +700,10 @@ bool Font::parse_glyf(Reader &reader) {
             } while (glyph.components.back().flags & std::to_underlying(More_Components));
 
             if (glyph.components.back().flags & std::to_underlying(We_Have_Instructions)) {
-                uint16_t numInstr = reader.read_bs<uint16_t>();
+                uint16_t numInstr = reader.get_bs<uint16_t>();
                 glyph.instructions.resize(numInstr);
                 for (uint16_t i = 0; i < numInstr; i++) {
-                    uint8_t instruction = reader.read<uint8_t>();
+                    uint8_t instruction = reader.get<uint8_t>();
                     glyph.instructions.push_back(instruction);
                 }
             }
@@ -773,10 +773,10 @@ uint32_t Font::get_glyph_index(uint32_t code_point) const {
 }
 
 bool is_font_collection(Reader &reader) {
-    Font::Tag tag = (Font::Tag)reader.read<uint32_t>();
+    Font::Tag tag = (Font::Tag)reader.get<uint32_t>();
     bool is_font_collection = tag == Font::Tag::ttcf;
 
-    reader.set_offset(0);
+    reader.set_position(0);
     return is_font_collection;
 }
 
@@ -785,15 +785,15 @@ Collection parse_font_collection(std::span<const std::byte> buffer) {
     std::span<const std::byte> dsig;
     Reader reader{ buffer };
 
-    Font::Tag tag = (Font::Tag)reader.read<uint32_t>();
+    Font::Tag tag = (Font::Tag)reader.get<uint32_t>();
     assert(tag == Font::Tag::ttcf);
-    uint16_t majorVersion = reader.read_bs<uint16_t>();
-    uint16_t minorVersion = reader.read_bs<uint16_t>();
+    uint16_t majorVersion = reader.get_bs<uint16_t>();
+    uint16_t minorVersion = reader.get_bs<uint16_t>();
 
     assert(minorVersion == 0);
     assert(majorVersion <= 2);
 
-    uint32_t numFonts = reader.read_bs<uint32_t>();
+    uint32_t numFonts = reader.get_bs<uint32_t>();
     fonts.reserve(numFonts);
 
     std::println("\tCollection with {} fonts", numFonts);
@@ -801,20 +801,20 @@ Collection parse_font_collection(std::span<const std::byte> buffer) {
     std::vector<uint32_t> tableDirectoryOffsets;
     tableDirectoryOffsets.reserve(numFonts);
     for (uint32_t i = 0; i < numFonts; i++) {
-        uint32_t table_directory_offset = reader.read_bs<uint32_t>();
+        uint32_t table_directory_offset = reader.get_bs<uint32_t>();
         tableDirectoryOffsets.push_back(table_directory_offset);
     }
 
     std::span<const std::byte> span = reader.get_span();
 
     if (majorVersion == 2) {
-        Font::Tag dsigTag = (Font::Tag)reader.read<uint32_t>();
+        Font::Tag dsigTag = (Font::Tag)reader.get<uint32_t>();
         if (dsigTag != Font::Tag::DSIG) {
             assert(std::to_underlying(dsigTag) == 0);
         }
 
-        uint32_t dsigLength = reader.read_bs<uint32_t>();
-        uint32_t dsigOffset = reader.read_bs<uint32_t>();
+        uint32_t dsigLength = reader.get_bs<uint32_t>();
+        uint32_t dsigOffset = reader.get_bs<uint32_t>();
 
         if (dsigTag == Font::Tag::DSIG) {
             dsig = { span.begin() + dsigOffset, span.begin() + dsigOffset + dsigLength };
@@ -823,7 +823,7 @@ Collection parse_font_collection(std::span<const std::byte> buffer) {
 
     for (uint32_t i = 0; i < numFonts; i++) {
         uint32_t table_directory_offset = tableDirectoryOffsets[i];
-        reader.set_offset(table_directory_offset);
+        reader.set_position(table_directory_offset);
         Font font{ reader.remaining_span() };
         fonts.push_back(std::move(font));
     }

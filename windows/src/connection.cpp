@@ -388,7 +388,7 @@ void Connection::handle(Receive_From_Resources &resources) {
 
         Reader reader(resources.buffer);
         Broadcast broadcast;
-        reader.get(&broadcast, sizeof(broadcast));
+        reader.read(&broadcast);
 
         remote_address = resources.from; // The packet will be from 'socket 2' so it will already have the port.
 
@@ -540,7 +540,7 @@ void Connection_Manager::handle_receive(Receive_From_Resources &resources) {
 
     Reader reader({ resources.buffer.begin(), resources.byte_count });
     Broadcast broadcast;
-    reader.get(&broadcast, sizeof(broadcast));
+    reader.read(&broadcast);
 
     if (adapter_info.unicast_address > peer_address) {
         sockaddr_in peer_application_address = peer_address;

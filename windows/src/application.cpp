@@ -19,7 +19,7 @@ void Application::on_connected() {
 void Application::receive(std::span<const std::byte> buffer) {
     Reader reader(buffer);
     Application_Header header;
-    reader.get(&header, sizeof(header));
+    reader.read(&header);
     switch (header.service) {
     case SERVICE_VIDEO:
         decoder.post_message(reader.remaining_span());

@@ -164,7 +164,7 @@ struct Message_Manager {
     void receive(std::span<const std::byte> packet_buffer) {
         Reader reader(packet_buffer);
         Packet_Header header;
-        reader.get(&header, sizeof(decltype(header)));
+        reader.read(&header);
 
         print_verbose(std::format("Received {} bytes: {}", packet_buffer.size(), header));
 
@@ -354,7 +354,7 @@ private:
         std::scoped_lock lock(outbound.mutex);
 
         auto ensure_can_read = [&](size_t byte_count, std::string_view reason_for_failure) {
-            if (!reader.can_get(byte_count)) {
+            if (!(reader.remaining() >= byte_count)) {
                 throw std::runtime_error(std::format("Message_Manager::receive: Reading missing packet request failed (expected to be able to read {} bytes but {} are available): {}", byte_count, reader.remaining(), reason_for_failure));
             }
         };
