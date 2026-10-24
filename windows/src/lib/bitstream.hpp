@@ -3,11 +3,6 @@
 #include <cstddef>
 
 struct Bitstream_Reader {
-private:
-    size_t bit_offset_;
-    std::byte get_current_byte();
-    unsigned get_zero_bit_count();
-public:
     std::span<const std::byte> buffer;
     Bitstream_Reader(std::span<const std::byte> buffer, size_t byte_offset = 0);
     bool is_aligned() const;
@@ -23,4 +18,8 @@ public:
     size_t byte_offset() const;
     void set_byte_offset(size_t new_byte_offset);
     bool finished() const;
+private:
+    size_t bit_offset_;
+    std::byte get_current_byte();
+    unsigned get_zero_bit_count();
 };

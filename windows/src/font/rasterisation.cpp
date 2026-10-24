@@ -16,27 +16,6 @@ struct std::formatter<FP> {
     }
 };
 
-// template <>
-// struct std::formatter<Vec2FP> {
-//     constexpr auto parse(auto &context) {
-//         return context.begin();
-//     }
-
-//     constexpr auto format(const Vec2FP &p, auto &context) const {
-//         int64_t x_integer = fp::integer(p.x);
-//         int64_t y_integer = fp::integer(p.y);
-//         int64_t x_fraction = 0;
-//         int64_t y_fraction = 0;
-//         if (fp::fraction(p.x) != 0) {
-//             x_fraction = fp::fraction(p.x) / (1ll << (32 - 6));
-//         }
-//         if (fp::fraction(p.y) != 0) {
-//             y_fraction = fp::fraction(p.y) / (1ll << (32 - 6));
-//         }
-//         return std::format_to(context.out(), "{{ x: {}, y: {} }} or {{ x: {} {}/64, y: {} {}/64 }}", p.x, p.y, x_integer, x_fraction, y_integer, y_fraction);
-//     }
-// };
-
 namespace otf {
 
 namespace {

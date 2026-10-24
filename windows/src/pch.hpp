@@ -75,3 +75,8 @@ using namespace std::literals;
 #include <encoding/encoding.hpp>
 #include <common/message_manager.hpp>
 #include <common/serialiser.hpp>
+#include <common/map.hpp>
+#include <common/rect.hpp>
+#include <common/vector.hpp>
+#include <common/fixed_point.hpp>
+#include <common/queue.hpp>

@@ -1,8 +1,5 @@
 #pragma once
 
-#include "vector.hpp"
-#include "rect.hpp"
-
 namespace fp {
 struct Fixed_Point;
 }
@@ -74,9 +71,4 @@ struct NV12_Render_State {
 private:
     void copy(const NV12_Render_State &other);
     static void check_coordinates(Vector_2D<float> top_left, Vector_2D<float> bottom_right);
-};
-
-template <typename... Ts>
-struct Overloads : Ts... {
-    using Ts::operator()...;
 };

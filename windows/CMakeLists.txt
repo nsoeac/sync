@@ -8,10 +8,12 @@ add_executable(${CMAKE_PROJECT_NAME}
   "src/connection.cpp"
   "src/renderer/renderer.cpp"
   "src/window.cpp"
-  "src/application.cpp"
   "src/font/font.cpp"
   "src/font/rasterisation.cpp"
   "src/renderer/pipelines.cpp"
+  "src/application/application.cpp"
+  "src/application/font_manager.cpp"
+  "src/application/text_field.cpp"
 )
 if (MSVC)
   target_compile_options(${CMAKE_PROJECT_NAME} PRIVATE /utf-8 /W4 /std:c++latest)

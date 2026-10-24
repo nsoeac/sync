@@ -1,6 +1,6 @@
 #include "application.hpp"
 
-#include "lib/lib.hpp"
+#include "../lib/lib.hpp"
 
 using Microsoft::WRL::ComPtr;
 

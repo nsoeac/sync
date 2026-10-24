@@ -93,3 +93,8 @@ void add_flag_string_and_unset(T &flags, std::string &string, T flag, std::strin
         flags = static_cast<T>(flags & ~flag);
     }
 }
+
+template <typename... Ts>
+struct Overloads : Ts... {
+    using Ts::operator()...;
+};

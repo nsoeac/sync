@@ -1,7 +1,5 @@
 #include "bitstream.hpp"
 
-#include "type.hpp"
-
 std::byte Bitstream_Reader::get_current_byte() {
     size_t byte_index = byte_offset();
     assert(byte_index < buffer.size());
@@ -84,6 +82,17 @@ uint64_t Bitstream_Reader::read_bits(unsigned bit_count) {
     }
 
     return result;
+}
+
+template <typename... T>
+struct Count {
+    Count(T...) {}
+    static constexpr size_t value = sizeof...(T);
+};
+
+template <typename... T>
+constexpr size_t pack_size(T...) {
+    return Count<T...>::value;
 }
 
 size_t Bitstream_Reader::find_byte_sequence(std::byte byte_sequence...) const {

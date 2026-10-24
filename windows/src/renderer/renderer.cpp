@@ -7,6 +7,14 @@
 
 using Microsoft::WRL::ComPtr;
 
+CBV_SRV_UAV_Heap_Reference::CBV_SRV_UAV_Heap_Reference(uint32_t index) : index(index) {}
+
+Texture_Reference::Texture_Reference(uint32_t srv_index) : srv_index(srv_index) {}
+
+Resource::Resource(Microsoft::WRL::ComPtr<ID3D12Resource> &&resource) : resource(std::move(resource)) {}
+
+Pending_Bitmap::Pending_Bitmap(std::vector<std::byte> &&buffer, Microsoft::WRL::ComPtr<ID3D12Resource> upload_buffer, ID3D12Resource *resource, uint32_t width, uint32_t height) : buffer(std::move(buffer)), upload_buffer(upload_buffer), resource(resource), width(width), height(height) {}
+
 static constexpr float x_ndc(uint32_t width, float x) {
     float ndc = (x / width) * 2.0f - 1.0f;
     return ndc;
@@ -618,4 +626,15 @@ void Renderer::upload_pending_bitmaps() {
     resource.srv_index = srv_index;
     resources.push_back(std::move(resource));
     return Texture_Reference{ srv_index };
+}
+
+void Renderer::draw_rect(RectF rect, Vec4F colour) {
+    Vec2F p0{ static_cast<float>(rect.left), static_cast<float>(rect.bottom) };
+    Vec2F p1{ static_cast<float>(rect.left), static_cast<float>(rect.top) };
+    Vec2F p2{ static_cast<float>(rect.right), static_cast<float>(rect.top) };
+    Vec2F p3{ static_cast<float>(rect.left), static_cast<float>(rect.bottom) };
+    Vec2F p4{ static_cast<float>(rect.right), static_cast<float>(rect.top) };
+    Vec2F p5{ static_cast<float>(rect.right), static_cast<float>(rect.bottom) };
+    draw_triangle(p0, p1, p2, colour);
+    draw_triangle(p3, p4, p5, colour);
 }

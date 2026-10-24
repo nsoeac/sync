@@ -43,12 +43,12 @@ using Compute_Pipeline = Pipeline<std::monostate>;
 struct CBV_SRV_UAV_Heap_Reference {
     uint32_t index;
     size_t reference_count = 0;
-    CBV_SRV_UAV_Heap_Reference(uint32_t index) : index(index) {}
+    CBV_SRV_UAV_Heap_Reference(uint32_t index);
 };
 
 struct Texture_Reference {
     uint32_t srv_index;
-    Texture_Reference(uint32_t srv_index) : srv_index(srv_index) {}
+    Texture_Reference(uint32_t srv_index);
 };
 
 struct Triangle_Drawable {
@@ -62,7 +62,7 @@ struct Rect_Drawable {
 struct Resource {
     Microsoft::WRL::ComPtr<ID3D12Resource> resource;
     uint32_t srv_index = UINT32_MAX;
-    Resource(Microsoft::WRL::ComPtr<ID3D12Resource> &&resource) : resource(std::move(resource)) {}
+    Resource(Microsoft::WRL::ComPtr<ID3D12Resource> &&resource);
 };
 
 struct Pending_Bitmap {
@@ -71,7 +71,7 @@ struct Pending_Bitmap {
     ID3D12Resource *resource; // We do not want ref counting on this as it's tracked by the ComPtr in Resource.
     uint32_t width;
     uint32_t height;
-    Pending_Bitmap(std::vector<std::byte> &&buffer, Microsoft::WRL::ComPtr<ID3D12Resource> upload_buffer, ID3D12Resource *resource, uint32_t width, uint32_t height) : buffer(std::move(buffer)), upload_buffer(upload_buffer), resource(resource), width(width), height(height) {}
+    Pending_Bitmap(std::vector<std::byte> &&buffer, Microsoft::WRL::ComPtr<ID3D12Resource> upload_buffer, ID3D12Resource *resource, uint32_t width, uint32_t height);
 };
 
 struct Renderer {
@@ -125,21 +125,10 @@ struct Renderer {
     void draw_text(uint32_t srv_index, Vec4F colour, RectI32 rect);
     void draw_triangle(Vec2F first_point, Vec2F second_point, Vec2F third_point, Vec4F colour);
     void draw_rounded_rect(RectF rect, Vec4F colour, uint32_t thickness, Vec4F radius);
+    void draw_rect(RectF rect, Vec4F colour);
     [[nodiscard]] NV12_Render_State create_nv12_render_state(uint32_t width, uint32_t height);
     [[nodiscard]] Texture_Reference upload_bitmap(std::vector<std::byte> &&data, uint32_t width, uint32_t height);
     void render();
-
-    template <typename T>
-    void draw_rect(Rect<T> rect, Vec4F colour) {
-        Vec2F p0{ static_cast<float>(rect.left), static_cast<float>(rect.bottom) };
-        Vec2F p1{ static_cast<float>(rect.left), static_cast<float>(rect.top) };
-        Vec2F p2{ static_cast<float>(rect.right), static_cast<float>(rect.top) };
-        Vec2F p3{ static_cast<float>(rect.left), static_cast<float>(rect.bottom) };
-        Vec2F p4{ static_cast<float>(rect.right), static_cast<float>(rect.top) };
-        Vec2F p5{ static_cast<float>(rect.right), static_cast<float>(rect.bottom) };
-        draw_triangle(p0, p1, p2, colour);
-        draw_triangle(p3, p4, p5, colour);
-    }
 private:
     void upload_pending_bitmaps();
     void update();
