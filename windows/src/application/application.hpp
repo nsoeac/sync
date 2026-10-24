@@ -27,6 +27,7 @@ struct Application_Header {
 struct Checkbox {
     static constexpr Vec2U32 DIMENSIONS{ 16, 16 };
     bool checked;
+    bool hovered = false;
     Vec2I32 position;
 
     Checkbox(Vec2I32 position, bool checked = false) : position(position), checked(checked) {}

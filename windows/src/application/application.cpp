@@ -63,13 +63,21 @@ void Application::send(Application_Header header, std::span<const std::byte> pay
 }
 
 void Application::handle_window_events() {
+    std::optional<Dimensions_Update> last_dimensions_update;
+
     auto overloads = Overloads{
         [this](Character_Input &character_input) {
             uint32_t code_point = utf::code_point(character_input.leading, character_input.trailing);
             ui.handle_text_input(code_point);
         },
-        [this](Dimensions_Update &dimensions_update) {
-            renderer.update_dimensions(dimensions_update.width, dimensions_update.height);
+        [&last_dimensions_update](Dimensions_Update &dimensions_update) {
+            last_dimensions_update = dimensions_update;
+        },
+        [this](Mouse_Movement &mouse_movement) {
+            // TODO: This is just a demonstrator with the one type.
+
+            for (Checkbox &checkbox : std::ranges::reverse_view(ui.ui_elements)) {
+            }
         },
         [](auto &event) {
             std::ignore = event;
@@ -79,6 +87,11 @@ void Application::handle_window_events() {
 
     auto window_events = window.events.pull();
     std::ranges::for_each(window_events, [&overloads](auto &event) { std::visit(overloads, event); });
+
+    if (last_dimensions_update) {
+        Dimensions_Update dimensions_update = *last_dimensions_update;
+        renderer.update_dimensions(dimensions_update.width, dimensions_update.height);
+    }
 }
 
 Application::Application(Wrapper *wrapper, Config &config) :
