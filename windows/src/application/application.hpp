@@ -113,14 +113,14 @@ struct Application {
     using UI_Event = std::variant<Click>;
 
     Actual_Application actual_application;
-    w32::handle shutdown_event;
+    w32::event shutdown_event{ true, false };
     Vec2I32 last_mouse_position{ INT32_MIN, INT32_MIN };
     size_t mouse_down_hash = 0;
-    Window window;
-    Renderer renderer;
-    Decoder decoder;
+    Window window{ shutdown_event };
+    Renderer renderer{ &window };
     Wrapper *wrapper = nullptr;
-    Font_Manager fm;
+    Decoder decoder{ wrapper };
+    Font_Manager fm{ &renderer };
     UI ui;
     Application(Wrapper *wrapper, Config &config);
     void on_connected();
@@ -137,5 +137,3 @@ struct Wrapper {
     [[nodiscard]] NV12_Render_State create_nv12_render_state(uint32_t width, uint32_t height, std::string_view name = "");
     Wrapper(Config &config);
 };
-
-Application create_application(Wrapper *wrapper, Config &config);

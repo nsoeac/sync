@@ -10,26 +10,12 @@ Window::Character_Input::Character_Input(wchar_t leading, wchar_t trailing) : le
 
 Window::Mouse_Movement::Mouse_Movement(Vec2I32 position) : position(position) {}
 
-Window::Window(uint32_t width, uint32_t height, std::string class_name, std::string window_name) :
+Window::Window(w32::event shutdown_event, uint32_t width, uint32_t height, std::string class_name, std::string window_name) :
     width(width),
     height(height),
     class_name(utf::convert(class_name)),
-    window_name(utf::convert(window_name)) {
-    initialised_event = CreateEventW(NULL, TRUE, FALSE, NULL);
-    if (initialised_event == NULL) {
-        w32::error("CreateEventW");
-    }
-}
-
-DWORD Window::thread_entry(LPVOID thread_parameter) {
-    Window *window = reinterpret_cast<Window *>(thread_parameter);
-    window->initialise_window();
-    return 0;
-}
-
-void Window::initialise(w32::handle shutdown_event_) {
-    shutdown_event = shutdown_event_;
-
+    window_name(utf::convert(window_name)),
+    shutdown_event(shutdown_event) {
     HANDLE thread_handle = CreateThread(NULL, 0, &Window::thread_entry, this, 0, NULL);
     if (thread_handle == NULL) {
         w32::error("CreateThread");
@@ -37,6 +23,12 @@ void Window::initialise(w32::handle shutdown_event_) {
     thread = std::move(w32::thread{ thread_handle, "Sync Window Thread" });
 
     w32::wait(initialised_event);
+}
+
+DWORD Window::thread_entry(LPVOID thread_parameter) {
+    Window *window = reinterpret_cast<Window *>(thread_parameter);
+    window->initialise_window();
+    return 0;
 }
 
 void Window::initialise_window() {
@@ -102,13 +94,6 @@ LRESULT Window::window_procedure(HWND handle, UINT message, WPARAM w_param, LPAR
 }
 
 void Window::shutdown() {
-    w32::set(shutdown_event.base());
-
-    std::unique_lock lock(shutting_down_mutex);
-
-    if (!can_finish_shutting_down) {
-        shutting_down_condition_variable.wait(lock, [this]() { return can_finish_shutting_down; });
-    }
 }
 
 LRESULT Window::handle_message(UINT message, WPARAM w_param, LPARAM l_param) {
@@ -141,7 +126,7 @@ LRESULT Window::handle_message(UINT message, WPARAM w_param, LPARAM l_param) {
         events.push(Dimensions_Update{ width, height });
         break;
     case WM_CLOSE:
-        shutdown();
+        w32::set(shutdown_event);
         DestroyWindow(handle);
         break;
     case WM_DESTROY:
@@ -152,13 +137,4 @@ LRESULT Window::handle_message(UINT message, WPARAM w_param, LPARAM l_param) {
     }
 
     return 0;
-}
-
-void Window::finish_shutting_down() {
-    {
-        std::unique_lock lock(shutting_down_mutex);
-        can_finish_shutting_down = true;
-    }
-
-    shutting_down_condition_variable.notify_all();
 }

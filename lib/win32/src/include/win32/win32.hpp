@@ -25,10 +25,11 @@ HANDLE duplicate(HANDLE handle);
 
 struct handle {
     handle() = default;
-    handle(HANDLE handle);
+    explicit handle(HANDLE handle);
     ~handle();
     handle(const handle &);
     handle &operator=(const handle &);
+    handle &operator=(const HANDLE &handle);
     handle(handle &&other);
     handle &operator=(handle &&other);
     HANDLE base() const;
@@ -41,13 +42,18 @@ void wait(const handle &handle);
 
 struct thread : handle {
     thread() = default;
-    thread(HANDLE handle, std::string_view thread_name = "");
+    explicit thread(HANDLE handle, std::string_view thread_name = "");
     thread(const thread &) = delete;
     thread &operator=(const thread &) = delete;
     thread(thread &&) = default;
     thread &operator=(thread &&) = default;
     ~thread();
     void join();
+};
+
+struct event : handle {
+    event() = default;
+    explicit event(bool manual_reset, bool initial_state);
 };
 
 static_assert(sizeof(handle) == sizeof(HANDLE));

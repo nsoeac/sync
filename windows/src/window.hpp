@@ -24,12 +24,10 @@ struct Window {
 
     using Event = std::variant<Dimensions_Update, Character_Input, Mouse_Movement, Left_Button_Down, Left_Button_Up>;
 
-    Window(uint32_t width = 1280, uint32_t height = 720, std::string class_name = "Window Class", std::string window_name = "Main Window");
-    void initialise(w32::handle shutdown_event);
-    void finish_shutting_down();
+    Window(w32::event shutdown_event, uint32_t width = 1280, uint32_t height = 720, std::string class_name = "Window Class", std::string window_name = "Main Window");
 
-    w32::handle shutdown_event;
-    w32::handle initialised_event;
+    w32::event shutdown_event;
+    w32::event initialised_event{ true, false };
     HWND handle = NULL;
 
     std::wstring class_name;

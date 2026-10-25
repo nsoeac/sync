@@ -7,7 +7,7 @@ struct Semaphore_Queue : public Queue<T, S> {
 
     Semaphore_Queue() {
         if ((semaphore = CreateSemaphoreW(NULL, 0, S, NULL)) == NULL) {
-            w32::error("CreateEventW");
+            w32::error("CreateSemaphoreW");
         }
     }
 

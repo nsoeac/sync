@@ -117,7 +117,7 @@ struct Renderer {
     Pipeline<Filled_Rect_Vertex> filled_rect_pipeline;
     Compute_Pipeline nv12_pipeline;
 
-    HANDLE fence_event = NULL;
+    w32::event fence_event{ false, false };
     Microsoft::WRL::ComPtr<ID3D12Fence> fence;
     uint64_t fence_value = 0;
     uint32_t frame_index = 0;
@@ -125,7 +125,7 @@ struct Renderer {
     std::vector<Drawable> drawables;
     std::vector<Pending_Bitmap> pending_bitmaps;
 
-    void start(HWND window_handle, Window *window);
+    Renderer(Window *window);
     void update_dimensions(uint32_t width, uint32_t height);
     void draw_nv12(NV12_Render_State *state, RectF rect);
     void draw_text(uint32_t srv_index, Vec4F colour, RectI32 rect);

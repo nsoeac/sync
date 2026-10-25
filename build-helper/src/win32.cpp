@@ -14,7 +14,7 @@ bool check_file_exists(std::string_view path) {
 }
 
 w32::handle open_file(std::string_view path) {
-    w32::handle file = CreateFileW(utf::convert(path).data(), GENERIC_READ, 0, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    w32::handle file{ CreateFileW(utf::convert(path).data(), GENERIC_READ, 0, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL) };
     if (file.base() != INVALID_HANDLE_VALUE) {
         return file;
     } else {
@@ -23,7 +23,7 @@ w32::handle open_file(std::string_view path) {
 }
 
 bool check_directory_exists(std::string_view path) {
-    w32::handle file = CreateFileW(utf::convert(path).data(), GENERIC_READ, 0, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_BACKUP_SEMANTICS, NULL);
+    w32::handle file{ CreateFileW(utf::convert(path).data(), GENERIC_READ, 0, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_BACKUP_SEMANTICS, NULL) };
     if (file.base() != INVALID_HANDLE_VALUE) {
         return true;
     } else {
@@ -32,7 +32,7 @@ bool check_directory_exists(std::string_view path) {
 }
 
 [[nodiscard]] std::vector<std::byte> read_file(std::string_view path) {
-    w32::handle file = CreateFileW(utf::convert(path).data(), GENERIC_READ, 0, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    w32::handle file{ CreateFileW(utf::convert(path).data(), GENERIC_READ, 0, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL) };
 
     if (file.base() == INVALID_HANDLE_VALUE) {
         w32::error("CreateFileW");

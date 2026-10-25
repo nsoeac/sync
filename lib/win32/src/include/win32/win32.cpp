@@ -167,6 +167,12 @@ handle &handle::operator=(const handle &other) {
     return *this;
 }
 
+handle &handle::operator=(const HANDLE &handle) {
+    close(handle_);
+    handle_ = duplicate(handle);
+    return *this;
+}
+
 handle::handle(handle &&other) {
     close(handle_);
     handle_ = other.handle_;
@@ -218,7 +224,7 @@ void thread::join() {
     }
 }
 
-void set(const w32::handle &event_handle) {
+void set(const handle &event_handle) {
     if (SetEvent(event_handle.base()) == 0) {
         w32::error("SetEvent");
     }
@@ -227,6 +233,13 @@ void set(const w32::handle &event_handle) {
 void reset(const handle &event_handle) {
     if (ResetEvent(event_handle.base()) == 0) {
         w32::error("ResetEvent");
+    }
+}
+
+event::event(bool manual_reset, bool initial_state) {
+    handle_ = CreateEventW(NULL, manual_reset, initial_state, NULL);
+    if (handle_ == 0) {
+        error("CreateEventW");
     }
 }
 

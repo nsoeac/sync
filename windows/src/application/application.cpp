@@ -180,17 +180,7 @@ void Application::send(Application_Header header, std::span<const std::byte> pay
     return frame_state;
 }
 
-Application::Application(Wrapper *wrapper, Config &config) :
-    wrapper(wrapper),
-    decoder(wrapper),
-    fm(&renderer) {
-    shutdown_event = CreateEventW(NULL, TRUE, FALSE, NULL);
-    if (shutdown_event == NULL) {
-        w32::error("CreateEventW");
-    }
-
-    window.initialise(shutdown_event);
-    renderer.start(window.handle, &window);
+Application::Application(Wrapper *wrapper, Config &config) : wrapper(wrapper) {
     wrapper->connection_manager.start(config.port, shutdown_event);
 
     loop();
@@ -312,12 +302,7 @@ void Application::loop() {
     return state;
 }
 
-Application create_application(Wrapper *wrapper, Config &config) {
-    auto variant = otf::parse_system_font("segoeui.ttf");
-    return Application{ wrapper, config };
-}
-
 Wrapper::Wrapper(Config &config) :
-    application(create_application(this, config)),
+    application(this, config),
     connection_manager(this),
     message_manager(&application, &connection_manager.connection) {}

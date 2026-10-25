@@ -192,15 +192,9 @@ bool is_set(HANDLE &event) {
 #pragma region Connection
 Connection::Connection(Wrapper *wrapper) :
     wrapper(wrapper) {
-    if ((wait_objects[Receive_Event] = CreateEventW(NULL, TRUE, FALSE, NULL)) == NULL) {
-        w32::error("CreateEventW");
-    }
-    if ((wait_objects[Stop_Event] = CreateEventW(NULL, TRUE, FALSE, NULL)) == NULL) {
-        w32::error("CreateEventW");
-    }
-    if ((wait_objects[Interrupt_Socket_Event] = CreateEventW(NULL, FALSE, FALSE, NULL)) == NULL) {
-        w32::error("CreateEventW");
-    }
+    wait_objects[Receive_Event] = w32::event(true, false);
+    wait_objects[Stop_Event] = w32::event(true, false);
+    wait_objects[Interrupt_Socket_Event] = w32::event(false, false);
 
     if ((wait_objects[Heartbeat_Timer] = CreateWaitableTimerW(NULL, FALSE, NULL)) == NULL) {
         w32::error("CreateWaitableTimerW");
@@ -678,9 +672,8 @@ Connection_Manager::Connection_Manager(Wrapper *wrapper) :
             w32::error_wsa("setsockopt");
         }
 
-        if (wait_objects[Receive_Event] = CreateEventW(NULL, TRUE, FALSE, NULL); wait_objects[Receive_Event] == NULL) {
-            w32::error("CreateEventW");
-        }
+        wait_objects[Receive_Event] = w32::event(true, false);
+
         if (connection_cooldown_timer = CreateWaitableTimerW(NULL, TRUE, NULL); connection_cooldown_timer == NULL) {
             w32::error("CreateWaitableTimerW");
         }

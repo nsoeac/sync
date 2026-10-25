@@ -96,9 +96,7 @@ void NV12_Render_State::check_coordinates(Vector_2D<float> top_left, Vector_2D<f
     }
 }
 
-void Renderer::start(HWND window_handle, Window *window_) {
-    window = window_;
-
+Renderer::Renderer(Window *window) : window(window) {
     std::println("Initialising factory and adapter");
 
     {
@@ -160,7 +158,7 @@ void Renderer::start(HWND window_handle, Window *window_) {
         swap_chain_desc.Scaling = DXGI_SCALING_NONE;
 
         ComPtr<IDXGISwapChain1> swap_chain_1;
-        w32::hresult(factory->CreateSwapChainForHwnd(command_queue.Get(), window_handle, &swap_chain_desc, nullptr, nullptr, &swap_chain_1));
+        w32::hresult(factory->CreateSwapChainForHwnd(command_queue.Get(), window->handle, &swap_chain_desc, nullptr, nullptr, &swap_chain_1));
         w32::hresult(swap_chain_1.As(&swap_chain));
 
         std::println("Creating descriptor heaps");
@@ -187,14 +185,8 @@ void Renderer::start(HWND window_handle, Window *window_) {
         create_backbuffers();
     }
 
-    {
-        w32::hresult(device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&fence)));
-        fence_value = 1;
-
-        if ((fence_event = CreateEventW(nullptr, FALSE, FALSE, nullptr)) == NULL) {
-            w32::error("CreateEventW");
-        }
-    }
+    w32::hresult(device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&fence)));
+    fence_value = 1;
 
     init_pipelines();
 }
@@ -464,8 +456,8 @@ void Renderer::wait_for_previous_frame() {
     fence_value++;
 
     if (fence->GetCompletedValue() < current_fence_value) {
-        w32::hresult(fence->SetEventOnCompletion(current_fence_value, fence_event));
-        WaitForSingleObject(fence_event, INFINITE);
+        w32::hresult(fence->SetEventOnCompletion(current_fence_value, fence_event.base()));
+        WaitForSingleObject(fence_event.base(), INFINITE);
     }
 }
 

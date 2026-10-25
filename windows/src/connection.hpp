@@ -83,7 +83,7 @@ struct Connection_Thread_Resources {
     bool resources_used = false;
     struct Connection *connection = nullptr;
     uint16_t mtu = 0;
-    w32::handle stop_event = NULL;
+    w32::handle stop_event;
 };
 
 struct Connection {
@@ -163,7 +163,7 @@ private:
 
     Wrapper *wrapper = nullptr;
     std::array<w32::handle, 4> wait_objects;
-    w32::handle connection_cooldown_timer = NULL;
+    w32::handle connection_cooldown_timer;
 
     w32::thread connection_thread;
     SOCKET socket = INVALID_SOCKET;
