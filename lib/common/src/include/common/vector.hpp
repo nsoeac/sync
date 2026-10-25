@@ -3,22 +3,31 @@
 template <typename T, typename U>
 concept Same_Or_Unsigned = std::same_as<U, T> || std::same_as<U, std::make_unsigned_t<T>>;
 
+template <typename T, typename U>
+concept Arithmetic_Compatible = requires(T t, U u) {
+    !std::is_fundamental_v<T>;
+    { t + u } -> std::same_as<T>;
+    { t - u } -> std::same_as<T>;
+    { t * u } -> std::same_as<T>;
+    { t / u } -> std::same_as<T>;
+};
+
 template <typename T>
 struct Vector_2D {
     T x;
     T y;
 
     template <typename U>
-        requires Same_Or_Unsigned<T, U>
+        requires Arithmetic_Compatible<T, U> || Same_Or_Unsigned<T, U>
     constexpr Vector_2D operator+(const Vector_2D<U> &other) const {
-        Vector_2D<U> result;
+        Vector_2D result;
         result.x = x + static_cast<T>(other.x);
         result.y = y + static_cast<T>(other.y);
         return result;
     }
 
     template <typename U>
-        requires Same_Or_Unsigned<T, U>
+        requires Arithmetic_Compatible<T, U> || Same_Or_Unsigned<T, U>
     constexpr Vector_2D &operator+=(const Vector_2D<U> &other) {
         x += static_cast<T>(other.x);
         y += static_cast<T>(other.y);
@@ -33,7 +42,7 @@ struct Vector_2D {
     }
 
     template <typename U>
-        requires Same_Or_Unsigned<T, U>
+        requires Arithmetic_Compatible<T, U> || Same_Or_Unsigned<T, U>
     constexpr Vector_2D operator-(const Vector_2D<U> &other) const {
         Vector_2D result;
         result.x = x - static_cast<T>(other.x);
@@ -42,7 +51,7 @@ struct Vector_2D {
     }
 
     template <typename U>
-        requires Same_Or_Unsigned<T, U>
+        requires Arithmetic_Compatible<T, U> || Same_Or_Unsigned<T, U>
     constexpr Vector_2D &operator-=(const Vector_2D<U> &other) {
         x -= static_cast<T>(other.x);
         y -= static_cast<T>(other.y);
@@ -50,7 +59,7 @@ struct Vector_2D {
     }
 
     template <typename U>
-        requires Same_Or_Unsigned<T, U>
+        requires Arithmetic_Compatible<T, U> || Same_Or_Unsigned<T, U>
     friend constexpr Vector_2D operator*(const Vector_2D &vector, U scalar) {
         Vector_2D result;
         result.x = vector.x * static_cast<T>(scalar);
@@ -59,7 +68,7 @@ struct Vector_2D {
     }
 
     template <typename U>
-        requires Same_Or_Unsigned<T, U>
+        requires Arithmetic_Compatible<T, U> || Same_Or_Unsigned<T, U>
     friend constexpr Vector_2D &operator*=(Vector_2D &vector, U scalar) {
         vector.x *= static_cast<T>(scalar);
         vector.y *= static_cast<T>(scalar);
@@ -67,7 +76,7 @@ struct Vector_2D {
     }
 
     template <typename U>
-        requires Same_Or_Unsigned<T, U>
+        requires Arithmetic_Compatible<T, U> || Same_Or_Unsigned<T, U>
     friend constexpr Vector_2D operator/(const Vector_2D &vector, U scalar) {
         Vector_2D result;
         result.x = vector.x / static_cast<T>(scalar);
@@ -76,7 +85,7 @@ struct Vector_2D {
     }
 
     template <typename U>
-        requires Same_Or_Unsigned<T, U>
+        requires Arithmetic_Compatible<T, U> || Same_Or_Unsigned<T, U>
     friend constexpr Vector_2D &operator/=(Vector_2D &vector, U scalar) {
         vector.x /= static_cast<T>(scalar);
         vector.y /= static_cast<T>(scalar);
@@ -104,7 +113,7 @@ struct Vector_3D {
     T z;
 
     template <typename U>
-        requires Same_Or_Unsigned<T, U>
+        requires Arithmetic_Compatible<T, U> || Same_Or_Unsigned<T, U>
     constexpr Vector_3D operator+(const Vector_3D<U> &other) const {
         Vector_3D result;
         result.x = x + static_cast<T>(other.x);
@@ -114,7 +123,7 @@ struct Vector_3D {
     }
 
     template <typename U>
-        requires Same_Or_Unsigned<T, U>
+        requires Arithmetic_Compatible<T, U> || Same_Or_Unsigned<T, U>
     constexpr Vector_3D &operator+=(const Vector_3D<U> &other) {
         x += static_cast<T>(other.x);
         y += static_cast<T>(other.y);
@@ -131,7 +140,7 @@ struct Vector_3D {
     }
 
     template <typename U>
-        requires Same_Or_Unsigned<T, U>
+        requires Arithmetic_Compatible<T, U> || Same_Or_Unsigned<T, U>
     constexpr Vector_3D operator-(const Vector_3D<U> &other) const {
         Vector_3D result;
         result.x = x - static_cast<T>(other.x);
@@ -141,7 +150,7 @@ struct Vector_3D {
     }
 
     template <typename U>
-        requires Same_Or_Unsigned<T, U>
+        requires Arithmetic_Compatible<T, U> || Same_Or_Unsigned<T, U>
     constexpr Vector_3D &operator-=(const Vector_3D<U> &other) {
         x -= static_cast<T>(other.x);
         y -= static_cast<T>(other.y);
@@ -150,7 +159,7 @@ struct Vector_3D {
     }
 
     template <typename U>
-        requires Same_Or_Unsigned<T, U>
+        requires Arithmetic_Compatible<T, U> || Same_Or_Unsigned<T, U>
     friend constexpr Vector_3D operator*(const Vector_3D &vector, U scalar) {
         Vector_3D result;
         result.x = vector.x * static_cast<T>(scalar);
@@ -160,7 +169,7 @@ struct Vector_3D {
     }
 
     template <typename U>
-        requires Same_Or_Unsigned<T, U>
+        requires Arithmetic_Compatible<T, U> || Same_Or_Unsigned<T, U>
     friend constexpr Vector_3D &operator*=(Vector_3D &vector, U scalar) {
         vector.x *= static_cast<T>(scalar);
         vector.y *= static_cast<T>(scalar);
@@ -169,7 +178,7 @@ struct Vector_3D {
     }
 
     template <typename U>
-        requires Same_Or_Unsigned<T, U>
+        requires Arithmetic_Compatible<T, U> || Same_Or_Unsigned<T, U>
     friend constexpr Vector_3D operator/(const Vector_3D &vector, U scalar) {
         Vector_3D result;
         result.x = vector.x / static_cast<T>(scalar);
@@ -179,7 +188,7 @@ struct Vector_3D {
     }
 
     template <typename U>
-        requires Same_Or_Unsigned<T, U>
+        requires Arithmetic_Compatible<T, U> || Same_Or_Unsigned<T, U>
     friend constexpr Vector_3D &operator/=(Vector_3D &vector, U scalar) {
         vector.x /= static_cast<T>(scalar);
         vector.y /= static_cast<T>(scalar);
@@ -209,7 +218,7 @@ struct Vector_4D {
     T w;
 
     template <typename U>
-        requires Same_Or_Unsigned<T, U>
+        requires Arithmetic_Compatible<T, U> || Same_Or_Unsigned<T, U>
     constexpr Vector_4D operator+(const Vector_4D<U> &other) const {
         Vector_4D result;
         result.x = x + static_cast<T>(other.x);
@@ -220,7 +229,7 @@ struct Vector_4D {
     }
 
     template <typename U>
-        requires Same_Or_Unsigned<T, U>
+        requires Arithmetic_Compatible<T, U> || Same_Or_Unsigned<T, U>
     constexpr Vector_4D &operator+=(const Vector_4D<U> &other) {
         x += static_cast<T>(other.x);
         y += static_cast<T>(other.y);
@@ -239,7 +248,7 @@ struct Vector_4D {
     }
 
     template <typename U>
-        requires Same_Or_Unsigned<T, U>
+        requires Arithmetic_Compatible<T, U> || Same_Or_Unsigned<T, U>
     constexpr Vector_4D operator-(const Vector_4D<U> &other) const {
         Vector_4D result;
         result.x = x - static_cast<T>(other.x);
@@ -250,7 +259,7 @@ struct Vector_4D {
     }
 
     template <typename U>
-        requires Same_Or_Unsigned<T, U>
+        requires Arithmetic_Compatible<T, U> || Same_Or_Unsigned<T, U>
     constexpr Vector_4D &operator-=(const Vector_4D<U> &other) {
         x -= static_cast<T>(other.x);
         y -= static_cast<T>(other.y);
@@ -260,7 +269,7 @@ struct Vector_4D {
     }
 
     template <typename U>
-        requires Same_Or_Unsigned<T, U>
+        requires Arithmetic_Compatible<T, U> || Same_Or_Unsigned<T, U>
     friend constexpr Vector_4D operator*(const Vector_4D &vector, U scalar) {
         Vector_4D result;
         result.x = vector.x * static_cast<T>(scalar);
@@ -271,7 +280,7 @@ struct Vector_4D {
     }
 
     template <typename U>
-        requires Same_Or_Unsigned<T, U>
+        requires Arithmetic_Compatible<T, U> || Same_Or_Unsigned<T, U>
     friend constexpr Vector_4D &operator*=(Vector_4D &vector, U scalar) {
         vector.x *= static_cast<T>(scalar);
         vector.y *= static_cast<T>(scalar);
@@ -281,7 +290,7 @@ struct Vector_4D {
     }
 
     template <typename U>
-        requires Same_Or_Unsigned<T, U>
+        requires Arithmetic_Compatible<T, U> || Same_Or_Unsigned<T, U>
     friend constexpr Vector_4D operator/(const Vector_4D &vector, U scalar) {
         Vector_4D result;
         result.x = vector.x / static_cast<T>(scalar);
@@ -292,7 +301,7 @@ struct Vector_4D {
     }
 
     template <typename U>
-        requires Same_Or_Unsigned<T, U>
+        requires Arithmetic_Compatible<T, U> || Same_Or_Unsigned<T, U>
     friend constexpr Vector_4D &operator/=(Vector_4D &vector, U scalar) {
         vector.x /= static_cast<T>(scalar);
         vector.y /= static_cast<T>(scalar);

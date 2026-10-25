@@ -171,7 +171,7 @@ void Text_Draw_State::process_glyph(Font_Manager &fm, size_t i) {
     if (glyph.layout.drawable()) {
         int32_t left = cursor.x + glyph.layout.horizontal_offset;
         int32_t top = cursor.y + glyph.layout.vertical_offset;
-        rects[i] = Rect{ left, top, static_cast<int32_t>(left + glyph.layout.width), static_cast<int32_t>(top + glyph.layout.height) };
+        rects[i] = RectI32{ left, top, static_cast<int32_t>(left + glyph.layout.width), static_cast<int32_t>(top + glyph.layout.height) };
         srv_indices[i] = glyph.srv_index;
     }
 
