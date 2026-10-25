@@ -110,6 +110,7 @@ struct Renderer {
     Microsoft::WRL::ComPtr<ID3D12CommandQueue> command_queue;
     Microsoft::WRL::ComPtr<ID3D12GraphicsCommandList> graphics_command_list;
     Pipeline<Text_Vertex> text_pipeline;
+    static constexpr uint32_t TEXT_PIPELINE_PER_DRAW_VERTICES = 6;
     Pipeline<Texture_Vertex> texture_pipeline;
     Pipeline<Vertex> triangle_pipeline;
     Pipeline<Rect_Vertex> rect_pipeline;
