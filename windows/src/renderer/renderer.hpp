@@ -57,6 +57,10 @@ struct Rect_Drawable {
     uint32_t vertex_count = 6;
 };
 
+struct Texture_Drawable {
+    uint32_t vertex_count = 6;
+};
+
 struct Filled_Rect_Drawable : Rect_Drawable {};
 
 struct Resource {
@@ -75,7 +79,7 @@ struct Pending_Bitmap {
 };
 
 struct Renderer {
-    using Drawable = std::variant<NV12_Render_State *, Texture_Reference, Triangle_Drawable, Rect_Drawable, Filled_Rect_Drawable>;
+    using Drawable = std::variant<NV12_Render_State *, Texture_Drawable, Triangle_Drawable, Rect_Drawable, Filled_Rect_Drawable>;
     Window *window = nullptr;
     static constexpr unsigned FRAME_COUNT = 2;
     static constexpr uint32_t NUM_THREADS_X = 8;
@@ -106,6 +110,7 @@ struct Renderer {
     Microsoft::WRL::ComPtr<ID3D12CommandQueue> command_queue;
     Microsoft::WRL::ComPtr<ID3D12GraphicsCommandList> graphics_command_list;
     Pipeline<Text_Vertex> text_pipeline;
+    static constexpr uint32_t TEXT_PIPELINE_PER_DRAW_VERTICES = 6;
     Pipeline<Texture_Vertex> texture_pipeline;
     Pipeline<Vertex> triangle_pipeline;
     Pipeline<Rect_Vertex> rect_pipeline;

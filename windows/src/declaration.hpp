@@ -42,6 +42,7 @@ struct Text_Vertex {
     float a;
     float u;
     float v;
+    uint32_t srv_index;
 };
 
 struct Rect_Vertex {

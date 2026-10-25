@@ -44,14 +44,14 @@ static constexpr std::array<Texture_Vertex, 6> texture_vertices(float left, floa
     return vertices;
 };
 
-static constexpr std::array<Text_Vertex, 6> text_vertices(float left, float top, float right, float bottom, float r, float g, float b, float a) {
+static constexpr std::array<Text_Vertex, 6> text_vertices(float left, float top, float right, float bottom, float r, float g, float b, float a, uint32_t srv_index) {
     std::array<Text_Vertex, 6> vertices{ {
-        { left, bottom, r, g, b, a, 0.0f, 1.0f },
-        { left, top, r, g, b, a, 0.0f, 0.0f },
-        { right, top, r, g, b, a, 1.0f, 0.0f },
-        { left, bottom, r, g, b, a, 0.0f, 1.0f },
-        { right, top, r, g, b, a, 1.0f, 0.0f },
-        { right, bottom, r, g, b, a, 1.0f, 1.0f },
+        { left, bottom, r, g, b, a, 0.0f, 1.0f, srv_index },
+        { left, top, r, g, b, a, 0.0f, 0.0f, srv_index },
+        { right, top, r, g, b, a, 1.0f, 0.0f, srv_index },
+        { left, bottom, r, g, b, a, 0.0f, 1.0f, srv_index },
+        { right, top, r, g, b, a, 1.0f, 0.0f, srv_index },
+        { right, bottom, r, g, b, a, 1.0f, 1.0f, srv_index },
     } };
     return vertices;
 };
@@ -221,9 +221,15 @@ void Renderer::draw_text(uint32_t srv_index, Vec4F colour, RectI32 rect) {
     float right = x_ndc(window_dimensions.x, static_cast<float>(rect.right));
     float top = y_ndc(window_dimensions.y, static_cast<float>(rect.top));
     float bottom = y_ndc(window_dimensions.y, static_cast<float>(rect.bottom));
-    std::array<Text_Vertex, 6> vertices = text_vertices(left, top, right, bottom, colour.x, colour.y, colour.z, colour.w);
+    std::array<Text_Vertex, 6> vertices = text_vertices(left, top, right, bottom, colour.x, colour.y, colour.z, colour.w, srv_index);
     text_pipeline.vertices.buffer.append_range(vertices);
-    drawables.push_back(Texture_Reference{ srv_index });
+
+    if (!drawables.empty() && std::holds_alternative<Texture_Drawable>(drawables.back())) {
+        Texture_Drawable &d = std::get<Texture_Drawable>(drawables.back());
+        d.vertex_count += 6;
+    } else {
+        drawables.push_back(Texture_Drawable{});
+    }
 }
 
 void Renderer::draw_triangle(Vec2F first_point, Vec2F second_point, Vec2F third_point, Vec4F colour) {
@@ -315,15 +321,26 @@ void Renderer::fill_rounded_rect(RectF rect, Vec4F colour, Vec4F radius) {
 }
 
 void Renderer::render() {
-    auto render_texture = [this]<typename T>(Pipeline<T> &pipeline, uint32_t srv_index, uint32_t &start_vertex) {
-        graphics_command_list->SetPipelineState(pipeline.state.Get());
-        graphics_command_list->SetGraphicsRootSignature(pipeline.root_signature.Get());
+    auto render_texture = [this](uint32_t srv_index, uint32_t &start_vertex) {
+        graphics_command_list->SetPipelineState(texture_pipeline.state.Get());
+        graphics_command_list->SetGraphicsRootSignature(texture_pipeline.root_signature.Get());
         graphics_command_list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         auto srv_handle = CD3DX12_GPU_DESCRIPTOR_HANDLE(cbv_srv_uav_heap->GetGPUDescriptorHandleForHeapStart(), srv_index, cbv_srv_uav_descriptor_size);
         graphics_command_list->SetGraphicsRootDescriptorTable(0, srv_handle);
-        graphics_command_list->IASetVertexBuffers(0, 1, &pipeline.vertices.view);
+        graphics_command_list->IASetVertexBuffers(0, 1, &texture_pipeline.vertices.view);
         graphics_command_list->DrawInstanced(6, 1, start_vertex, 0);
         start_vertex += 6;
+    };
+
+    auto render_text = [this](uint32_t vertex_count, uint32_t &start_vertex) {
+        graphics_command_list->SetPipelineState(text_pipeline.state.Get());
+        ID3D12DescriptorHeap *heaps[] = { cbv_srv_uav_heap.Get() };
+        graphics_command_list->SetDescriptorHeaps(_countof(heaps), heaps);
+        graphics_command_list->SetGraphicsRootSignature(text_pipeline.root_signature.Get());
+        graphics_command_list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        graphics_command_list->IASetVertexBuffers(0, 1, &text_pipeline.vertices.view);
+        graphics_command_list->DrawInstanced(vertex_count, 1, start_vertex, 0);
+        start_vertex += vertex_count;
     };
 
     auto render_rounded_rect = [this]<typename T>(Pipeline<T> &pipeline, Rect_Drawable &drawable, uint32_t &start_vertex) {
@@ -339,6 +356,7 @@ void Renderer::render() {
 
     uint32_t texture_start_vertex = 0;
     uint32_t triangle_start_vertex = 0;
+    uint32_t text_start_vertex = 0;
     uint32_t rect_start_vertex = 0;
     uint32_t filled_rect_start_vertex = 0;
     auto draw_overloads = Overloads{
@@ -346,8 +364,6 @@ void Renderer::render() {
             graphics_command_list->SetPipelineState(nv12_pipeline.state.Get());
             graphics_command_list->SetComputeRootSignature(nv12_pipeline.root_signature.Get());
             graphics_command_list->SetComputeRootShaderResourceView(0, drawable->buffer->GetGPUVirtualAddress());
-            ID3D12DescriptorHeap *heaps[] = { cbv_srv_uav_heap.Get() };
-            graphics_command_list->SetDescriptorHeaps(_countof(heaps), heaps);
             // TODO: This could be removed as the dimensions can be retrieved from the target texture.
             graphics_command_list->SetComputeRoot32BitConstant(2, drawable->width, 0);
             graphics_command_list->SetComputeRoot32BitConstant(2, drawable->height, 1);
@@ -360,12 +376,10 @@ void Renderer::render() {
             D3D12_RESOURCE_BARRIER barrier = CD3DX12_RESOURCE_BARRIER::Transition(drawable->texture.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);
             graphics_command_list->ResourceBarrier(1, &barrier);
 
-            render_texture(texture_pipeline, drawable->srv_index, texture_start_vertex);
+            render_texture(drawable->srv_index, texture_start_vertex);
         },
-        [&](Texture_Reference drawable) {
-            ID3D12DescriptorHeap *heaps[] = { cbv_srv_uav_heap.Get() };
-            graphics_command_list->SetDescriptorHeaps(_countof(heaps), heaps);
-            render_texture(text_pipeline, drawable.srv_index, texture_start_vertex);
+        [&](Texture_Drawable drawable) {
+            render_text(drawable.vertex_count, text_start_vertex);
         },
         [&](Triangle_Drawable drawable) {
             graphics_command_list->SetPipelineState(triangle_pipeline.state.Get());
@@ -408,6 +422,9 @@ void Renderer::render() {
     graphics_command_list->OMSetRenderTargets(1, &backbuffer_handle, FALSE, nullptr);
     FLOAT clear_colour[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
     graphics_command_list->ClearRenderTargetView(backbuffer_handle, clear_colour, 0, nullptr);
+
+    ID3D12DescriptorHeap *heaps[] = { cbv_srv_uav_heap.Get() };
+    graphics_command_list->SetDescriptorHeaps(_countof(heaps), heaps);
 
     std::ranges::for_each(drawables, [&](auto &drawable) { std::visit(draw_overloads, drawable); });
 
