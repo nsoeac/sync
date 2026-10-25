@@ -5,6 +5,32 @@
 
 using Microsoft::WRL::ComPtr;
 
+Frame_State::Frame_State(Vec2I32 mouse_position) : mouse_position{ mouse_position } {}
+
+[[nodiscard]] bool Frame_State::hovered(size_t hash) {
+    if (hash == hovered_hash) {
+        hovered_hash = SIZE_MAX;
+        return true;
+    }
+    return false;
+}
+
+Checkbox::Checkbox(std::string_view name, Vec2I32 position, Frame_State &frame_state, bool checked = false) : position(position), checked(checked), hash(std::hash<std::string_view>{}(name)) {
+    if (frame_state.hovered(hash)) {
+        hovered = true;
+    }
+}
+
+[[nodiscard]] RectI32 Checkbox::rect() const {
+    RectI32 result{
+        position.x,
+        position.y,
+        static_cast<int32_t>(position.x + DIMENSIONS.x),
+        static_cast<int32_t>(position.y + DIMENSIONS.y),
+    };
+    return result;
+}
+
 void UI::handle_text_input(uint32_t code_point) {
     text_field.add_character(code_point);
 }

@@ -27,16 +27,8 @@ struct Application_Header {
 struct Frame_State {
     Vec2I32 mouse_position;
     size_t hovered_hash = SIZE_MAX;
-
-    Frame_State(Vec2I32 mouse_position) : mouse_position{ mouse_position } {}
-
-    [[nodiscard]] bool hovered(size_t hash) {
-        if (hash == hovered_hash) {
-            hovered_hash = SIZE_MAX;
-            return true;
-        }
-        return false;
-    }
+    Frame_State(Vec2I32 mouse_position);
+    [[nodiscard]] bool hovered(size_t hash);
 };
 
 struct Checkbox {
@@ -45,22 +37,8 @@ struct Checkbox {
     bool hovered = false;
     Vec2I32 position;
     size_t hash;
-
-    Checkbox(std::string_view name, Vec2I32 position, Frame_State &frame_state, bool checked = false) : position(position), checked(checked), hash(std::hash<std::string_view>{}(name)) {
-        if (frame_state.hovered(hash)) {
-            hovered = true;
-        }
-    }
-
-    [[nodiscard]] RectI32 rect() const {
-        RectI32 result{
-            position.x,
-            position.y,
-            static_cast<int32_t>(position.x + DIMENSIONS.x),
-            static_cast<int32_t>(position.y + DIMENSIONS.y),
-        };
-        return result;
-    }
+    Checkbox(std::string_view name, Vec2I32 position, Frame_State &frame_state, bool checked = false);
+    [[nodiscard]] RectI32 rect() const;
 };
 
 struct UI {
