@@ -52,4 +52,7 @@ struct thread : handle {
 
 static_assert(sizeof(handle) == sizeof(HANDLE));
 
+void set(const handle &event_handle);
+void reset(const handle &event_handle);
+
 }

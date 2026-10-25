@@ -37,12 +37,6 @@ void Receive_From_Resources::reset() {
     from_len = sizeof(from);
 }
 
-void reset_event(HANDLE &event) {
-    if (ResetEvent(event) == 0) {
-        w32::error("ResetEvent");
-    }
-}
-
 WSABUF get_wsabuf(std::span<const std::byte> span) {
     WSABUF wsabuf = {};
     wsabuf.buf = (CHAR *)span.data();
@@ -245,9 +239,7 @@ void Connection::on_connected() {
     set_timer(wait_objects[Heartbeat_Timer], RELATIVE_DUE_NOW, HEARTBEAT_PERIOD);
     set_timer(wait_objects[Request_Missing_Packets_Timer], REQUEST_MISSING_PACKETS_RELATIVE_DUE, HEARTBEAT_PERIOD);
 
-    if (SetEvent(wait_objects[Interrupt_Socket_Event].base()) == 0) {
-        w32::error("SetEvent");
-    }
+    w32::set(wait_objects[Interrupt_Socket_Event]);
 
     wrapper->message_manager.on_connected(mtu);
 }

@@ -218,4 +218,16 @@ void thread::join() {
     }
 }
 
+void set(const w32::handle &event_handle) {
+    if (SetEvent(event_handle.base()) == 0) {
+        w32::error("SetEvent");
+    }
+}
+
+void reset(const handle &event_handle) {
+    if (ResetEvent(event_handle.base()) == 0) {
+        w32::error("ResetEvent");
+    }
+}
+
 }

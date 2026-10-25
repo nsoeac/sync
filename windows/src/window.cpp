@@ -59,7 +59,7 @@ void Window::initialise_window() {
 
     ShowWindow(handle, SW_NORMAL);
 
-    SetEvent(initialised_event.base());
+    w32::set(initialised_event);
 
     MSG message = {};
     while (GetMessageW(&message, NULL, 0, 0) > 0) {
@@ -102,9 +102,7 @@ LRESULT Window::window_procedure(HWND handle, UINT message, WPARAM w_param, LPAR
 }
 
 void Window::shutdown() {
-    if (SetEvent(shutdown_event.base()) == 0) {
-        w32::error("SetEvent");
-    }
+    w32::set(shutdown_event.base());
 
     std::unique_lock lock(shutting_down_mutex);
 
