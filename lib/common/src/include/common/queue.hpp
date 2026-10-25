@@ -94,6 +94,14 @@ struct Batch {
     constexpr Batch_Iterator<T, S> end() {
         return Batch_Iterator{ this, first.size() + second.size() };
     }
+
+    constexpr size_t size() const {
+        return count;
+    }
+
+    constexpr bool empty() const {
+        return count == 0;
+    }
 private:
     Queue<T, S> &event_queue;
     size_t count;
