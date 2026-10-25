@@ -1,7 +1,10 @@
 #pragma once
 
 template <typename T, typename U>
-concept Same_Or_Unsigned = std::same_as<U, T> || std::same_as<U, std::make_unsigned_t<T>>;
+concept Same_Or_Unsigned_Helper = std::same_as<U, T> || std::same_as<U, std::make_unsigned_t<T>>;
+
+template <typename T, typename... Us>
+concept Same_Or_Unsigned = (Same_Or_Unsigned_Helper<T, Us> && ...);
 
 template <typename T, typename U>
 concept Arithmetic_Compatible = requires(T t, U u) {

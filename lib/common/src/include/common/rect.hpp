@@ -11,7 +11,13 @@ struct Rect {
 
     constexpr Rect() noexcept = default;
 
-    constexpr Rect(T left, T top, T right, T bottom) noexcept : left(left), top(top), right(right), bottom(bottom) {}
+    template <typename U, typename V, typename W, typename X>
+        requires Same_Or_Unsigned<T, U, V, W, X>
+    constexpr Rect(U left, V top, W right, X bottom) noexcept :
+        left(static_cast<T>(left)),
+        top(static_cast<T>(top)),
+        right(static_cast<T>(right)),
+        bottom(static_cast<T>(bottom)) {}
 
     constexpr T width() const {
         return right - left;
@@ -56,7 +62,7 @@ constexpr [[nodiscard]] Rect<U> cast(Rect<T> rect) {
 }
 
 template <typename T, typename U>
-    requires std::same_as<T, U> || std::same_as<T, std::make_signed_t<U>>
+    requires Same_Or_Unsigned<T, U>
 constexpr [[nodiscard]] Rect<T> expand(Rect<T> rect, U magnitude) {
     Rect<T> result{
         static_cast<T>(rect.left - magnitude),
