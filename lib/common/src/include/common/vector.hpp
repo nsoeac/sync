@@ -1,20 +1,27 @@
 #pragma once
 
+template <typename T, typename U>
+concept Same_Or_Unsigned = std::same_as<U, T> || std::same_as<U, std::make_unsigned_t<T>>;
+
 template <typename T>
 struct Vector_2D {
     T x;
     T y;
 
-    constexpr Vector_2D operator+(const Vector_2D &other) const {
-        Vector_2D result;
-        result.x = x + other.x;
-        result.y = y + other.y;
+    template <typename U>
+        requires Same_Or_Unsigned<T, U>
+    constexpr Vector_2D operator+(const Vector_2D<U> &other) const {
+        Vector_2D<U> result;
+        result.x = x + static_cast<T>(other.x);
+        result.y = y + static_cast<T>(other.y);
         return result;
     }
 
-    constexpr Vector_2D &operator+=(const Vector_2D &other) {
-        x += other.x;
-        y += other.y;
+    template <typename U>
+        requires Same_Or_Unsigned<T, U>
+    constexpr Vector_2D &operator+=(const Vector_2D<U> &other) {
+        x += static_cast<T>(other.x);
+        y += static_cast<T>(other.y);
         return *this;
     }
 
@@ -25,42 +32,54 @@ struct Vector_2D {
         return result;
     }
 
-    constexpr Vector_2D operator-(const Vector_2D &other) const {
+    template <typename U>
+        requires Same_Or_Unsigned<T, U>
+    constexpr Vector_2D operator-(const Vector_2D<U> &other) const {
         Vector_2D result;
-        result.x = x - other.x;
-        result.y = y - other.y;
+        result.x = x - static_cast<T>(other.x);
+        result.y = y - static_cast<T>(other.y);
         return result;
     }
 
-    constexpr Vector_2D &operator-=(const Vector_2D &other) {
-        x -= other.x;
-        y -= other.y;
+    template <typename U>
+        requires Same_Or_Unsigned<T, U>
+    constexpr Vector_2D &operator-=(const Vector_2D<U> &other) {
+        x -= static_cast<T>(other.x);
+        y -= static_cast<T>(other.y);
         return *this;
     }
 
-    friend constexpr Vector_2D operator*(const Vector_2D &vector, T scalar) {
+    template <typename U>
+        requires Same_Or_Unsigned<T, U>
+    friend constexpr Vector_2D operator*(const Vector_2D &vector, U scalar) {
         Vector_2D result;
-        result.x = vector.x * scalar;
-        result.y = vector.y * scalar;
+        result.x = vector.x * static_cast<T>(scalar);
+        result.y = vector.y * static_cast<T>(scalar);
         return result;
     }
 
-    friend constexpr Vector_2D &operator*=(Vector_2D &vector, T scalar) {
-        vector.x *= scalar;
-        vector.y *= scalar;
+    template <typename U>
+        requires Same_Or_Unsigned<T, U>
+    friend constexpr Vector_2D &operator*=(Vector_2D &vector, U scalar) {
+        vector.x *= static_cast<T>(scalar);
+        vector.y *= static_cast<T>(scalar);
         return vector;
     }
 
-    friend constexpr Vector_2D operator/(const Vector_2D &vector, T scalar) {
+    template <typename U>
+        requires Same_Or_Unsigned<T, U>
+    friend constexpr Vector_2D operator/(const Vector_2D &vector, U scalar) {
         Vector_2D result;
-        result.x = vector.x / scalar;
-        result.y = vector.y / scalar;
+        result.x = vector.x / static_cast<T>(scalar);
+        result.y = vector.y / static_cast<T>(scalar);
         return result;
     }
 
-    friend constexpr Vector_2D &operator/=(Vector_2D &vector, T scalar) {
-        vector.x /= scalar;
-        vector.y /= scalar;
+    template <typename U>
+        requires Same_Or_Unsigned<T, U>
+    friend constexpr Vector_2D &operator/=(Vector_2D &vector, U scalar) {
+        vector.x /= static_cast<T>(scalar);
+        vector.y /= static_cast<T>(scalar);
         return vector;
     }
 
@@ -84,18 +103,22 @@ struct Vector_3D {
     T y;
     T z;
 
-    constexpr Vector_3D operator+(const Vector_3D &other) const {
+    template <typename U>
+        requires Same_Or_Unsigned<T, U>
+    constexpr Vector_3D operator+(const Vector_3D<U> &other) const {
         Vector_3D result;
-        result.x = x + other.x;
-        result.y = y + other.y;
-        result.z = z + other.z;
+        result.x = x + static_cast<T>(other.x);
+        result.y = y + static_cast<T>(other.y);
+        result.z = z + static_cast<T>(other.z);
         return result;
     }
 
-    constexpr Vector_3D &operator+=(const Vector_3D &other) {
-        x += other.x;
-        y += other.y;
-        z += other.z;
+    template <typename U>
+        requires Same_Or_Unsigned<T, U>
+    constexpr Vector_3D &operator+=(const Vector_3D<U> &other) {
+        x += static_cast<T>(other.x);
+        y += static_cast<T>(other.y);
+        z += static_cast<T>(other.z);
         return *this;
     }
 
@@ -107,48 +130,60 @@ struct Vector_3D {
         return result;
     }
 
-    constexpr Vector_3D operator-(const Vector_3D &other) const {
+    template <typename U>
+        requires Same_Or_Unsigned<T, U>
+    constexpr Vector_3D operator-(const Vector_3D<U> &other) const {
         Vector_3D result;
-        result.x = x - other.x;
-        result.y = y - other.y;
-        result.z = z - other.z;
+        result.x = x - static_cast<T>(other.x);
+        result.y = y - static_cast<T>(other.y);
+        result.z = z - static_cast<T>(other.z);
         return result;
     }
 
-    constexpr Vector_3D &operator-=(const Vector_3D &other) {
-        x -= other.x;
-        y -= other.y;
-        z -= other.z;
+    template <typename U>
+        requires Same_Or_Unsigned<T, U>
+    constexpr Vector_3D &operator-=(const Vector_3D<U> &other) {
+        x -= static_cast<T>(other.x);
+        y -= static_cast<T>(other.y);
+        z -= static_cast<T>(other.z);
         return *this;
     }
 
-    friend constexpr Vector_3D operator*(const Vector_3D &vector, T scalar) {
+    template <typename U>
+        requires Same_Or_Unsigned<T, U>
+    friend constexpr Vector_3D operator*(const Vector_3D &vector, U scalar) {
         Vector_3D result;
-        result.x = vector.x * scalar;
-        result.y = vector.y * scalar;
-        result.z = vector.z * scalar;
+        result.x = vector.x * static_cast<T>(scalar);
+        result.y = vector.y * static_cast<T>(scalar);
+        result.z = vector.z * static_cast<T>(scalar);
         return result;
     }
 
-    friend constexpr Vector_3D &operator*=(Vector_3D &vector, T scalar) {
-        vector.x *= scalar;
-        vector.y *= scalar;
-        vector.z *= scalar;
+    template <typename U>
+        requires Same_Or_Unsigned<T, U>
+    friend constexpr Vector_3D &operator*=(Vector_3D &vector, U scalar) {
+        vector.x *= static_cast<T>(scalar);
+        vector.y *= static_cast<T>(scalar);
+        vector.z *= static_cast<T>(scalar);
         return vector;
     }
 
-    friend constexpr Vector_3D operator/(const Vector_3D &vector, T scalar) {
+    template <typename U>
+        requires Same_Or_Unsigned<T, U>
+    friend constexpr Vector_3D operator/(const Vector_3D &vector, U scalar) {
         Vector_3D result;
-        result.x = vector.x / scalar;
-        result.y = vector.y / scalar;
-        result.z = vector.z / scalar;
+        result.x = vector.x / static_cast<T>(scalar);
+        result.y = vector.y / static_cast<T>(scalar);
+        result.z = vector.z / static_cast<T>(scalar);
         return result;
     }
 
-    friend constexpr Vector_3D &operator/=(Vector_3D &vector, T scalar) {
-        vector.x /= scalar;
-        vector.y /= scalar;
-        vector.z /= scalar;
+    template <typename U>
+        requires Same_Or_Unsigned<T, U>
+    friend constexpr Vector_3D &operator/=(Vector_3D &vector, U scalar) {
+        vector.x /= static_cast<T>(scalar);
+        vector.y /= static_cast<T>(scalar);
+        vector.z /= static_cast<T>(scalar);
         return vector;
     }
 
@@ -173,20 +208,24 @@ struct Vector_4D {
     T z;
     T w;
 
-    constexpr Vector_4D operator+(const Vector_4D &other) const {
+    template <typename U>
+        requires Same_Or_Unsigned<T, U>
+    constexpr Vector_4D operator+(const Vector_4D<U> &other) const {
         Vector_4D result;
-        result.x = x + other.x;
-        result.y = y + other.y;
-        result.z = z + other.z;
-        result.w = w + other.w;
+        result.x = x + static_cast<T>(other.x);
+        result.y = y + static_cast<T>(other.y);
+        result.z = z + static_cast<T>(other.z);
+        result.w = w + static_cast<T>(other.w);
         return result;
     }
 
-    constexpr Vector_4D &operator+=(const Vector_4D &other) {
-        x += other.x;
-        y += other.y;
-        z += other.z;
-        w += other.w;
+    template <typename U>
+        requires Same_Or_Unsigned<T, U>
+    constexpr Vector_4D &operator+=(const Vector_4D<U> &other) {
+        x += static_cast<T>(other.x);
+        y += static_cast<T>(other.y);
+        z += static_cast<T>(other.z);
+        w += static_cast<T>(other.w);
         return *this;
     }
 
@@ -199,54 +238,66 @@ struct Vector_4D {
         return result;
     }
 
-    constexpr Vector_4D operator-(const Vector_4D &other) const {
+    template <typename U>
+        requires Same_Or_Unsigned<T, U>
+    constexpr Vector_4D operator-(const Vector_4D<U> &other) const {
         Vector_4D result;
-        result.x = x - other.x;
-        result.y = y - other.y;
-        result.z = z - other.z;
-        result.w = w - other.w;
+        result.x = x - static_cast<T>(other.x);
+        result.y = y - static_cast<T>(other.y);
+        result.z = z - static_cast<T>(other.z);
+        result.w = w - static_cast<T>(other.w);
         return result;
     }
 
-    constexpr Vector_4D &operator-=(const Vector_4D &other) {
-        x -= other.x;
-        y -= other.y;
-        z -= other.z;
-        w -= other.w;
+    template <typename U>
+        requires Same_Or_Unsigned<T, U>
+    constexpr Vector_4D &operator-=(const Vector_4D<U> &other) {
+        x -= static_cast<T>(other.x);
+        y -= static_cast<T>(other.y);
+        z -= static_cast<T>(other.z);
+        w -= static_cast<T>(other.w);
         return *this;
     }
 
-    friend constexpr Vector_4D operator*(const Vector_4D &vector, T scalar) {
+    template <typename U>
+        requires Same_Or_Unsigned<T, U>
+    friend constexpr Vector_4D operator*(const Vector_4D &vector, U scalar) {
         Vector_4D result;
-        result.x = vector.x * scalar;
-        result.y = vector.y * scalar;
-        result.z = vector.z * scalar;
-        result.w = vector.w * scalar;
+        result.x = vector.x * static_cast<T>(scalar);
+        result.y = vector.y * static_cast<T>(scalar);
+        result.z = vector.z * static_cast<T>(scalar);
+        result.w = vector.w * static_cast<T>(scalar);
         return result;
     }
 
-    friend constexpr Vector_4D &operator*=(Vector_4D &vector, T scalar) {
-        vector.x *= scalar;
-        vector.y *= scalar;
-        vector.z *= scalar;
-        vector.w *= scalar;
+    template <typename U>
+        requires Same_Or_Unsigned<T, U>
+    friend constexpr Vector_4D &operator*=(Vector_4D &vector, U scalar) {
+        vector.x *= static_cast<T>(scalar);
+        vector.y *= static_cast<T>(scalar);
+        vector.z *= static_cast<T>(scalar);
+        vector.w *= static_cast<T>(scalar);
         return vector;
     }
 
-    friend constexpr Vector_4D operator/(const Vector_4D &vector, T scalar) {
+    template <typename U>
+        requires Same_Or_Unsigned<T, U>
+    friend constexpr Vector_4D operator/(const Vector_4D &vector, U scalar) {
         Vector_4D result;
-        result.x = vector.x / scalar;
-        result.y = vector.y / scalar;
-        result.z = vector.z / scalar;
-        result.w = vector.w / scalar;
+        result.x = vector.x / static_cast<T>(scalar);
+        result.y = vector.y / static_cast<T>(scalar);
+        result.z = vector.z / static_cast<T>(scalar);
+        result.w = vector.w / static_cast<T>(scalar);
         return result;
     }
 
-    friend constexpr Vector_4D &operator/=(Vector_4D &vector, T scalar) {
-        vector.x /= scalar;
-        vector.y /= scalar;
-        vector.z /= scalar;
-        vector.w /= scalar;
+    template <typename U>
+        requires Same_Or_Unsigned<T, U>
+    friend constexpr Vector_4D &operator/=(Vector_4D &vector, U scalar) {
+        vector.x /= static_cast<T>(scalar);
+        vector.y /= static_cast<T>(scalar);
+        vector.z /= static_cast<T>(scalar);
+        vector.w /= static_cast<T>(scalar);
         return vector;
     }
 
