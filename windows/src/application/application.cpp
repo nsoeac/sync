@@ -155,10 +155,10 @@ void Application::loop() {
     constexpr Vec4F RADIUS{ 3.0f, 3.0f, 3.0f, 3.0f };
     constexpr uint32_t EXPECTED_TEXT_HEIGHT = 12 * 96 / 72;
     constexpr uint32_t LINE_HEIGHT = EXPECTED_TEXT_HEIGHT + 2 * PADDING + 2 * BORDER_THICKNESS + 2;
-    constexpr int32_t CHECKBOX_PAD = (LINE_HEIGHT - Checkbox::DIMENSIONS.y) / 2;
-    constexpr Vec2I32 CHECKBOX_PADDING{ CHECKBOX_PAD, CHECKBOX_PAD };
-    constexpr int32_t TEXT_PAD = (LINE_HEIGHT - EXPECTED_TEXT_HEIGHT) / 2;
-    constexpr Vec2I32 TEXT_PADDING{ TEXT_PAD, TEXT_PAD };
+    constexpr uint32_t CHECKBOX_PAD = (LINE_HEIGHT - Checkbox::DIMENSIONS.x) / 2;
+    constexpr Vec2U32 CHECKBOX_PADDING{ CHECKBOX_PAD, CHECKBOX_PAD };
+    constexpr uint32_t TEXT_PAD = (LINE_HEIGHT - EXPECTED_TEXT_HEIGHT) / 2;
+    constexpr Vec2U32 TEXT_PADDING{ TEXT_PAD, TEXT_PAD };
     otf::Format format{ 12, 96 };
 
     while (true) {
@@ -171,25 +171,27 @@ void Application::loop() {
             {
                 Element_Metrics checkbox_metrics;
                 checkbox_metrics.dimensions = Checkbox::DIMENSIONS;
-                checkbox_metrics.padding = Vec2U32{ LINE_HEIGHT, LINE_HEIGHT } - Checkbox::DIMENSIONS;
-                Vec2I32 top_left = canvas.add_element(checkbox_metrics) + checkbox_metrics.padding;
+                checkbox_metrics.padding = CHECKBOX_PADDING;
+                Vec2I32 cursor = canvas.add_element(checkbox_metrics);
+                Vec2I32 top_left = cursor + checkbox_metrics.padding;
                 Checkbox checkbox{ "my_checkbox", top_left, frame_state };
                 if (checkbox.hovered) {
                     renderer.fill_rounded_rect(cast<float>(checkbox.rect()), LIGHT_GREY, RADIUS);
                 }
                 renderer.draw_rounded_rect(cast<float>(checkbox.rect()), BLACK, BORDER_THICKNESS, RADIUS);
-                renderer.draw_rounded_rect(cast<float>(checkbox_metrics.bounding_rect(top_left)), RED, BORDER_THICKNESS, RADIUS);
+                renderer.draw_rounded_rect(cast<float>(checkbox_metrics.bounding_rect(cursor)), RED, BORDER_THICKNESS, RADIUS);
                 ui.elements.push_back(checkbox);
             }
 
             {
                 Element_Metrics text_metrics;
                 text_metrics.dimensions = Vec2U32{ 512, EXPECTED_TEXT_HEIGHT };
-                text_metrics.padding = Vec2U32{ LINE_HEIGHT - EXPECTED_TEXT_HEIGHT, LINE_HEIGHT - EXPECTED_TEXT_HEIGHT };
-                Vec2I32 top_left = canvas.add_element(text_metrics) + text_metrics.padding;
+                text_metrics.padding = TEXT_PADDING;
+                Vec2I32 cursor = canvas.add_element(text_metrics);
+                Vec2I32 top_left = cursor + text_metrics.padding;
                 RectI32 rect{ top_left.x, top_left.y, top_left.x + text_metrics.dimensions.x, top_left.y + text_metrics.dimensions.y };
-                renderer.draw_rounded_rect(cast<float>(text_metrics.bounding_rect(top_left)), RED, BORDER_THICKNESS, RADIUS);
-                fm.draw_text("segoeui.ttf", format, "Connect automatically", {}, rect, BLACK);
+                renderer.draw_rounded_rect(cast<float>(text_metrics.bounding_rect(cursor)), RED, BORDER_THICKNESS, RADIUS);
+                fm.draw_text("segoeui.ttf", format, "Connect automatically", { Text_Alignment::Left, Paragraph_Alignment::Middle }, rect, BLACK);
             }
 
             if (decoder.render_state) {

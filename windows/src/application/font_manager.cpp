@@ -120,8 +120,8 @@ void Text_Draw_State::do_vertical_layout() {
     case Paragraph_Alignment::Middle: {
         // container_centre = (top + bottom) / 2
         // text_centre = (top + (top + text_height)) / 2
-        // offset = container_centre - text_centre = (top + bottom) / 2 + (2 * top + text_height) / 2 = (3 * top + bottom + text_height) / 2
-        offset = (container.top * 3 + container.bottom + text_height) / 2;
+        // offset = container_centre - text_centre = (top + bottom) / 2 - (2 * top + text_height) / 2 = (bottom - top - text_height) / 2
+        offset = (container.bottom - container.top - text_height) / 2;
         break;
     }
     case Paragraph_Alignment::Bottom:
