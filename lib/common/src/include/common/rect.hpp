@@ -19,17 +19,17 @@ struct Rect {
         right(static_cast<T>(right)),
         bottom(static_cast<T>(bottom)) {}
 
-    constexpr T width() const {
+    [[nodiscard]] constexpr T width() const {
         return right - left;
     }
 
-    constexpr T height() const {
+    [[nodiscard]] constexpr T height() const {
         return bottom - top;
     }
 };
 
 template <typename T, typename U>
-constexpr [[nodiscard]] Rect<T> translate(Rect<T> rect, U x, U y) {
+[[nodiscard]] constexpr Rect<T> translate(Rect<T> rect, U x, U y) {
     Rect<T> result{
         rect.left + static_cast<T>(x),
         rect.top + static_cast<T>(y),
@@ -40,7 +40,7 @@ constexpr [[nodiscard]] Rect<T> translate(Rect<T> rect, U x, U y) {
 }
 
 template <typename T, typename U>
-constexpr [[nodiscard]] Rect<T> resize(Rect<T> rect, U x, U y) {
+[[nodiscard]] constexpr Rect<T> resize(Rect<T> rect, U x, U y) {
     Rect<T> result{
         rect.left,
         rect.top,
@@ -51,7 +51,7 @@ constexpr [[nodiscard]] Rect<T> resize(Rect<T> rect, U x, U y) {
 }
 
 template <typename U, typename T>
-constexpr [[nodiscard]] Rect<U> cast(Rect<T> rect) {
+[[nodiscard]] constexpr Rect<U> cast(Rect<T> rect) {
     Rect<U> result{
         static_cast<U>(rect.left),
         static_cast<U>(rect.top),
@@ -63,7 +63,7 @@ constexpr [[nodiscard]] Rect<U> cast(Rect<T> rect) {
 
 template <typename T, typename U>
     requires Same_Or_Unsigned<T, U>
-constexpr [[nodiscard]] Rect<T> expand(Rect<T> rect, U magnitude) {
+[[nodiscard]] constexpr Rect<T> expand(Rect<T> rect, U magnitude) {
     Rect<T> result{
         static_cast<T>(rect.left - magnitude),
         static_cast<T>(rect.top - magnitude),
@@ -74,13 +74,24 @@ constexpr [[nodiscard]] Rect<T> expand(Rect<T> rect, U magnitude) {
 }
 
 template <typename T>
-constexpr [[nodiscard]] bool contains(Rect<T> rect, Vector_2D<T> point) {
+[[nodiscard]] constexpr bool contains(Rect<T> rect, Vector_2D<T> point) {
     if ((rect.left <= point.x) && (point.x < rect.right)) {
         if ((rect.top <= point.y) && (point.y < rect.bottom)) {
             return true;
         }
     }
     return false;
+}
+
+template <typename T, typename U>
+    requires Same_Or_Unsigned<T, U>
+[[nodiscard]] constexpr Rect<T> shrink(Rect<T> rect, U magnitude) {
+    Rect<T> result;
+    result.left = rect.left + static_cast<T>(magnitude);
+    result.top = rect.top + static_cast<T>(magnitude);
+    result.right = rect.right - static_cast<T>(magnitude);
+    result.bottom = rect.bottom - static_cast<T>(magnitude);
+    return result;
 }
 
 template <typename T>

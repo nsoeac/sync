@@ -5,7 +5,7 @@
 
 using Microsoft::WRL::ComPtr;
 
-Click::Click(size_t hash) : hash(hash) {}
+Application::Click::Click(size_t hash) : hash(hash) {}
 
 Frame_State::Frame_State(Vec2I32 mouse_position) : mouse_position{ mouse_position } {}
 
@@ -17,7 +17,16 @@ Frame_State::Frame_State(Vec2I32 mouse_position) : mouse_position{ mouse_positio
     return false;
 }
 
-Checkbox::Checkbox(std::string_view name, Vec2I32 position, Frame_State &frame_state, bool checked) : position(position), checked(checked), hash(std::hash<std::string_view>{}(name)) {
+Checkbox::Checkbox(
+    std::string_view name,
+    Vec2I32 position,
+    Frame_State &frame_state,
+    bool checked,
+    void (*on_click)(struct Application *, Checkbox *)) :
+    position(position),
+    checked(checked),
+    on_click(on_click),
+    hash(std::hash<std::string_view>{}(name)) {
     if (frame_state.hovered(hash)) {
         hovered = true;
     }
@@ -91,7 +100,7 @@ void Application::send(Application_Header header, std::span<const std::byte> pay
     wrapper->message_manager.send(buffer);
 }
 
-[[nodiscard]] std::tuple<Frame_State, std::vector<Application::Event>> Application::handle_window_events() {
+[[nodiscard]] Frame_State Application::handle_window_events() {
     bool was_mouse_position_updated = false;
     Frame_State frame_state{ last_mouse_position };
     std::vector<Event> events;
@@ -144,7 +153,7 @@ void Application::send(Application_Header header, std::span<const std::byte> pay
         },
         [](auto &event) {
             std::ignore = event;
-            throw std::runtime_error("Unrecognised event");
+            throw std::runtime_error("Unhandled window event");
         }
     };
 
@@ -160,8 +169,23 @@ void Application::send(Application_Header header, std::span<const std::byte> pay
         renderer.update_dimensions(dimensions_update.width, dimensions_update.height);
     }
 
+    auto event_handlers = Overloads{
+        [this](Click &click) {
+            auto it = std::ranges::find_if(ui.elements, [&click](Checkbox &element) { return element.hash == click.hash; });
+            assert(it != ui.elements.end());
+            Checkbox &checkbox = *it;
+            assert(checkbox.on_click != nullptr);
+            checkbox.on_click(this, &checkbox);
+        },
+        [](auto) {
+            throw std::runtime_error("Unhandled UI event");
+        }
+    };
+
+    std::ranges::for_each(events, [&event_handlers](auto &event) { std::visit(event_handlers, event); });
+
     ui.elements.clear();
-    return std::make_tuple(frame_state, std::move(events));
+    return frame_state;
 }
 
 Application::Application(Wrapper *wrapper, Config &config) :
@@ -214,7 +238,7 @@ void Application::loop() {
     while (true) {
         if (DWORD result = WaitForSingleObject(shutdown_event.base(), 0); result == WAIT_TIMEOUT) {
             decoder.process_messages();
-            auto [frame_state, events] = handle_window_events();
+            Frame_State frame_state = handle_window_events();
 
             Canvas canvas{ renderer.window_dimensions, OUTER_MARGIN };
 
@@ -223,9 +247,22 @@ void Application::loop() {
                 checkbox_metrics.dimensions = Checkbox::DIMENSIONS;
                 checkbox_metrics.padding = CHECKBOX_PADDING;
                 Vec2I32 top_left = canvas.add_element(checkbox_metrics) + checkbox_metrics.padding;
-                Checkbox checkbox{ "my_checkbox", top_left, frame_state };
+                Checkbox checkbox{
+                    "my_checkbox",
+                    top_left,
+                    frame_state,
+                    actual_application.connect_automatically,
+                    [](Application *application, Checkbox *) {
+                        application->actual_application.connect_automatically = !application->actual_application.connect_automatically;
+                    }
+                };
+                RectI32 checkbox_rect = checkbox.rect();
                 if (checkbox.hovered) {
-                    renderer.fill_rounded_rect(cast<float>(checkbox.rect()), LIGHT_GREY, RADIUS);
+                    renderer.fill_rounded_rect(cast<float>(checkbox_rect), LIGHT_GREY, RADIUS);
+                }
+                if (checkbox.checked) {
+                    RectI32 rect = shrink(checkbox_rect, 2);
+                    renderer.fill_rounded_rect(cast<float>(rect), RED, RADIUS);
                 }
                 renderer.draw_rounded_rect(cast<float>(checkbox.rect()), BLACK, BORDER_THICKNESS, RADIUS);
                 ui.elements.push_back(checkbox);
@@ -237,7 +274,7 @@ void Application::loop() {
                 text_metrics.padding = TEXT_PADDING;
                 Vec2I32 top_left = canvas.add_element(text_metrics) + text_metrics.padding;
                 RectI32 rect{ top_left.x, top_left.y, top_left.x + text_metrics.dimensions.x, top_left.y + text_metrics.dimensions.y };
-                fm.draw_text("segoeui.ttf", format, "Connect automatically", { Text_Alignment::Left, Paragraph_Alignment::Middle }, rect, BLACK);
+                fm.draw_text("segoeui.ttf", format, Actual_Application::CONNECT_AUTOMATICALLY_TEXT, { Text_Alignment::Left, Paragraph_Alignment::Middle }, rect, BLACK);
             }
 
             if (decoder.render_state) {

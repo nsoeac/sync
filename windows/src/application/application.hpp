@@ -35,9 +35,10 @@ struct Checkbox {
     static constexpr Vec2U32 DIMENSIONS{ 16, 16 };
     bool checked;
     bool hovered = false;
+    void (*on_click)(struct Application *, Checkbox *);
     Vec2I32 position;
     size_t hash;
-    Checkbox(std::string_view name, Vec2I32 position, Frame_State &frame_state, bool checked = false);
+    Checkbox(std::string_view name, Vec2I32 position, Frame_State &frame_state, bool checked, void (*on_click)(struct Application *, Checkbox *));
     [[nodiscard]] RectI32 rect() const;
 };
 
@@ -97,14 +98,20 @@ private:
     Glyph_State &get_glyph_state(Font_State &font_state, otf::Format &format);
 };
 
-struct Click {
-    size_t hash;
-    Click(size_t hash);
+struct Actual_Application {
+    static constexpr std::string_view CONNECT_AUTOMATICALLY_TEXT = "Connect automatically";
+    bool connect_automatically = false;
 };
 
 struct Application {
+    struct Click {
+        size_t hash;
+        Click(size_t hash);
+    };
+
     using Event = std::variant<Click>;
 
+    Actual_Application actual_application;
     w32::handle shutdown_event;
     Vec2I32 last_mouse_position{ INT32_MIN, INT32_MIN };
     size_t mouse_down_hash = 0;
@@ -118,7 +125,7 @@ struct Application {
     void on_connected();
     void receive(std::span<const std::byte> buffer);
     void send(Application_Header header, std::span<const std::byte> payload);
-    [[nodiscard]] std::tuple<Frame_State, std::vector<Event>> handle_window_events();
+    [[nodiscard]] Frame_State handle_window_events();
     void loop();
 };
 
