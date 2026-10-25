@@ -20,7 +20,7 @@ Window::Window(w32::event shutdown_event, uint32_t width, uint32_t height, std::
     if (thread_handle == NULL) {
         w32::error("CreateThread");
     }
-    thread = std::move(w32::thread{ thread_handle, "Sync Window Thread" });
+    thread = w32::thread{ thread_handle, "Sync Window Thread" };
 
     w32::wait(initialised_event);
 }

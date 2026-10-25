@@ -210,17 +210,13 @@ thread::thread(HANDLE handle, std::string_view thread_name) : handle(handle) {
 }
 
 thread::~thread() {
-    if (*this) {
-        wait(*this);
-    }
+    join();
 }
 
 void thread::join() {
     if (*this) {
         wait(*this);
         close(handle_);
-    } else {
-        throw std::runtime_error("Can't wait on invalid thread");
     }
 }
 
