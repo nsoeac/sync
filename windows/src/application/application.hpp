@@ -89,17 +89,34 @@ struct Font_State {
     Font_State(otf::Font &&font);
 };
 
+struct Text_Draw_State {
+    std::vector<RectI32> rects;
+    std::vector<uint32_t> srv_indices;
+    Vec2I32 cursor;
+    size_t line_start_index = 0;
+    const RectI32 &container;
+    const Alignment &alignment;
+    std::span<const uint32_t> code_points;
+    Font_State &state;
+    Glyph_State &glyph_state;
+    Text_Draw_State(Font_State &font_state, Glyph_State &glyph_state, std::span<const uint32_t> code_points, const RectI32 &container, const Alignment &alignment);
+    void process_glyph(struct Font_Manager &fm, size_t i);
+    void do_horizontal_layout(int32_t line_width, std::span<RectI32> line_rects);
+    void do_vertical_layout();
+};
+
 struct Font_Manager {
+    friend struct Text_Draw_State;
     Renderer *renderer;
     std::map<std::string, Font_State, std::less<>> fonts;
     Font_Manager(Renderer *renderer);
-    Font_State &get_font_state(std::string_view font_filename);
     void draw_text_field(std::string_view font_filename, otf::Format &format, Text_Field &text, RectI32 container, Vec4F colour);
+    void draw_text(std::string_view font_filename, otf::Format &format, std::string_view text, Alignment alignment, RectI32 container, Vec4F colour);
+    void draw_text_by_code_points(std::string_view font_filename, otf::Format &format, std::span<const uint32_t> code_points, Alignment alignment, RectI32 container, Vec4F colour);
 private:
+    Font_State &get_font_state(std::string_view font_filename);
     Glyph_Descriptor &get_glyph_descriptor(uint32_t code_point, Font_State &state, Glyph_State &glyph_state);
     Glyph_State &get_glyph_state(Font_State &font_state, otf::Format &format);
-    static void do_vertical_layout(RectI32 &container, Paragraph_Alignment paragraph_alignment, int32_t text_bottom, std::span<RectI32> rects);
-    static void do_horizontal_layout(RectI32 container, Text_Alignment text_alignment, int32_t text_width, std::span<RectI32> rects);
 };
 
 struct Application {
