@@ -97,9 +97,17 @@ private:
     Glyph_State &get_glyph_state(Font_State &font_state, otf::Format &format);
 };
 
+struct Click {
+    size_t hash;
+    Click(size_t hash);
+};
+
 struct Application {
+    using Event = std::variant<Click>;
+
     w32::handle shutdown_event;
     Vec2I32 last_mouse_position{ INT32_MIN, INT32_MIN };
+    size_t mouse_down_hash = 0;
     Window window;
     Renderer renderer;
     Decoder decoder;
@@ -110,7 +118,7 @@ struct Application {
     void on_connected();
     void receive(std::span<const std::byte> buffer);
     void send(Application_Header header, std::span<const std::byte> payload);
-    [[nodiscard]] Frame_State handle_window_events();
+    [[nodiscard]] std::tuple<Frame_State, std::vector<Event>> handle_window_events();
     void loop();
 };
 

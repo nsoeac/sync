@@ -5,6 +5,8 @@
 
 using Microsoft::WRL::ComPtr;
 
+Click::Click(size_t hash) : hash(hash) {}
+
 Frame_State::Frame_State(Vec2I32 mouse_position) : mouse_position{ mouse_position } {}
 
 [[nodiscard]] bool Frame_State::hovered(size_t hash) {
@@ -15,7 +17,7 @@ Frame_State::Frame_State(Vec2I32 mouse_position) : mouse_position{ mouse_positio
     return false;
 }
 
-Checkbox::Checkbox(std::string_view name, Vec2I32 position, Frame_State &frame_state, bool checked = false) : position(position), checked(checked), hash(std::hash<std::string_view>{}(name)) {
+Checkbox::Checkbox(std::string_view name, Vec2I32 position, Frame_State &frame_state, bool checked) : position(position), checked(checked), hash(std::hash<std::string_view>{}(name)) {
     if (frame_state.hovered(hash)) {
         hovered = true;
     }
@@ -89,34 +91,56 @@ void Application::send(Application_Header header, std::span<const std::byte> pay
     wrapper->message_manager.send(buffer);
 }
 
-[[nodiscard]] Frame_State Application::handle_window_events() {
+[[nodiscard]] std::tuple<Frame_State, std::vector<Application::Event>> Application::handle_window_events() {
     bool was_mouse_position_updated = false;
     Frame_State frame_state{ last_mouse_position };
+    std::vector<Event> events;
 
-    auto handle_mouse_movement = [&](Vec2I32 position) {
+    // Returns hash or 0 if not matched.
+    auto handle_mouse_movement = [&](Vec2I32 position) -> size_t {
         was_mouse_position_updated = true;
         last_mouse_position = position;
         for (Checkbox &checkbox : std::ranges::reverse_view(ui.elements)) {
             auto rect = checkbox.rect();
             if (contains(rect, position)) {
                 frame_state.hovered_hash = checkbox.hash;
-                break;
+                return checkbox.hash;
             }
         }
+
+        return 0;
     };
 
-    std::optional<Dimensions_Update> last_dimensions_update;
+    std::optional<Window::Dimensions_Update> dimensions_update_opt;
 
     auto overloads = Overloads{
-        [this](Character_Input &character_input) {
+        [this](Window::Character_Input &character_input) {
             uint32_t code_point = utf::code_point(character_input.leading, character_input.trailing);
             ui.handle_text_input(code_point);
         },
-        [&last_dimensions_update](Dimensions_Update &dimensions_update) {
-            last_dimensions_update = dimensions_update;
+        [&dimensions_update_opt](Window::Dimensions_Update &dimensions_update) {
+            dimensions_update_opt = dimensions_update;
         },
-        [&](Mouse_Movement &mouse_movement) {
+        [&handle_mouse_movement](Window::Mouse_Movement &mouse_movement) {
             handle_mouse_movement(mouse_movement.position);
+        },
+        [this, &handle_mouse_movement](Window::Left_Button_Down &left_button_down) {
+            mouse_down_hash = handle_mouse_movement(left_button_down.position);
+            if (mouse_down_hash != 0) {
+                std::println("Mouse down matched a hash");
+            } else {
+                std::println("Mouse down did not match a hash");
+            }
+        },
+        [this, &handle_mouse_movement, &events](Window::Left_Button_Up &left_button_up) {
+            size_t hash = handle_mouse_movement(left_button_up.position);
+            if ((hash == mouse_down_hash) && (mouse_down_hash != 0)) {
+                std::println("Click matched a hash");
+                events.emplace_back<Click>(hash);
+            } else {
+                std::println("Click did not match a hash");
+            }
+            mouse_down_hash = 0;
         },
         [](auto &event) {
             std::ignore = event;
@@ -131,13 +155,13 @@ void Application::send(Application_Header header, std::span<const std::byte> pay
         handle_mouse_movement(last_mouse_position);
     }
 
-    if (last_dimensions_update) {
-        Dimensions_Update dimensions_update = *last_dimensions_update;
+    if (dimensions_update_opt) {
+        Window::Dimensions_Update dimensions_update = *dimensions_update_opt;
         renderer.update_dimensions(dimensions_update.width, dimensions_update.height);
     }
 
     ui.elements.clear();
-    return frame_state;
+    return std::make_tuple(frame_state, std::move(events));
 }
 
 Application::Application(Wrapper *wrapper, Config &config) :
@@ -190,7 +214,7 @@ void Application::loop() {
     while (true) {
         if (DWORD result = WaitForSingleObject(shutdown_event.base(), 0); result == WAIT_TIMEOUT) {
             decoder.process_messages();
-            Frame_State frame_state = handle_window_events();
+            auto [frame_state, events] = handle_window_events();
 
             Canvas canvas{ renderer.window_dimensions, OUTER_MARGIN };
 
@@ -198,14 +222,12 @@ void Application::loop() {
                 Element_Metrics checkbox_metrics;
                 checkbox_metrics.dimensions = Checkbox::DIMENSIONS;
                 checkbox_metrics.padding = CHECKBOX_PADDING;
-                Vec2I32 cursor = canvas.add_element(checkbox_metrics);
-                Vec2I32 top_left = cursor + checkbox_metrics.padding;
+                Vec2I32 top_left = canvas.add_element(checkbox_metrics) + checkbox_metrics.padding;
                 Checkbox checkbox{ "my_checkbox", top_left, frame_state };
                 if (checkbox.hovered) {
                     renderer.fill_rounded_rect(cast<float>(checkbox.rect()), LIGHT_GREY, RADIUS);
                 }
                 renderer.draw_rounded_rect(cast<float>(checkbox.rect()), BLACK, BORDER_THICKNESS, RADIUS);
-                renderer.draw_rounded_rect(cast<float>(checkbox_metrics.bounding_rect(cursor)), RED, BORDER_THICKNESS, RADIUS);
                 ui.elements.push_back(checkbox);
             }
 
@@ -213,10 +235,8 @@ void Application::loop() {
                 Element_Metrics text_metrics;
                 text_metrics.dimensions = Vec2U32{ 512, EXPECTED_TEXT_HEIGHT };
                 text_metrics.padding = TEXT_PADDING;
-                Vec2I32 cursor = canvas.add_element(text_metrics);
-                Vec2I32 top_left = cursor + text_metrics.padding;
+                Vec2I32 top_left = canvas.add_element(text_metrics) + text_metrics.padding;
                 RectI32 rect{ top_left.x, top_left.y, top_left.x + text_metrics.dimensions.x, top_left.y + text_metrics.dimensions.y };
-                renderer.draw_rounded_rect(cast<float>(text_metrics.bounding_rect(cursor)), RED, BORDER_THICKNESS, RADIUS);
                 fm.draw_text("segoeui.ttf", format, "Connect automatically", { Text_Alignment::Left, Paragraph_Alignment::Middle }, rect, BLACK);
             }
 

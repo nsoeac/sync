@@ -4,11 +4,11 @@
 
 #include <windowsx.h>
 
-Dimensions_Update::Dimensions_Update(uint32_t width, uint32_t height) : width(width), height(height) {}
+Window::Dimensions_Update::Dimensions_Update(uint32_t width, uint32_t height) : width(width), height(height) {}
 
-Character_Input::Character_Input(wchar_t leading, wchar_t trailing) : leading(leading), trailing(trailing) {}
+Window::Character_Input::Character_Input(wchar_t leading, wchar_t trailing) : leading(leading), trailing(trailing) {}
 
-Mouse_Movement::Mouse_Movement(Vec2I32 position) : position(position) {}
+Window::Mouse_Movement::Mouse_Movement(Vec2I32 position) : position(position) {}
 
 Window::Window(uint32_t width, uint32_t height, std::string class_name, std::string window_name) :
     width(width),
@@ -114,12 +114,22 @@ void Window::shutdown() {
 }
 
 LRESULT Window::handle_message(UINT message, WPARAM w_param, LPARAM l_param) {
-    switch (message) {
-    case WM_MOUSEMOVE:
+    auto mouse_event = [this]<typename T>(LPARAM l_param, std::in_place_type_t<T>) {
         Vec2I32 position;
         position.x = GET_X_LPARAM(l_param),
         position.y = GET_Y_LPARAM(l_param),
-        events.push(Mouse_Movement{ position });
+        events.push(T{ position });
+    };
+
+    switch (message) {
+    case WM_MOUSEMOVE:
+        mouse_event(l_param, std::in_place_type_t<Mouse_Movement>{});
+        break;
+    case WM_LBUTTONDOWN:
+        mouse_event(l_param, std::in_place_type_t<Left_Button_Down>{});
+        break;
+    case WM_LBUTTONUP:
+        mouse_event(l_param, std::in_place_type_t<Left_Button_Up>{});
         break;
     case WM_CHAR:
         wchar_t pair[2];
