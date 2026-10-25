@@ -7,6 +7,7 @@
 #include "../decoder.hpp"
 #include "../font/font.hpp"
 #include "text_field.hpp"
+#include "event.hpp"
 
 enum Service : uint8_t {
     SERVICE_VIDEO = 1,
@@ -109,7 +110,7 @@ struct Application {
         Click(size_t hash);
     };
 
-    using Event = std::variant<Click>;
+    using UI_Event = std::variant<Click>;
 
     Actual_Application actual_application;
     w32::handle shutdown_event;

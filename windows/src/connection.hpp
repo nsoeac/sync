@@ -1,5 +1,8 @@
 #pragma once
 
+#include "application/event.hpp"
+#include "semaphore_queue.hpp"
+
 static constexpr bool PRINT_CONNECTION_DEBUG_STRINGS = true;
 static constexpr ADDRINFOW HINTS = { .ai_family = AF_INET, .ai_socktype = SOCK_DGRAM, .ai_protocol = IPPROTO_UDP };
 static constexpr sockaddr EMPTY_ADDRESS = {};
@@ -149,21 +152,24 @@ struct Connection_Manager {
     static DWORD thread_entry(LPVOID thread_parameter);
     void start(std::string_view port, w32::handle stop_event);
     w32::thread thread;
+    Semaphore_Queue<Connection_Event, 64> events;
 private:
     enum Wait_Object {
         Receive_Event,
         Stop_Event, // Not owned by this object.
         Broadcast_Timer,
+        Event,
     };
 
     Wrapper *wrapper = nullptr;
-    std::array<w32::handle, 3> wait_objects;
+    std::array<w32::handle, 4> wait_objects;
     w32::handle connection_cooldown_timer = NULL;
 
     w32::thread connection_thread;
     SOCKET socket = INVALID_SOCKET;
     Adapter_Info adapter_info;
     uint16_t port = UINT16_MAX;
+    bool can_connect_automatically = false;
 
     void connect();
     bool reset_connection_cooldown(); // Returns `true` if a previous cooldown wasn't active.

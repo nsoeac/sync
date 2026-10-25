@@ -616,6 +616,33 @@ void Connection_Manager::loop() {
             send(buffer);
             break;
         }
+        case Event: {
+            std::println("Connection event received");
+            while (true) {
+                auto batch = events.pull();
+
+                if (batch.empty()) {
+                    break;
+                }
+
+                auto event_handlers = Overloads{
+                    [this](Connection_Settings_Changed &connection_settings_changed) {
+                        can_connect_automatically = connection_settings_changed.can_connect_automatically;
+                        if (can_connect_automatically) {
+                            std::println("Can connect automatically");
+                        } else {
+                            std::println("Can't connect automatically");
+                        }
+                    },
+                    [](auto &) {
+                        throw std::runtime_error("Unhandled event");
+                    }
+                };
+
+                std::ranges::for_each(batch, [&event_handlers](auto &event) { std::visit(event_handlers, event); });
+            }
+            break;
+        }
         default:
             throw std::runtime_error("Unexpected wait result");
         }
@@ -660,6 +687,7 @@ Connection_Manager::Connection_Manager(Wrapper *wrapper) :
         if (wait_objects[Broadcast_Timer] = CreateWaitableTimerW(NULL, FALSE, NULL); wait_objects[Broadcast_Timer] == NULL) {
             w32::error("CreateWaitableTimerW");
         }
+        wait_objects[Event] = events.semaphore;
 
         set_timer(connection_cooldown_timer, RELATIVE_DUE_NOW); // Set the cooldown timer immediately so that we can accept connections.
         set_timer(wait_objects[Broadcast_Timer], RELATIVE_DUE_NOW, BROADCAST_TIMER_PERIOD);

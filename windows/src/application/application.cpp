@@ -103,7 +103,7 @@ void Application::send(Application_Header header, std::span<const std::byte> pay
 [[nodiscard]] Frame_State Application::handle_window_events() {
     bool was_mouse_position_updated = false;
     Frame_State frame_state{ last_mouse_position };
-    std::vector<Event> events;
+    std::vector<UI_Event> events;
 
     // Returns hash or 0 if not matched.
     auto handle_mouse_movement = [&](Vec2I32 position) -> size_t {
@@ -135,19 +135,11 @@ void Application::send(Application_Header header, std::span<const std::byte> pay
         },
         [this, &handle_mouse_movement](Window::Left_Button_Down &left_button_down) {
             mouse_down_hash = handle_mouse_movement(left_button_down.position);
-            if (mouse_down_hash != 0) {
-                std::println("Mouse down matched a hash");
-            } else {
-                std::println("Mouse down did not match a hash");
-            }
         },
         [this, &handle_mouse_movement, &events](Window::Left_Button_Up &left_button_up) {
             size_t hash = handle_mouse_movement(left_button_up.position);
             if ((hash == mouse_down_hash) && (mouse_down_hash != 0)) {
-                std::println("Click matched a hash");
                 events.emplace_back<Click>(hash);
-            } else {
-                std::println("Click did not match a hash");
             }
             mouse_down_hash = 0;
         },
@@ -254,6 +246,7 @@ void Application::loop() {
                     actual_application.connect_automatically,
                     [](Application *application, Checkbox *) {
                         application->actual_application.connect_automatically = !application->actual_application.connect_automatically;
+                        application->wrapper->connection_manager.events.push(Connection_Settings_Changed{ application->actual_application.connect_automatically });
                     }
                 };
                 RectI32 checkbox_rect = checkbox.rect();
