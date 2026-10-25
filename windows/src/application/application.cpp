@@ -1,6 +1,7 @@
 #include "application.hpp"
 
 #include "../lib/lib.hpp"
+#include "layout.hpp"
 
 using Microsoft::WRL::ComPtr;
 
@@ -148,12 +149,12 @@ void Application::loop() {
     constexpr Vec4F BLACK{ 0.0f, 0.0f, 0.0f, 1.0f };
     constexpr Vec4F LIGHT_GREY{ 0.8f, 0.8f, 0.8f, 1.0f };
     constexpr Vec4F RED{ 1.0f, 0.0f, 0.0f, 1.0f };
-    constexpr uint32_t OUTER_PADDING = 4;
+    constexpr Vec2U32 OUTER_MARGIN{ 4, 4 };
     constexpr uint32_t PADDING = 2;
     constexpr uint32_t BORDER_THICKNESS = 1;
     constexpr Vec4F RADIUS{ 3.0f, 3.0f, 3.0f, 3.0f };
     constexpr uint32_t EXPECTED_TEXT_HEIGHT = 12 * 96 / 72;
-    constexpr uint32_t LINE_HEIGHT = EXPECTED_TEXT_HEIGHT + 2 * PADDING + 2 * BORDER_THICKNESS;
+    constexpr uint32_t LINE_HEIGHT = EXPECTED_TEXT_HEIGHT + 2 * PADDING + 2 * BORDER_THICKNESS + 2;
     constexpr int32_t CHECKBOX_PAD = (LINE_HEIGHT - Checkbox::DIMENSIONS.y) / 2;
     constexpr Vec2I32 CHECKBOX_PADDING{ CHECKBOX_PAD, CHECKBOX_PAD };
     constexpr int32_t TEXT_PAD = (LINE_HEIGHT - EXPECTED_TEXT_HEIGHT) / 2;
@@ -165,34 +166,30 @@ void Application::loop() {
             decoder.process_messages();
             Frame_State frame_state = handle_window_events();
 
-            const RectI32 canvas{
-                OUTER_PADDING,
-                OUTER_PADDING,
-                static_cast<int32_t>(renderer.window_dimensions.x - 2 * OUTER_PADDING),
-                static_cast<int32_t>(renderer.window_dimensions.y - 2 * OUTER_PADDING),
-            };
-
-            Vec2I32 next_element_position{ canvas.left, canvas.top };
+            Canvas canvas{ renderer.window_dimensions, OUTER_MARGIN };
 
             {
-                Vec2I32 checkbox_position = next_element_position + CHECKBOX_PADDING;
-                Checkbox checkbox{ "my_checkbox", checkbox_position, frame_state };
+                Element_Metrics checkbox_metrics;
+                checkbox_metrics.dimensions = Checkbox::DIMENSIONS;
+                checkbox_metrics.padding = Vec2U32{ LINE_HEIGHT, LINE_HEIGHT } - Checkbox::DIMENSIONS;
+                Vec2I32 top_left = canvas.add_element(checkbox_metrics) + checkbox_metrics.padding;
+                Checkbox checkbox{ "my_checkbox", top_left, frame_state };
                 if (checkbox.hovered) {
                     renderer.fill_rounded_rect(cast<float>(checkbox.rect()), LIGHT_GREY, RADIUS);
                 }
                 renderer.draw_rounded_rect(cast<float>(checkbox.rect()), BLACK, BORDER_THICKNESS, RADIUS);
+                renderer.draw_rounded_rect(cast<float>(checkbox_metrics.bounding_rect(top_left)), RED, BORDER_THICKNESS, RADIUS);
                 ui.elements.push_back(checkbox);
-
-                next_element_position.x += CHECKBOX_PADDING.x * 2 + Checkbox::DIMENSIONS.x;
             }
 
             {
-                RectI32 rect{
-                    next_element_position.x,
-                    next_element_position.y,
-                    next_element_position.x + 500,
-                    static_cast<int32_t>(next_element_position.y + EXPECTED_TEXT_HEIGHT),
-                };
+                Element_Metrics text_metrics;
+                text_metrics.dimensions = Vec2U32{ 512, EXPECTED_TEXT_HEIGHT };
+                text_metrics.padding = Vec2U32{ LINE_HEIGHT - EXPECTED_TEXT_HEIGHT, LINE_HEIGHT - EXPECTED_TEXT_HEIGHT };
+                Vec2I32 top_left = canvas.add_element(text_metrics) + text_metrics.padding;
+                RectI32 rect{ top_left.x, top_left.y, top_left.x + text_metrics.dimensions.x, top_left.y + text_metrics.dimensions.y };
+                renderer.draw_rounded_rect(cast<float>(text_metrics.bounding_rect(top_left)), RED, BORDER_THICKNESS, RADIUS);
+                fm.draw_text("segoeui.ttf", format, "Connect automatically", {}, rect, BLACK);
             }
 
             if (decoder.render_state) {
@@ -215,9 +212,6 @@ void Application::loop() {
                 fm.draw_text_field("segoeui.ttf", format, ui.text_field, inner_rect, BLACK);
             }
 
-            renderer.draw_rounded_rect({ 0.0f, 0.0f, 120.0f, 10.0f }, BLACK, 1, { 1.0f, 1.0f, 1.0f, 1.0f });
-            renderer.draw_rounded_rect({ 50.0f, 50.0f, 170.0f, 60.0f }, BLACK, 1, { 1.0f, 1.0f, 1.0f, 1.0f });
-            renderer.draw_rounded_rect({ 100.0f, 100.0f, 1000.0f, 500.0f }, RED, 2, { 20.0f, 30.0f, 40.0f, 50.0f });
             renderer.render();
         } else if (result == WAIT_OBJECT_0) {
             break;
