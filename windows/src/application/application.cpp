@@ -156,6 +156,8 @@ void Application::loop() {
     constexpr uint32_t LINE_HEIGHT = EXPECTED_TEXT_HEIGHT + 2 * PADDING + 2 * BORDER_THICKNESS;
     constexpr int32_t CHECKBOX_PAD = (LINE_HEIGHT - Checkbox::DIMENSIONS.y) / 2;
     constexpr Vec2I32 CHECKBOX_PADDING{ CHECKBOX_PAD, CHECKBOX_PAD };
+    constexpr int32_t TEXT_PAD = (LINE_HEIGHT - EXPECTED_TEXT_HEIGHT) / 2;
+    constexpr Vec2I32 TEXT_PADDING{ TEXT_PAD, TEXT_PAD };
     otf::Format format{ 12, 96 };
 
     while (true) {
@@ -180,6 +182,17 @@ void Application::loop() {
                 }
                 renderer.draw_rounded_rect(cast<float>(checkbox.rect()), BLACK, BORDER_THICKNESS, RADIUS);
                 ui.elements.push_back(checkbox);
+
+                next_element_position.x += CHECKBOX_PADDING.x * 2 + Checkbox::DIMENSIONS.x;
+            }
+
+            {
+                RectI32 rect{
+                    next_element_position.x,
+                    next_element_position.y,
+                    next_element_position.x + 500,
+                    static_cast<int32_t>(next_element_position.y + EXPECTED_TEXT_HEIGHT),
+                };
             }
 
             if (decoder.render_state) {

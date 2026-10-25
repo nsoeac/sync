@@ -33,6 +33,8 @@ void Font_Manager::draw_text_field(std::string_view font_filename, otf::Format &
 
     std::vector<RectI32> rects;
     rects.reserve(text.code_points.size());
+    std::vector<uint32_t> srv_indices;
+    srv_indices.reserve(text.code_points.size());
     Vec2I32 cursor{ container.left, container.top };
     RectI32 cursor_rect{};
     size_t line_start_index = 0;
@@ -48,7 +50,7 @@ void Font_Manager::draw_text_field(std::string_view font_filename, otf::Format &
         if (new_x > container.right) {
             int32_t line_width = cursor.x - container.left;
             std::span<RectI32> line_rects{ rects.begin() + line_start_index, rects.begin() + i };
-            do_horizontal_layout(container, text.text_alignment, line_width, line_rects);
+            do_horizontal_layout(container, text.alignment.text, line_width, line_rects);
             line_start_index = i;
 
             cursor = { container.left, static_cast<int32_t>(container.top + glyph_state.metrics.line_height) };
@@ -58,10 +60,8 @@ void Font_Manager::draw_text_field(std::string_view font_filename, otf::Format &
         if (glyph.layout.drawable()) {
             int32_t left = cursor.x + glyph.layout.horizontal_offset;
             int32_t top = cursor.y + glyph.layout.vertical_offset;
-            RectI32 rect{ left, top, static_cast<int32_t>(left + glyph.layout.width), static_cast<int32_t>(top + glyph.layout.height) };
-            renderer->draw_text(glyph.srv_index, colour, rect);
-        } else {
-            rects.emplace_back();
+            rects.emplace_back(left, top, static_cast<int32_t>(left + glyph.layout.width), static_cast<int32_t>(top + glyph.layout.height));
+            srv_indices.emplace_back(glyph.srv_index);
         }
 
         cursor.x = new_x;
@@ -70,7 +70,11 @@ void Font_Manager::draw_text_field(std::string_view font_filename, otf::Format &
     // Do vertical layout.
 
     int32_t text_bottom = cursor.y + glyph_state.metrics.line_height;
-    do_vertical_layout(container, text.paragraph_alignment, text_bottom, rects);
+    do_vertical_layout(container, text.alignment.paragraph, text_bottom, rects);
+
+    for (size_t i = 0; i < text.code_points.size(); i++) {
+        renderer->draw_text(srv_indices[i], colour, rects[i]);
+    }
 }
 
 Glyph_Descriptor &Font_Manager::get_glyph_descriptor(uint32_t code_point, Font_State &state, Glyph_State &glyph_state) {
