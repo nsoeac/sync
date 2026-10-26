@@ -248,11 +248,7 @@ void Connection::handle(Receive_From_Resources &resources) {
         if (is_acknowledgement_packet(resources.buffer)) {
             print_debug("Acknowledgement packet received");
             wrapper->application.on_connected();
-        } else if (resources.bytes_received == sizeof(uint64_t)) {
-            if (!std::ranges::all_of(resources.buffer, [](std::byte value) { return value == std::byte(-1); })) {
-                throw std::runtime_error("If a packet is 8 bytes expect it to be a heartbeat");
-            }
-        } else {
+        } else if (!is_heartbeat(resources.buffer)) {
             print_debug(std::format("recv received {} bytes", resources.bytes_received));
             wrapper->message_manager.receive(resources.buffer);
         }

@@ -233,6 +233,7 @@ struct Message_Manager {
 
             bool all_packets_missing = missing_packet_count == message.packet_count;
             assert(!all_packets_missing);
+            std::ignore = all_packets_missing;
             const size_t size_required = sizeof(uint64_t) + sizeof(uint64_t) + sizeof(uint64_t); // Message index and packet index count of at least 1 and packet indices.
             size_t indices_written = 0;
             size_t indices_written_this_packet = 0;
