@@ -29,3 +29,5 @@
 #include <vector>
 #include <thread>
 #include <cassert>
+
+#include <common/connection.hpp>
