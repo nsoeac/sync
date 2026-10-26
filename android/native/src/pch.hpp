@@ -1,5 +1,7 @@
 #pragma once
 
+#include <ndk/ndk.hpp>
+
 #include <android/asset_manager_jni.h>
 #include <media/NdkMediaCodecStore.h>
 

@@ -15,11 +15,9 @@ add_executable(${CMAKE_PROJECT_NAME}
   "src/application/font_manager.cpp"
   "src/application/text_field.cpp"
 )
-if (MSVC)
-  target_compile_options(${CMAKE_PROJECT_NAME} PRIVATE /utf-8 /W4 /std:c++latest)
-else()
-  target_compile_options(${CMAKE_PROJECT_NAME} PRIVATE -Wall -Wextra -std=c++23)
-endif()
+set_desktop_compile_options()
+add_win32_to_project()
+add_common_to_project()
 target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE
   dxva2 evr mf mfplat mfplay mfreadwrite mfuuid # Windows Media Foundation.
   ws2_32 # Windows Sockets 2.
@@ -27,11 +25,15 @@ target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE
   iphlpapi
 )
 target_include_directories(${CMAKE_PROJECT_NAME} SYSTEM BEFORE PRIVATE include)
-target_precompile_headers(${CMAKE_PROJECT_NAME} PRIVATE
-  "src/pch.hpp"
+target_precompile_headers(${CMAKE_PROJECT_NAME} PRIVATE "src/pch.hpp")
+target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE
+  "DISABLE_FIXED_POINT_FORMATTER"
+  "WIN32_LEAN_AND_MEAN"
+  "NOMINMAX"
+  "UNICODE"
 )
-target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE DISABLE_FIXED_POINT_FORMATTER WIN32_LEAN_AND_MEAN NOMINMAX UNICODE)
 add_custom_command(TARGET ${CMAKE_PROJECT_NAME} POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_directory
   "${CMAKE_CURRENT_LIST_DIR}/src/shader"
-  $<TARGET_FILE_DIR:${CMAKE_PROJECT_NAME}>)
+  $<TARGET_FILE_DIR:${CMAKE_PROJECT_NAME}>
+)

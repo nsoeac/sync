@@ -72,7 +72,11 @@ std::string Reader::read_utf16be_string(size_t size) {
     utf16.resize(count);
     std::span<const uint16_t> span{ reinterpret_cast<const uint16_t *>(head.operator->()), count };
     for (size_t i = 0; i < count; i++) {
+#if defined(__llvm__)
+        utf16[i] = bswap_16(static_cast<uint16_t>(span[i]));
+#else
         utf16[i] = std::byteswap(span[i]);
+#endif
     }
 
     std::string utf8 = utf::convert(utf16);

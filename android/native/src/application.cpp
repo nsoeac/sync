@@ -19,7 +19,7 @@ Application_Parameters::Application_Parameters(int width, int height, int dpi) :
     }
 }
 
-Application::Application(Wrapper* wrapper, JNIEnv *env, jobject sync_application_, jobject application_, Application_Parameters parameters_, const char *external_storage_path_) :
+Application::Application(Wrapper *wrapper, JNIEnv *env, jobject sync_application_, jobject application_, Application_Parameters parameters_, const char *external_storage_path_) :
     wrapper(wrapper),
     parameters(parameters_),
     external_storage_path(external_storage_path_) {
@@ -181,7 +181,7 @@ void Application::receive(std::span<const std::byte> buffer) {
     print_info(std::format("Application received payload of {} bytes", buffer.size()));
     Reader reader(buffer);
     Application_Header header;
-    reader.get(&header, sizeof(header));
+    reader.read(&header);
     switch (header.service) {
     case SERVICE_VIDEO:
         throw std::logic_error("Unimplemented: receiving video frames on Android");

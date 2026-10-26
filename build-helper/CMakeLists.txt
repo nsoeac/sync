@@ -5,5 +5,7 @@ add_executable(${CMAKE_PROJECT_NAME}
   "src/tracker.cpp"
   "src/win32.cpp"
 )
-target_compile_options(${CMAKE_PROJECT_NAME} PRIVATE /utf-8 /W4 /std:c++latest)
+set_desktop_compile_options()
+add_win32_to_project()
+add_common_to_project()
 target_precompile_headers(${CMAKE_PROJECT_NAME} PRIVATE "src/pch.hpp")

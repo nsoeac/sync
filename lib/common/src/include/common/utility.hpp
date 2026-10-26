@@ -39,7 +39,7 @@ struct Reader {
     [[nodiscard]] T read_3() {
         auto new_head = offset_head(3);
         uint32_t value;
-        std::memcpy(&value, head->operator(), sizeof(uint32_t));
+        std::memcpy(&value, head.operator->(), sizeof(uint32_t));
         T adjusted_value = static_cast<T>(value & 0x00FF'0000);
         head = new_head;
         return adjusted_value;
@@ -74,7 +74,20 @@ struct Reader {
     template <typename T>
         requires(std::is_arithmetic_v<T>)
     [[nodiscard]] T get_bs() {
+#if defined(__llvm__)
+        if constexpr (sizeof(T) == 1) {
+            return get<T>();
+        } else if constexpr (sizeof(T) == 2) {
+            return static_cast<T>(bswap_16(static_cast<uint16_t>(get<T>())));
+        } else if constexpr (sizeof(T) == 4) {
+            return static_cast<T>(bswap_32(static_cast<uint32_t>(get<T>())));
+        } else {
+            static_assert(sizeof(T) == 8);
+            return static_cast<T>(bswap_64(static_cast<uint64_t>(get<T>())));
+        }
+#else
         return std::byteswap(get<T>());
+#endif
     }
 private:
     std::span<const std::byte> buffer;

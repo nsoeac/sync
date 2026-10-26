@@ -1,15 +1,5 @@
 #pragma once
 
-#include <string>
-
-#include <jni.h>
-
-void print_error(std::string_view string);
-void print_warn(std::string_view string);
-void print_info(std::string_view string);
-void print_debug(std::string_view string);
-void print_verbose(std::string_view string);
-
 namespace ndk {
 
 void error_jni(JNIEnv* env, std::string_view function_name);

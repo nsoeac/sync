@@ -284,7 +284,7 @@ void Connection::handle(Receive_From_Resources &resources) {
 
         Reader reader(resources.buffer);
         Broadcast broadcast;
-        reader.get(&broadcast, sizeof(broadcast));
+        reader.read(&broadcast);
 
         sockaddr_in new_peer_address = resources.address;
         new_peer_address.sin_port = htons(broadcast.port);
@@ -668,7 +668,7 @@ void Connection_Manager::receive(Receive_From_Resources &resources) {
 
     Reader reader(resources.buffer);
     Broadcast broadcast;
-    reader.get(&broadcast, sizeof(broadcast));
+    reader.read(&broadcast);
 
     if (address > resources.address) {
         sockaddr_in peer_address = resources.address;

@@ -4,3 +4,4 @@
 !/CMakeLists.txt
 !/config/*.example.*
 !/.gitattributes
+!/CMakePresets.json
