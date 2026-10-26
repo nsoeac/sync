@@ -58,11 +58,6 @@ struct Adapter_Info {
     ULONG mtu;
 };
 
-struct Broadcast {
-    uint16_t port = 0;
-    uint16_t mtu = 0;
-};
-
 WSABUF get_wsabuf(std::span<const std::byte> span);
 [[nodiscard]] std::vector<Adapter_Info> get_adapter_infos();
 std::string in_string(sockaddr_in &address);
@@ -169,6 +164,7 @@ private:
     SOCKET socket = INVALID_SOCKET;
     Adapter_Info adapter_info;
     uint16_t port = UINT16_MAX;
+    static constexpr uint16_t PACKET_SIZE = 1'384; // TODO: Replace all instances of MTU with this.
     bool can_connect_automatically = false;
 
     void connect();

@@ -45,3 +45,7 @@ struct Acknowledgement_Packet {
 inline bool is_acknowledgement_packet(std::span<const std::byte> buffer) {
     return (buffer.size() == sizeof(Acknowledgement_Packet)) && (std::to_integer<uint8_t>(buffer[0]) == 1);
 }
+
+inline bool is_heartbeat(std::span<const std::byte> buffer) {
+    return (buffer.size() == 8) && std::ranges::all_of(buffer, [](uint8_t value) { return value == UINT8_MAX; }, [](std::byte byte) { return std::to_integer<uint8_t>(byte); });
+}
