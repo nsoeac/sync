@@ -194,26 +194,6 @@ void Connection::connect(sockaddr_in peer_address_, uint16_t mtu_) {
     if (write(interrupt_socket_eventfd, &interrupt_add, sizeof(interrupt_add)) != sizeof(interrupt_add)) {
         ndk::error_linux("write");
     }
-
-    Broadcast connection_payload;
-    connection_payload.port = address.sin_port;
-    connection_payload.mtu = mtu;
-
-    // Send the connection's local port and shared MTU to the other client's connection socket.
-
-    int result = 0;
-    while (true) {
-        if ((result = write(socket, reinterpret_cast<sockaddr *>(&connection_payload), sizeof(connection_payload))) == sizeof(connection_payload)) {
-            print_verbose("Sent connection request to peer");
-            break;
-        } else if ((result == -1) && (errno != EWOULDBLOCK)) {
-            ndk::error_linux("write");
-        } else {
-            throw std::runtime_error(std::format("write wrote {} bytes out of {} bytes", result, sizeof(connection_payload)));
-        }
-    }
-
-    wrapper->message_manager.on_connected(mtu);
 }
 
 void Connection::prime(Receive_From_Resources &resources) {
@@ -265,7 +245,10 @@ void Connection::handle(Receive_From_Resources &resources) {
 
     switch (status) {
     case Connected: {
-        if (resources.bytes_received == sizeof(uint64_t)) {
+        if (is_acknowledgement_packet(resources.buffer)) {
+            print_debug("Acknowledgement packet received");
+            wrapper->application.on_connected();
+        } else if (resources.bytes_received == sizeof(uint64_t)) {
             if (!std::ranges::all_of(resources.buffer, [](std::byte value) { return value == std::byte(-1); })) {
                 throw std::runtime_error("If a packet is 8 bytes expect it to be a heartbeat");
             }
@@ -278,13 +261,11 @@ void Connection::handle(Receive_From_Resources &resources) {
     case Listening: {
         print_verbose(std::format("Handling {} bytes while listening", resources.bytes_received));
 
-        if (resources.buffer.size() != sizeof(Broadcast)) {
+        if (!is_broadcast(resources.buffer)) {
             throw std::runtime_error(std::format("Connection::receive: Received {} bytes while unconnected (expected {})", resources.buffer.size(), sizeof(Broadcast)));
         }
 
-        Reader reader(resources.buffer);
-        Broadcast broadcast;
-        reader.read(&broadcast);
+        Broadcast broadcast{ resources.buffer };
 
         sockaddr_in new_peer_address = resources.address;
         new_peer_address.sin_port = htons(broadcast.port);
@@ -631,15 +612,9 @@ void Connection_Manager::thread_function() {
 
             reset_timer(broadcast_timer);
 
-            Broadcast broadcast;
-            broadcast.port = htons(connection.address.sin_port);
-            broadcast.mtu = mtu;
-
-            std::vector<std::byte> buffer(sizeof(Broadcast));
-            Writer writer(buffer);
-            writer.put(&broadcast, sizeof(broadcast));
-
-            send(buffer);
+            Broadcast broadcast{ htons(connection.address.sin_port), mtu };
+            std::span<std::byte> send_buffer{ reinterpret_cast<std::byte *>(&broadcast), sizeof(Broadcast) };
+            send(send_buffer);
 
             break;
         }
@@ -658,28 +633,60 @@ SHUTDOWN:;
 }
 
 void Connection_Manager::receive(Receive_From_Resources &resources) {
-    if (resources.buffer.size() != sizeof(Broadcast)) {
-        throw std::runtime_error(std::format("Unexpected buffer size on broadcast socket: {} bytes (expected {})", resources.buffer.size(), sizeof(Broadcast)));
-    }
-
     if (resources.address.sin_family != AF_INET) {
         throw std::runtime_error("Non-IPv4 broadcast received?");
     }
 
-    Reader reader(resources.buffer);
-    Broadcast broadcast;
-    reader.read(&broadcast);
+    if (is_broadcast(resources.buffer)) {
+        Broadcast broadcast{ resources.buffer };
+        if (address > resources.address) {
+            sockaddr_in peer_address = resources.address;
+            peer_address.sin_port = htons(broadcast.port);
 
-    if (address > resources.address) {
-        sockaddr_in peer_address = resources.address;
-        peer_address.sin_port = htons(broadcast.port);
+            // Connect.
 
-        // Connect.
+            uint16_t minimum_mtu = std::min(broadcast.mtu, mtu);
+            connection.connect(peer_address, minimum_mtu);
 
-        uint16_t minimum_mtu = std::min(broadcast.mtu, mtu);
-        connection.connect(peer_address, minimum_mtu);
+            // Send handshake broadcast.
+
+            Handshake_Broadcast handshake{ ntohs(connection.address.sin_port), mtu, peer_address.sin_addr.s_addr };
+            std::span<std::byte> send_buffer{ reinterpret_cast<std::byte *>(&handshake), sizeof(handshake) };
+            send(send_buffer);
+
+            print_debug(std::format("Handshake broadcast sent advertising port {} MTU {} for peer address {}.{}.{}.{}", handshake.port, handshake.mtu, handshake.address[0], handshake.address[1], handshake.address[2], handshake.address[3]));
+        } else {
+            print_verbose(std::format("Not connecting to peer {} on port {} as their address is higher", sockaddr_in_to_string(resources.address), broadcast.port));
+        }
+    } else if (is_handshake_broadcast(resources.buffer)) {
+        Handshake_Broadcast handshake{ resources.buffer };
+
+        in_addr_t handshake_address;
+        static_assert(sizeof(handshake_address) == sizeof(handshake.address));
+        std::memcpy(&handshake_address, handshake.address, sizeof(handshake_address));
+
+        if (handshake_address == address.sin_addr.s_addr) {
+            if (resources.address < address) {
+                throw std::runtime_error(std::format("Unexpected handshake packet from {} whose IP address is lower than this device's ({})", sockaddr_in_to_string(resources.address), sockaddr_in_to_string(address)));
+            }
+
+            sockaddr_in peer_address = resources.address;
+            peer_address.sin_port = htons(handshake.port);
+            uint16_t minimum_mtu = std::min(handshake.mtu, mtu);
+
+            print_debug(std::format("Connecting to {} as whose address is higher", sockaddr_in_to_string(peer_address)));
+            connection.connect(peer_address, minimum_mtu);
+            wrapper->application.on_connected();
+
+            print_debug(std::format("Sending acknowledgement", sockaddr_in_to_string(resources.address)));
+            Acknowledgement_Packet ack;
+            std::span<std::byte> send_buffer{ reinterpret_cast<std::byte *>(&ack), sizeof(ack) };
+            connection.send(send_buffer);
+        } else {
+            throw std::runtime_error(std::format("Unhandled peer address other than the one for this device: {}.{}.{}.{} (this is {})", handshake.address[0], handshake.address[1], handshake.address[2], handshake.address[3], sockaddr_in_to_string(address)));
+        }
     } else {
-        print_verbose(std::format("Not connecting to peer {} on port {} as their address is higher", sockaddr_in_to_string(resources.address), broadcast.port));
+        throw std::runtime_error(std::format("Unexpected buffer size on broadcast socket: {} bytes", resources.buffer.size()));
     }
 }
 
