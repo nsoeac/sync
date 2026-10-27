@@ -1,7 +1,6 @@
 #include "renderer.hpp"
 
-#include "../decoder.hpp"
-#include "../window.hpp"
+#include "../application/application.hpp"
 
 #include "../lib/lib.hpp"
 
@@ -96,7 +95,7 @@ void NV12_Render_State::check_coordinates(Vector_2D<float> top_left, Vector_2D<f
     }
 }
 
-Renderer::Renderer(Window *window) : window(window) {
+Renderer::Renderer(Wrapper *wrapper) {
     std::println("Initialising factory and adapter");
 
     {
@@ -158,7 +157,7 @@ Renderer::Renderer(Window *window) : window(window) {
         swap_chain_desc.Scaling = DXGI_SCALING_NONE;
 
         ComPtr<IDXGISwapChain1> swap_chain_1;
-        w32::hresult(factory->CreateSwapChainForHwnd(command_queue.Get(), window->handle, &swap_chain_desc, nullptr, nullptr, &swap_chain_1));
+        w32::hresult(factory->CreateSwapChainForHwnd(command_queue.Get(), wrapper->application.window.handle, &swap_chain_desc, nullptr, nullptr, &swap_chain_1));
         w32::hresult(swap_chain_1.As(&swap_chain));
 
         std::println("Creating descriptor heaps");

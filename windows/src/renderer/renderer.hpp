@@ -80,7 +80,6 @@ struct Pending_Bitmap {
 
 struct Renderer {
     using Drawable = std::variant<NV12_Render_State *, Texture_Drawable, Triangle_Drawable, Rect_Drawable, Filled_Rect_Drawable>;
-    Window *window = nullptr;
     static constexpr unsigned FRAME_COUNT = 2;
     static constexpr uint32_t NUM_THREADS_X = 8;
     static constexpr uint32_t NUM_THREADS_Y = 8;
@@ -125,7 +124,7 @@ struct Renderer {
     std::vector<Drawable> drawables;
     std::vector<Pending_Bitmap> pending_bitmaps;
 
-    Renderer(Window *window);
+    Renderer(struct Wrapper *wrapper);
     void update_dimensions(uint32_t width, uint32_t height);
     void draw_nv12(NV12_Render_State *state, RectF rect);
     void draw_text(uint32_t srv_index, Vec4F colour, RectI32 rect);

@@ -81,3 +81,31 @@ private:
     void copy(const NV12_Render_State &other);
     static void check_coordinates(Vector_2D<float> top_left, Vector_2D<float> bottom_right);
 };
+
+template <typename T>
+struct Thread_Initialisation_Lock {
+    T *object;
+
+    Thread_Initialisation_Lock(T *object) : object{ object } {}
+
+    void signal() {
+        w32::set_event(initialised_event);
+    }
+
+    void wait() {
+        w32::wait(initialised_event);
+        initialised_event.~event();
+    }
+
+    ~Thread_Initialisation_Lock() {
+        check_on_destroy();
+    }
+private:
+    void check_on_destroy() {
+        if (initialised_event) {
+            throw std::runtime_error("Wait for thread to signal initialisation");
+        }
+    }
+
+    w32::event initialised_event{ true, false };
+};

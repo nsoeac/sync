@@ -180,8 +180,8 @@ void Application::send(Application_Header header, std::span<const std::byte> pay
     return frame_state;
 }
 
-Application::Application(Wrapper *wrapper, Config &config) : wrapper(wrapper) {
-    wrapper->connection_manager.start(config.port, shutdown_event);
+Application::Application(Wrapper *wrapper, Config &config) : wrapper{ wrapper } {
+    wrapper->connection_manager.start(config.port);
 
     loop();
 
@@ -218,7 +218,7 @@ void Application::loop() {
     otf::Format format{ 12, 96 };
 
     while (true) {
-        if (DWORD result = WaitForSingleObject(shutdown_event.base(), 0); result == WAIT_TIMEOUT) {
+        if (DWORD result = WaitForSingleObject(wrapper->stop_event.base(), 0); result == WAIT_TIMEOUT) {
             decoder.process_messages();
             Frame_State frame_state = handle_window_events();
 

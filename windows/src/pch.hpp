@@ -1,17 +1,7 @@
 #pragma warning(push)
 #pragma warning(disable : 4201)
 
-// Windows.
-
-#include <windows.h>
-#include <comdef.h>
 #include <wrl/client.h>
-
-// Windows Sockets 2.
-
-#include <winsock2.h>
-#include <ws2tcpip.h>
-#include <iphlpapi.h>
 
 // Windows Media Foundation.
 

@@ -2,6 +2,28 @@
 
 namespace w32 {
 
+namespace detail {
+
+void set_timer(const timer &timer, const LARGE_INTEGER &due, const LONG &period) {
+    if (SetWaitableTimer(timer.base(), &due, period, NULL, NULL, FALSE) == 0) {
+        error("SetWaitableTimer");
+    }
+}
+
+std::string format_address(const SOCKADDR_IN &address) {
+    wchar_t wide_string[INET_ADDRSTRLEN] = {};
+    DWORD wide_string_size = INET_ADDRSTRLEN;
+
+    if (WSAAddressToStringW(reinterpret_cast<SOCKADDR *>(const_cast<SOCKADDR_IN *>(&address)), sizeof(address), NULL, wide_string, &wide_string_size) != 0) {
+        w32::error_wsa("WSAAddressToStringW");
+    }
+
+    std::string string = utf::convert(wide_string); // TODO: convert_into function
+    return string;
+}
+
+}
+
 namespace {
 
 std::string get_win32_error_from_code(DWORD error_code) {
@@ -194,14 +216,14 @@ void thread::join() {
     }
 }
 
-void set(const handle &event_handle) {
-    if (SetEvent(event_handle.base()) == 0) {
+void set_event(event &event) {
+    if (SetEvent(event.base()) == 0) {
         w32::error("SetEvent");
     }
 }
 
-void reset(const handle &event_handle) {
-    if (ResetEvent(event_handle.base()) == 0) {
+void reset_event(event &event) {
+    if (ResetEvent(event.base()) == 0) {
         w32::error("ResetEvent");
     }
 }
@@ -211,6 +233,220 @@ event::event(bool manual_reset, bool initial_state) {
     if (handle_ == 0) {
         error("CreateEventW");
     }
+}
+
+timer::timer(bool manual_reset) {
+    handle_ = CreateWaitableTimerW(NULL, manual_reset, NULL);
+    if (handle_ == NULL) {
+        error("CreateWaitableTimerW");
+    }
+}
+
+void set_timer(timer &timer) {
+    detail::set_timer(timer, {}, 0);
+}
+
+void cancel_timer(timer &timer) {
+    if (CancelWaitableTimer(timer.base()) == 0) {
+        error("CancelWaitableTimer");
+    }
+}
+
+void close_socket(SOCKET &socket) {
+    if (socket != INVALID_SOCKET) {
+        if (closesocket(socket) == 0) {
+            socket = INVALID_SOCKET;
+        } else {
+            error_wsa("closesocket");
+        }
+    }
+}
+
+thread::thread(thread &&other) {
+    handle_ = other.handle_;
+    other.handle_ = NULL;
+}
+
+thread &thread::operator=(thread &&other) {
+    if (*this) {
+        throw std::runtime_error("Should'nt move into this thread which hasn't been joined yet");
+    }
+
+    handle_ = other.handle_;
+    other.handle_ = NULL;
+    return *this;
+}
+
+Receive_Resource::Receive_Resource(event &event) : overlapped_handle{ event.base() } {}
+
+void Receive_Resource::reset() {
+    overlapped = {};
+    overlapped.hEvent = overlapped_handle;
+
+    address_length = sizeof(address);
+}
+
+socket::socket(const ADDRINFO &hints, const DWORD &flags) {
+    socket_ = WSASocketW(hints.ai_family, hints.ai_socktype, hints.ai_protocol, NULL, 0, flags);
+    if (socket_ == INVALID_SOCKET) {
+        error_wsa("WSASocketW");
+    }
+}
+
+void socket::connect(const SOCKADDR_IN &address) {
+    if (WSAConnect(socket_, reinterpret_cast<const SOCKADDR *>(&address), sizeof(address), NULL, NULL, NULL, NULL) == SOCKET_ERROR) {
+        error_wsa("WSAConnect");
+    }
+}
+
+void socket::bind(const SOCKADDR_IN &address) {
+    if (::bind(socket_, reinterpret_cast<const SOCKADDR *>(&address), sizeof(address)) == SOCKET_ERROR) {
+        error_wsa("bind");
+    }
+}
+
+void socket::send(std::span<const std::byte> buffer) {
+    WSABUF wsabuf = get_wsabuf(buffer);
+    DWORD bytes_sent = 0;
+    if (WSASend(socket_, &wsabuf, 1, &bytes_sent, 0, NULL, NULL) != 0) {
+        error_wsa("WSASend");
+    }
+}
+
+void socket::send_to(std::span<const std::byte> buffer, const SOCKADDR_IN &address) {
+    WSABUF wsabuf = get_wsabuf(buffer);
+    DWORD bytes_sent = 0;
+    if (WSASendTo(socket_, &wsabuf, 1, &bytes_sent, 0, reinterpret_cast<const SOCKADDR *>(&address), sizeof(address), NULL, NULL) != 0) {
+        error_wsa("WSASend");
+    }
+
+    if (bytes_sent != static_cast<DWORD>(buffer.size())) {
+        throw std::runtime_error(std::format("Invalid number of bytes sent: expected {} but {} were sent", buffer.size(), bytes_sent));
+    }
+}
+
+[[nodiscard]] std::optional<std::span<std::byte>> socket::receive(Receive_Resource &resource) {
+    WSABUF wsabuf = get_wsabuf(resource.buffer);
+    DWORD bytes_received = 0;
+    DWORD flags = 0;
+    resource.reset();
+    int result = WSARecv(socket_, &wsabuf, 1, &bytes_received, &flags, &resource.overlapped, NULL);
+    if (result == 0) {
+        assert(bytes_received <= resource.buffer.size());
+        return std::span{ resource.buffer.begin(), bytes_received };
+    } else {
+        assert(result == SOCKET_ERROR);
+        return handle_async_failure();
+    }
+}
+
+[[nodiscard]] std::optional<std::span<std::byte>> socket::receive_from(Receive_Resource &resource) {
+    WSABUF wsabuf = get_wsabuf(resource.buffer);
+    DWORD bytes_received = 0;
+    DWORD flags = 0;
+    resource.reset();
+    while (true) {
+        int result = WSARecvFrom(socket_, &wsabuf, 1, &bytes_received, &flags, reinterpret_cast<SOCKADDR *>(&resource.address), &resource.address_length, &resource.overlapped, NULL);
+
+        if (resource.address_length != sizeof(resource.address)) {
+            throw std::runtime_error(std::format("Unexpected address length: got {} bytes but expected {}", resource.address_length, sizeof(resource.address)));
+        }
+
+        if (result == 0) {
+            assert(bytes_received <= resource.buffer.size());
+            return std::span{ resource.buffer.begin(), bytes_received };
+        } else {
+            assert(result == SOCKET_ERROR);
+            return handle_async_failure();
+        }
+    }
+}
+
+[[nodiscard]] std::span<std::byte> socket::get_overlapped_result(Receive_Resource &resource) {
+    DWORD bytes_received = 0;
+    DWORD flags = 0;
+    if (WSAGetOverlappedResult(socket_, &resource.overlapped, &bytes_received, FALSE, &flags) != TRUE) {
+        error_wsa("WSAGetOverlappedResult");
+    }
+
+    assert(bytes_received <= resource.buffer.size());
+    return { resource.buffer.begin(), bytes_received };
+}
+
+[[nodiscard]] SOCKADDR_IN socket::local_address() const {
+    SOCKADDR_IN address;
+    int address_length = sizeof(address);
+    if (getsockname(socket_, reinterpret_cast<SOCKADDR *>(&address), &address_length) == SOCKET_ERROR) {
+        error_wsa("getsockname");
+    }
+
+    if (address_length != sizeof(address)) {
+        throw std::runtime_error(std::format("Address length changed from {} to {}", sizeof(address), address_length));
+    }
+
+    return address;
+}
+
+[[nodiscard]] SOCKADDR_IN socket::remote_address() const {
+    SOCKADDR_IN address;
+    int address_length = sizeof(address);
+    if (getpeername(socket_, reinterpret_cast<SOCKADDR *>(&address), &address_length) == SOCKET_ERROR) {
+        error_wsa("getpeername");
+    }
+
+    if (address_length != sizeof(address)) {
+        throw std::runtime_error(std::format("Address length changed from {} to {}", sizeof(address), address_length));
+    }
+
+    return address;
+}
+
+void socket::cancel() {
+    if (CancelIo(reinterpret_cast<HANDLE>(socket_)) == 0) {
+        error("CancelIo");
+    }
+}
+
+void socket::set_broadcast() {
+    static constexpr BOOL BROADCAST_OPTION = TRUE;
+    if (setsockopt(socket_, SOL_SOCKET, SO_BROADCAST, reinterpret_cast<const char *>(&BROADCAST_OPTION), sizeof(BROADCAST_OPTION)) == SOCKET_ERROR) {
+        error_wsa("setsockopt");
+    }
+}
+
+socket::~socket() {
+    close_socket(socket_);
+}
+
+socket &socket::operator=(socket &&other) {
+    close_socket(socket_);
+    socket_ = other.socket_;
+    other.socket_ = INVALID_SOCKET;
+    return *this;
+}
+
+[[nodiscard]] SOCKET socket::base() const {
+    return socket_;
+}
+
+std::nullopt_t socket::handle_async_failure() {
+    int code = WSAGetLastError();
+    if (code == WSA_IO_PENDING) {
+        return std::nullopt;
+    } else {
+        error_code("WSARecvFrom", code);
+    }
+}
+
+WSABUF socket::get_wsabuf(std::span<const std::byte> buffer) {
+    if ((buffer.size() > std::numeric_limits<ULONG>::max()) || (buffer.size() > std::numeric_limits<DWORD>::max())) {
+        throw std::runtime_error("Invalid buffer size");
+    }
+
+    WSABUF wsabuf = {};
+    wsabuf.buf = reinterpret_cast<CHAR *>(const_cast<std::byte *>(buffer.data()));
+    wsabuf.len = static_cast<ULONG>(buffer.size());
+    return wsabuf;
 }
 
 }

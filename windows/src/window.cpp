@@ -1,6 +1,7 @@
 #include "window.hpp"
 
 #include "lib/lib.hpp"
+#include "application/application.hpp"
 
 #include <windowsx.h>
 
@@ -10,24 +11,27 @@ Window::Character_Input::Character_Input(wchar_t leading, wchar_t trailing) : le
 
 Window::Mouse_Movement::Mouse_Movement(Vec2I32 position) : position(position) {}
 
-Window::Window(w32::event shutdown_event, uint32_t width, uint32_t height, std::string class_name, std::string window_name) :
+Window::Window(Wrapper *wrapper, uint32_t width, uint32_t height, std::string class_name, std::string window_name) :
     width(width),
     height(height),
     class_name(utf::convert(class_name)),
     window_name(utf::convert(window_name)),
-    shutdown_event(shutdown_event) {
-    HANDLE thread_handle = CreateThread(NULL, 0, &Window::thread_entry, this, 0, NULL);
+    stop_event(wrapper->stop_event) {
+    Thread_Initialisation_Lock<Window> thread_initialisation_lock{ this };
+    HANDLE thread_handle = CreateThread(NULL, 0, &Window::thread_entry, &thread_initialisation_lock, 0, NULL);
     if (thread_handle == NULL) {
         w32::error("CreateThread");
     }
     thread = w32::thread{ thread_handle, "Sync Window Thread" };
 
-    w32::wait(initialised_event);
+    thread_initialisation_lock.wait();
 }
 
 DWORD Window::thread_entry(LPVOID thread_parameter) {
-    Window *window = reinterpret_cast<Window *>(thread_parameter);
-    window->initialise_window();
+    Thread_Initialisation_Lock<Window> &thread_initialisation_lock = *reinterpret_cast<Thread_Initialisation_Lock<Window> *>(thread_parameter);
+    thread_initialisation_lock.object->initialise_window();
+    thread_initialisation_lock.signal();
+    thread_initialisation_lock.object->loop();
     return 0;
 }
 
@@ -50,9 +54,9 @@ void Window::initialise_window() {
     }
 
     ShowWindow(handle, SW_NORMAL);
+}
 
-    w32::set(initialised_event);
-
+void Window::loop() {
     MSG message = {};
     while (GetMessageW(&message, NULL, 0, 0) > 0) {
         TranslateMessage(&message);
@@ -126,7 +130,7 @@ LRESULT Window::handle_message(UINT message, WPARAM w_param, LPARAM l_param) {
         events.push(Dimensions_Update{ width, height });
         break;
     case WM_CLOSE:
-        w32::set(shutdown_event);
+        w32::set_event(stop_event);
         DestroyWindow(handle);
         break;
     case WM_DESTROY:

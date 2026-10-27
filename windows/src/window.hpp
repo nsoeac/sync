@@ -24,11 +24,10 @@ struct Window {
 
     using Event = std::variant<Dimensions_Update, Character_Input, Mouse_Movement, Left_Button_Down, Left_Button_Up>;
 
-    Window(w32::event shutdown_event, uint32_t width = 1280, uint32_t height = 720, std::string class_name = "Window Class", std::string window_name = "Main Window");
+    Window(Wrapper *wrapper, uint32_t width = 1280, uint32_t height = 720, std::string class_name = "Window Class", std::string window_name = "Main Window");
 
-    w32::event shutdown_event;
-    w32::event initialised_event{ true, false };
-    HWND handle = NULL;
+    w32::event stop_event;
+    HWND handle;
 
     std::wstring class_name;
     std::wstring window_name;
@@ -40,12 +39,13 @@ struct Window {
     std::condition_variable shutting_down_condition_variable;
     bool can_finish_shutting_down = false;
 
-    static LRESULT window_procedure(HWND, UINT, WPARAM, LPARAM);
-    static DWORD thread_entry(LPVOID thread_parameter);
     LRESULT handle_message(UINT, WPARAM, LPARAM);
     void shutdown();
 private:
+    static LRESULT window_procedure(HWND, UINT, WPARAM, LPARAM);
+    static DWORD thread_entry(LPVOID thread_parameter);
     uint32_t width;
     uint32_t height;
     void initialise_window();
+    void loop();
 };
