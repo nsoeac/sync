@@ -255,6 +255,11 @@ void Connection::handle(Receive_From_Resources &resources) {
         break;
     }
     case Listening: {
+        if (is_acknowledgement_packet(resources.buffer) || is_handshake_broadcast(resources.buffer)) {
+            print_debug("Ignoring acknowledgemenet/handshake packet on connection object");
+            break;
+        }
+        
         print_verbose(std::format("Handling {} bytes while listening", resources.bytes_received));
 
         if (!is_broadcast(resources.buffer)) {

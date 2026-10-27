@@ -353,6 +353,11 @@ void Connection::handle(Receive_From_Resources &resources) {
         break;
     }
     case Listening: {
+        if (is_acknowledgement_packet(resources.buffer) || is_handshake_broadcast(resources.buffer)) {
+            print_debug("Ignoring acknowledgemenet/handshake packet on connection object");
+            break;
+        }
+
         if (!wrapper->connection_manager.reset_connection_cooldown()) {
             std::println("Not connecting to {} because of connection cooldown", in_string(resources.from));
             return;
