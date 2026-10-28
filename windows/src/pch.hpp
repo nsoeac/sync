@@ -70,5 +70,6 @@ using namespace std::literals;
 #include <common/fixed_point.hpp>
 #include <common/queue.hpp>
 #include <common/connection.hpp>
+#include <common/thread.hpp>
 
 #include "declaration.hpp"

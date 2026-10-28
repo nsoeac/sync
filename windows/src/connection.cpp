@@ -491,12 +491,7 @@ void Connection_Manager::connect() {
 
     {
         Thread_Initialisation_Lock thread_initialisation_lock{ &connection };
-        HANDLE thread_handle = CreateThread(NULL, 0, &Connection::thread_entry, &thread_initialisation_lock, 0, NULL);
-        if (thread_handle == NULL) {
-            w32::error("CreateThread");
-        }
-        connection_thread = w32::thread{ thread_handle, "Sync Connection Thread" };
-
+        connection_thread = lib::thread{ Connection::thread_entry, &thread_initialisation_lock, "Sync Conn" };
         thread_initialisation_lock.wait();
     }
 
@@ -520,12 +515,7 @@ void Connection_Manager::start(std::string_view port_string_view) {
         throw std::runtime_error(std::format("Invalid port: {}", raw_port));
     }
     port = static_cast<uint16_t>(raw_port);
-
-    HANDLE thread_handle = CreateThread(NULL, 0, &Connection_Manager::thread_entry, this, 0, NULL);
-    if (thread_handle == NULL) {
-        w32::error("CreateThread");
-    }
-    thread = w32::thread{ thread_handle, "Sync Connection Manager Thread" };
+    thread = lib::thread{ Connection_Manager::thread_entry, this, "Sync Conn Mgr" };
 }
 
 void Connection_Manager::send(std::span<const std::byte> buffer) {

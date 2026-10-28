@@ -89,7 +89,7 @@ struct Connection_Manager {
     Connection connection;
     static DWORD thread_entry(LPVOID thread_parameter);
     void start(std::string_view port);
-    w32::thread thread;
+    lib::thread thread;
     Semaphore_Queue<Connection_Event, 64> events;
     void send(std::span<const std::byte> buffer);
 private:
@@ -115,7 +115,7 @@ private:
 
     Wrapper *wrapper = nullptr;
 
-    w32::thread connection_thread;
+    lib::thread connection_thread;
     Adapter_Info adapter_info;
     uint16_t port = UINT16_MAX;
 

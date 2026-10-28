@@ -31,7 +31,7 @@ struct Window {
 
     std::wstring class_name;
     std::wstring window_name;
-    w32::thread thread;
+    lib::thread thread;
 
     Queue<Event, 1'024> events;
 

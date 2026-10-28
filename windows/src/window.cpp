@@ -18,12 +18,7 @@ Window::Window(Wrapper *wrapper, uint32_t width, uint32_t height, std::string cl
     window_name(utf::convert(window_name)),
     stop_event(wrapper->stop_event) {
     Thread_Initialisation_Lock<Window> thread_initialisation_lock{ this };
-    HANDLE thread_handle = CreateThread(NULL, 0, &Window::thread_entry, &thread_initialisation_lock, 0, NULL);
-    if (thread_handle == NULL) {
-        w32::error("CreateThread");
-    }
-    thread = w32::thread{ thread_handle, "Sync Window Thread" };
-
+    thread = lib::thread{ Window::thread_entry, &thread_initialisation_lock, "Sync Window" };
     thread_initialisation_lock.wait();
 }
 
