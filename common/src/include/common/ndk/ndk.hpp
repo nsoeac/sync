@@ -15,6 +15,7 @@ template <typename T>
 void error_jni(JNIEnv *env, std::string_view function_name);
 void error_jni_runtime(JNIEnv *env, std::string_view error_message);
 [[noreturn]] void error(std::string_view function_name);
+[[noreturn]] void error(std::string_view function_name, int result);
 void error_or_zero_success(std::string_view function_name, int result);
 int validate_fd(std::string_view function_name, int file_descriptor);
 JavaVM *get_java_vm(JNIEnv *env);
@@ -153,6 +154,18 @@ struct socket : fd {
     [[nodiscard]] std::optional<std::span<std::byte>> receive_from(Receive_Resource &resource);
     [[nodiscard]] sockaddr_in local_address() const;
     [[nodiscard]] sockaddr_in remote_address() const;
+};
+
+struct thread {
+    thread() = default;
+    explicit thread(pthread_t handle);
+    explicit thread(pthread_t handle, std::string_view thread_name);
+    thread(thread &&other);
+    thread &operator=(thread &&other);
+    ~thread();
+    void join();
+private:
+    pthread_t thread_ = 0;
 };
 
 }

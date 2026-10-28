@@ -105,6 +105,10 @@ void error_jni_runtime(JNIEnv *env, std::string_view reason) {
     throw std::runtime_error(std::format("Linux error {} occurred while calling {}: {}", errno, function_name, strerror(errno)));
 }
 
+[[noreturn]] void error(std::string_view function_name, int result) {
+    throw std::runtime_error(std::format("Linux error {} occurred while calling {}: {}", result, function_name, strerror(result)));
+}
+
 void error_or_zero_success(std::string_view function_name, int result) {
     if (result == 0) {
         return;
@@ -327,6 +331,44 @@ void socket::set_broadcast() {
 
     error_or_zero_success("getpeername", result);
     return address;
+}
+
+thread::thread(pthread_t handle) : thread_(handle) {}
+
+thread::thread(pthread_t handle, std::string_view thread_name) : thread_(handle) {
+    if (thread_name.size() <= 15 /* Limit imposed by pthread_setname_np. */) {
+        int result = pthread_setname_np(thread_, thread_name.data());
+        if (result != 0) {
+            error("pthread_setname_np", result);
+        }
+    } else {
+        throw std::runtime_error(std::format("Can't call pthread_setname_np with thread name \"{}\" as it's {} bytes long (15 is the maximum)", thread_name, thread_name.size()));
+    }
+}
+
+thread::thread(thread &&other) {
+    std::swap(thread_, other.thread_);
+}
+
+thread &thread::operator=(thread &&other) {
+    join();
+    std::swap(thread_, other.thread_);
+    return *this;
+}
+
+thread::~thread() {
+    join();
+}
+
+void thread::join() {
+    if (thread_ != 0) {
+        void *return_value;
+        int result = pthread_join(thread_, &return_value);
+        if (result != 0) {
+            error("pthread_join", result);
+        }
+        thread_ = 0;
+    }
 }
 
 }
