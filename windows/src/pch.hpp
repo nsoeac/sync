@@ -61,10 +61,10 @@
 
 using namespace std::literals;
 
-#include <win32/win32.hpp>
-#include <encoding/encoding.hpp>
-#include <common/message_manager.hpp>
-#include <common/serialiser.hpp>
+#include <common/win32/win32.hpp>
+#include <common/encoding/encoding.hpp>
+#include <common/message_manager/message_manager.hpp>
+#include <common/serialiser/serialiser.hpp>
 #include <common/map.hpp>
 #include <common/rect.hpp>
 #include <common/fixed_point.hpp>

@@ -4,8 +4,6 @@
 #include "frame_manager.hpp"
 #include "declaration.hpp"
 
-#include <common/message_manager.hpp>
-
 struct Application_Parameters {
     int width;
     int height;
@@ -43,7 +41,7 @@ struct Application_Header {
 };
 
 struct Application {
-    Wrapper* wrapper = nullptr;
+    Wrapper *wrapper = nullptr;
     Application_Parameters parameters;
 
     static constexpr const char *config_asset_path = "config.txt";
@@ -66,7 +64,7 @@ struct Application {
     JavaVM *java_vm = nullptr;
     std::thread thread;
 
-    Application(Wrapper* wrapper, JNIEnv *env, jobject sync_application, jobject application, Application_Parameters parameters, const char *external_storage_path);
+    Application(Wrapper *wrapper, JNIEnv *env, jobject sync_application, jobject application, Application_Parameters parameters, const char *external_storage_path);
     ~Application();
     void init_aasset_manager(JNIEnv *env);
     [[nodiscard]] std::vector<std::string> read_config_asset(JNIEnv *env);
@@ -86,11 +84,10 @@ struct Wrapper {
     Frame_Manager frame_manager;
     Message_Manager<Application, Connection> message_manager;
 
-    Wrapper(JNIEnv *env, jobject sync_application, jobject application_object, Application_Parameters parameters, const char *external_storage_path):
+    Wrapper(JNIEnv *env, jobject sync_application, jobject application_object, Application_Parameters parameters, const char *external_storage_path) :
         connection_manager(this),
         application(this, env, sync_application, application_object, parameters, external_storage_path),
         frame_manager(&application),
         message_manager(&this->application, &connection_manager.connection) {
-
     }
 };

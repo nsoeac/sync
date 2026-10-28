@@ -1,5 +1,9 @@
 #include "win32.hpp"
 
+#include <common/encoding/encoding.hpp>
+
+#include <print>
+
 namespace w32 {
 
 namespace detail {

@@ -23,16 +23,10 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 option(ANDROID_BUILD "Build for Android" OFF)
 
-include("lib/common/common.cmake")
-
 if (NOT ANDROID_BUILD)
-  add_logging_as_library()
-  add_encoding_as_library()
+  include("common/common.cmake")
   add_common_as_library()
 
-  include("lib/win32/win32.cmake")
-  add_win32_as_library()
-  
   project("sync" CXX)
   add_subdirectory("windows")
 
@@ -47,7 +41,7 @@ else()
   set(ANDROID_ABI "arm64-v8a" CACHE STRING "Android ABI")
   set(ANDROID_PLATFORM "android-37" CACHE STRING "Android platform")
 
-  include("lib/ndk/ndk.cmake")
+  include("common/common.cmake")
 
   project("sync" CXX)
   add_library(${CMAKE_PROJECT_NAME} SHARED
@@ -59,7 +53,6 @@ else()
   )
   set_android_compile_options()
   add_common_to_project()
-  add_ndk_to_project()
   target_precompile_headers(${CMAKE_PROJECT_NAME} PRIVATE "android/native/src/pch.hpp")
   target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE android log mediandk)
 

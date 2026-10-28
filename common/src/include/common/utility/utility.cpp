@@ -1,5 +1,7 @@
 #include "utility.hpp"
 
+#include <common/encoding/encoding.hpp>
+
 Writer::Writer(std::span<std::byte> buffer) :
     buffer(buffer),
     head(buffer.begin()) {}

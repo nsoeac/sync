@@ -1,6 +1,6 @@
 #include "serialiser.hpp"
 
-#include "utility.hpp"
+#include <common/log/log.hpp>
 
 Serialisation_State::Serialisation_State(std::span<std::byte> span) : span(span) {}
 

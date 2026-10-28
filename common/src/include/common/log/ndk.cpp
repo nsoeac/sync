@@ -1,4 +1,4 @@
-#include "logging.hpp"
+#include "log.hpp"
 
 static void logcat_print(android_LogPriority priority, std::string_view string) {
     constexpr const char* tag = "sync_native";

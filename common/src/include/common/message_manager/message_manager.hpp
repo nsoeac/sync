@@ -1,6 +1,7 @@
 #pragma once
 
-#include "utility.hpp"
+#include <common/utility/utility.hpp>
+#include <common/log/log.hpp>
 
 template <typename T>
 concept Application_Type = requires(T application, std::span<const std::byte> buffer) {

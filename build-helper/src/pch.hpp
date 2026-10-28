@@ -16,5 +16,5 @@
 #include <compare>
 #include <variant>
 
-#include <win32/win32.hpp>
-#include <encoding/encoding.hpp>
+#include <common/win32/win32.hpp>
+#include <common/encoding/encoding.hpp>

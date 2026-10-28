@@ -16,7 +16,6 @@ add_executable(${CMAKE_PROJECT_NAME}
   "src/application/text_field.cpp"
 )
 set_desktop_compile_options()
-add_win32_to_project()
 add_common_to_project()
 target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE
   dxva2 evr mf mfplat mfplay mfreadwrite mfuuid # Windows Media Foundation.

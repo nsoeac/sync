@@ -1,5 +1,4 @@
 #include "message_manager.hpp"
-#include "utility.hpp"
 
 bool Inbound_Message::complete() const {
     return std::ranges::all_of(packet_statuses, std::identity());
