@@ -12,8 +12,12 @@
 #include <android/log.h>
 
 #include <byteswap.h>
+#include <netdb.h>
+#include <netinet/in.h>
 #include <sys/epoll.h>
 #include <sys/eventfd.h>
+#include <sys/socket.h>
+#include <sys/types.h>
 #include <sys/timerfd.h>
 #include <unistd.h>
 #endif

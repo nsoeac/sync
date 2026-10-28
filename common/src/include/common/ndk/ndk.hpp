@@ -15,6 +15,8 @@ template <typename T>
 void error_jni(JNIEnv *env, std::string_view function_name);
 void error_jni_runtime(JNIEnv *env, std::string_view error_message);
 [[noreturn]] void error(std::string_view function_name);
+void error_or_zero_success(std::string_view function_name, int result);
+int validate_fd(std::string_view function_name, int file_descriptor);
 JavaVM *get_java_vm(JNIEnv *env);
 
 namespace detail {
@@ -24,6 +26,7 @@ int create_eventfd(int initial_value, int flags);
 int create_epoll(int flags);
 void close_fd(int &file_descriptor);
 int duplicate_fd(int file_descriptor);
+int create_nonblocking_socket(const addrinfo &hints);
 
 template <typename T, typename U>
 timespec get_timespec(std::chrono::duration<T, U> duration) {
@@ -126,6 +129,28 @@ struct epoll : fd {
     epoll(int flags);
     void add(int source_file_descriptor, uint32_t events, epoll_data_t epoll_data);
     epoll_event wait();
+};
+
+struct Receive_Resource {
+    static constexpr size_t PACKET_SIZE = 1'384;
+    sockaddr_in address = {};
+private:
+    friend struct socket;
+    std::vector<std::byte> buffer = std::vector<std::byte>(PACKET_SIZE);
+};
+
+// Non-blocking IPv4 only.
+struct socket : fd {
+    socket(const addrinfo &hints);
+    void connect(const sockaddr_in &address);
+    void bind(const sockaddr_in &address);
+    void send(std::span<const std::byte> buffer);
+    void send_to(std::span<const std::byte> buffer, const sockaddr_in &address);
+    void set_broadcast();
+    [[nodiscard]] std::optional<std::span<std::byte>> receive(Receive_Resource &resource);
+    [[nodiscard]] std::optional<std::span<std::byte>> receive_from(Receive_Resource &resource);
+    [[nodiscard]] sockaddr_in local_address() const;
+    [[nodiscard]] sockaddr_in remote_address() const;
 };
 
 }

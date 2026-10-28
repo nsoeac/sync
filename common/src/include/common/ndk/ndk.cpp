@@ -4,22 +4,22 @@ namespace ndk {
 
 namespace detail {
 
-int create_timerfd(const clockid_t &clock, int flags) {
-    int file_descriptor = timerfd_create(clock, flags);
+int validate_fd(std::string_view function_name, int file_descriptor) {
     if (file_descriptor != -1) {
         return file_descriptor;
     } else {
-        error("timerfd_create");
+        error(function_name);
     }
+}
+
+int create_timerfd(const clockid_t &clock, int flags) {
+    int file_descriptor = timerfd_create(clock, flags);
+    return validate_fd("timerfd_create", file_descriptor);
 }
 
 int create_eventfd(int initial_value, int flags) {
     int file_descriptor = eventfd(initial_value, flags);
-    if (file_descriptor != -1) {
-        return file_descriptor;
-    } else {
-        error("eventfd");
-    }
+    return validate_fd("eventfd", file_descriptor);
 }
 
 int create_epoll(int flags) {
@@ -48,10 +48,15 @@ void close_fd(int &file_descriptor) {
 
 int duplicate_fd(int file_descriptor) {
     int duplicated_file_descriptor = dup(file_descriptor);
-    if (duplicated_file_descriptor != -1) {
-        return duplicated_file_descriptor;
+    return validate_fd("dup", duplicated_file_descriptor);
+}
+
+int create_nonblocking_socket(const addrinfo &hints) {
+    int file_descriptor = ::socket(hints.ai_family, hints.ai_socktype | SOCK_NONBLOCK, hints.ai_protocol);
+    if (file_descriptor != -1) {
+        return file_descriptor;
     } else {
-        error("dup");
+        error("socket");
     }
 }
 
@@ -85,6 +90,16 @@ void error_jni_runtime(JNIEnv *env, std::string_view reason) {
 
 [[noreturn]] void error(std::string_view function_name) {
     throw std::runtime_error(std::format("Linux error {} occurred while calling {}: {}", errno, function_name, strerror(errno)));
+}
+
+void error_or_zero_success(std::string_view function_name, int result) {
+    if (result == 0) {
+        return;
+    } else if (result == -1) {
+        error(function_name);
+    } else {
+        unexpected(function_name, result);
+    }
 }
 
 JavaVM *get_java_vm(JNIEnv *env) {
@@ -132,14 +147,7 @@ timer_fd::timer_fd(const clockid_t &clock, int flags) : fd{ detail::create_timer
 void timer_fd::disarm() {
     static constexpr itimerspec TIMER_SPEC = {};
     int result = timerfd_settime(this->fd_, 0, &TIMER_SPEC, nullptr);
-    if (result == 0) {
-        return;
-    } else if (result == -1) {
-        error("timerfd_settime");
-    } else {
-        unexpected("timerfd_settime", result);
-    }
-
+    error_or_zero_success("timerfd_settime", result);
     reset();
 }
 
@@ -177,13 +185,7 @@ void epoll::add(int source_file_descriptor, uint32_t events, epoll_data_t epoll_
     event.events = events;
     event.data = epoll_data;
     int result = epoll_ctl(this->fd_, EPOLL_CTL_ADD, source_file_descriptor, &event);
-    if (result == 0) {
-        return;
-    } else if (result == -1) {
-        error("epoll_ctl");
-    } else {
-        unexpected("epoll_ctl", result);
-    }
+    error_or_zero_success("epoll_ctl", result);
 }
 
 epoll_event epoll::wait() {
@@ -193,6 +195,121 @@ epoll_event epoll::wait() {
     } else {
         error("epoll_wait");
     }
+}
+
+socket::socket(const addrinfo &hints) : fd{ detail::create_nonblocking_socket(hints) } {}
+
+void socket::connect(const sockaddr_in &address) {
+    int result = ::connect(this->fd_, reinterpret_cast<const sockaddr *>(&address), sizeof(address));
+    error_or_zero_success("connect", result);
+}
+
+void socket::bind(const sockaddr_in &address) {
+    int result = ::bind(this->fd_, reinterpret_cast<const sockaddr *>(&address), sizeof(address));
+    error_or_zero_success("bind", result);
+}
+
+void socket::send(std::span<const std::byte> buffer) {
+    while (true) {
+        size_t result = ::send(this->fd_, buffer.data(), buffer.size(), 0);
+        if ((result == static_cast<size_t>(-1)) && (errno != EWOULDBLOCK)) {
+            error("send");
+        } else if (result == buffer.size()) {
+            return;
+        } else {
+            unexpected("send", result, buffer.size());
+        }
+    }
+}
+
+void socket::send_to(std::span<const std::byte> buffer, const sockaddr_in &address) {
+    while (true) {
+        size_t result = sendto(this->fd_, buffer.data(), buffer.size(), 0, reinterpret_cast<const sockaddr *>(&address), sizeof(address));
+        if ((result == static_cast<size_t>(-1)) && (errno != EWOULDBLOCK)) {
+            error("sendto");
+        } else if (result == buffer.size()) {
+            return;
+        } else {
+            unexpected("sendto", result, buffer.size());
+        }
+    }
+}
+
+void socket::set_broadcast() {
+    constexpr int OPTION = 1;
+    int result = setsockopt(this->fd_, SOL_SOCKET, SO_BROADCAST, &OPTION, sizeof(OPTION));
+    error_or_zero_success("setsockopt", result);
+}
+
+[[nodiscard]] std::optional<std::span<std::byte>> socket::receive(Receive_Resource &resource) {
+    size_t bytes_received = recv(this->fd_, resource.buffer.data(), resource.buffer.size(), 0);
+
+    if (bytes_received > resource.buffer.size()) {
+        throw std::runtime_error(std::format("Received too much: {} (expected at most {})", bytes_received, resource.buffer.size()));
+    }
+
+    if (bytes_received >= 0) {
+        return std::span{ resource.buffer.begin(), bytes_received };
+    } else if (bytes_received == static_cast<size_t>(-1)) {
+        if (errno == EWOULDBLOCK) {
+            return std::nullopt;
+        } else {
+            error("recv");
+        }
+    } else {
+        unexpected("recv", bytes_received);
+    }
+}
+
+[[nodiscard]] std::optional<std::span<std::byte>> socket::receive_from(Receive_Resource &resource) {
+    socklen_t address_length = sizeof(resource.address);
+    size_t bytes_received = recvfrom(this->fd_, resource.buffer.data(), resource.buffer.size(), 0, reinterpret_cast<sockaddr *>(&resource.address), &address_length);
+
+    if (address_length != sizeof(resource.address)) {
+        throw std::runtime_error(std::format("Address length changed: {} (expected {})", address_length, sizeof(resource.address)));
+    }
+
+    if (bytes_received > resource.buffer.size()) {
+        throw std::runtime_error(std::format("Received too much: {} (expected at most {})", bytes_received, resource.buffer.size()));
+    }
+
+    if (bytes_received >= 0) {
+        return std::span{ resource.buffer.begin(), bytes_received };
+    } else if (bytes_received == static_cast<size_t>(-1)) {
+        if (errno == EWOULDBLOCK) {
+            return std::nullopt;
+        } else {
+            error("recvfrom");
+        }
+    } else {
+        unexpected("recvfrom", bytes_received);
+    }
+}
+
+[[nodiscard]] sockaddr_in socket::local_address() const {
+    sockaddr_in address;
+    socklen_t address_length = sizeof(address);
+    int result = getsockname(this->fd_, reinterpret_cast<sockaddr *>(&address), &address_length);
+
+    if (address_length != sizeof(address)) {
+        throw std::runtime_error(std::format("getsockname changed address length: {} (expected {})", address_length, sizeof(address)));
+    }
+
+    error_or_zero_success("getsockname", result);
+    return address;
+}
+
+[[nodiscard]] sockaddr_in socket::remote_address() const {
+    sockaddr_in address;
+    socklen_t address_length = sizeof(address);
+    int result = getpeername(this->fd_, reinterpret_cast<sockaddr *>(&address), &address_length);
+
+    if (address_length != sizeof(address)) {
+        throw std::runtime_error(std::format("getpeername changed address length: {} (expected {})", address_length, sizeof(address)));
+    }
+
+    error_or_zero_success("getpeername", result);
+    return address;
 }
 
 }

@@ -11,12 +11,8 @@
 #include <dirent.h>
 #include <ifaddrs.h>
 #include <net/if.h>
-#include <netdb.h>
-#include <netinet/in.h>
 #include <sys/ioctl.h>
-#include <sys/socket.h>
 #include <sys/stat.h>
-#include <sys/types.h>
 
 #include <string>
 #include <span>
