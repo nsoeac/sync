@@ -66,11 +66,11 @@ private:
     sockaddr_in peer_address = {};
 
     int socket = -1;
-    int epoll = -1;
-    int stop_eventfd = -1;
-    int interrupt_socket_eventfd = -1;
-    int heartbeat_timerfd = -1;
-    int peer_heartbeat_timerfd = -1;
+    ndk::epoll epoll{ 0 };
+    ndk::event_fd stop_eventfd{ 0, 0 };
+    ndk::event_fd interrupt_socket_eventfd{ 0, 0 };
+    ndk::timer_fd heartbeat_timerfd{ CLOCK_MONOTONIC, TFD_NONBLOCK };
+    ndk::timer_fd peer_heartbeat_timerfd{ CLOCK_MONOTONIC, TFD_NONBLOCK };
 
     enum : uint32_t {
         EPOLL_EVENTFD_STOP = 1,
@@ -111,11 +111,11 @@ private:
 
     uint16_t port = 0;
     int socket = -1;
-    int epoll = -1;
-    int shutdown_eventfd = -1;
-    int broadcast_timer = -1;
-    int request_missing_packets_timer = -1;
-    int connection_cooldown_timer = -1;
+    ndk::epoll epoll{ 0 };
+    ndk::event_fd stop_event{ 0, 0 };
+    ndk::timer_fd broadcast_timer{ CLOCK_MONOTONIC, TFD_NONBLOCK };
+    ndk::timer_fd request_missing_packets_timer{ CLOCK_MONOTONIC, TFD_NONBLOCK };
+    ndk::timer_fd connection_cooldown_timer{ CLOCK_MONOTONIC, TFD_NONBLOCK };
 
     sockaddr_in address = {};
     sockaddr_in broadcast_address = {};

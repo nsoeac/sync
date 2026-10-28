@@ -2,9 +2,130 @@
 
 namespace ndk {
 
-void error_jni(JNIEnv* env, std::string_view function_name);
-void error_jni_runtime(JNIEnv* env, std::string_view error_message);
-void error_linux(std::string_view function_name);
+template <typename T>
+[[noreturn]] void unexpected(std::string_view function_name, const T &return_value) {
+    throw std::runtime_error(std::format("{} returned an expected value: {}", function_name, return_value));
+}
+
+template <typename T>
+[[noreturn]] void unexpected(std::string_view function_name, const T &return_value, const T &expected_value) {
+    throw std::runtime_error(std::format("{} returned an expected value: {} (expected {})", function_name, return_value, expected_value));
+}
+
+void error_jni(JNIEnv *env, std::string_view function_name);
+void error_jni_runtime(JNIEnv *env, std::string_view error_message);
+[[noreturn]] void error(std::string_view function_name);
 JavaVM *get_java_vm(JNIEnv *env);
+
+namespace detail {
+
+int create_timerfd(const clockid_t &clock, int flags);
+int create_eventfd(int initial_value, int flags);
+int create_epoll(int flags);
+void close_fd(int &file_descriptor);
+int duplicate_fd(int file_descriptor);
+
+template <typename T, typename U>
+timespec get_timespec(std::chrono::duration<T, U> duration) {
+    timespec time_spec = {};
+    std::chrono::seconds seconds = std::chrono::duration_cast<std::chrono::seconds>(duration);
+    std::chrono::nanoseconds nanoseconds_only = duration - seconds;
+    time_spec.tv_sec = seconds.count();
+    time_spec.tv_nsec = nanoseconds_only.count();
+    return time_spec;
+}
+
+template <typename T>
+void write(int file_descriptor, const T &data) {
+    static constexpr size_t EXPECTED_RESULT = sizeof(T);
+
+    size_t result = ::write(file_descriptor, &data, EXPECTED_RESULT);
+    if (result == EXPECTED_RESULT) {
+        return;
+    } else if (result == -1) {
+        error("write");
+    } else {
+        unexpected("write", result, EXPECTED_RESULT);
+    }
+}
+
+template <typename T>
+T read(int file_descriptor) {
+    static constexpr size_t EXPECTED_RESULT = sizeof(T);
+
+    T value;
+    size_t result = ::read(file_descriptor, &value, EXPECTED_RESULT);
+    if (result == EXPECTED_RESULT) {
+        return value;
+    } else if (result == -1) {
+        error("read");
+    } else {
+        unexpected("read", result, EXPECTED_RESULT);
+    }
+}
+
+}
+
+struct fd {
+    fd() = default;
+    explicit fd(int file_descriptor);
+    ~fd();
+    fd(const fd &other);
+    fd &operator=(const fd &other);
+    fd(fd &&other);
+    fd &operator=(fd &&other);
+    int base() const;
+protected:
+    int fd_ = -1;
+};
+
+struct timer_fd : fd {
+    timer_fd(const clockid_t &clock, int flags);
+    void disarm();
+    bool armed() const;
+    void reset();
+
+    template <typename T, typename U>
+    void arm_periodic(std::chrono::duration<T, U> period) {
+        arm(period, period);
+    }
+
+    template <typename T, typename U>
+    void arm_once(std::chrono::duration<T, U> due) {
+        arm(due, {});
+    }
+
+    template <typename T, typename U>
+    void arm(std::chrono::duration<T, U> due, std::chrono::duration<T, U> period) {
+        itimerspec timer_spec = {};
+        timer_spec.it_value = detail::get_timespec(due);
+        timer_spec.it_interval = detail::get_timespec(period);
+
+        if ((timer_spec.it_value.tv_sec == 0) && (timer_spec.it_value.tv_nsec == 0)) {
+            throw std::runtime_error("Should not disarm timer using arm");
+        }
+
+        int result = timerfd_settime(this->fd_, 0, &timer_spec, nullptr);
+        if (result == 0) {
+            return;
+        } else if (result == -1) {
+            error("timerfd_settime");
+        } else {
+            unexpected("timerfd_settime", result);
+        }
+    }
+};
+
+struct event_fd : fd {
+    event_fd(int initial_value, int flags);
+    void write(uint64_t value);
+    uint64_t read();
+};
+
+struct epoll : fd {
+    epoll(int flags);
+    void add(int source_file_descriptor, uint32_t events, epoll_data_t epoll_data);
+    epoll_event wait();
+};
 
 }

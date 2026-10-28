@@ -7,9 +7,15 @@
 #include <ws2tcpip.h>
 #include <iphlpapi.h>
 #else
-#include <byteswap.h>
-#include <android/log.h>
 #include <jni.h>
+
+#include <android/log.h>
+
+#include <byteswap.h>
+#include <sys/epoll.h>
+#include <sys/eventfd.h>
+#include <sys/timerfd.h>
+#include <unistd.h>
 #endif
 
 #include <vector>

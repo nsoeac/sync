@@ -3,7 +3,7 @@
 Directory_Serialiser::Directory_Serialiser(std::string_view path) : path{ path } {
     dir = opendir(path.data());
     if (dir == nullptr) {
-        ndk::error_linux("opendir");
+        ndk::error("opendir");
     }
 
     next_entry();
@@ -47,7 +47,7 @@ void Directory_Serialiser::next_entry() {
                 assert(complete());
                 return;
             } else {
-                ndk::error_linux("readdir");
+                ndk::error("readdir");
             }
         }
 
@@ -59,7 +59,7 @@ void Directory_Serialiser::next_entry() {
         std::string file_path = std::format("{}/{}", path, entry->d_name);
         struct stat file_data = {};
         if (stat(file_path.data(), &file_data) == -1) {
-            ndk::error_linux("stat");
+            ndk::error("stat");
         }
 
         File_Type file_type = (entry->d_type == DT_DIR) ? FILE_TYPE_DIRECTORY : FILE_TYPE_FILE;
@@ -86,7 +86,7 @@ void Directory_Serialiser::close() {
         if (closedir(dir) != -1) {
             dir = nullptr;
         } else {
-            ndk::error_linux("closedir");
+            ndk::error("closedir");
         }
     }
 }
