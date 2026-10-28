@@ -27,6 +27,7 @@ int create_epoll(int flags);
 void close_fd(int &file_descriptor);
 int duplicate_fd(int file_descriptor);
 int create_nonblocking_socket(const addrinfo &hints);
+std::string format_address(const sockaddr_in &address);
 
 template <typename T, typename U>
 timespec get_timespec(std::chrono::duration<T, U> duration) {
@@ -154,3 +155,14 @@ struct socket : fd {
 };
 
 }
+
+template <>
+struct std::formatter<sockaddr_in> {
+    constexpr auto parse(auto &context) {
+        return context.begin();
+    }
+
+    auto format(const sockaddr_in &address, auto &context) const {
+        return std::ranges::copy(ndk::detail::format_address(address), context.out()).out;
+    }
+};

@@ -25,23 +25,14 @@ std::string sockaddr_in_to_string(const sockaddr_in &address) {
     return string;
 }
 
-void Connection::bind(uint16_t mtu_) {
-    mtu = mtu_;
+void Connection::bind() {
     address = {};
     address.sin_family = AF_INET;
     address.sin_addr.s_addr = INADDR_ANY;
 
     address.sin_port = 0;
-    if (::bind(socket, reinterpret_cast<sockaddr *>(&address), sizeof(address)) == -1) {
-        ndk::error("bind");
-    }
-
-    socklen_t address_length = sizeof(address);
-    if (getsockname(socket, reinterpret_cast<sockaddr *>(&address), &address_length) == -1) {
-        ndk::error("getsockname");
-    }
-
-    print_info(std::format("Bound connection socket to {}", sockaddr_in_to_string(address)));
+    socket.bind(address);
+    print_info(std::format("Bound connection socket to {}", socket.local_address()));
 
     status = Status::Listening;
 
@@ -50,19 +41,12 @@ void Connection::bind(uint16_t mtu_) {
 
 Connection::Connection(Wrapper *wrapper) :
     wrapper(wrapper) {
-    if ((socket = ::socket(HINTS.ai_family, HINTS.ai_socktype | SOCK_NONBLOCK, HINTS.ai_protocol)) == -1) {
-        ndk::error("socket");
-    }
-
     epoll.add(stop_eventfd.base(), EPOLLIN, { .u32 = EPOLL_EVENTFD_STOP });
-    epoll.add(socket, EPOLLIN | EPOLLET, { .u32 = EPOLL_SOCKET_IN });
+    epoll.add(socket.base(), EPOLLIN | EPOLLET, { .u32 = EPOLL_SOCKET_IN });
     epoll.add(interrupt_socket_eventfd.base(), EPOLLIN, { .u32 = EPOLL_EVENTFD_INTERRUPT_SOCKET });
     epoll.add(heartbeat_timerfd.base(), EPOLLIN, { .u32 = EPOLL_TIMERFD_HEARTBEAT });
     epoll.add(peer_heartbeat_timerfd.base(), EPOLLIN, { .u32 = EPOLL_TIMERFD_PEER_HEARTBEAT });
-}
-
-Connection::~Connection() {
-    cleanup();
+    epoll.add(request_missing_packets_timer.base(), EPOLLIN, { .u32 = EPOLL_TIMERFD_REQUEST_MISSING_PACKETS });
 }
 
 void Connection::stop() {
@@ -80,24 +64,15 @@ void Connection::stop() {
     }
 }
 
-void Connection::cleanup() {
-    stop();
-    ndk::detail::close_fd(socket);
-}
-
-void Connection::connect(sockaddr_in peer_address_, uint16_t mtu_) {
+void Connection::connect(sockaddr_in peer_address_) {
     if (!wrapper->connection_manager.reset_connection_cooldown()) {
         print_warn(std::format("Not connecting to peer {} due to connection cooldown", sockaddr_in_to_string(peer_address_)));
         return;
     }
 
-    mtu = mtu_;
     peer_address = peer_address_;
 
-    if (::connect(socket, reinterpret_cast<sockaddr *>(&peer_address), sizeof(peer_address)) == -1) {
-        ndk::error("connect");
-    }
-
+    socket.connect(peer_address);
     print_info(std::format("Connected to peer: {}", sockaddr_in_to_string(peer_address)));
 
     status = Status::Connected;
@@ -108,40 +83,22 @@ void Connection::connect(sockaddr_in peer_address_, uint16_t mtu_) {
     interrupt_socket_eventfd.write(1);
 }
 
-void Connection::prime(Receive_From_Resources &resources) {
+void Connection::prime() {
     using enum Status;
 
     while (true) {
         switch (status) {
         case Connected: {
-            resources.bytes_received = recv(socket, resources.buffer.data(), resources.buffer.size(), 0);
-            if (resources.bytes_received >= 0) {
+            if (auto opt = socket.receive(resource)) {
                 peer_heartbeat_timerfd.arm_once(TIMEOUT_DURATION);
                 print_debug("Peer heartbeat timer reset");
-                handle(resources);
-            } else if (resources.bytes_received == -1) {
-                if (errno == EWOULDBLOCK) {
-                    return;
-                } else {
-                    ndk::error("recv");
-                }
-            } else {
-                throw std::runtime_error("Invalid recv return value");
+                handle(*opt);
             }
             break;
         }
         case Listening: {
-            resources.bytes_received = recvfrom(socket, resources.buffer.data(), resources.buffer.size(), 0, reinterpret_cast<sockaddr *>(&resources.address), &resources.address_length);
-            if (resources.bytes_received >= 0) {
-                handle(resources);
-            } else if (resources.bytes_received == -1) {
-                if (errno == EWOULDBLOCK) {
-                    return;
-                } else {
-                    ndk::error("recvfrom");
-                }
-            } else {
-                throw std::runtime_error("Invalid recvfrom return value");
+            if (auto opt = socket.receive_from(resource)) {
+                handle(*opt);
             }
             break;
         }
@@ -151,115 +108,103 @@ void Connection::prime(Receive_From_Resources &resources) {
     }
 }
 
-void Connection::handle(Receive_From_Resources &resources) {
-    using enum Status;
+void Connection::on_connected() {
+    status = Status::Connected;
 
-    resources.buffer.resize(resources.bytes_received);
+    print_debug(std::format("Connected to {}", peer_address));
+    heartbeat_timerfd.arm_periodic(TIME_BETWEEN_HEARTBEATS);
+    request_missing_packets_timer.arm_periodic(TIME_BETWEEN_HEARTBEATS);
+    interrupt_socket_eventfd.write(1);
+
+    wrapper->message_manager.on_connected(ndk::Receive_Resource::PACKET_SIZE);
+}
+
+void Connection::handle(std::span<std::byte> buffer) {
+    using enum Status;
 
     switch (status) {
     case Connected: {
-        if (is_acknowledgement_packet(resources.buffer)) {
+        if (is_acknowledgement_packet(buffer)) {
             print_debug("Acknowledgement packet received");
             wrapper->application.on_connected();
-        } else if (!is_heartbeat(resources.buffer)) {
-            print_debug(std::format("recv received {} bytes", resources.bytes_received));
-            wrapper->message_manager.receive(resources.buffer);
+        } else {
+            peer_heartbeat_timerfd.arm_once(TIMEOUT_DURATION);
+            if (!is_heartbeat(buffer)) {
+                wrapper->message_manager.receive(buffer);
+            }
         }
         break;
     }
     case Listening: {
-        if (resources.address.sin_family != AF_INET) {
-            throw std::runtime_error("Non-IPv4 broadcast received?");
-        }
-
-        if (is_broadcast(resources.buffer)) {
-            Broadcast broadcast{ resources.buffer };
-            if (address > resources.address) {
-                sockaddr_in peer_address = resources.address;
+        if (is_broadcast(buffer)) {
+            Broadcast broadcast{ buffer };
+            if (wrapper->connection_manager.address > resource.address) {
+                sockaddr_in peer_address = resource.address;
                 peer_address.sin_port = htons(broadcast.port);
 
                 // Connect.
 
-                uint16_t minimum_mtu = std::min(broadcast.mtu, mtu);
-                connect(peer_address, minimum_mtu);
+                connect(peer_address);
 
                 // Send handshake broadcast.
 
-                Handshake_Broadcast handshake{ ntohs(address.sin_port), mtu, peer_address.sin_addr.s_addr };
+                Handshake_Broadcast handshake{ ntohs(socket.local_address().sin_port), ndk::Receive_Resource::PACKET_SIZE, peer_address.sin_addr.s_addr };
                 std::span<std::byte> send_buffer{ reinterpret_cast<std::byte *>(&handshake), sizeof(handshake) };
-                wrapper->connection_manager.send(send_buffer);
+                wrapper->connection_manager.socket.send(send_buffer);
 
                 print_debug(std::format("Handshake broadcast sent advertising port {} MTU {} for peer address {}.{}.{}.{}", handshake.port, handshake.mtu, handshake.address[0], handshake.address[1], handshake.address[2], handshake.address[3]));
             } else {
-                print_verbose(std::format("Not connecting to peer {} on port {} as their address is higher", sockaddr_in_to_string(resources.address), broadcast.port));
+                print_verbose(std::format("Not connecting to peer {} on port {} as their address is higher", resource.address, broadcast.port));
             }
-        } else if (is_handshake_broadcast(resources.buffer)) {
-            Handshake_Broadcast handshake{ resources.buffer };
+        } else if (is_handshake_broadcast(buffer)) {
+            Handshake_Broadcast handshake{ buffer };
 
-            in_addr_t handshake_address;
+            uint32_t handshake_address;
             static_assert(sizeof(handshake_address) == sizeof(handshake.address));
             std::memcpy(&handshake_address, handshake.address, sizeof(handshake_address));
 
-            if (handshake_address == address.sin_addr.s_addr) {
-                if (resources.address < address) {
-                    throw std::runtime_error(std::format("Unexpected handshake packet from {} whose IP address is lower than this device's ({})", sockaddr_in_to_string(resources.address), sockaddr_in_to_string(address)));
+            if (handshake_address == wrapper->connection_manager.address.sin_addr.s_addr) {
+                if (resource.address < wrapper->connection_manager.address) {
+                    throw std::runtime_error(std::format("Unexpected handshake packet from {} whose IP address is lower than this device's ({})", resource.address, wrapper->connection_manager.address));
                 }
 
-                sockaddr_in peer_address = resources.address;
+                sockaddr_in peer_address = resource.address;
                 peer_address.sin_port = htons(handshake.port);
-                uint16_t minimum_mtu = std::min(handshake.mtu, mtu);
 
-                print_debug(std::format("Connecting to {} as whose address is higher", sockaddr_in_to_string(peer_address)));
-                connect(peer_address, minimum_mtu);
+                print_debug(std::format("Connecting to {} as whose address is higher", peer_address));
+                connect(peer_address);
                 wrapper->application.on_connected();
 
-                print_debug(std::format("Sending acknowledgement", sockaddr_in_to_string(resources.address)));
+                print_debug(std::format("Sending acknowledgement to {}", resource.address));
                 Acknowledgement_Packet ack;
                 std::span<std::byte> send_buffer{ reinterpret_cast<std::byte *>(&ack), sizeof(ack) };
                 send(send_buffer);
             } else {
-                throw std::runtime_error(std::format("Unhandled peer address other than the one for this device: {}.{}.{}.{} (this is {})", handshake.address[0], handshake.address[1], handshake.address[2], handshake.address[3], sockaddr_in_to_string(address)));
+                throw std::runtime_error(std::format("Unhandled peer address other than the one for this device: {}.{}.{}.{} (this is {})", handshake.address[0], handshake.address[1], handshake.address[2], handshake.address[3], wrapper->connection_manager.address));
             }
         } else {
-            print_verbose(std::format("Handling {} bytes while listening", resources.bytes_received));
-
-            if (!is_broadcast(resources.buffer)) {
-                throw std::runtime_error(std::format("Connection::receive: Received {} bytes while unconnected (expected {})", resources.buffer.size(), sizeof(Broadcast)));
-            }
-
-            Broadcast broadcast{ resources.buffer };
-
-            sockaddr_in new_peer_address = resources.address;
-            new_peer_address.sin_port = htons(broadcast.port);
 
             if (!wrapper->connection_manager.reset_connection_cooldown()) {
-                print_warn(std::format("Not connecting to {} because the connection cooldown has not expired", sockaddr_in_to_string(new_peer_address)));
-                break;
+                print_debug(std::format("Not connecting to {} because of connection cooldown", resource.address));
+                return;
             }
 
-            peer_address = new_peer_address;
-            mtu = broadcast.mtu;
-
-            if (::connect(socket, reinterpret_cast<sockaddr *>(&peer_address), sizeof(peer_address)) == -1) {
-                ndk::error("connect");
+            if (buffer.size() != sizeof(Broadcast)) {
+                throw std::runtime_error(std::format("Expected {} bytes while unconnected but got {}", sizeof(Broadcast), buffer.size()));
             }
 
-            status = Status::Connected;
+            Broadcast broadcast{ buffer };
+            peer_address = resource.address; // The packet will be from 'socket 2' so it will already have the port.
 
-            heartbeat_timerfd.arm_once(TIME_BETWEEN_HEARTBEATS);
-            peer_heartbeat_timerfd.arm_once(TIMEOUT_DURATION);
+            socket.connect(peer_address);
 
-            print_debug(std::format("Passively connected to peer {}", sockaddr_in_to_string(new_peer_address)));
-
-            wrapper->message_manager.on_connected(mtu);
+            on_connected();
         }
         break;
     }
     default:
         throw std::runtime_error("Invalid status for handling");
     }
-
-    resources.reset();
 }
 
 void Connection::disconnect() {
@@ -279,9 +224,7 @@ void Connection::disconnect() {
     print_verbose("Disconnecting");
 
     sockaddr_in unspec = {};
-    if (::connect(socket, reinterpret_cast<sockaddr *>(&unspec), sizeof(unspec)) == -1) {
-        ndk::error("connect");
-    }
+    socket.connect(unspec);
 
     print_verbose("\tTurning timers off");
 
@@ -294,14 +237,13 @@ void Connection::disconnect() {
 }
 
 void Connection::thread_function() {
-    Receive_From_Resources resources(mtu);
     print_verbose("In connection thread function");
-    prime(resources);
+    prime();
     while (true) {
         epoll_event event = epoll.wait();
         switch (event.data.u32) {
         case EPOLL_SOCKET_IN:
-            prime(resources);
+            prime();
             break;
         case EPOLL_EVENTFD_STOP:
             goto STOP;
@@ -310,7 +252,7 @@ void Connection::thread_function() {
             break;
         case EPOLL_TIMERFD_PEER_HEARTBEAT:
             disconnect();
-            prime(resources);
+            prime();
             break;
         case EPOLL_EVENTFD_INTERRUPT_SOCKET:
             std::ignore = interrupt_socket_eventfd.read();
@@ -325,16 +267,7 @@ STOP:;
 
 void Connection::send(std::span<const std::byte> buffer) {
     std::scoped_lock lock(send_mutex);
-
-    while (true) {
-        if (int result = ::send(socket, buffer.data(), buffer.size(), 0); result == static_cast<int>(buffer.size())) {
-            break;
-        } else if ((result == -1) && (errno != EWOULDBLOCK)) {
-            ndk::error("send");
-        } else {
-            throw std::runtime_error(std::format("write sent {} bytes out of {} bytes", result, buffer.size()));
-        }
-    }
+    socket.send(buffer);
 }
 
 void Connection::send_heartbeat() {
@@ -348,34 +281,12 @@ Connection_Manager::Connection_Manager(Wrapper *wrapper) :
     wrapper(wrapper),
     connection(wrapper) {
     print_debug("Creating socket");
-
-    if ((socket = ::socket(HINTS.ai_family, HINTS.ai_socktype | SOCK_NONBLOCK, HINTS.ai_protocol)) == -1) {
-        ndk::error("socket");
-    }
-
-    int broadcast_option = 1;
-    if (setsockopt(socket, SOL_SOCKET, SO_BROADCAST, &broadcast_option, sizeof(broadcast_option)) == -1) {
-        ndk::error("setsockopt");
-    }
-
-    print_debug("Creating synchronisation objects");
-
+    socket.set_broadcast();
     print_debug("Setting synchronisation object state");
-
     epoll.add(stop_event.base(), EPOLLIN, { .u32 = EPOLL_EVENT_SHUTDOWN });
-    epoll.add(socket, EPOLLIN | EPOLLET, { .u32 = EPOLL_SOCKET_READABLE });
+    epoll.add(socket.base(), EPOLLIN | EPOLLET, { .u32 = EPOLL_SOCKET_READABLE });
     epoll.add(broadcast_timer.base(), EPOLLIN, { .u32 = EPOLL_TIMER_BROADCAST });
-    epoll.add(request_missing_packets_timer.base(), EPOLLIN, { .u32 = EPOLL_TIMER_REQUEST_MISSING_PACKETS });
     broadcast_timer.arm_periodic(BROADCAST_TIMER_PERIOD);
-    request_missing_packets_timer.arm_periodic(REQUEST_MISSING_PACKETS_PERIOD);
-}
-
-Connection_Manager::~Connection_Manager() {
-    cleanup();
-}
-
-void Connection_Manager::cleanup() {
-    ndk::detail::close_fd(socket);
 }
 
 void Connection_Manager::connect(std::string_view port_) {
@@ -384,7 +295,7 @@ void Connection_Manager::connect(std::string_view port_) {
     print_debug(std::format("Connection_Manager::connect: Port set to {}", port));
 
     connect_socket();
-    connection.bind(mtu);
+    connection.bind();
 
     thread = std::thread(&Connection_Manager::thread_function, this);
 }
@@ -444,24 +355,12 @@ void Connection_Manager::connect_socket() {
 
             print_debug(std::format("\tBinding to all local interfaces to use broadcast address {}", sockname_string.data()));
 
-            if (bind(socket, reinterpret_cast<sockaddr *>(&bind_address), sizeof(bind_address)) == -1) {
-                ndk::error("bind");
-            }
+            socket.bind(bind_address);
 
-            print_debug("\tConnected; getting MTU");
-
-            ifreq broadcast_socket_info = {};
-            std::memcpy(broadcast_socket_info.ifr_ifrn.ifrn_name, interface->ifa_name, strlen(interface->ifa_name));
-            if (ioctl(socket, SIOCGIFMTU, &broadcast_socket_info) == -1) {
-                ndk::error("ioctl");
-            }
-
-            print_debug(std::format("\tMTU is {}", broadcast_socket_info.ifr_ifru.ifru_mtu));
+            print_debug("\tConnected");
 
             address = adapter_address;
             broadcast_address = adapter_broadcast_address;
-            mtu = broadcast_socket_info.ifr_ifru.ifru_mtu;
-
             break;
         }
 
@@ -474,50 +373,28 @@ void Connection_Manager::connect_socket() {
 
 void Connection_Manager::send(std::span<const std::byte> packet_buffer) {
     std::scoped_lock lock(send_mutex);
-
-    while (true) {
-        if (int result = sendto(socket, packet_buffer.data(), packet_buffer.size(), 0, reinterpret_cast<sockaddr *>(&broadcast_address), sizeof(broadcast_address)); result == static_cast<int>(packet_buffer.size())) {
-            break;
-        } else if ((result == -1) && (errno != EWOULDBLOCK)) {
-            ndk::error("sendto");
-        } else {
-            throw std::runtime_error(std::format("write sent {} bytes out of {} bytes", result, packet_buffer.size()));
-        }
-    }
+    socket.send_to(packet_buffer, broadcast_address);
 }
 
 void Connection_Manager::thread_function() {
-    auto prime_recvfrom = [this](Receive_From_Resources &resources) {
+    auto prime_recvfrom = [this](ndk::Receive_Resource &resource) {
         while (true) {
-            resources.bytes_received = ::recvfrom(socket, resources.buffer.data(), resources.buffer.size(), 0, reinterpret_cast<sockaddr *>(&resources.address), &resources.address_length);
-            if (resources.bytes_received >= 0) {
-                if (resources.address == address) {
-                    print_info("Ignoring broadcast from self");
-                    continue; // Ignore backwash from broadcasts.
-                }
-
-                print_debug(std::format("recvfrom received {} bytes", resources.bytes_received));
-                receive(resources);
-            } else {
-                if (errno == EWOULDBLOCK) {
-                    break;
-                } else {
-                    ndk::error("recvfrom");
-                }
+            if (auto opt = socket.receive_from(resource)) {
+                print_debug(std::format("recvfrom received {} bytes", (*opt).size()));
+                receive(*opt);
             }
         }
     };
 
     print_debug("Connection_Manager::thread_function");
-    Receive_From_Resources resources(mtu);
-    prime_recvfrom(resources);
+    prime_recvfrom(resource);
     while (true) {
         epoll_event event = epoll.wait();
         switch (event.data.u32) {
         case EPOLL_EVENT_SHUTDOWN:
             goto SHUTDOWN;
         case EPOLL_SOCKET_READABLE:
-            prime_recvfrom(resources);
+            prime_recvfrom(resource);
             break;
         case EPOLL_TIMER_BROADCAST: {
             if (connection.status == Connection::Status::Connected) {
@@ -526,17 +403,12 @@ void Connection_Manager::thread_function() {
 
             broadcast_timer.reset();
 
-            Broadcast broadcast{ htons(connection.address.sin_port), mtu };
+            Broadcast broadcast{ htons(connection.address.sin_port), ndk::Receive_Resource::PACKET_SIZE };
             std::span<std::byte> send_buffer{ reinterpret_cast<std::byte *>(&broadcast), sizeof(Broadcast) };
             send(send_buffer);
 
             break;
         }
-        case EPOLL_TIMER_REQUEST_MISSING_PACKETS:
-            request_missing_packets_timer.reset();
-
-            wrapper->message_manager.request_missing_packets();
-            break;
         default:
             throw std::runtime_error(std::format("Unrecognised epoll data: {}", event.data.u32));
         }
@@ -546,15 +418,11 @@ SHUTDOWN:;
     print_warn("Connection_Manager::thread_function: Finished");
 }
 
-void Connection_Manager::receive(Receive_From_Resources &resources) {
-    resources.buffer.resize(resources.bytes_received);
-
-    if (is_broadcast(resources.buffer) || is_handshake_broadcast(resources.buffer)) {
+void Connection_Manager::receive(std::span<std::byte> buffer) {
+    if (is_broadcast(buffer) || is_handshake_broadcast(buffer)) {
         print_debug("Ignoring broadcast/handshake broadcast on connection manager object (already connected)");
         return;
     }
-
-    resources.reset();
 
     throw std::runtime_error("Deprecated?"); // TODO
 }
