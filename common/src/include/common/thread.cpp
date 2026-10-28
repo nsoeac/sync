@@ -4,21 +4,12 @@ namespace lib {
 
 namespace threads {
 
-thread::arguments::arguments(void (*entry_point)(void *), void *argument) : entry_point(entry_point), argument(argument) {}
-
-thread::thread(void (*entry_point)(void *), void *argument, std::string_view name) : base_type{ create_thread(entry_point, argument, name) } {}
-
-return_type thread::entry_point(argument_type argument) {
-    thread::arguments &arguments = *reinterpret_cast<thread::arguments *>(argument);
-    arguments.entry_point(arguments.argument);
-    return {};
-};
+thread::thread(return_type (*entry_point)(void *), void *argument, std::string_view name) : base_type{ create_thread(entry_point, argument, name) } {}
 
 #if defined(_MSC_VER)
 
-handle_type thread::create_handle(void (*start_routine)(void *), void *argument) {
-    arguments arguments{ start_routine, argument };
-    HANDLE handle = CreateThread(NULL, 0, entry_point, &arguments, 0, NULL);
+handle_type thread::create_handle(return_type (*start_routine)(void *), void *argument) {
+    HANDLE handle = CreateThread(NULL, 0, start_routine, argument, 0, NULL);
     if (handle == NULL) {
         w32::error("CreateThread");
     }
@@ -27,10 +18,9 @@ handle_type thread::create_handle(void (*start_routine)(void *), void *argument)
 
 #else
 
-handle_type thread::create_handle(void (*start_routine)(void *), void *argument) {
+handle_type thread::create_handle(return_type (*start_routine)(void *), void *argument) {
     pthread_t handle;
-    arguments arguments{ start_routine, argument };
-    int result = pthread_create(&handle, nullptr, entry_point, &arguments);
+    int result = pthread_create(&handle, nullptr, start_routine, argument);
     if (result != 0) {
         ndk::error("pthread_create", result);
     }
@@ -39,7 +29,7 @@ handle_type thread::create_handle(void (*start_routine)(void *), void *argument)
 
 #endif
 
-base_type thread::create_thread(void (*start_routine)(void *), void *argument, std::string_view name) {
+base_type thread::create_thread(return_type (*start_routine)(void *), void *argument, std::string_view name) {
     handle_type handle = create_handle(start_routine, argument);
     if (!name.empty()) {
         return base_type{ handle, name };
