@@ -29,9 +29,8 @@ struct handle {
     ~handle();
     handle(const handle &);
     handle &operator=(const handle &);
-    handle &operator=(const HANDLE &handle);
-    handle(handle &&other);
-    handle &operator=(handle &&other);
+    handle(handle &&);
+    handle &operator=(handle &&);
     HANDLE base() const;
     operator bool() const;
 protected:

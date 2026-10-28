@@ -6,7 +6,7 @@ struct Semaphore_Queue : public Queue<T, S> {
     w32::handle semaphore;
 
     Semaphore_Queue() {
-        if ((semaphore = CreateSemaphoreW(NULL, 0, S, NULL)) == NULL) {
+        if ((semaphore = w32::handle{ CreateSemaphoreW(NULL, 0, S, NULL) }) == NULL) {
             w32::error("CreateSemaphoreW");
         }
     }

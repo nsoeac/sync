@@ -155,6 +155,10 @@ int fd::base() const {
     return fd_;
 }
 
+fd::operator bool() const {
+    return fd_ != -1;
+}
+
 timer_fd::timer_fd(const clockid_t &clock, int flags) : fd{ detail::create_timerfd(clock, flags) } {}
 
 void timer_fd::disarm() {

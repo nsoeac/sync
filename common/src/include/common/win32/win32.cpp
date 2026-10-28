@@ -167,22 +167,13 @@ handle &handle::operator=(const handle &other) {
     return *this;
 }
 
-handle &handle::operator=(const HANDLE &handle) {
-    close(handle_);
-    handle_ = duplicate(handle);
-    return *this;
-}
-
 handle::handle(handle &&other) {
-    close(handle_);
-    handle_ = other.handle_;
-    other.handle_ = NULL;
+    std::swap(this->handle_, other.handle_);
 }
 
 handle &handle::operator=(handle &&other) {
     close(handle_);
-    handle_ = other.handle_;
-    other.handle_ = NULL;
+    std::swap(this->handle_, other.handle_);
     return *this;
 }
 

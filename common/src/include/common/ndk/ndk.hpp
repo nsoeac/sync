@@ -74,11 +74,12 @@ struct fd {
     fd() = default;
     explicit fd(int file_descriptor);
     ~fd();
-    fd(const fd &other);
-    fd &operator=(const fd &other);
-    fd(fd &&other);
-    fd &operator=(fd &&other);
+    fd(const fd &);
+    fd &operator=(const fd &);
+    fd(fd &&);
+    fd &operator=(fd &&);
     int base() const;
+    operator bool() const;
 protected:
     int fd_ = -1;
 };
