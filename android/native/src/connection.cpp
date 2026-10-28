@@ -36,7 +36,7 @@ void Connection::bind() {
 
     status = Status::Listening;
 
-    thread = std::thread(&Connection::thread_function, this);
+    thread = lib::thread{ Connection::thread_entry, this, "Sync Conn" };
 }
 
 Connection::Connection(Wrapper *wrapper) :
@@ -50,10 +50,7 @@ Connection::Connection(Wrapper *wrapper) :
 }
 
 void Connection::stop() {
-    if (!thread.joinable()) {
-        return;
-    }
-
+    thread.join();
     stop_eventfd.write(1);
 
     // TODO: What is this doing?
@@ -236,7 +233,7 @@ void Connection::disconnect() {
     status = Status::Listening;
 }
 
-void Connection::thread_function() {
+void Connection::loop() {
     print_verbose("In connection thread function");
     prime();
     while (true) {
@@ -263,6 +260,12 @@ void Connection::thread_function() {
     }
 
 STOP:;
+}
+
+void *Connection::thread_entry(void *argument) {
+    Connection &connection = *reinterpret_cast<Connection *>(argument);
+    connection.loop();
+    return nullptr;
 }
 
 void Connection::send(std::span<const std::byte> buffer) {
@@ -297,7 +300,7 @@ void Connection_Manager::connect(std::string_view port_) {
     connect_socket();
     connection.bind();
 
-    thread = std::thread(&Connection_Manager::thread_function, this);
+    thread = lib::thread{ Connection_Manager::thread_entry, this, "Sync Conn Mgr" };
 }
 
 void Connection_Manager::connect_socket() {
@@ -376,7 +379,7 @@ void Connection_Manager::send(std::span<const std::byte> packet_buffer) {
     socket.send_to(packet_buffer, broadcast_address);
 }
 
-void Connection_Manager::thread_function() {
+void Connection_Manager::loop() {
     auto prime_recvfrom = [this](ndk::Receive_Resource &resource) {
         while (true) {
             if (auto opt = socket.receive_from(resource)) {
@@ -416,6 +419,12 @@ void Connection_Manager::thread_function() {
 
 SHUTDOWN:;
     print_warn("Connection_Manager::thread_function: Finished");
+}
+
+void *Connection_Manager::thread_entry(void *argument) {
+    Connection_Manager &connection_manager = *reinterpret_cast<Connection_Manager *>(argument);
+    connection_manager.loop();
+    return nullptr;
 }
 
 void Connection_Manager::receive(std::span<std::byte> buffer) {

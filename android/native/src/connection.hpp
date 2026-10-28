@@ -32,7 +32,8 @@ struct Connection {
 
     std::mutex connection_state_mutex;
 private:
-    void thread_function();
+    static void *thread_entry(void *connection);
+    void loop();
     void prime();
     void handle(std::span<std::byte> buffer);
     void disconnect();
@@ -41,7 +42,7 @@ private:
     ndk::Receive_Resource resource;
 
     std::mutex send_mutex;
-    std::thread thread;
+    lib::thread thread;
 
     Wrapper *wrapper = nullptr;
     sockaddr_in peer_address = {};
@@ -76,7 +77,8 @@ public:
     Connection connection;
 private:
     bool reset_connection_cooldown(); // Returns `false` if the previous cooldown hadn't expired.
-    void thread_function();
+    void loop();
+    static void *thread_entry(void *connection_manager);
     void receive(std::span<std::byte> buffer);
     void connect_socket();
     static constexpr std::chrono::milliseconds REQUEST_MISSING_PACKETS_PERIOD = 50ms;
@@ -100,6 +102,6 @@ private:
 
     sockaddr_in address = {};
     sockaddr_in broadcast_address = {};
-    std::thread thread;
+    lib::thread thread;
     std::mutex send_mutex;
 };

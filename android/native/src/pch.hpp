@@ -3,6 +3,7 @@
 #include <common/ndk/ndk.hpp>
 #include <common/message_manager/message_manager.hpp>
 #include <common/serialiser/serialiser.hpp>
+#include <common/thread.hpp>
 
 #include <android/asset_manager_jni.h>
 #include <media/NdkMediaCodecStore.h>
