@@ -11,14 +11,12 @@ static sockaddr_in get_broadcast_address(uint16_t service_port) {
     return broadcast_address;
 }
 
-std::strong_ordering operator<=>(const SOCKADDR_IN &left, const SOCKADDR_IN &right) {
-    uint32_t left_value = std::byteswap(left.sin_addr.S_un.S_addr);
-    uint32_t right_value = std::byteswap(right.sin_addr.S_un.S_addr);
+static std::strong_ordering operator<=>(const sockaddr_in &left, const sockaddr_in &right) {
+    uint32_t left_value;
+    uint32_t right_value;
+    std::ranges::copy_backward(lib::wrap(left.sin_addr), lib::writable_wrap(left_value).begin());
+    std::ranges::copy_backward(lib::wrap(right.sin_addr), lib::writable_wrap(right_value).begin());
     return left_value <=> right_value;
-}
-
-bool operator==(const SOCKADDR_IN &left, const SOCKADDR_IN &right) {
-    return (left.sin_addr.S_un.S_addr == right.sin_addr.S_un.S_addr) && (left.sin_port == right.sin_port);
 }
 
 #pragma region Connection
