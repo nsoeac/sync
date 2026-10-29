@@ -26,12 +26,10 @@ struct Handshake_Broadcast {
         std::memcpy(this, buffer.data(), sizeof(Handshake_Broadcast));
     }
 
-    Handshake_Broadcast(uint16_t port, uint16_t mtu, uint32_t address) : port(port), mtu(mtu) {
-        static_assert(sizeof(this->address) == sizeof(address));
-        std::memcpy(this->address, &address, sizeof(address));
+    Handshake_Broadcast(const sockaddr_in &socket_local_address, uint16_t mtu) : mtu(mtu) {
+        port = ntohs(socket_local_address.sin_port);
+        std::memcpy(address, &socket_local_address.sin_addr, sizeof(address));
     }
-
-    Handshake_Broadcast(uint16_t port, uint16_t mtu, uint8_t octet_1, uint8_t octet_2, uint8_t octet_3, uint8_t octet_4) : port(port), mtu(mtu), address{ octet_1, octet_2, octet_3, octet_4 } {}
 };
 
 inline bool is_handshake_broadcast(std::span<const std::byte> buffer) {

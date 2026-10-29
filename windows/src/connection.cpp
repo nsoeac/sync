@@ -16,7 +16,7 @@ static uint16_t read_port(std::string_view string) {
     if ((port <= 0) || (port > std::numeric_limits<uint16_t>::max())) {
         throw std::runtime_error(std::format("Invalid port: {}", port));
     }
-    
+
     return static_cast<uint16_t>(port);
 }
 
@@ -28,16 +28,6 @@ std::strong_ordering operator<=>(const SOCKADDR_IN &left, const SOCKADDR_IN &rig
 
 bool operator==(const SOCKADDR_IN &left, const SOCKADDR_IN &right) {
     return (left.sin_addr.S_un.S_addr == right.sin_addr.S_un.S_addr) && (left.sin_port == right.sin_port);
-}
-
-bool is_set(HANDLE &event) {
-    if (DWORD result = WaitForSingleObject(event, 0); result == WAIT_OBJECT_0) {
-        return true;
-    } else if (result == WAIT_TIMEOUT) {
-        return false;
-    } else {
-        w32::error("WaitForSingleObject");
-    }
 }
 
 #pragma region Connection
@@ -57,13 +47,11 @@ void Connection::on_connected() {
     wrapper->message_manager.on_connected(lib::PACKET_SIZE);
 }
 
-void Connection::connect(sockaddr_in peer_address_) {
+void Connection::connect(sockaddr_in remote_address) {
     if (!wrapper->connection_manager.reset_connection_cooldown()) {
-        std::println("Not connecting to {} because of connection cooldown", peer_address_);
+        std::println("Not connecting to {} because of connection cooldown", remote_address);
         return;
     }
-
-    remote_address = peer_address_;
 
     socket.connect(remote_address);
     std::println("Connected to {} (as the lower address)", socket.remote_address());
@@ -294,7 +282,17 @@ STOP_RECEIVED:;
 #pragma region Connection_Manager
 void Connection_Manager::handle(const sockaddr_in &address, std::span<const std::byte> buffer) {
     if (is_broadcast(buffer)) {
-        // TODO: Check address etc.
+        if (socket.local_address() > address) {
+            Broadcast broadcast{ buffer };
+            sockaddr_in peer_address = address;
+            peer_address.sin_port = htons(broadcast.port);
+            connection.connect(peer_address);
+
+            Handshake_Broadcast handshake{ connection.socket.local_address(), lib::PACKET_SIZE };
+            send(lib::wrap(handshake));
+        } else {
+            print_debug(std::format("Received broadcast from {}, but socket address {} is lower so not doing anything", address, socket.local_address()));
+        }
     }
 
     if (is_broadcast(buffer) || is_handshake_broadcast(buffer)) {

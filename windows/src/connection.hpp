@@ -26,6 +26,7 @@ struct Connection {
     uint16_t local_port();
     static lib::threads::return_type thread_entry(lib::threads::argument_type thread_parameter);
 private:
+    friend struct Connection_Manager;
     enum Wait_Object {
         Receive_Event,
         Interrupt_Socket_Event,
@@ -52,9 +53,6 @@ private:
     };
 
     Wrapper *wrapper = nullptr;
-
-    sockaddr_in local_address = {};
-    sockaddr_in remote_address = {};
 
     Status status_ = Status::Unbound;
 

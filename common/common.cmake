@@ -11,6 +11,7 @@ function(add_common_sources)
     "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/encoding/encoding.cpp"
     "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/thread.cpp"
     "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/socket.cpp"
+    "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/synchronisation.cpp"
   )
   if(ANDROID_BUILD)
     set_multiplatform_compile_options()

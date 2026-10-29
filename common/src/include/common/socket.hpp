@@ -131,4 +131,10 @@ private:
 
 using socket = networking::socket;
 
+template <typename T>
+std::span<const std::byte> wrap(const T &object) {
+    std::span<const std::byte> span{ reinterpret_cast<std::byte *>(&object), sizeof(object) };
+    return span;
+}
+
 }
