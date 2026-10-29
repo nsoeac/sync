@@ -22,14 +22,19 @@ struct timer {
     void disarm();
     void signal();
     [[nodiscard]] bool signaled() const;
+    [[nodiscard]] bool armed();
     [[nodiscard]] lib::handle_type base() const;
 
     template <typename T, typename U>
     void arm(std::chrono::duration<T, U> delay) {
         timer_.arm_once(delay);
+        armed_ = true;
     }
 private:
     timer_base timer_;
+#if defined(_MSC_VER)
+    bool armed_ = false;
+#endif
 };
 
 // Repeaters can't be polled because Windows timers can't be reset without being restarted.
@@ -46,10 +51,8 @@ struct repeater {
 private:
     timer_base timer_;
 };
-
 }
 
 using timer = synchronisation::timer;
 using repeater = synchronisation::repeater;
-
 }

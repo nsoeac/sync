@@ -12,6 +12,7 @@ timer::timer() : timer_{ timer_base{ CLOCK_MONOTONIC, TFD_NONBLOCK } } {}
 
 void timer::disarm() {
     timer_.disarm();
+    armed_ = false;
 }
 
 void timer::signal() {
@@ -24,6 +25,17 @@ void timer::signal() {
 
 [[nodiscard]] bool timer::signaled() const {
     return timer_.signaled();
+}
+
+[[nodiscard]] bool timer::armed() {
+#if defined(_MSC_VER)
+    if (signaled()) {
+        disarm();
+    }
+    return armed_;
+#else
+#error TODO: Call timerfd_gettime.
+#endif
 }
 
 lib::handle_type timer::base() const {
@@ -43,6 +55,7 @@ void repeater::disarm() {
 void repeater::reset() {
 #if !defined(_MSC_VER)
     static constexpr itimerspec TIMER_SPEC = {};
+#error TODO: Read rather than setting time.
     int result = timerfd_settime(this->fd_, 0, &TIMER_SPEC, nullptr);
     error_or_zero_success("timerfd_settime", result);
     reset();
@@ -52,7 +65,5 @@ void repeater::reset() {
 lib::handle_type repeater::base() const {
     return timer_.base();
 }
-
 }
-
 }
