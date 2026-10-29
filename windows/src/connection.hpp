@@ -3,9 +3,7 @@
 #include "application/event.hpp"
 #include "semaphore_queue.hpp"
 
-static constexpr bool PRINT_CONNECTION_DEBUG_STRINGS = true;
 static constexpr ADDRINFO HINTS = { .ai_family = AF_INET, .ai_socktype = SOCK_DGRAM, .ai_protocol = IPPROTO_UDP };
-static constexpr SOCKADDR_IN NULL_ADDRESS = {};
 static constexpr auto HEARTBEAT_PERIOD = 100ms;
 static constexpr auto TIMEOUT_DURATION = 1s;
 
@@ -51,15 +49,6 @@ private:
     void send_heartbeat();
 };
 
-struct Connection_Manager_Thread_Resources {
-    std::mutex mutex;
-    std::condition_variable cv;
-    bool resources_used = false;
-    struct Connection_Manager *connection_manager = nullptr;
-    std::string_view port;
-    w32::handle stop_event;
-};
-
 struct Connection_Manager {
     friend struct Connection;
     Connection_Manager(Wrapper *wrapper);
@@ -77,10 +66,8 @@ private:
         Stop_Event, // Not owned by this object.
     };
 
-    lib::repeater broadcast_repeater;
     lib::socket socket{ HINTS };
-    lib::timer connection_cooldown_timer;
-    std::mutex send_mutex;
+    lib::repeater broadcast_repeater;
 
     std::array<HANDLE, 4> wait_objects{
         socket.synchronisation_handle(),
@@ -88,8 +75,9 @@ private:
         events.semaphore.base(),
     };
 
+    std::mutex send_mutex;
+    lib::timer connection_cooldown_timer;
     Wrapper *wrapper = nullptr;
-
     lib::thread connection_thread;
     uint16_t port = UINT16_MAX;
     sockaddr_in broadcast_address{};
