@@ -92,10 +92,10 @@ protected:
 };
 
 struct timer_fd : fd {
+    timer_fd() = default;
     timer_fd(const clockid_t &clock, int flags);
     void disarm();
-    bool armed() const;
-    void reset();
+    [[nodiscard]] bool triggered() const;
 
     template <typename T, typename U>
     void arm_periodic(std::chrono::duration<T, U> period) {

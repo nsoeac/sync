@@ -173,20 +173,8 @@ void timer_fd::disarm() {
     reset();
 }
 
-bool timer_fd::armed() const {
-    itimerspec timer_spec = {};
-    int result = timerfd_gettime(this->fd_, &timer_spec);
-    if (result == 0) {
-        return (timer_spec.it_interval.tv_sec == 0) && (timer_spec.it_interval.tv_nsec == 0);
-    } else if (result == -1) {
-        error("timerfd_gettime");
-    } else {
-        unexpected("timerfd_gettime", result);
-    }
-}
-
-void timer_fd::reset() {
-    std::ignore = detail::read<uint64_t>(this->fd_);
+[[nodiscard]] bool timer_fd::triggered() const {
+    return detail::read<uint64_t>(this->fd_) != 0;
 }
 
 event_fd::event_fd(int initial_value, int flags) : fd{ detail::create_eventfd(initial_value, flags) } {}
