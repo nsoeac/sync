@@ -63,7 +63,7 @@ private:
 
     sockaddr_in local_address = {};
     sockaddr_in remote_address = {};
-    w32::socket socket{ HINTS, WSA_FLAG_OVERLAPPED };
+    w32::socket socket{ HINTS };
     Status status_ = Status::Unbound;
 
     void bind();
@@ -102,7 +102,7 @@ private:
 
     w32::event receive_event{ true, false };
     w32::timer broadcast_timer{ false };
-    w32::socket socket{ HINTS, WSA_FLAG_OVERLAPPED };
+    w32::socket socket{ HINTS };
     w32::timer connection_cooldown_timer{ true };
     w32::Receive_Resource resource{ receive_event };
     std::mutex send_mutex;

@@ -1,5 +1,11 @@
 #pragma once
 
+namespace lib {
+namespace networking {
+struct receive_state;
+}
+}
+
 namespace w32 {
 
 struct timer;
@@ -74,7 +80,7 @@ private:
 // TODO: Only supports IPv4 and overlapped for now. At least one reason is broadcasts.
 struct socket {
     socket() = default;
-    socket(const ADDRINFO &hints, const DWORD &flags);
+    socket(const ADDRINFO &hints);
     socket &operator=(socket &&other);
     ~socket();
     void connect(const SOCKADDR_IN &address);
@@ -83,9 +89,9 @@ struct socket {
     void send_to(std::span<const std::byte> buffer, const SOCKADDR_IN &address);
     void cancel();
     void set_broadcast();
-    [[nodiscard]] std::optional<std::span<std::byte>> receive(Receive_Resource &resource);
-    [[nodiscard]] std::optional<std::span<std::byte>> receive_from(Receive_Resource &resource);
-    [[nodiscard]] std::span<std::byte> get_overlapped_result(Receive_Resource &resource);
+    [[nodiscard]] std::optional<std::span<std::byte>> receive(lib::networking::receive_state &resource);
+    [[nodiscard]] std::optional<std::span<std::byte>> receive_from(lib::networking::receive_state &resource);
+    [[nodiscard]] std::span<std::byte> get_overlapped_result(lib::networking::receive_state &resource);
     [[nodiscard]] SOCKADDR_IN local_address() const;
     [[nodiscard]] SOCKADDR_IN remote_address() const;
     [[nodiscard]] SOCKET base() const;

@@ -1,4 +1,5 @@
 #include "win32.hpp"
+#include "../socket.hpp"
 
 #include <common/encoding/encoding.hpp>
 
@@ -281,8 +282,8 @@ void Receive_Resource::reset() {
     address_length = sizeof(address);
 }
 
-socket::socket(const ADDRINFO &hints, const DWORD &flags) {
-    socket_ = WSASocketW(hints.ai_family, hints.ai_socktype, hints.ai_protocol, NULL, 0, flags);
+socket::socket(const ADDRINFO &hints) {
+    socket_ = WSASocketW(hints.ai_family, hints.ai_socktype, hints.ai_protocol, NULL, 0, WSA_FLAG_OVERLAPPED);
     if (socket_ == INVALID_SOCKET) {
         error_wsa("WSASocketW");
     }
@@ -320,7 +321,7 @@ void socket::send_to(std::span<const std::byte> buffer, const SOCKADDR_IN &addre
     }
 }
 
-[[nodiscard]] std::optional<std::span<std::byte>> socket::receive(Receive_Resource &resource) {
+[[nodiscard]] std::optional<std::span<std::byte>> socket::receive(struct lib::networking::receive_state &resource) {
     WSABUF wsabuf = get_wsabuf(resource.buffer);
     DWORD bytes_received = 0;
     DWORD flags = 0;
@@ -335,16 +336,16 @@ void socket::send_to(std::span<const std::byte> buffer, const SOCKADDR_IN &addre
     }
 }
 
-[[nodiscard]] std::optional<std::span<std::byte>> socket::receive_from(Receive_Resource &resource) {
+[[nodiscard]] std::optional<std::span<std::byte>> socket::receive_from(struct lib::networking::receive_state &resource) {
     WSABUF wsabuf = get_wsabuf(resource.buffer);
     DWORD bytes_received = 0;
     DWORD flags = 0;
     resource.reset();
     while (true) {
-        int result = WSARecvFrom(socket_, &wsabuf, 1, &bytes_received, &flags, reinterpret_cast<SOCKADDR *>(&resource.address), &resource.address_length, &resource.overlapped, NULL);
+        int result = WSARecvFrom(socket_, &wsabuf, 1, &bytes_received, &flags, reinterpret_cast<SOCKADDR *>(&resource.from_address), &resource.address_length, &resource.overlapped, NULL);
 
-        if (resource.address_length != sizeof(resource.address)) {
-            throw std::runtime_error(std::format("Unexpected address length: got {} bytes but expected {}", resource.address_length, sizeof(resource.address)));
+        if (resource.address_length != sizeof(resource.from_address)) {
+            throw std::runtime_error(std::format("Unexpected address length: got {} bytes but expected {}", resource.address_length, sizeof(resource.from_address)));
         }
 
         if (result == 0) {
@@ -357,7 +358,7 @@ void socket::send_to(std::span<const std::byte> buffer, const SOCKADDR_IN &addre
     }
 }
 
-[[nodiscard]] std::span<std::byte> socket::get_overlapped_result(Receive_Resource &resource) {
+[[nodiscard]] std::span<std::byte> socket::get_overlapped_result(struct lib::networking::receive_state &resource) {
     DWORD bytes_received = 0;
     DWORD flags = 0;
     if (WSAGetOverlappedResult(socket_, &resource.overlapped, &bytes_received, FALSE, &flags) != TRUE) {
