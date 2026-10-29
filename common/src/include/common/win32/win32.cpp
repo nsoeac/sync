@@ -445,4 +445,15 @@ WSABUF socket::get_wsabuf(std::span<const std::byte> buffer) {
     return wsabuf;
 }
 
+DWORD wait_for_multiple_objects(std::span<const HANDLE> handles) {
+    DWORD wait_result = WaitForMultipleObjects(static_cast<DWORD>(handles.size()), reinterpret_cast<const HANDLE *>(handles.data()), FALSE, INFINITE);
+    bool wait_succeeded = (wait_result >= WAIT_OBJECT_0) && (wait_result < (WAIT_OBJECT_0 + static_cast<DWORD>(handles.size())));
+    if (wait_succeeded) {
+        DWORD wait_index = wait_result - WAIT_OBJECT_0;
+        return wait_index;
+    } else {
+        error("WaitForMultipleObjects");
+    }
+}
+
 }

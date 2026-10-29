@@ -1,5 +1,13 @@
 #pragma once
 
+struct Adapter_Info {
+    sockaddr_in unicast;
+    sockaddr_in broadcast;
+    Adapter_Info(sockaddr_in unicast, sockaddr_in broadcast);
+};
+
+[[nodiscard]] Adapter_Info get_adapter_info();
+
 void compile_shader(std::string_view source_path, std::string_view entrypoint, std::string_view target, std::string_view output_path);
 Microsoft::WRL::ComPtr<ID3DBlob> load_shader(std::string_view filepath);
 

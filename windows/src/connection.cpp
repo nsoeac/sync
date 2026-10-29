@@ -1,6 +1,24 @@
 #include "connection.hpp"
 
+#include "lib/win32.hpp"
+
 #include "application/application.hpp"
+
+static uint16_t read_port(std::string_view string) {
+    char *string_end = nullptr;
+    long port = std::strtol(string.data(), &string_end, 10);
+    ptrdiff_t characters_read = string_end - string.data();
+
+    if (characters_read != static_cast<ptrdiff_t>(string.size())) {
+        throw std::runtime_error(std::format("strtol read a different number of characters for the port than expected (expected {} and got {})", string.size(), characters_read));
+    }
+
+    if ((port <= 0) || (port > std::numeric_limits<uint16_t>::max())) {
+        throw std::runtime_error(std::format("Invalid port: {}", port));
+    }
+    
+    return static_cast<uint16_t>(port);
+}
 
 std::strong_ordering operator<=>(const SOCKADDR_IN &left, const SOCKADDR_IN &right) {
     uint32_t left_value = std::byteswap(left.sin_addr.S_un.S_addr);
@@ -10,88 +28,6 @@ std::strong_ordering operator<=>(const SOCKADDR_IN &left, const SOCKADDR_IN &rig
 
 bool operator==(const SOCKADDR_IN &left, const SOCKADDR_IN &right) {
     return (left.sin_addr.S_un.S_addr == right.sin_addr.S_un.S_addr) && (left.sin_port == right.sin_port);
-}
-
-[[nodiscard]] std::vector<Adapter_Info> get_adapter_infos() {
-    ULONG buffer_size = 15'000;
-    std::vector<std::byte> buffer(buffer_size);
-    while (true) {
-        ULONG result = GetAdaptersAddresses(AF_INET, GAA_FLAG_SKIP_DNS_SERVER, NULL, reinterpret_cast<PIP_ADAPTER_ADDRESSES>(buffer.data()), &buffer_size);
-        switch (result) {
-        case ERROR_SUCCESS:
-            std::println("Got adapter addresses");
-            goto GOT_ADAPTER_ADDRESSES;
-        case ERROR_NOT_ENOUGH_MEMORY:
-            std::println("Failed to get adapter addresses due to not enough memory; buffer can hold {} bytes but {} is needed", buffer.size(), buffer_size);
-            buffer.resize(buffer_size);
-            break;
-        default:
-            w32::error("GetAdaptersAddresses");
-        }
-    }
-GOT_ADAPTER_ADDRESSES:;
-
-    std::vector<Adapter_Info> result;
-
-    size_t adapter_count = 0;
-    PIP_ADAPTER_ADDRESSES adapter = reinterpret_cast<PIP_ADAPTER_ADDRESSES>(buffer.data());
-    while (adapter != nullptr) {
-        if (adapter->FriendlyName == nullptr) {
-            throw std::runtime_error("Missing adapter friendly name");
-        }
-
-        if (adapter->Description == nullptr) {
-            throw std::runtime_error("Missing adapter description");
-        }
-
-        std::string friendly_name = utf::convert(adapter->FriendlyName);
-        std::string description = utf::convert(adapter->Description);
-
-        bool has_valid_flags = !(adapter->ReceiveOnly | adapter->NoMulticast);
-        bool has_valid_interface = (adapter->IfType == IF_TYPE_ETHERNET_CSMACD) || (adapter->IfType == IF_TYPE_IEEE80211);
-        bool has_valid_status = adapter->OperStatus == IfOperStatusUp;
-
-        std::println("Adapter {}: {} ({})", adapter_count, friendly_name, description);
-
-        if (!has_valid_flags) {
-            std::println("\tHas invalid flags");
-        } else if (!has_valid_interface) {
-            std::println("\tHas invalid interface");
-        } else if (!has_valid_status) {
-            std::println("\tHas invalid status");
-        } else {
-            std::println("\tIs valid with a {}-byte MTU", adapter->Mtu);
-
-            PIP_ADAPTER_UNICAST_ADDRESS_LH socket_address = adapter->FirstUnicastAddress;
-            while (socket_address != nullptr) {
-                if (socket_address->Address.iSockaddrLength != sizeof(SOCKADDR_IN)) {
-                    throw std::runtime_error("Expected IPv4 address");
-                }
-
-                SOCKADDR_IN unicast_address;
-                std::memcpy(&unicast_address, socket_address->Address.lpSockaddr, sizeof(unicast_address));
-
-                uint32_t mask = std::byteswap(0xFF'FF'FF'FF >> socket_address->OnLinkPrefixLength);
-                SOCKADDR_IN broadcast_address = unicast_address;
-                broadcast_address.sin_addr.S_un.S_addr |= mask;
-
-                std::println("\tUnicast {}", unicast_address);
-                std::println("\tBroadcast {}", broadcast_address);
-
-                Adapter_Info adapter_info = {};
-                adapter_info.broadcast_address = broadcast_address;
-                adapter_info.unicast_address = unicast_address;
-                result.push_back(adapter_info);
-
-                socket_address = socket_address->Next;
-            }
-        }
-
-        adapter_count++;
-        adapter = adapter->Next;
-    }
-
-    return result;
 }
 
 bool is_set(HANDLE &event) {
@@ -118,7 +54,7 @@ void Connection::on_connected() {
     w32::set_timer_periodic(request_missing_packets_timer, HEARTBEAT_PERIOD);
     w32::set_event(interrupt_socket_event);
 
-    wrapper->message_manager.on_connected(w32::Receive_Resource::PACKET_SIZE);
+    wrapper->message_manager.on_connected(lib::PACKET_SIZE);
 }
 
 void Connection::connect(sockaddr_in peer_address_) {
@@ -220,7 +156,7 @@ void Connection::handle(std::span<std::byte> buffer) {
 
                 // Send handshake broadcast.
 
-                Handshake_Broadcast handshake{ local_port(), w32::Receive_Resource::PACKET_SIZE, peer_address.sin_addr.S_un.S_addr };
+                Handshake_Broadcast handshake{ local_port(), lib::PACKET_SIZE, peer_address.sin_addr.S_un.S_addr };
                 std::span<std::byte> send_buffer{ reinterpret_cast<std::byte *>(&handshake), sizeof(handshake) };
                 wrapper->connection_manager.socket.send(send_buffer);
 
@@ -356,7 +292,11 @@ STOP_RECEIVED:;
 #pragma endregion
 
 #pragma region Connection_Manager
-void Connection_Manager::handle(std::span<const std::byte> buffer) {
+void Connection_Manager::handle(const sockaddr_in &address, std::span<const std::byte> buffer) {
+    if (is_broadcast(buffer)) {
+        // TODO: Check address etc.
+    }
+
     if (is_broadcast(buffer) || is_handshake_broadcast(buffer)) {
         print_debug("Ignoring broadcast/handshake broadcast on connection manager object (already connected)");
         return;
@@ -366,39 +306,25 @@ void Connection_Manager::handle(std::span<const std::byte> buffer) {
 }
 
 void Connection_Manager::loop() {
-    auto prime_receive = [this](w32::Receive_Resource &resource) {
+    auto prime = [this]() {
         while (true) {
-            if (auto opt = socket.receive_from(resource)) {
-                handle(*opt);
+            if (auto opt = socket.receive_from()) {
+                auto &[address, buffer] = *opt;
+                handle(address, buffer);
             } else {
                 break;
             }
         }
     };
 
-    prime_receive(resource);
+    prime();
     std::println("Receiving on {}", socket.local_address());
     while (true) {
-        DWORD wait_result = WaitForMultipleObjects(static_cast<DWORD>(wait_objects.size()), reinterpret_cast<HANDLE *>(wait_objects.data()), FALSE, INFINITE);
-        bool wait_succeeded = (wait_result >= WAIT_OBJECT_0) && (wait_result < (WAIT_OBJECT_0 + static_cast<DWORD>(wait_objects.size())));
-        if (!wait_succeeded) {
-            w32::error("WaitForMultipleObjects");
-        }
-
-        DWORD wait_index = wait_result - WAIT_OBJECT_0;
+        DWORD wait_index = w32::wait_for_multiple_objects(wait_objects);
         switch (wait_index) {
-        case Receive_Event: {
-            std::println("Received on broadcast socket");
-            std::span<const std::byte> buffer = socket.get_overlapped_result(resource);
-            if (reset_connection_cooldown()) {
-                // The cooldown timer is set so we can connect.
-                handle(buffer);
-                prime_receive(resource);
-            } else {
-                std::println("Can't connect as connection cooldown timer is active");
-            }
+        case Receive_Event:
+            prime();
             break;
-        }
         case Stop_Event:
             goto STOP;
         case Broadcast_Timer: {
@@ -412,9 +338,9 @@ void Connection_Manager::loop() {
             }
             uint16_t broadcast_port = ntohs(connection.local_port());
 
-            Broadcast broadcast{ broadcast_port, static_cast<uint16_t>(w32::Receive_Resource::PACKET_SIZE) };
+            Broadcast broadcast{ broadcast_port, static_cast<uint16_t>(lib::PACKET_SIZE) };
             std::span<std::byte> send_buffer{ reinterpret_cast<std::byte *>(&broadcast), sizeof(broadcast) };
-            socket.send_to(send_buffer, adapter_info.broadcast_address);
+            send(send_buffer);
             break;
         }
         case Event: {
@@ -477,15 +403,13 @@ Connection_Manager::Connection_Manager(Wrapper *wrapper) :
 }
 
 void Connection_Manager::connect() {
-    std::vector<Adapter_Info> adapter_infos = get_adapter_infos();
-    adapter_info = adapter_infos.front();
-    adapter_info.broadcast_address.sin_port = htons(port);
+    Adapter_Info adapter_info = get_adapter_info();
+    broadcast_address = adapter_info.broadcast;
+    broadcast_address.sin_port = htons(port);
 
-    sockaddr_in listen_address = {};
+    sockaddr_in listen_address{};
     listen_address.sin_family = AF_INET;
-    listen_address.sin_addr.S_un.S_addr = INADDR_ANY;
     listen_address.sin_port = port;
-
     std::println("Binding connection manager to {}", listen_address);
     socket.bind(listen_address);
 
@@ -505,21 +429,12 @@ DWORD Connection_Manager::thread_entry(LPVOID thread_parameter) {
 }
 
 void Connection_Manager::start(std::string_view port_string_view) {
-    char *port_string_view_end = nullptr;
-    long raw_port = std::strtol(port_string_view.data(), &port_string_view_end, 10);
-    ptrdiff_t characters_read = port_string_view_end - port_string_view.data();
-    if (characters_read != static_cast<ptrdiff_t>(port_string_view.size())) {
-        throw std::runtime_error(std::format("strtol read a different number of characters for the port than expected (expected {} and got {})", port_string_view.size(), characters_read));
-    }
-    if ((raw_port <= 0) || (raw_port > std::numeric_limits<uint16_t>::max())) {
-        throw std::runtime_error(std::format("Invalid port: {}", raw_port));
-    }
-    port = static_cast<uint16_t>(raw_port);
+    port = read_port(port_string_view);
     thread = lib::thread{ Connection_Manager::thread_entry, this, "Sync Conn Mgr" };
 }
 
 void Connection_Manager::send(std::span<const std::byte> buffer) {
     std::scoped_lock lock{ send_mutex };
-    socket.send_to(buffer, adapter_info.broadcast_address);
+    socket.send_to(buffer, broadcast_address);
 }
 #pragma endregion

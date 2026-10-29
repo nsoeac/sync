@@ -115,11 +115,7 @@ void set_event(event &event);
 void reset_event(event &event);
 void set_timer(timer &timer);
 void cancel_timer(timer &timer);
-
-static_assert(sizeof(thread) == sizeof(HANDLE));
-static_assert(sizeof(event) == sizeof(HANDLE));
-static_assert(sizeof(handle) == sizeof(HANDLE));
-static_assert(sizeof(socket) == sizeof(SOCKET));
+DWORD wait_for_multiple_objects(std::span<const HANDLE> handles);
 
 }
 

@@ -6,14 +6,6 @@
 static constexpr bool PRINT_CONNECTION_DEBUG_STRINGS = true;
 static constexpr ADDRINFO HINTS = { .ai_family = AF_INET, .ai_socktype = SOCK_DGRAM, .ai_protocol = IPPROTO_UDP };
 static constexpr SOCKADDR_IN NULL_ADDRESS = {};
-
-struct Adapter_Info {
-    sockaddr_in unicast_address;
-    sockaddr_in broadcast_address;
-};
-
-[[nodiscard]] std::vector<Adapter_Info> get_adapter_infos();
-
 static constexpr auto HEARTBEAT_PERIOD = 100ms;
 static constexpr auto TIMEOUT_DURATION = 1s;
 
@@ -32,7 +24,7 @@ struct Connection {
 
     Status status();
     uint16_t local_port();
-    static DWORD thread_entry(LPVOID thread_parameter);
+    static lib::threads::return_type thread_entry(lib::threads::argument_type thread_parameter);
 private:
     enum Wait_Object {
         Receive_Event,
@@ -48,11 +40,11 @@ private:
     w32::timer heartbeat_timer{ false };
     w32::timer peer_heartbeat_timer{ false };
     w32::timer request_missing_packets_timer{ false };
-    w32::Receive_Resource resource{ receive_event };
     std::mutex send_mutex;
 
+    lib::socket socket{ HINTS };
     std::array<HANDLE, 6> wait_objects{
-        receive_event.base(),
+        socket.synchronisation_handle(),
         interrupt_socket_event.base(),
         heartbeat_timer.base(),
         peer_heartbeat_timer.base(),
@@ -63,7 +55,7 @@ private:
 
     sockaddr_in local_address = {};
     sockaddr_in remote_address = {};
-    w32::socket socket{ HINTS };
+
     Status status_ = Status::Unbound;
 
     void bind();
@@ -87,7 +79,7 @@ struct Connection_Manager {
     friend struct Connection;
     Connection_Manager(Wrapper *wrapper);
     Connection connection;
-    static DWORD thread_entry(LPVOID thread_parameter);
+    static lib::threads::return_type thread_entry(lib::threads::argument_type thread_parameter);
     void start(std::string_view port);
     lib::thread thread;
     Semaphore_Queue<Connection_Event, 64> events;
@@ -100,15 +92,13 @@ private:
         Stop_Event, // Not owned by this object.
     };
 
-    w32::event receive_event{ true, false };
     w32::timer broadcast_timer{ false };
-    w32::socket socket{ HINTS };
+    lib::socket socket{ HINTS };
     w32::timer connection_cooldown_timer{ true };
-    w32::Receive_Resource resource{ receive_event };
     std::mutex send_mutex;
 
     std::array<HANDLE, 4> wait_objects{
-        receive_event.base(),
+        socket.synchronisation_handle(),
         broadcast_timer.base(),
         events.semaphore.base(),
     };
@@ -116,13 +106,13 @@ private:
     Wrapper *wrapper = nullptr;
 
     lib::thread connection_thread;
-    Adapter_Info adapter_info;
     uint16_t port = UINT16_MAX;
+    sockaddr_in broadcast_address{};
 
     bool can_connect_automatically = false;
 
     void connect();
     bool reset_connection_cooldown(); // Returns `true` if a previous cooldown wasn't active.
     void loop();
-    void handle(std::span<const std::byte> buffer);
+    void handle(const sockaddr_in &address, std::span<const std::byte> buffer);
 };
