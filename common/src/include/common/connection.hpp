@@ -19,7 +19,7 @@ inline bool is_broadcast(std::span<const std::byte> buffer) {
 struct Handshake_Broadcast {
     uint16_t port;
     uint16_t mtu;
-    uint8_t address[4];
+    uint8_t octets[4];
 
     Handshake_Broadcast(std::span<const std::byte> buffer) {
         assert(buffer.size() == sizeof(Handshake_Broadcast));
@@ -28,7 +28,16 @@ struct Handshake_Broadcast {
 
     Handshake_Broadcast(const sockaddr_in &socket_local_address, uint16_t mtu) : mtu(mtu) {
         port = ntohs(socket_local_address.sin_port);
-        std::memcpy(address, &socket_local_address.sin_addr, sizeof(address));
+        std::memcpy(octets, &socket_local_address.sin_addr, sizeof(octets));
+    }
+
+    sockaddr_in address() const {
+        sockaddr_in address{};
+        address.sin_family = AF_INET;
+        address.sin_port = htons(port);
+        static_assert(sizeof(address.sin_addr) == sizeof(octets));
+        std::memcpy(&address.sin_addr, octets, sizeof(octets));
+        return address;
     }
 };
 

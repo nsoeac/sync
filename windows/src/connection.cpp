@@ -94,10 +94,9 @@ void Connection::loop() {
     while (true) {
         DWORD wait_index = w32::wait_for_multiple_objects(wait_objects);
         switch (wait_index) {
-        case Receive_Event: {
+        case Receive_Event:
             prime();
             break;
-        }
         case Stop_Event:
             std::println("Stop received for Connection");
             goto STOP_RECEIVED;
@@ -131,38 +130,41 @@ STOP_RECEIVED:;
 
 #pragma region Connection_Manager
 void Connection_Manager::handle(const sockaddr_in &address, std::span<const std::byte> buffer) {
+    if (connection_cooldown_timer.armed()) {
+        print_info("Ignoring broadcast from {} due to connection cooldown", address);
+        return;
+    }
+
     if (is_broadcast(buffer)) {
         Broadcast broadcast{ buffer };
-        if (socket.local_address() > address) {
+        if (address < socket.local_address()) {
+            // If the sender's IP addres is lower than ours, connect our socket to them and then send a handshake broadcast. We then await a response on the connection
+            // The peer's connection socket's local port is in the broadcast.
+
+            // Connect the socket to the peer.
+
             sockaddr_in peer_address = address;
             peer_address.sin_port = htons(broadcast.port);
-
-            // Connect.
-
             connection.connect(peer_address);
+            awaiting_connection_confirmation = true;
 
             // Send handshake broadcast.
 
             Handshake_Broadcast handshake{ socket.local_address(), lib::PACKET_SIZE };
-            std::span<std::byte> send_buffer{ reinterpret_cast<std::byte *>(&handshake), sizeof(handshake) };
-            wrapper->connection_manager.socket.send(send_buffer);
+            socket.send(lib::wrap(handshake));
 
-            print_debug("Handshake broadcast sent advertising port {} MTU {} for peer address {}.{}.{}.{}", handshake.port, handshake.mtu, handshake.address[0], handshake.address[1], handshake.address[2], handshake.address[3]);
+            // Set the cooldown timer so we disconnect in case the peer doesn't respond.
+
+            connection_cooldown_timer.arm(TIMEOUT_DURATION);
         } else {
-            print_verbose("Not connecting to peer {} on port {} as their address is higher", address, broadcast.port);
+            print_verbose("Not connecting to peer {} on port {} as their address is higher (ours is {})", address, broadcast.port, socket.local_address());
         }
     } else if (is_handshake_broadcast(buffer)) {
         Handshake_Broadcast handshake{ buffer };
-
-        uint32_t handshake_address;
-        static_assert(sizeof(handshake_address) == sizeof(handshake.address));
-        std::memcpy(&handshake_address, handshake.address, sizeof(handshake_address));
-
-        sockaddr_in local_address = socket.local_address();
-        if (std::memcmp(&handshake_address, &local_address.sin_addr, sizeof(handshake_address)) == 0) {
-            if (address < socket.local_address()) {
-                throw std::runtime_error(std::format("Unexpected handshake packet from {} whose IP address is lower than this device's ({})", address, socket.local_address()));
-            }
+        if (handshake.address() > socket.local_address()) {
+            // If the sender's IP address is higher than ours, they will have connected to our connection socket.
+            // We can connect ours to theirs which they are advertising in the handshake, and then send them an acknowledgement.
+            // Note we don't set awaiting_connection_confirmation because from our perspective we are already connected.
 
             sockaddr_in peer_address = address;
             peer_address.sin_port = htons(handshake.port);
@@ -172,60 +174,29 @@ void Connection_Manager::handle(const sockaddr_in &address, std::span<const std:
             wrapper->application.on_connected();
 
             print_debug("Sending acknowledgement to {}", address);
-            Acknowledgement_Packet ack;
-            std::span<std::byte> send_buffer{ reinterpret_cast<std::byte *>(&ack), sizeof(ack) };
-            send(send_buffer);
+            connection.send(lib::wrap(Acknowledgement_Packet{}));
+            awaiting_connection_confirmation = false;
+            connection_cooldown_timer.disarm();
         } else {
-            throw std::runtime_error(std::format("Unhandled peer address other than the one for this device: {}.{}.{}.{} (this is {})", handshake.address[0], handshake.address[1], handshake.address[2], handshake.address[3], socket.local_address()));
+            throw std::runtime_error(std::format("Unexpected handshake packet from {} whose IP address is lower than this device's ({})", address, socket.local_address()));
         }
     } else {
-
-        if (!wrapper->connection_manager.reset_connection_cooldown()) {
-            std::println("Not connecting to {} because of connection cooldown", address);
-            return;
-        }
-
-        if (buffer.size() != sizeof(Broadcast)) {
-            throw std::runtime_error(std::format("Expected {} bytes while unconnected but got {}", sizeof(Broadcast), buffer.size()));
-        }
-
-        Broadcast broadcast{ buffer };
+        throw std::runtime_error(std::format("Unexpected broadcast received from {} ({} bytes)", address, buffer.size()));
     }
+}
 
-    if (is_broadcast(buffer)) {
-        if (socket.local_address() > address) {
-            Broadcast broadcast{ buffer };
-            sockaddr_in peer_address = address;
-            peer_address.sin_port = htons(broadcast.port);
-            connection.connect(peer_address);
-
-            Handshake_Broadcast handshake{ connection.socket.local_address(), lib::PACKET_SIZE };
-            send(lib::wrap(handshake));
+void Connection_Manager::prime() {
+    while (true) {
+        if (auto opt = socket.receive_from()) {
+            auto &[address, buffer] = *opt;
+            handle(address, buffer);
         } else {
-            print_debug("Received broadcast from {}, but socket address {} is lower so not doing anything", address, socket.local_address());
+            break;
         }
     }
-
-    if (is_broadcast(buffer) || is_handshake_broadcast(buffer)) {
-        print_debug("Ignoring broadcast/handshake broadcast on connection manager object (already connected)");
-        return;
-    }
-
-    throw std::runtime_error("This is being deprecated"); // TODO
 }
 
 void Connection_Manager::loop() {
-    auto prime = [this]() {
-        while (true) {
-            if (auto opt = socket.receive_from()) {
-                auto &[address, buffer] = *opt;
-                handle(address, buffer);
-            } else {
-                break;
-            }
-        }
-    };
-
     prime();
     print_debug("Receiving on {}", socket.local_address());
     while (true) {
@@ -234,16 +205,16 @@ void Connection_Manager::loop() {
         case Receive_Event:
             prime();
             break;
-        case Stop_Event:
-            goto STOP;
-        case Broadcast_Timer: {
-            // TODO: Check connection status.
-            uint16_t broadcast_port = ntohs(connection.socket.local_address().sin_port);
-            Broadcast broadcast{ broadcast_port, static_cast<uint16_t>(lib::PACKET_SIZE) };
-            std::span<std::byte> send_buffer{ reinterpret_cast<std::byte *>(&broadcast), sizeof(broadcast) };
-            send(send_buffer);
+        case Broadcast_Timer:
+            broadcast_repeater.reset();
+            do_broadcast();
             break;
-        }
+        case Connection_Cooldown:
+            if (awaiting_connection_confirmation) {
+                connection.disconnect();
+            }
+            connection_cooldown_timer.disarm();
+            break;
         case Event: {
             std::println("Connection event received");
             while (true) {
@@ -271,12 +242,20 @@ void Connection_Manager::loop() {
             }
             break;
         }
+        case Stop_Event:
+            goto STOP;
         default:
             throw std::runtime_error("Unexpected wait result");
         }
     }
 STOP:;
     std::println("Connection manager finished");
+}
+
+void Connection_Manager::do_broadcast() {
+    uint16_t broadcast_port = ntohs(connection.socket.local_address().sin_port);
+    Broadcast broadcast{ broadcast_port, static_cast<uint16_t>(lib::PACKET_SIZE) };
+    send(lib::wrap(broadcast));
 }
 
 bool Connection_Manager::reset_connection_cooldown() {
@@ -301,11 +280,11 @@ Connection_Manager::Connection_Manager(Wrapper *wrapper, uint16_t service_port) 
     wait_objects{
         socket.synchronisation_handle(),
         broadcast_repeater.base(),
+        connection_cooldown_timer.base(),
         events.semaphore.base(),
         wrapper->stop_event.base(),
     } {
     socket.set_broadcast();
-    connection_cooldown_timer.signal();
     broadcast_repeater.arm(HEARTBEAT_PERIOD);
 
     {

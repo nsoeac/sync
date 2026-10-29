@@ -61,6 +61,7 @@ private:
     enum Wait_Object {
         Receive_Event,
         Broadcast_Timer,
+        Connection_Cooldown, // Use for disconnecting a connection that hasn't been confirmed.
         Event,
         Stop_Event, // Not owned by this object.
     };
@@ -74,18 +75,24 @@ private:
 
     bool can_connect_automatically = false;
 
+    // Initialised immediately.
+
     lib::socket socket{ HINTS };
     lib::repeater broadcast_repeater;
-
-    std::array<HANDLE, 4> wait_objects;
-
-    std::mutex send_mutex;
     lib::timer connection_cooldown_timer;
-    Wrapper *wrapper = nullptr;
+    Wrapper *wrapper;
+    std::array<HANDLE, 5> wait_objects;
+    std::mutex send_mutex;
+
+    // TODO.
+
     lib::thread connection_thread;
+    bool awaiting_connection_confirmation = false;
 
     bool reset_connection_cooldown(); // Returns `true` if a previous cooldown wasn't active.
-    static lib::threads::return_type thread_entry_point(lib::threads::argument_type);
     void loop();
     void handle(const sockaddr_in &address, std::span<const std::byte> buffer);
+    void do_broadcast();
+    void prime();
+    static lib::threads::return_type thread_entry_point(lib::threads::argument_type);
 };
