@@ -1,4 +1,5 @@
 #include "ndk.hpp"
+#include "../socket.hpp"
 
 namespace ndk {
 
@@ -262,7 +263,7 @@ void socket::set_broadcast() {
     error_or_zero_success("setsockopt", result);
 }
 
-[[nodiscard]] std::optional<std::span<std::byte>> socket::receive(Receive_Resource &resource) {
+[[nodiscard]] std::optional<std::span<std::byte>> socket::receive(lib::networking::receive_state &resource) {
     size_t bytes_received = recv(this->fd_, resource.buffer.data(), resource.buffer.size(), 0);
 
     if (bytes_received > resource.buffer.size()) {
@@ -282,12 +283,12 @@ void socket::set_broadcast() {
     }
 }
 
-[[nodiscard]] std::optional<std::span<std::byte>> socket::receive_from(Receive_Resource &resource) {
-    socklen_t address_length = sizeof(resource.address);
-    size_t bytes_received = recvfrom(this->fd_, resource.buffer.data(), resource.buffer.size(), 0, reinterpret_cast<sockaddr *>(&resource.address), &address_length);
+[[nodiscard]] std::optional<std::span<std::byte>> socket::receive_from(lib::networking::receive_state &resource) {
+    socklen_t address_length = sizeof(resource.from_address);
+    size_t bytes_received = recvfrom(this->fd_, resource.buffer.data(), resource.buffer.size(), 0, reinterpret_cast<sockaddr *>(&resource.from_address), &address_length);
 
-    if (address_length != sizeof(resource.address)) {
-        throw std::runtime_error(std::format("Address length changed: {} (expected {})", address_length, sizeof(resource.address)));
+    if (address_length != sizeof(resource.from_address)) {
+        throw std::runtime_error(std::format("Address length changed: {} (expected {})", address_length, sizeof(resource.from_address)));
     }
 
     if (bytes_received > resource.buffer.size()) {

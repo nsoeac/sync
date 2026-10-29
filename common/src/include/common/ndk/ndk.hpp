@@ -1,5 +1,11 @@
 #pragma once
 
+namespace lib {
+namespace networking {
+struct receive_state;
+}
+}
+
 namespace ndk {
 
 template <typename T>
@@ -144,14 +150,15 @@ private:
 
 // Non-blocking IPv4 only.
 struct socket : fd {
+    socket() = default;
     socket(const addrinfo &hints);
     void connect(const sockaddr_in &address);
     void bind(const sockaddr_in &address);
     void send(std::span<const std::byte> buffer);
     void send_to(std::span<const std::byte> buffer, const sockaddr_in &address);
     void set_broadcast();
-    [[nodiscard]] std::optional<std::span<std::byte>> receive(Receive_Resource &resource);
-    [[nodiscard]] std::optional<std::span<std::byte>> receive_from(Receive_Resource &resource);
+    [[nodiscard]] std::optional<std::span<std::byte>> receive(lib::networking::receive_state &resource);
+    [[nodiscard]] std::optional<std::span<std::byte>> receive_from(lib::networking::receive_state &resource);
     [[nodiscard]] sockaddr_in local_address() const;
     [[nodiscard]] sockaddr_in remote_address() const;
 };

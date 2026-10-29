@@ -52,13 +52,17 @@ struct socket : base_type {
 
     void connect(const sockaddr_in &address) {
         base_type::connect(address);
+#if defined(_MSC_VER)
         bound = true;
         connected = true;
+#endif
     }
 
     void bind(const sockaddr_in &address) {
         base_type::bind(address);
+#if defined(_MSC_VER)
         bound = true;
+#endif
     }
 
     [[nodiscard]] std::optional<std::span<std::byte>> receive() {
@@ -79,7 +83,7 @@ struct socket : base_type {
             }
         }
 #else
-        return base_type::receive();
+        return base_type::receive(state);
 #endif
     }
 
@@ -102,7 +106,12 @@ struct socket : base_type {
             }
         }
 #else
-        return base_type::receive_from();
+        auto opt = base_type::receive_from(state);
+        if (opt) {
+            return std::make_tuple(state.from_address, *opt);
+        } else {
+            return std::nullopt;
+        }
 #endif
     }
 
