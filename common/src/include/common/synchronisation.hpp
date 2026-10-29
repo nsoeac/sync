@@ -20,8 +20,9 @@ using timer_base = ndk::timer;
 struct timer {
     timer();
     void disarm();
+    void signal();
     [[nodiscard]] bool signaled() const;
-    lib::handle_type base() const;
+    [[nodiscard]] lib::handle_type base() const;
 
     template <typename T, typename U>
     void arm(std::chrono::duration<T, U> delay) {

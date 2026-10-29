@@ -14,6 +14,14 @@ void timer::disarm() {
     timer_.disarm();
 }
 
+void timer::signal() {
+#if defined(_MSC_VER)
+    timer_.signal();
+#else
+    arm(1ns);
+#endif
+}
+
 [[nodiscard]] bool timer::signaled() const {
     return timer_.signaled();
 }
