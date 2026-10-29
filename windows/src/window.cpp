@@ -125,7 +125,7 @@ LRESULT Window::handle_message(UINT message, WPARAM w_param, LPARAM l_param) {
         events.push(Dimensions_Update{ width, height });
         break;
     case WM_CLOSE:
-        w32::set_event(stop_event);
+        stop_event.signal();
         DestroyWindow(handle);
         break;
     case WM_DESTROY:

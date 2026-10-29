@@ -89,11 +89,11 @@ struct Thread_Initialisation_Lock {
     Thread_Initialisation_Lock(T *object) : object{ object } {}
 
     void signal() {
-        w32::set_event(initialised_event);
+        initialised_event.signal();
     }
 
     void wait() {
-        w32::wait(initialised_event);
+        initialised_event.wait();
         initialised_event.~event();
     }
 

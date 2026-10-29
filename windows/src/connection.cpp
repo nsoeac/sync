@@ -29,7 +29,7 @@ void Connection::on_connected() {
     std::println("Connected to {}", socket.remote_address());
     heartbeat_timer.arm(HEARTBEAT_PERIOD);
     request_missing_packets_timer.arm(HEARTBEAT_PERIOD);
-    w32::set_event(interrupt_socket_event);
+    interrupt_socket_event.signal();
 
     wrapper->message_manager.on_connected(lib::PACKET_SIZE);
 }

@@ -57,6 +57,10 @@ struct thread : handle {
 struct event : handle {
     event() = default;
     explicit event(bool manual_reset, bool initial_state);
+    void signal();
+    void reset();
+    void wait() const;
+    [[nodiscard]] bool signaled() const;
 };
 
 struct timer : handle {
@@ -121,7 +125,6 @@ void close(HANDLE &handle);
 void hresult(HRESULT result);
 void wait(const handle &handle);
 void close_socket(SOCKET &socket);
-void set_event(event &event);
 DWORD wait_for_multiple_objects(std::span<const HANDLE> handles);
 
 }

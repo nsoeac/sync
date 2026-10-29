@@ -217,23 +217,31 @@ void thread::join() {
     }
 }
 
-void set_event(event &event) {
-    if (SetEvent(event.base()) == 0) {
-        w32::error("SetEvent");
-    }
-}
-
-void reset_event(event &event) {
-    if (ResetEvent(event.base()) == 0) {
-        w32::error("ResetEvent");
-    }
-}
-
 event::event(bool manual_reset, bool initial_state) {
     handle_ = CreateEventW(NULL, manual_reset, initial_state, NULL);
     if (handle_ == 0) {
         error("CreateEventW");
     }
+}
+
+void event::signal() {
+    if (SetEvent(this->handle_) == 0) {
+        error("SetEvent");
+    }
+}
+
+void event::reset() {
+    if (ResetEvent(this->handle_) == 0) {
+        error("ResetEvent");
+    }
+}
+
+void event::wait() const {
+    w32::wait(*this);
+}
+
+[[nodiscard]] bool event::signaled() const {
+    return detail::is_signaled(this->handle_);
 }
 
 timer::timer(bool manual_reset) {
