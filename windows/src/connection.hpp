@@ -50,15 +50,14 @@ private:
 };
 
 struct Connection_Manager {
-    friend struct Connection;
-    Connection_Manager(Wrapper *wrapper);
+    Connection_Manager(Wrapper *wrapper, uint16_t service_port);
     Connection connection;
-    static lib::threads::return_type thread_entry(lib::threads::argument_type thread_parameter);
-    void start(std::string_view port);
     lib::thread thread;
     Semaphore_Queue<Connection_Event, 64> events;
     void send(std::span<const std::byte> buffer);
 private:
+    friend struct Connection;
+
     enum Wait_Object {
         Receive_Event,
         Broadcast_Timer,
@@ -66,26 +65,27 @@ private:
         Stop_Event, // Not owned by this object.
     };
 
+    // Config.
+
+    uint16_t service_port;
+    sockaddr_in broadcast_address;
+
+    // From UI.
+
+    bool can_connect_automatically = false;
+
     lib::socket socket{ HINTS };
     lib::repeater broadcast_repeater;
 
-    std::array<HANDLE, 4> wait_objects{
-        socket.synchronisation_handle(),
-        broadcast_repeater.base(),
-        events.semaphore.base(),
-    };
+    std::array<HANDLE, 4> wait_objects;
 
     std::mutex send_mutex;
     lib::timer connection_cooldown_timer;
     Wrapper *wrapper = nullptr;
     lib::thread connection_thread;
-    uint16_t port = UINT16_MAX;
-    sockaddr_in broadcast_address{};
 
-    bool can_connect_automatically = false;
-
-    void connect();
     bool reset_connection_cooldown(); // Returns `true` if a previous cooldown wasn't active.
+    static lib::threads::return_type thread_entry_point(lib::threads::argument_type);
     void loop();
     void handle(const sockaddr_in &address, std::span<const std::byte> buffer);
 };

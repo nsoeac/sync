@@ -4,20 +4,11 @@
 
 #include "application/application.hpp"
 
-static uint16_t read_port(std::string_view string) {
-    char *string_end = nullptr;
-    long port = std::strtol(string.data(), &string_end, 10);
-    ptrdiff_t characters_read = string_end - string.data();
-
-    if (characters_read != static_cast<ptrdiff_t>(string.size())) {
-        throw std::runtime_error(std::format("strtol read a different number of characters for the port than expected (expected {} and got {})", string.size(), characters_read));
-    }
-
-    if ((port <= 0) || (port > std::numeric_limits<uint16_t>::max())) {
-        throw std::runtime_error(std::format("Invalid port: {}", port));
-    }
-
-    return static_cast<uint16_t>(port);
+static sockaddr_in get_broadcast_address(uint16_t service_port) {
+    Adapter_Info adapter_info = get_adapter_info();
+    sockaddr_in broadcast_address = adapter_info.broadcast;
+    broadcast_address.sin_port = htons(service_port);
+    return broadcast_address;
 }
 
 std::strong_ordering operator<=>(const SOCKADDR_IN &left, const SOCKADDR_IN &right) {
@@ -236,7 +227,7 @@ void Connection_Manager::loop() {
     };
 
     prime();
-    std::println("Receiving on {}", socket.local_address());
+    print_debug(std::format("Receiving on {}", socket.local_address()));
     while (true) {
         DWORD wait_index = w32::wait_for_multiple_objects(wait_objects);
         switch (wait_index) {
@@ -302,40 +293,40 @@ bool Connection_Manager::reset_connection_cooldown() {
     return true;
 }
 
-Connection_Manager::Connection_Manager(Wrapper *wrapper) :
+Connection_Manager::Connection_Manager(Wrapper *wrapper, uint16_t service_port) :
     wrapper(wrapper),
-    connection(wrapper) {
-    wait_objects[Stop_Event] = wrapper->stop_event.base();
+    connection(wrapper),
+    service_port{ service_port },
+    broadcast_address{ get_broadcast_address(service_port) },
+    wait_objects{
+        socket.synchronisation_handle(),
+        broadcast_repeater.base(),
+        events.semaphore.base(),
+        wrapper->stop_event.base(),
+    } {
     socket.set_broadcast();
-
     connection_cooldown_timer.signal();
     broadcast_repeater.arm(HEARTBEAT_PERIOD);
-}
 
-void Connection_Manager::connect() {
-    Adapter_Info adapter_info = get_adapter_info();
-    broadcast_address = adapter_info.broadcast;
-    broadcast_address.sin_port = htons(port);
+    {
+        sockaddr_in listen_address{};
+        listen_address.sin_addr = in_addr{ INADDR_ANY };
+        listen_address.sin_family = AF_INET;
+        listen_address.sin_port = service_port;
+        print_debug(std::format("Binding connection manager to {}", listen_address));
+        socket.bind(listen_address);
+    }
 
-    sockaddr_in listen_address{};
-    listen_address.sin_family = AF_INET;
-    listen_address.sin_port = port;
-    std::println("Binding connection manager to {}", listen_address);
-    socket.bind(listen_address);
+    thread = lib::thread{ Connection_Manager::thread_entry_point, this, "Sync Conn Mgr" };
+
     // TODO: Start the connection thread when there's something to connect to.
     // connection_thread = lib::thread{ Connection::thread_entry, &connection, "Sync Conn" };
-    loop();
 }
 
-DWORD Connection_Manager::thread_entry(LPVOID thread_parameter) {
-    Connection_Manager *connection_manager = reinterpret_cast<Connection_Manager *>(thread_parameter);
-    connection_manager->connect();
-    return 0;
-}
-
-void Connection_Manager::start(std::string_view port_string_view) {
-    port = read_port(port_string_view);
-    thread = lib::thread{ Connection_Manager::thread_entry, this, "Sync Conn Mgr" };
+lib::threads::return_type Connection_Manager::thread_entry_point(lib::threads::argument_type argument) {
+    Connection_Manager &connection_manager = *reinterpret_cast<Connection_Manager *>(argument);
+    connection_manager.loop();
+    return {};
 }
 
 void Connection_Manager::send(std::span<const std::byte> buffer) {

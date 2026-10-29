@@ -180,9 +180,7 @@ void Application::send(Application_Header header, std::span<const std::byte> pay
     return frame_state;
 }
 
-Application::Application(Wrapper *wrapper, Config &config) : wrapper{ wrapper } {
-    wrapper->connection_manager.start(config.port);
-
+Application::Application(Wrapper *wrapper) : wrapper{ wrapper } {
     loop();
 
     wrapper->connection_manager.thread.join();
@@ -303,6 +301,6 @@ void Application::loop() {
 }
 
 Wrapper::Wrapper(Config &config) :
-    application(this, config),
-    connection_manager(this),
-    message_manager(&application, &connection_manager.connection) {}
+    application{ this },
+    connection_manager{ this, config.port },
+    message_manager{ &application, &connection_manager.connection } {}

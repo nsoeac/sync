@@ -1,9 +1,8 @@
 #pragma once
 
 struct Config {
-    std::string port;
-    std::string address;
-    std::string config_path;
+    uint16_t port;
+    Config(uint16_t port);
 };
 
 Config read_config(std::string_view config_path);

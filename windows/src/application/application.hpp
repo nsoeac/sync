@@ -123,7 +123,7 @@ struct Application {
     Decoder decoder{ wrapper };
     Font_Manager fm{ &renderer };
     UI ui;
-    Application(Wrapper *wrapper, Config &config);
+    Application(Wrapper *wrapper);
     void on_connected();
     void receive(std::span<const std::byte> buffer);
     void send(Application_Header header, std::span<const std::byte> payload);
