@@ -71,7 +71,7 @@ void Frame_Manager::handle_config_frame(std::vector<std::byte> &&buffer) {
 
     last_config_frame_buffer = std::move(buffer);
     Video_Frame frame = create_video_frame(last_config_frame_buffer);
-    print_debug(std::format("Sending config frame {}", frame));
+    print_debug("Sending config frame {}", frame);
     Application_Header header = {};
     header.service = SERVICE_VIDEO;
     application->send(header, frame.message_buffer);
@@ -88,7 +88,7 @@ void Frame_Manager::handle_video_frame(std::vector<std::byte> &&buffer) {
 
     last_video_frame_buffer = std::move(buffer);
     Video_Frame frame = create_video_frame(last_video_frame_buffer);
-    print_debug(std::format("Sending video frame {}", frame));
+    print_debug("Sending video frame {}", frame);
     Application_Header header = {};
     header.service = SERVICE_VIDEO;
     application->send(header, frame.message_buffer);
@@ -108,12 +108,12 @@ void Frame_Manager::send_initial_frames() {
     Application_Header header = {};
     header.service = SERVICE_VIDEO;
 
-    print_debug(std::format("Sending initial frame ({} bytes)", init_frame.message_buffer.size()));
+    print_debug("Sending initial frame ({} bytes)", init_frame.message_buffer.size());
     application->send(header, init_frame.message_buffer);
     Video_Frame config_frame = create_video_frame(last_config_frame_buffer);
-    print_debug(std::format("Sending config frame ({} bytes with {} of data)", config_frame.message_buffer.size(), last_config_frame_buffer.size()));
+    print_debug("Sending config frame ({} bytes with {} of data)", config_frame.message_buffer.size(), last_config_frame_buffer.size());
     application->send(header, config_frame.message_buffer);
     Video_Frame video_frame = create_video_frame(last_video_frame_buffer);
-    print_debug(std::format("Sending video frame ({} bytes with {} of data)", video_frame.message_buffer.size(), last_video_frame_buffer.size()));
+    print_debug("Sending video frame ({} bytes with {} of data)", video_frame.message_buffer.size(), last_video_frame_buffer.size());
     application->send(header, video_frame.message_buffer);
 }

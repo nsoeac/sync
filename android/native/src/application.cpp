@@ -102,7 +102,7 @@ void Application::thread_function() {
     std::string port;
     if ((port_long > 0) && (port_long < 65536)) {
         port = config_lines[0];
-        print_debug(std::format("Configured port is {}", port));
+        print_debug("Configured port is {}", port);
     } else {
         ndk::error_jni_runtime(env, std::format("Unexpected port {}", port));
     }
@@ -178,7 +178,7 @@ Wrapper *get_wrapper(JNIEnv *env, jobject sync_application) {
 }
 
 void Application::receive(std::span<const std::byte> buffer) {
-    print_info(std::format("Application received payload of {} bytes", buffer.size()));
+    print_info("Application received payload of {} bytes", buffer.size());
     Reader reader(buffer);
     Application_Header header;
     reader.read(&header);

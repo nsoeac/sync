@@ -149,7 +149,7 @@ struct Message_Manager {
     }
 
     void send(std::span<const std::byte> buffer) {
-        print_verbose(std::format("Message_Manager::send: Sending {}-byte payload", buffer.size()));
+        print_verbose("Message_Manager::send: Sending {}-byte payload", buffer.size());
 
         std::scoped_lock lock(outbound.mutex);
 
@@ -167,7 +167,7 @@ struct Message_Manager {
         Packet_Header header;
         reader.read(&header);
 
-        print_verbose(std::format("Received {} bytes: {}", packet_buffer.size(), header));
+        print_verbose("Received {} bytes: {}", packet_buffer.size(), header);
 
         switch (header.message.type) {
         case MESSAGE_TYPE_APPLICATION_DATA: {
@@ -218,7 +218,7 @@ struct Message_Manager {
                     assert(writer.can_put(size_required));
                     writer.put(i);
                     writer.put(static_cast<uint64_t>(-1));
-                    print_debug(std::format("Requesting entirety of message index {}", i));
+                    print_debug("Requesting entirety of message index {}", i);
                 }
             }
         }
@@ -285,7 +285,7 @@ struct Message_Manager {
         }
 
         if (packets_sent > 0) {
-            print_info(std::format("Message_Manager::request_missing_packets: Sent {} packets in respect of missing packet indices", packets_sent));
+            print_info("Message_Manager::request_missing_packets: Sent {} packets in respect of missing packet indices", packets_sent);
         }
     }
 private:
@@ -302,14 +302,14 @@ private:
     Outbound_State outbound;
 
     void acknowledge(uint64_t message_index) {
-        print_info(std::format("Message index {} is complete", message_index));
+        print_info("Message index {} is complete", message_index);
 
         uint64_t starting_next_unacknowledged_message_index = inbound.indices.lowest_unhandled;
         inbound.indices.handle(message_index);
         uint64_t ending_next_unacknowledged_message_index = inbound.indices.lowest_unhandled;
 
         if (starting_next_unacknowledged_message_index == ending_next_unacknowledged_message_index) {
-            print_verbose(std::format("Message_Manager::acknowledge: Can't acknowledge message index {} because the next unacknowledged message index is {}", message_index, inbound.indices.lowest_unhandled));
+            print_verbose("Message_Manager::acknowledge: Can't acknowledge message index {} because the next unacknowledged message index is {}", message_index, inbound.indices.lowest_unhandled);
             return;
         }
 
@@ -331,7 +331,7 @@ private:
             }
         };
 
-        print_info(std::format("Acknowledging messages {} through {}", starting_next_unacknowledged_message_index, ending_next_unacknowledged_message_index));
+        print_info("Acknowledging messages {} through {}", starting_next_unacknowledged_message_index, ending_next_unacknowledged_message_index);
         assert(starting_next_unacknowledged_message_index != ending_next_unacknowledged_message_index); // To ensure the `return` above isn't changed.
         for (uint64_t unacknowledged_message_index = starting_next_unacknowledged_message_index;
              unacknowledged_message_index < ending_next_unacknowledged_message_index;
@@ -344,7 +344,7 @@ private:
             send_existing();
         }
 
-        print_verbose(std::format("Message_Manager::acknowledge: Acknowledged {} messages; next unacknowledged message index is {}", ending_next_unacknowledged_message_index - starting_next_unacknowledged_message_index, inbound.indices.lowest_unhandled));
+        print_verbose("Message_Manager::acknowledge: Acknowledged {} messages; next unacknowledged message index is {}", ending_next_unacknowledged_message_index - starting_next_unacknowledged_message_index, inbound.indices.lowest_unhandled);
     }
 
     uint64_t get_next_message_index() {
@@ -380,7 +380,7 @@ private:
 
             if (for_entire_message) {
                 if (outbound.indices.is_handled(message_index)) {
-                    print_warn(std::format("Message_Manager::handle_missing_packets_request: Message {} requested in full but already acknowledged by other party", message_index));
+                    print_warn("Message_Manager::handle_missing_packets_request: Message {} requested in full but already acknowledged by other party", message_index);
                     continue;
                 }
 
@@ -398,14 +398,14 @@ private:
                     connection->send(std::move(buffer));
                 }
 
-                print_verbose(std::format("Message_Manager::handle_missing_packets_request: Resent message {} in full", message.info));
+                print_verbose("Message_Manager::handle_missing_packets_request: Resent message {} in full", message.info);
             } else {
                 size_t read_size = sizeof(uint64_t) * packet_index_count;
                 ensure_can_read(read_size, std::format("Not enough data for packet index count {}", packet_index_count));
 
                 if (outbound.indices.is_handled(message_index)) {
                     reader.advance(read_size);
-                    print_warn(std::format("Message_Manager::handle_missing_packets_request: Message {} requested in full but already acknowledged by other party", message_index));
+                    print_warn("Message_Manager::handle_missing_packets_request: Message {} requested in full but already acknowledged by other party", message_index);
                     continue;
                 }
 
@@ -424,7 +424,7 @@ private:
                     connection->send(std::move(buffer));
                 }
 
-                print_verbose(std::format("Message_Manager::handle_missing_packets_request: Resent {} packets for message {} in full", packet_index_count, message.info));
+                print_verbose("Message_Manager::handle_missing_packets_request: Resent {} packets for message {} in full", packet_index_count, message.info);
             }
         }
 
@@ -449,7 +449,7 @@ private:
             Inbound_Message message = create_inbound(header);
             put_packet(message, header, payload);
             if (message.complete()) {
-                print_info(std::format("Inplace completion of message index {}", message.info.index));
+                print_info("Inplace completion of message index {}", message.info.index);
                 acknowledge(message.info.index);
                 application->receive(message.payload);
             } else {
@@ -460,12 +460,12 @@ private:
             Inbound_Message &message = *it;
             put_packet(message, header, payload);
             if (message.complete()) {
-                print_info(std::format("Completion of message index {}", message.info.index));
+                print_info("Completion of message index {}", message.info.index);
                 acknowledge(message.info.index);
                 application->receive(message.payload);
                 inbound.messages.erase(it);
             } else {
-                print_info(std::format("{} packets remain for message index {}", message.remaining(), message.info.index));
+                print_info("{} packets remain for message index {}", message.remaining(), message.info.index);
             }
         }
     }
@@ -484,9 +484,9 @@ private:
             auto it = std::ranges::find(outbound.messages, message_index, [](const Outbound_Message &m) { return m.info.index; });
             if (it != outbound.messages.end()) {
                 outbound.messages.erase(it);
-                print_verbose(std::format("Message_Manager::handle_acknowledgement: Removed outbound message index {} and associated message data", message_index));
+                print_verbose("Message_Manager::handle_acknowledgement: Removed outbound message index {} and associated message data", message_index);
             } else {
-                print_warn(std::format("Message_Manager::handle_acknowledgement: Removed outbound message index {} but no message data was found", message_index));
+                print_warn("Message_Manager::handle_acknowledgement: Removed outbound message index {} but no message data was found", message_index);
             }
         }
 
@@ -517,7 +517,7 @@ private:
         message.packet_count = header.packet.count;
         message.payload.resize(header.packet.count * payload_size);
         message.packet_statuses.resize(header.packet.count);
-        print_verbose(std::format("Inbound_Message::Inbound_Message:: {} ({} bytes)", message.info, message.payload.size()));
+        print_verbose("Inbound_Message::Inbound_Message:: {} ({} bytes)", message.info, message.payload.size());
         return message;
     }
 
@@ -536,7 +536,7 @@ private:
         size_t write_start = header.packet.index * payload_size;
         size_t write_end = is_last_packet ? (write_start + payload.size()) : (write_start + payload_size);
         if (is_last_packet) {
-            print_info(std::format("Got last packet for {}; size is {}", message.info, write_end));
+            print_info("Got last packet for {}; size is {}", message.info, write_end);
             message.payload.resize(write_end);
         }
 

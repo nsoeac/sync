@@ -147,9 +147,9 @@ void Connection_Manager::handle(const sockaddr_in &address, std::span<const std:
             std::span<std::byte> send_buffer{ reinterpret_cast<std::byte *>(&handshake), sizeof(handshake) };
             wrapper->connection_manager.socket.send(send_buffer);
 
-            print_debug(std::format("Handshake broadcast sent advertising port {} MTU {} for peer address {}.{}.{}.{}", handshake.port, handshake.mtu, handshake.address[0], handshake.address[1], handshake.address[2], handshake.address[3]));
+            print_debug("Handshake broadcast sent advertising port {} MTU {} for peer address {}.{}.{}.{}", handshake.port, handshake.mtu, handshake.address[0], handshake.address[1], handshake.address[2], handshake.address[3]);
         } else {
-            print_verbose(std::format("Not connecting to peer {} on port {} as their address is higher", address, broadcast.port));
+            print_verbose("Not connecting to peer {} on port {} as their address is higher", address, broadcast.port);
         }
     } else if (is_handshake_broadcast(buffer)) {
         Handshake_Broadcast handshake{ buffer };
@@ -167,11 +167,11 @@ void Connection_Manager::handle(const sockaddr_in &address, std::span<const std:
             sockaddr_in peer_address = address;
             peer_address.sin_port = htons(handshake.port);
 
-            print_debug(std::format("Connecting to {} as whose address is higher", peer_address));
+            print_debug("Connecting to {} as whose address is higher", peer_address);
             connection.connect(peer_address);
             wrapper->application.on_connected();
 
-            print_debug(std::format("Sending acknowledgement to {}", address));
+            print_debug("Sending acknowledgement to {}", address);
             Acknowledgement_Packet ack;
             std::span<std::byte> send_buffer{ reinterpret_cast<std::byte *>(&ack), sizeof(ack) };
             send(send_buffer);
@@ -202,7 +202,7 @@ void Connection_Manager::handle(const sockaddr_in &address, std::span<const std:
             Handshake_Broadcast handshake{ connection.socket.local_address(), lib::PACKET_SIZE };
             send(lib::wrap(handshake));
         } else {
-            print_debug(std::format("Received broadcast from {}, but socket address {} is lower so not doing anything", address, socket.local_address()));
+            print_debug("Received broadcast from {}, but socket address {} is lower so not doing anything", address, socket.local_address());
         }
     }
 
@@ -227,7 +227,7 @@ void Connection_Manager::loop() {
     };
 
     prime();
-    print_debug(std::format("Receiving on {}", socket.local_address()));
+    print_debug("Receiving on {}", socket.local_address());
     while (true) {
         DWORD wait_index = w32::wait_for_multiple_objects(wait_objects);
         switch (wait_index) {
@@ -313,7 +313,7 @@ Connection_Manager::Connection_Manager(Wrapper *wrapper, uint16_t service_port) 
         listen_address.sin_addr = in_addr{ INADDR_ANY };
         listen_address.sin_family = AF_INET;
         listen_address.sin_port = service_port;
-        print_debug(std::format("Binding connection manager to {}", listen_address));
+        print_debug("Binding connection manager to {}", listen_address);
         socket.bind(listen_address);
     }
 

@@ -32,7 +32,7 @@ void Connection::bind() {
 
     address.sin_port = 0;
     socket.bind(address);
-    print_info(std::format("Bound connection socket to {}", socket.local_address()));
+    print_info("Bound connection socket to {}", socket.local_address());
 
     status = Status::Listening;
 
@@ -63,14 +63,14 @@ void Connection::stop() {
 
 void Connection::connect(sockaddr_in peer_address_) {
     if (!wrapper->connection_manager.reset_connection_cooldown()) {
-        print_warn(std::format("Not connecting to peer {} due to connection cooldown", sockaddr_in_to_string(peer_address_)));
+        print_warn("Not connecting to peer {} due to connection cooldown", sockaddr_in_to_string(peer_address_));
         return;
     }
 
     peer_address = peer_address_;
 
     socket.connect(peer_address);
-    print_info(std::format("Connected to peer: {}", sockaddr_in_to_string(peer_address)));
+    print_info("Connected to peer: {}", sockaddr_in_to_string(peer_address));
 
     status = Status::Connected;
 
@@ -108,7 +108,7 @@ void Connection::prime() {
 void Connection::on_connected() {
     status = Status::Connected;
 
-    print_debug(std::format("Connected to {}", peer_address));
+    print_debug("Connected to {}", peer_address);
     heartbeat_timerfd.arm_periodic(TIME_BETWEEN_HEARTBEATS);
     request_missing_packets_timer.arm_periodic(TIME_BETWEEN_HEARTBEATS);
     interrupt_socket_eventfd.write(1);
@@ -149,9 +149,9 @@ void Connection::handle(std::span<std::byte> buffer) {
                 std::span<std::byte> send_buffer{ reinterpret_cast<std::byte *>(&handshake), sizeof(handshake) };
                 wrapper->connection_manager.socket.send(send_buffer);
 
-                print_debug(std::format("Handshake broadcast sent advertising port {} MTU {} for peer address {}.{}.{}.{}", handshake.port, handshake.mtu, handshake.address[0], handshake.address[1], handshake.address[2], handshake.address[3]));
+                print_debug("Handshake broadcast sent advertising port {} MTU {} for peer address {}.{}.{}.{}", handshake.port, handshake.mtu, handshake.address[0], handshake.address[1], handshake.address[2], handshake.address[3]);
             } else {
-                print_verbose(std::format("Not connecting to peer {} on port {} as their address is higher", resource.address, broadcast.port));
+                print_verbose("Not connecting to peer {} on port {} as their address is higher", resource.address, broadcast.port);
             }
         } else if (is_handshake_broadcast(buffer)) {
             Handshake_Broadcast handshake{ buffer };
@@ -168,11 +168,11 @@ void Connection::handle(std::span<std::byte> buffer) {
                 sockaddr_in peer_address = resource.address;
                 peer_address.sin_port = htons(handshake.port);
 
-                print_debug(std::format("Connecting to {} as whose address is higher", peer_address));
+                print_debug("Connecting to {} as whose address is higher", peer_address);
                 connect(peer_address);
                 wrapper->application.on_connected();
 
-                print_debug(std::format("Sending acknowledgement to {}", resource.address));
+                print_debug("Sending acknowledgement to {}", resource.address);
                 Acknowledgement_Packet ack;
                 std::span<std::byte> send_buffer{ reinterpret_cast<std::byte *>(&ack), sizeof(ack) };
                 send(send_buffer);
@@ -182,7 +182,7 @@ void Connection::handle(std::span<std::byte> buffer) {
         } else {
 
             if (!wrapper->connection_manager.reset_connection_cooldown()) {
-                print_debug(std::format("Not connecting to {} because of connection cooldown", resource.address));
+                print_debug("Not connecting to {} because of connection cooldown", resource.address);
                 return;
             }
 
@@ -295,7 +295,7 @@ Connection_Manager::Connection_Manager(Wrapper *wrapper) :
 void Connection_Manager::connect(std::string_view port_) {
     port = std::atoi(port_.data());
 
-    print_debug(std::format("Connection_Manager::connect: Port set to {}", port));
+    print_debug("Connection_Manager::connect: Port set to {}", port);
 
     connect_socket();
     connection.bind();
@@ -319,13 +319,13 @@ void Connection_Manager::connect_socket() {
         bool has_valid_flags = ((interface->ifa_flags & required_flags) == required_flags) && !(interface->ifa_flags & invalid_flags);
 
         if (!is_ipv4) {
-            print_debug(std::format("Interface {} is not IPv4", interface->ifa_name));
+            print_debug("Interface {} is not IPv4", interface->ifa_name);
             goto NEXT_INTERFACE;
         } else if (!has_valid_flags) {
-            print_debug(std::format("Interface {} lacks required flags or has invalid flags", interface->ifa_name));
+            print_debug("Interface {} lacks required flags or has invalid flags", interface->ifa_name);
             goto NEXT_INTERFACE;
         } else {
-            print_debug(std::format("Interface: {}", interface->ifa_name));
+            print_debug("Interface: {}", interface->ifa_name);
         }
 
         {
@@ -333,10 +333,10 @@ void Connection_Manager::connect_socket() {
             std::memcpy(&adapter_address, interface->ifa_addr, sizeof(sockaddr_in));
 
             char *address_string = inet_ntoa(adapter_address.sin_addr);
-            print_debug(std::format("\tAddress: {}", address_string));
+            print_debug("\tAddress: {}", address_string);
 
             std::string interface_flags = stringify_siocgifflags(interface->ifa_flags);
-            print_debug(std::format("\tFlags: {}", interface_flags));
+            print_debug("\tFlags: {}", interface_flags);
 
             sockaddr_in mask_address = {};
             std::memcpy(&mask_address, interface->ifa_netmask, sizeof(sockaddr_in));
@@ -356,7 +356,7 @@ void Connection_Manager::connect_socket() {
                 ndk::error("inet_ntop");
             }
 
-            print_debug(std::format("\tBinding to all local interfaces to use broadcast address {}", sockname_string.data()));
+            print_debug("\tBinding to all local interfaces to use broadcast address {}", sockname_string.data());
 
             socket.bind(bind_address);
 
@@ -383,7 +383,7 @@ void Connection_Manager::loop() {
     auto prime_recvfrom = [this](ndk::Receive_Resource &resource) {
         while (true) {
             if (auto opt = socket.receive_from(resource)) {
-                print_debug(std::format("recvfrom received {} bytes", (*opt).size()));
+                print_debug("recvfrom received {} bytes", (*opt).size());
                 receive(*opt);
             }
         }
