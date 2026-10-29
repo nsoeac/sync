@@ -129,4 +129,6 @@ private:
 
 }
 
+using socket = networking::socket;
+
 }
