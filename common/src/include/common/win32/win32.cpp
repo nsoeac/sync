@@ -249,6 +249,10 @@ void timer::disarm() {
     }
 }
 
+void timer::signal() {
+    arm_implementation({}, {});
+}
+
 [[nodiscard]] bool timer::signaled() const {
     return detail::is_signaled(this->handle_);
 }
@@ -282,15 +286,6 @@ thread &thread::operator=(thread &&other) {
     handle_ = other.handle_;
     other.handle_ = NULL;
     return *this;
-}
-
-Receive_Resource::Receive_Resource(event &event) : overlapped_handle{ event.base() } {}
-
-void Receive_Resource::reset() {
-    overlapped = {};
-    overlapped.hEvent = overlapped_handle;
-
-    address_length = sizeof(address);
 }
 
 socket::socket(const ADDRINFO &hints) {

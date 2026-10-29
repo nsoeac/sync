@@ -13,17 +13,7 @@ struct Connection {
     Connection(Wrapper *wrapper);
     void connect(sockaddr_in peer_address);
     void disconnect();
-
-    enum class Status {
-        Unbound,
-        Listening,
-        Connected,
-    };
-
     void send(std::span<const std::byte> buffer);
-
-    Status status();
-    uint16_t local_port();
     static lib::threads::return_type thread_entry(lib::threads::argument_type thread_parameter);
 private:
     friend struct Connection_Manager;
@@ -38,9 +28,9 @@ private:
 
     w32::event receive_event{ true, false };
     w32::event interrupt_socket_event{ false, false };
-    w32::timer heartbeat_timer{ false };
-    w32::timer peer_heartbeat_timer{ false };
-    w32::timer request_missing_packets_timer{ false };
+    lib::timer heartbeat_timer;
+    lib::timer peer_heartbeat_timer;
+    lib::repeater request_missing_packets_timer;
     std::mutex send_mutex;
 
     lib::socket socket{ HINTS };
@@ -54,9 +44,6 @@ private:
 
     Wrapper *wrapper = nullptr;
 
-    Status status_ = Status::Unbound;
-
-    void bind();
     void prime();
     void handle(std::span<std::byte> buffer);
     void loop();
@@ -90,14 +77,14 @@ private:
         Stop_Event, // Not owned by this object.
     };
 
-    w32::timer broadcast_timer{ false };
+    lib::repeater broadcast_repeater;
     lib::socket socket{ HINTS };
-    w32::timer connection_cooldown_timer{ true };
+    lib::timer connection_cooldown_timer;
     std::mutex send_mutex;
 
     std::array<HANDLE, 4> wait_objects{
         socket.synchronisation_handle(),
-        broadcast_timer.base(),
+        broadcast_repeater.base(),
         events.semaphore.base(),
     };
 

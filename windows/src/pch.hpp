@@ -72,5 +72,6 @@ using namespace std::literals;
 #include <common/connection.hpp>
 #include <common/thread.hpp>
 #include <common/socket.hpp>
+#include <common/synchronisation.hpp>
 
 #include "declaration.hpp"

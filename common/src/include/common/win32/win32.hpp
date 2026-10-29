@@ -63,6 +63,7 @@ struct timer : handle {
     timer() = default;
     explicit timer(bool manual_reset);
     void disarm();
+    void signal();
     [[nodiscard]] bool signaled() const;
 
     template <typename T, typename U>
