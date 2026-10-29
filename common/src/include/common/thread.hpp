@@ -22,12 +22,14 @@ using argument_type = void *;
 using return_type = void *;
 #endif
 
+using entry_point_type = return_type (*)(argument_type);
+
 struct thread : base_type {
     thread() = default;
-    thread(return_type (*entry_point)(void *), void *argument, std::string_view name = "");
+    thread(entry_point_type entry_point, void *argument, std::string_view name = "");
 private:
-    static handle_type create_handle(return_type (*start_routine)(void *), void *argument);
-    static base_type create_thread(return_type (*start_routine)(void *), void *argument, std::string_view name);
+    static handle_type create_handle(entry_point_type start_routine, void *argument);
+    static base_type create_thread(entry_point_type start_routine, void *argument, std::string_view name);
 };
 
 }

@@ -64,19 +64,6 @@ struct timer : handle {
     explicit timer(bool manual_reset);
 };
 
-struct Receive_Resource {
-    static constexpr size_t PACKET_SIZE = 1'384;
-    SOCKADDR_IN address = {};
-    Receive_Resource(event &event);
-private:
-    friend struct socket;
-    const HANDLE overlapped_handle;
-    std::vector<std::byte> buffer = std::vector<std::byte>(PACKET_SIZE);
-    void reset();
-    OVERLAPPED overlapped;
-    INT address_length;
-};
-
 // TODO: Only supports IPv4 and overlapped for now. At least one reason is broadcasts.
 struct socket {
     socket() = default;

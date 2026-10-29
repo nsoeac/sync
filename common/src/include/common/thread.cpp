@@ -8,8 +8,8 @@ thread::thread(return_type (*entry_point)(void *), void *argument, std::string_v
 
 #if defined(_MSC_VER)
 
-handle_type thread::create_handle(return_type (*start_routine)(void *), void *argument) {
-    HANDLE handle = CreateThread(NULL, 0, start_routine, argument, 0, NULL);
+handle_type thread::create_handle(entry_point_type entry_point, void *argument) {
+    HANDLE handle = CreateThread(NULL, 0, entry_point, argument, 0, NULL);
     if (handle == NULL) {
         w32::error("CreateThread");
     }
@@ -18,9 +18,9 @@ handle_type thread::create_handle(return_type (*start_routine)(void *), void *ar
 
 #else
 
-handle_type thread::create_handle(return_type (*start_routine)(void *), void *argument) {
+handle_type thread::create_handle(entry_point_type entry_point, void *argument) {
     pthread_t handle;
-    int result = pthread_create(&handle, nullptr, start_routine, argument);
+    int result = pthread_create(&handle, nullptr, entry_point, argument);
     if (result != 0) {
         ndk::error("pthread_create", result);
     }
@@ -29,8 +29,8 @@ handle_type thread::create_handle(return_type (*start_routine)(void *), void *ar
 
 #endif
 
-base_type thread::create_thread(return_type (*start_routine)(void *), void *argument, std::string_view name) {
-    handle_type handle = create_handle(start_routine, argument);
+base_type thread::create_thread(entry_point_type entry_point, void *argument, std::string_view name) {
+    handle_type handle = create_handle(entry_point, argument);
     if (!name.empty()) {
         return base_type{ handle, name };
     } else {
