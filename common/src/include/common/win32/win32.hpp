@@ -13,19 +13,19 @@ struct timer;
 namespace detail {
 
 template <typename T, typename U>
-LONGLONG to_100ns_intervals(std::chrono::duration<T, U> duration) {
+[[nodiscard]] LONGLONG to_100ns_intervals(std::chrono::duration<T, U> duration) {
     LONGLONG count = static_cast<LONGLONG>(std::chrono::duration_cast<std::chrono::nanoseconds>(duration).count() / 100);
     return count;
 }
 
 template <typename T, typename U>
-LONG to_ms(std::chrono::duration<T, U> duration) {
+[[nodiscard]] LONG to_ms(std::chrono::duration<T, U> duration) {
     LONG count = static_cast<LONG>(std::chrono::duration_cast<std::chrono::milliseconds>(duration).count());
     return count;
 }
 
-std::string format_address(const SOCKADDR_IN &address);
-void set_timer(const timer &timer, const LARGE_INTEGER &due, const LONG &period);
+[[nodiscard]] std::string format_address(const SOCKADDR_IN &address);
+[[nodiscard]] bool is_signaled(const HANDLE &handle);
 
 }
 
@@ -62,6 +62,27 @@ struct event : handle {
 struct timer : handle {
     timer() = default;
     explicit timer(bool manual_reset);
+    void disarm();
+    [[nodiscard]] bool signaled() const;
+
+    template <typename T, typename U>
+    void arm(std::chrono::duration<T, U> due, std::chrono::duration<T, U> period) {
+        LARGE_INTEGER converted_due{ .QuadPart = -detail::to_100ns_intervals(due) };
+        LONG converted_period = detail::to_ms(period);
+        arm_implementation(converted_due, converted_period);
+    }
+
+    template <typename T, typename U>
+    void arm_periodic(std::chrono::duration<T, U> period) {
+        arm(period, period);
+    }
+
+    template <typename T, typename U>
+    void arm_once(std::chrono::duration<T, U> due) {
+        arm(due, {});
+    }
+private:
+    void arm_implementation(const LARGE_INTEGER &due, const LONG &period);
 };
 
 // TODO: Only supports IPv4 and overlapped for now. At least one reason is broadcasts.
@@ -88,19 +109,6 @@ private:
     SOCKET socket_ = INVALID_SOCKET;
 };
 
-template <typename T, typename U>
-void set_timer_periodic(timer &timer, std::chrono::duration<T, U> period) {
-    LARGE_INTEGER due{ .QuadPart = -detail::to_100ns_intervals(period) };
-    LONG converted_period = detail::to_ms(period);
-    detail::set_timer(timer, due, converted_period);
-}
-
-template <typename T, typename U>
-void set_timer(timer &timer, std::chrono::duration<T, U> delay) {
-    LARGE_INTEGER due{ .QuadPart = -detail::to_100ns_intervals(delay) };
-    detail::set_timer(timer, due, 0);
-}
-
 [[noreturn]] void error_code(std::string_view function, DWORD error_code);
 [[noreturn]] void error(std::string_view function);
 [[noreturn]] void error_wsa(std::string_view function);
@@ -112,9 +120,6 @@ void hresult(HRESULT result);
 void wait(const handle &handle);
 void close_socket(SOCKET &socket);
 void set_event(event &event);
-void reset_event(event &event);
-void set_timer(timer &timer);
-void cancel_timer(timer &timer);
 DWORD wait_for_multiple_objects(std::span<const HANDLE> handles);
 
 }

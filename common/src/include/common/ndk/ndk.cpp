@@ -173,7 +173,7 @@ void timer_fd::disarm() {
     reset();
 }
 
-[[nodiscard]] bool timer_fd::triggered() const {
+[[nodiscard]] bool timer_fd::signaled() const {
     return detail::read<uint64_t>(this->fd_) != 0;
 }
 

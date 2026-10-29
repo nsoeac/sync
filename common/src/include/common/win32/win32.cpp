@@ -9,13 +9,7 @@ namespace w32 {
 
 namespace detail {
 
-void set_timer(const timer &timer, const LARGE_INTEGER &due, const LONG &period) {
-    if (SetWaitableTimer(timer.base(), &due, period, NULL, NULL, FALSE) == 0) {
-        error("SetWaitableTimer");
-    }
-}
-
-std::string format_address(const SOCKADDR_IN &address) {
+[[nodiscard]] std::string format_address(const SOCKADDR_IN &address) {
     wchar_t wide_string[INET_ADDRSTRLEN] = {};
     DWORD wide_string_size = INET_ADDRSTRLEN;
 
@@ -25,6 +19,17 @@ std::string format_address(const SOCKADDR_IN &address) {
 
     std::string string = utf::convert(wide_string); // TODO: convert_into function
     return string;
+}
+
+[[nodiscard]] bool is_signaled(const HANDLE &handle) {
+    DWORD result = WaitForSingleObject(handle, 0);
+    if (result == WAIT_OBJECT_0) {
+        return true;
+    } else if (result == WAIT_TIMEOUT) {
+        return false;
+    } else {
+        error("WaitForSingleObject");
+    }
 }
 
 }
@@ -238,13 +243,19 @@ timer::timer(bool manual_reset) {
     }
 }
 
-void set_timer(timer &timer) {
-    detail::set_timer(timer, {}, 0);
+void timer::disarm() {
+    if (CancelWaitableTimer(this->handle_) == 0) {
+        error("CancelWaitableTimer");
+    }
 }
 
-void cancel_timer(timer &timer) {
-    if (CancelWaitableTimer(timer.base()) == 0) {
-        error("CancelWaitableTimer");
+[[nodiscard]] bool timer::signaled() const {
+    return detail::is_signaled(this->handle_);
+}
+
+void timer::arm_implementation(const LARGE_INTEGER &due, const LONG &period) {
+    if (SetWaitableTimer(this->handle_, &due, period, NULL, NULL, FALSE) == 0) {
+        error("SetWaitableTimer");
     }
 }
 
