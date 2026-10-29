@@ -12,8 +12,10 @@ namespace synchronisation {
 
 #if defined(_MSC_VER)
 using timer_base = w32::timer;
+using event_base = w32::event;
 #else
 using timer_base = ndk::timer;
+using event_base = ndk::event_fd;
 #endif
 
 // Non-blocking and manual-reset because Linux doesn't support automatic-reset.
@@ -51,8 +53,19 @@ struct repeater {
 private:
     timer_base timer_;
 };
+
+struct event : event_base {
+#if defined(_MSC_VER)
+    event() : event_base{ true, false } {}
+#else
+#error TODO
+#endif
+};
+
 }
 
 using timer = synchronisation::timer;
 using repeater = synchronisation::repeater;
+using event = synchronisation::event;
+
 }

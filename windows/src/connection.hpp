@@ -24,8 +24,8 @@ private:
         Stop_Event, // Not owned by this object.
     };
 
-    w32::event receive_event{ true, false };
-    w32::event interrupt_socket_event{ false, false };
+    lib::event receive_event;
+    lib::event interrupt_socket_event;
     lib::timer heartbeat_timer;
     lib::timer peer_heartbeat_timer;
     lib::repeater request_missing_packets_timer;

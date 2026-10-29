@@ -26,7 +26,7 @@ struct Window {
 
     Window(Wrapper *wrapper, uint32_t width = 1280, uint32_t height = 720, std::string class_name = "Window Class", std::string window_name = "Main Window");
 
-    w32::event stop_event;
+    lib::event stop_event;
     HWND handle;
 
     std::wstring class_name;

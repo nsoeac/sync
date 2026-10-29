@@ -132,7 +132,7 @@ struct Application {
 };
 
 struct Wrapper {
-    w32::event stop_event{ true, false };
+    lib::event stop_event;
 
     Connection_Manager connection_manager;
     Message_Manager<Application, Connection> message_manager;

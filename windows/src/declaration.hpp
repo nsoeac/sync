@@ -107,5 +107,5 @@ private:
         }
     }
 
-    w32::event initialised_event{ true, false };
+    lib::event initialised_event;
 };
