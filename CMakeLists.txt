@@ -45,7 +45,7 @@ else()
 
   project("sync" CXX)
   add_library(${CMAKE_PROJECT_NAME} SHARED
-    "android/native/src/application.cpp"
+    "android/native/src/application/application.cpp"
     "android/native/src/connection.cpp"
     "android/native/src/frame_manager.cpp"
     "android/native/src/serialiser.cpp"

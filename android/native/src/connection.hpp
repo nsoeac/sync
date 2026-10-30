@@ -2,6 +2,10 @@
 
 #include "declaration.hpp"
 
+#if defined(_MSC_VER)
+#include "application/event.hpp"
+#endif
+
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wmissing-designated-field-initializers"
 static constexpr addrinfo HINTS = { .ai_family = AF_INET, .ai_socktype = SOCK_DGRAM, .ai_protocol = IPPROTO_UDP };
@@ -73,6 +77,9 @@ private:
 public:
     Connection connection;
     lib::thread thread;
+#if defined(_MSC_VER)
+    Semaphore_Queue<Connection_Event, 64> events;
+#endif
     void send(std::span<const std::byte> buffer);
 private:
     friend struct Connection;

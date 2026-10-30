@@ -1,8 +1,8 @@
 #pragma once
 
-#include "connection.hpp"
-#include "frame_manager.hpp"
-#include "declaration.hpp"
+#include "../connection.hpp"
+#include "../frame_manager.hpp"
+#include "../declaration.hpp"
 
 static constexpr const char *CONFIG_ASSET_PATH = "config.txt";
 

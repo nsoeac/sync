@@ -1,9 +1,9 @@
 #include "application.hpp"
 
-#include "connection.hpp"
-#include "utility.hpp"
-#include "frame_manager.hpp"
-#include "serialiser.hpp"
+#include "../connection.hpp"
+#include "../utility.hpp"
+#include "../frame_manager.hpp"
+#include "../serialiser.hpp"
 
 [[nodiscard]] static Config read_config(JNIEnv *env, jobject application) {
     print_debug("Getting Application class");

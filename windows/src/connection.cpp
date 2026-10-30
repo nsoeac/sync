@@ -1,7 +1,5 @@
 #include "connection.hpp"
 
-#include "lib/win32.hpp"
-
 #include "application/application.hpp"
 
 #if defined(_MSC_VER)
@@ -34,7 +32,33 @@ Connection::Wait_Object Connection::Synchronisation::wait() {
     return result;
 }
 #else
-#error TODO
+Connection::Synchronisation::Synchronisation(Connection *connection) {
+    using enum Wait_Object;
+    epoll.add(connection->wrapper->stop_event.base(), EPOLLIN, { .u32 = std::underlying_type_t<Wait_Object>(Stop_Event) });
+    epoll.add(connection->socket.base(), EPOLLIN | EPOLLET, { .u32 = std::underlying_type_t<Wait_Object>(Receive_Event) });
+    epoll.add(connection->interrupt_socket_event.base(), EPOLLIN, { .u32 = std::underlying_type_t<Wait_Object>(Interrupt_Socket_Event) });
+    epoll.add(connection->heartbeat_timer.base(), EPOLLIN, { .u32 = std::underlying_type_t<Wait_Object>(Heartbeat_Timer) });
+    epoll.add(connection->peer_heartbeat_timer.base(), EPOLLIN, { .u32 = std::underlying_type_t<Wait_Object>(Peer_Heartbeat_Timer) });
+    epoll.add(connection->request_missing_packets_timer.base(), EPOLLIN, { .u32 = std::underlying_type_t<Wait_Object>(Request_Missing_Packets_Timer) });
+}
+
+Connection_Manager::Wait_Object Connection_Manager::Synchronisation::wait() {
+    Wait_Object result = static_cast<Wait_Object>(epoll.wait().data.u32);
+    return result;
+}
+
+Connection_Manager::Synchronisation::Synchronisation(Connection_Manager *connection_manager) {
+    using enum Wait_Object;
+    epoll.add(connection_manager->wrapper->stop_event.base(), EPOLLIN, { .u32 = std::underlying_type_t<Wait_Object>(Stop_Event) });
+    epoll.add(connection_manager->socket.base(), EPOLLIN | EPOLLET, { .u32 = std::underlying_type_t<Wait_Object>(Receive_Event) });
+    epoll.add(connection_manager->broadcast_repeater.base(), EPOLLIN, { .u32 = std::underlying_type_t<Wait_Object>(Broadcast_Timer) });
+    epoll.add(connection_manager->connection_cooldown_timer.base(), EPOLLIN, { .u32 = std::underlying_type_t<Wait_Object>(Connection_Cooldown) });
+}
+
+Connection::Wait_Object Connection::Synchronisation::wait() {
+    Wait_Object result = static_cast<Wait_Object>(epoll.wait().data.u32);
+    return result;
+}
 #endif
 
 Connection_Manager::Init_State::Init_State(Wrapper *wrapper, uint16_t service_port, sockaddr_in local_address, sockaddr_in remote_address) : wrapper(wrapper), service_port(service_port), local_address(local_address), remote_address(remote_address) {}
@@ -59,7 +83,7 @@ Connection::Connection(Wrapper *wrapper, const sockaddr_in &local_address) :
 }
 
 void Connection::on_connected() {
-    std::println("Connected to {}", socket.remote_address());
+    print_debug("Connected to {}", socket.remote_address());
     heartbeat_timer.arm(HEARTBEAT_PERIOD);
     request_missing_packets_timer.arm(HEARTBEAT_PERIOD);
     interrupt_socket_event.signal();
@@ -70,8 +94,8 @@ void Connection::on_connected() {
 void Connection::connect(sockaddr_in remote_address) {
     print_debug("Connection is connecting");
 
-    if (!wrapper->connection_manager.reset_connection_cooldown()) {
-        std::println("Not connecting to {} because of connection cooldown", remote_address);
+    if (wrapper->connection_manager.connection_cooldown_timer.armed()) {
+        print_debug("Not connecting to {} because of connection cooldown", remote_address);
         return;
     }
 
@@ -84,7 +108,7 @@ void Connection::disconnect() {
 }
 
 // TODO: Start thread.
-DWORD Connection::thread_entry(LPVOID thread_parameter) {
+lib::threads::return_type Connection::thread_entry(lib::threads::argument_type thread_parameter) {
     Connection &connection = *reinterpret_cast<Connection *>(thread_parameter);
     connection.loop();
     return 0;
@@ -139,10 +163,10 @@ void Connection::loop() {
             prime();
             break;
         case Stop_Event:
-            std::println("Stop received for Connection");
+            print_debug("Stop received for Connection");
             goto FINISHED;
         case Interrupt_Socket_Event: {
-            std::println("Listening interrupted; assuming now connected and switching to waiting for a connect result");
+            print_debug("Listening interrupted; assuming now connected and switching to waiting for a connect result");
             socket.cancel();
             prime();
             break;
@@ -151,7 +175,7 @@ void Connection::loop() {
             send_heartbeat();
             break;
         case Peer_Heartbeat_Timer:
-            std::println("Peer timed out");
+            print_debug("Peer timed out");
             socket.cancel();
             disconnect();
             goto FINISHED;
@@ -257,7 +281,8 @@ void Connection_Manager::loop() {
             connection_cooldown_timer.disarm();
             break;
         case Event: {
-            std::println("Connection event received (desktop only)");
+#if defined(_MSC_VER)
+            print_debug("Connection event received (desktop only)");
             while (true) {
                 auto batch = events.pull();
 
@@ -282,6 +307,9 @@ void Connection_Manager::loop() {
                 std::ranges::for_each(batch, [&event_handlers](auto &event) { std::visit(event_handlers, event); });
             }
             break;
+#else
+            throw std::runtime_error("Unexpected UI event on this platform for Connection Manager");
+#endif
         }
         case Stop_Event:
             print_debug("Stop event triggered");
@@ -298,20 +326,6 @@ void Connection_Manager::do_broadcast() {
     uint16_t broadcast_port = ntohs(connection.socket.local_address().sin_port);
     Broadcast broadcast{ broadcast_port, static_cast<uint16_t>(lib::PACKET_SIZE) };
     send(lib::wrap(broadcast));
-}
-
-bool Connection_Manager::reset_connection_cooldown() {
-    DWORD wait_result = WaitForSingleObject(connection_cooldown_timer.base(), 0);
-    if (wait_result != WAIT_OBJECT_0) {
-        if (wait_result == WAIT_TIMEOUT) {
-            return false;
-        } else {
-            w32::error("WaitForSingleObject");
-        }
-    }
-
-    connection_cooldown_timer.arm(TIMEOUT_DURATION);
-    return true;
 }
 
 Connection_Manager::Connection_Manager(const Init_State &init_state) :

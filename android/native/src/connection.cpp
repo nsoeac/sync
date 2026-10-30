@@ -1,7 +1,6 @@
-#include "application.hpp"
-#include "utility.hpp"
-
 #include "connection.hpp"
+
+#include "application/application.hpp"
 
 #if defined(_MSC_VER)
 Connection_Manager::Synchronisation::Synchronisation(Connection_Manager *connection_manager) :
@@ -281,8 +280,37 @@ void Connection_Manager::loop() {
             }
             connection_cooldown_timer.disarm();
             break;
-        case Event:
-            throw std::runtime_error("Not currently handling (UI) events");
+        case Event: {
+#if defined(_MSC_VER)
+            print_debug("Connection event received (desktop only)");
+            while (true) {
+                auto batch = events.pull();
+
+                if (batch.empty()) {
+                    break;
+                }
+
+                auto event_handlers = Overloads{
+                    [this](Connection_Settings_Changed &connection_settings_changed) {
+                        can_connect_automatically = connection_settings_changed.can_connect_automatically;
+                        if (can_connect_automatically) {
+                            std::println("Can connect automatically");
+                        } else {
+                            std::println("Can't connect automatically");
+                        }
+                    },
+                    [](auto &) {
+                        throw std::runtime_error("Unhandled event");
+                    }
+                };
+
+                std::ranges::for_each(batch, [&event_handlers](auto &event) { std::visit(event_handlers, event); });
+            }
+            break;
+#else
+            throw std::runtime_error("Unexpected UI event on this platform for Connection Manager");
+#endif
+        }
         case Stop_Event:
             print_debug("Stop event triggered");
             goto STOP;

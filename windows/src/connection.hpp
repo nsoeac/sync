@@ -1,9 +1,18 @@
 #pragma once
 
-#include "application/event.hpp"
-#include "semaphore_queue.hpp"
+#include "declaration.hpp"
 
-static constexpr ADDRINFO HINTS = { .ai_family = AF_INET, .ai_socktype = SOCK_DGRAM, .ai_protocol = IPPROTO_UDP };
+#if defined(_MSC_VER)
+#include "application/event.hpp"
+#endif
+
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wmissing-designated-field-initializers"
+static constexpr addrinfo HINTS = { .ai_family = AF_INET, .ai_socktype = SOCK_DGRAM, .ai_protocol = IPPROTO_UDP };
+#pragma clang diagnostic pop
+
+using namespace std::chrono_literals;
+
 static constexpr auto HEARTBEAT_PERIOD = 100ms;
 static constexpr auto TIMEOUT_DURATION = 1s;
 
@@ -32,10 +41,11 @@ private:
 #if defined(_MSC_VER)
         std::array<HANDLE, 6> wait_objects;
 #else
-#error TODO
+        ndk::epoll epoll{ 0 };
 #endif
     };
 
+    Wrapper *wrapper;
     lib::event receive_event;
     lib::event interrupt_socket_event;
     lib::timer heartbeat_timer;
@@ -43,7 +53,6 @@ private:
     lib::repeater request_missing_packets_timer;
     std::mutex send_mutex;
     lib::socket socket{ HINTS };
-    Wrapper *wrapper;
     Synchronisation sync;
 
     void prime();
@@ -63,9 +72,14 @@ struct Connection_Manager {
     };
 
     Connection_Manager(const Init_State &init_state);
+private:
+    Wrapper *wrapper;
+public:
     Connection connection;
     lib::thread thread;
+#if defined(_MSC_VER)
     Semaphore_Queue<Connection_Event, 64> events;
+#endif
     void send(std::span<const std::byte> buffer);
 private:
     friend struct Connection;
@@ -85,7 +99,7 @@ private:
 #if defined(_MSC_VER)
         std::array<HANDLE, 5> wait_objects;
 #else
-#error TODO
+        ndk::epoll epoll{ 0 };
 #endif
     };
 
@@ -103,7 +117,6 @@ private:
     lib::socket socket{ HINTS };
     lib::repeater broadcast_repeater;
     lib::timer connection_cooldown_timer;
-    Wrapper *wrapper;
     std::mutex send_mutex;
     Synchronisation sync;
 
@@ -112,7 +125,6 @@ private:
     lib::thread connection_thread;
     bool awaiting_connection_confirmation = false;
 
-    bool reset_connection_cooldown(); // Returns `true` if a previous cooldown wasn't active.
     void loop();
     void handle(const sockaddr_in &address, std::span<const std::byte> buffer);
     void do_broadcast();

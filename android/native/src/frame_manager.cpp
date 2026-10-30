@@ -1,6 +1,6 @@
 #include "frame_manager.hpp"
 
-#include "application.hpp"
+#include "application/application.hpp"
 #include "utility.hpp"
 
 struct Init_Frame_Data {
