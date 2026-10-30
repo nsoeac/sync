@@ -4,6 +4,39 @@
 
 #include "application/application.hpp"
 
+#if defined(_MSC_VER)
+Connection_Manager::Synchronisation::Synchronisation(Connection_Manager *connection_manager) :
+    wait_objects{
+        connection_manager->socket.synchronisation_handle(),
+        connection_manager->broadcast_repeater.base(),
+        connection_manager->connection_cooldown_timer.base(),
+        connection_manager->events.semaphore.base(),
+        connection_manager->wrapper->stop_event.base(),
+    } {}
+
+Connection_Manager::Wait_Object Connection_Manager::Synchronisation::wait() {
+    Wait_Object result = static_cast<Wait_Object>(w32::wait_for_multiple_objects(wait_objects));
+    return result;
+}
+
+Connection::Synchronisation::Synchronisation(Connection *connection) :
+    wait_objects{
+        connection->socket.synchronisation_handle(),
+        connection->interrupt_socket_event.base(),
+        connection->heartbeat_timer.base(),
+        connection->peer_heartbeat_timer.base(),
+        connection->request_missing_packets_timer.base(),
+        connection->wrapper->stop_event.base()
+    } {}
+
+Connection::Wait_Object Connection::Synchronisation::wait() {
+    Wait_Object result = static_cast<Wait_Object>(w32::wait_for_multiple_objects(wait_objects));
+    return result;
+}
+#else
+#error TODO
+#endif
+
 Connection_Manager::Init_State::Init_State(Wrapper *wrapper, uint16_t service_port, sockaddr_in local_address, sockaddr_in remote_address) : wrapper(wrapper), service_port(service_port), local_address(local_address), remote_address(remote_address) {}
 
 Connection_Manager::Init_State create_connection_manager_init_state(Wrapper *wrapper, uint16_t service_port) {
@@ -25,14 +58,7 @@ static std::strong_ordering operator<=>(const sockaddr_in &left, const sockaddr_
 #pragma region Connection
 Connection::Connection(Wrapper *wrapper, const sockaddr_in &local_address) :
     wrapper(wrapper),
-    wait_objects{
-        socket.synchronisation_handle(),
-        interrupt_socket_event.base(),
-        heartbeat_timer.base(),
-        peer_heartbeat_timer.base(),
-        request_missing_packets_timer.base(),
-        wrapper->stop_event.base()
-    } {
+    sync{ this } {
     print_debug("Binding connection to local address so we can get a port");
     assert(local_address.sin_port == 0);
     socket.bind(local_address);
@@ -112,9 +138,10 @@ void Connection::prime() {
 }
 
 void Connection::loop() {
+    using enum Wait_Object;
     prime();
     while (true) {
-        DWORD wait_index = w32::wait_for_multiple_objects(wait_objects);
+        Wait_Object wait_index = sync.wait();
         switch (wait_index) {
         case Receive_Event:
             prime();
@@ -141,7 +168,7 @@ void Connection::loop() {
             request_missing_packets_timer.arm(HEARTBEAT_PERIOD);
             break;
         default:
-            throw std::runtime_error(std::format("Unhandled wait result {}", wait_index));
+            throw std::runtime_error(std::format("Unhandled wait result {}", std::underlying_type_t<Wait_Object>(wait_index)));
         }
     }
 FINISHED:;
@@ -216,9 +243,10 @@ void Connection_Manager::prime() {
 }
 
 void Connection_Manager::loop() {
+    using enum Wait_Object;
     prime();
     while (true) {
-        DWORD wait_index = w32::wait_for_multiple_objects(wait_objects);
+        Wait_Object wait_index = sync.wait();
         switch (wait_index) {
         case Receive_Event:
             print_debug("Connection Manager event triggered");
@@ -299,13 +327,7 @@ Connection_Manager::Connection_Manager(const Init_State &init_state) :
     connection{ init_state.wrapper, init_state.local_address },
     service_port{ init_state.service_port },
     broadcast_address{ init_state.remote_address },
-    wait_objects{
-        socket.synchronisation_handle(),
-        broadcast_repeater.base(),
-        connection_cooldown_timer.base(),
-        events.semaphore.base(),
-        wrapper->stop_event.base(),
-    } {
+    sync{ this } {
     print_info("Initialising connection manager");
 
     socket.set_broadcast();

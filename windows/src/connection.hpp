@@ -14,16 +14,9 @@ struct Connection {
     void send(std::span<const std::byte> buffer);
     static lib::threads::return_type thread_entry(lib::threads::argument_type);
 private:
-    struct Connection_Synchronisation {
-#if defined(_MSC_VER)
-        std::array<HANDLE, 6> wait_objects;
-#else
-#error TODO
-#endif
-    };
-
     friend struct Connection_Manager;
-    enum Wait_Object {
+
+    enum class Wait_Object : uint32_t {
         Receive_Event,
         Interrupt_Socket_Event,
         Heartbeat_Timer,
@@ -32,17 +25,26 @@ private:
         Stop_Event, // Not owned by this object.
     };
 
+    struct Synchronisation {
+        Synchronisation(Connection *connection);
+        Wait_Object wait();
+    private:
+#if defined(_MSC_VER)
+        std::array<HANDLE, 6> wait_objects;
+#else
+#error TODO
+#endif
+    };
+
     lib::event receive_event;
     lib::event interrupt_socket_event;
     lib::timer heartbeat_timer;
     lib::timer peer_heartbeat_timer;
     lib::repeater request_missing_packets_timer;
     std::mutex send_mutex;
-
     lib::socket socket{ HINTS };
-    std::array<HANDLE, 6> wait_objects;
-
-    Wrapper *wrapper = nullptr;
+    Wrapper *wrapper;
+    Synchronisation sync;
 
     void prime();
     void handle(std::span<std::byte> buffer);
@@ -68,20 +70,23 @@ struct Connection_Manager {
 private:
     friend struct Connection;
 
-    struct Synchronisation {
-#if defined(_MSC_VER)
-        std::array<HANDLE, 5> wait_objects;
-#else
-#error TODO
-#endif
-    };
-
-    enum Wait_Object {
+    enum class Wait_Object : uint32_t {
         Receive_Event,
         Broadcast_Timer,
         Connection_Cooldown, // Use for disconnecting a connection that hasn't been confirmed.
         Event,
         Stop_Event, // Not owned by this object.
+    };
+
+    struct Synchronisation {
+        Synchronisation(Connection_Manager *connection_manager);
+        Wait_Object wait();
+    private:
+#if defined(_MSC_VER)
+        std::array<HANDLE, 5> wait_objects;
+#else
+#error TODO
+#endif
     };
 
     // Config.
@@ -99,8 +104,8 @@ private:
     lib::repeater broadcast_repeater;
     lib::timer connection_cooldown_timer;
     Wrapper *wrapper;
-    std::array<HANDLE, 5> wait_objects;
     std::mutex send_mutex;
+    Synchronisation sync;
 
     // TODO.
 
