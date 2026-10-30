@@ -4,11 +4,13 @@
 
 #include "application/application.hpp"
 
-Connection_Manager_Init_State create_connection_manager_init_state(Wrapper *wrapper, uint16_t service_port) {
+Connection_Manager::Init_State::Init_State(Wrapper *wrapper, uint16_t service_port, sockaddr_in local_address, sockaddr_in remote_address) : wrapper(wrapper), service_port(service_port), local_address(local_address), remote_address(remote_address) {}
+
+Connection_Manager::Init_State create_connection_manager_init_state(Wrapper *wrapper, uint16_t service_port) {
     Adapter_Info adapter_info = get_adapter_info();
     sockaddr_in broadcast_address = adapter_info.broadcast;
     broadcast_address.sin_port = htons(service_port);
-    Connection_Manager_Init_State state{ wrapper, service_port, adapter_info.unicast, broadcast_address };
+    Connection_Manager::Init_State state{ wrapper, service_port, adapter_info.unicast, broadcast_address };
     return state;
 }
 
@@ -292,7 +294,7 @@ bool Connection_Manager::reset_connection_cooldown() {
     return true;
 }
 
-Connection_Manager::Connection_Manager(const Connection_Manager_Init_State &init_state) :
+Connection_Manager::Connection_Manager(const Init_State &init_state) :
     wrapper{ init_state.wrapper },
     connection{ init_state.wrapper, init_state.local_address },
     service_port{ init_state.service_port },
