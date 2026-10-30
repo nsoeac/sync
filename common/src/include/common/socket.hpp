@@ -1,20 +1,10 @@
 #pragma once
 
-#if defined(_MSC_VER)
-#include "win32/win32.hpp"
-#else
-#include "ndk/ndk.hpp"
-#endif
+#include "base.hpp"
 
 namespace lib {
 
 constexpr size_t PACKET_SIZE = 1'384;
-
-#if defined(_MSC_VER)
-using handle_type = HANDLE;
-#else
-using handle_type = int;
-#endif
 
 namespace networking {
 

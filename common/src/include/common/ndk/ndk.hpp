@@ -61,7 +61,7 @@ void write(int file_descriptor, const T &data) {
 }
 
 template <typename T>
-T read(int file_descriptor) {
+[[nodiscard]] T read(int file_descriptor) {
     static constexpr size_t EXPECTED_RESULT = sizeof(T);
 
     T value;
@@ -95,6 +95,8 @@ struct timer_fd : fd {
     timer_fd() = default;
     timer_fd(const clockid_t &clock, int flags);
     void disarm();
+    void reset();
+    [[nodiscard]] itimerspec get_time() const;
     [[nodiscard]] bool signaled() const;
 
     template <typename T, typename U>
@@ -126,6 +128,7 @@ struct timer_fd : fd {
             unexpected("timerfd_settime", result);
         }
     }
+
 };
 
 struct event_fd : fd {

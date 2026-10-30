@@ -1,10 +1,6 @@
 #pragma once
 
-#if defined(_MSC_VER)
-#include "win32/win32.hpp"
-#else
-#include "ndk/ndk.hpp"
-#endif
+#include "base.hpp"
 
 namespace lib {
 
@@ -14,7 +10,7 @@ namespace synchronisation {
 using timer_base = w32::timer;
 using event_base = w32::event;
 #else
-using timer_base = ndk::timer;
+using timer_base = ndk::timer_fd;
 using event_base = ndk::event_fd;
 #endif
 
@@ -30,7 +26,9 @@ struct timer {
     template <typename T, typename U>
     void arm(std::chrono::duration<T, U> delay) {
         timer_.arm_once(delay);
+#if defined(_MSC_VER)
         armed_ = true;
+#endif
     }
 private:
     timer_base timer_;
@@ -58,7 +56,7 @@ struct event : event_base {
 #if defined(_MSC_VER)
     event() : event_base{ true, false } {}
 #else
-#error TODO
+    event() : event_base{ 0, 0 } {}
 #endif
 };
 

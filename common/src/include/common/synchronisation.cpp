@@ -4,6 +4,8 @@ namespace lib {
 
 namespace synchronisation {
 
+using namespace std::chrono_literals;
+
 #if defined(_MSC_VER)
 timer::timer() : timer_{ timer_base{ true } } {}
 #else
@@ -12,14 +14,16 @@ timer::timer() : timer_{ timer_base{ CLOCK_MONOTONIC, TFD_NONBLOCK } } {}
 
 void timer::disarm() {
     timer_.disarm();
+#if defined(_MSC_VER)
     armed_ = false;
+#endif
 }
 
 void timer::signal() {
 #if defined(_MSC_VER)
     timer_.signal();
 #else
-    arm(1ns);
+    timer_.arm_once(1ns);
 #endif
 }
 
@@ -34,7 +38,8 @@ void timer::signal() {
     }
     return armed_;
 #else
-#error TODO: Call timerfd_gettime.
+    itimerspec timer_spec = timer_.get_time();
+    return (timer_spec.it_value.tv_sec != 0) || (timer_spec.it_value.tv_nsec != 0);
 #endif
 }
 
@@ -54,16 +59,14 @@ void repeater::disarm() {
 
 void repeater::reset() {
 #if !defined(_MSC_VER)
-    static constexpr itimerspec TIMER_SPEC = {};
-#error TODO: Read rather than setting time.
-    int result = timerfd_settime(this->fd_, 0, &TIMER_SPEC, nullptr);
-    error_or_zero_success("timerfd_settime", result);
-    reset();
+    timer_.reset();
 #endif
 }
 
 lib::handle_type repeater::base() const {
     return timer_.base();
 }
+
 }
+
 }

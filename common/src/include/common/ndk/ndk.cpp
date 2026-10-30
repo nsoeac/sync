@@ -173,6 +173,22 @@ void timer_fd::disarm() {
     reset();
 }
 
+void timer_fd::reset() {
+    std::ignore = ndk::detail::read<uint64_t>(this->fd_);
+}
+
+[[nodiscard]] itimerspec timer_fd::get_time() const {
+    itimerspec timer_spec;
+    int result = timerfd_gettime(fd_, &timer_spec);
+    if (result == 0) {
+        return timer_spec;
+    } else if (result == -1) {
+        error("timerfd_gettime");
+    } else {
+        unexpected("timerfd_gettime", result);
+    }
+}
+
 [[nodiscard]] bool timer_fd::signaled() const {
     return detail::read<uint64_t>(this->fd_) != 0;
 }
