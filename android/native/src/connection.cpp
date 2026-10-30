@@ -330,10 +330,10 @@ void Connection_Manager::do_broadcast() {
 
 Connection_Manager::Connection_Manager(const Init_State &init_state) :
     wrapper{ init_state.wrapper },
-    connection{ init_state.wrapper, init_state.local_address },
     service_port{ init_state.service_port },
     broadcast_address{ init_state.remote_address },
-    sync{ this } {
+    sync{ this },
+    connection{ init_state.wrapper, init_state.local_address } {
     print_info("Initialising connection manager");
 
     socket.set_broadcast();

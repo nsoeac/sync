@@ -74,10 +74,11 @@ struct Application {
 };
 
 struct Wrapper {
+    lib::event stop_event;
+
     Connection_Manager connection_manager;
     Application application;
     Frame_Manager frame_manager;
-    lib::event stop_event;
     Message_Manager<Application, Connection> message_manager;
 
     Wrapper(JNIEnv *env, jobject sync_application, jobject application_object, Application_Parameters parameters, Config config, const char *external_storage_path) :

@@ -75,7 +75,6 @@ struct Connection_Manager {
 private:
     Wrapper *wrapper;
 public:
-    Connection connection;
     lib::thread thread;
 #if defined(_MSC_VER)
     Semaphore_Queue<Connection_Event, 64> events;
@@ -130,6 +129,8 @@ private:
     void do_broadcast();
     void prime();
     static lib::threads::return_type thread_entry_point(lib::threads::argument_type);
+public:
+    Connection connection;
 };
 
 Connection_Manager::Init_State create_connection_manager_init_state(Wrapper *wrapper, uint16_t service_port);
