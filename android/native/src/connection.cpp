@@ -155,7 +155,9 @@ void Connection::prime() {
 
 void Connection::loop() {
     using enum Wait_Object;
+    print_debug("Priming connection loop");
     prime();
+    print_debug("Connection loop primed");
     while (true) {
         Wait_Object wait_index = sync.wait();
         switch (wait_index) {
@@ -260,7 +262,9 @@ void Connection_Manager::prime() {
 
 void Connection_Manager::loop() {
     using enum Wait_Object;
+    print_debug("Priming connection manager loop");
     prime();
+    print_debug("Connection manager loop primed");
     while (true) {
         Wait_Object wait_index = sync.wait();
         switch (wait_index) {

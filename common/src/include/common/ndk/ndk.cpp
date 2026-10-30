@@ -267,24 +267,27 @@ void socket::set_broadcast() {
     error_or_zero_success("setsockopt", result);
 }
 
-[[nodiscard]] std::optional<std::span<std::byte>> socket::receive(lib::networking::receive_state &resource) {
-    size_t bytes_received = recv(this->fd_, resource.buffer.data(), resource.buffer.size(), 0);
-
-    if (bytes_received > resource.buffer.size()) {
-        throw std::runtime_error(std::format("Received too much: {} (expected at most {})", bytes_received, resource.buffer.size()));
-    }
-
-    if (bytes_received >= 0) {
-        return std::span{ resource.buffer.begin(), bytes_received };
-    } else if (bytes_received == static_cast<size_t>(-1)) {
+static std::optional<std::span<std::byte>> handle_receive(std::string_view function_name, lib::networking::receive_state &resource, size_t bytes_received) {
+    if (bytes_received == static_cast<size_t>(-1)) {
         if (errno == EWOULDBLOCK) {
             return std::nullopt;
         } else {
-            error("recv");
+            error(function_name);
+        }
+    } else if (bytes_received >= 0) {
+        if (bytes_received <= resource.buffer.size()) {
+            return std::span{ resource.buffer.begin(), bytes_received };
+        } else {
+            throw std::runtime_error(std::format("Received too much: {} (expected at most {})", bytes_received, resource.buffer.size()));
         }
     } else {
         unexpected("recv", bytes_received);
     }
+}
+
+[[nodiscard]] std::optional<std::span<std::byte>> socket::receive(lib::networking::receive_state &resource) {
+    size_t bytes_received = recv(this->fd_, resource.buffer.data(), resource.buffer.size(), 0);
+    return handle_receive("recv", resource, bytes_received);
 }
 
 [[nodiscard]] std::optional<std::span<std::byte>> socket::receive_from(lib::networking::receive_state &resource) {
@@ -295,21 +298,7 @@ void socket::set_broadcast() {
         throw std::runtime_error(std::format("Address length changed: {} (expected {})", address_length, sizeof(resource.from_address)));
     }
 
-    if (bytes_received > resource.buffer.size()) {
-        throw std::runtime_error(std::format("Received too much: {} (expected at most {})", bytes_received, resource.buffer.size()));
-    }
-
-    if (bytes_received >= 0) {
-        return std::span{ resource.buffer.begin(), bytes_received };
-    } else if (bytes_received == static_cast<size_t>(-1)) {
-        if (errno == EWOULDBLOCK) {
-            return std::nullopt;
-        } else {
-            error("recvfrom");
-        }
-    } else {
-        unexpected("recvfrom", bytes_received);
-    }
+    return handle_receive("recv", resource, bytes_received);
 }
 
 [[nodiscard]] sockaddr_in socket::local_address() const {
