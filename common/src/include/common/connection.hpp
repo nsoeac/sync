@@ -1,5 +1,13 @@
 #pragma once
 
+struct Adapter_Info {
+    sockaddr_in unicast;
+    sockaddr_in broadcast;
+    Adapter_Info(sockaddr_in unicast, sockaddr_in broadcast);
+};
+
+[[nodiscard]] Adapter_Info get_adapter_info();
+
 struct Broadcast {
     uint16_t port = 0; // In host byte-order.
     uint16_t mtu = 0;
