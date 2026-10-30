@@ -67,6 +67,14 @@ lib::handle_type repeater::base() const {
     return timer_.base();
 }
 
+void event::signal() {
+#if defined(_MSC_VER)
+    event_base::signal();
+#else
+    event_base::write(1);
+#endif
+}
+
 }
 
 }

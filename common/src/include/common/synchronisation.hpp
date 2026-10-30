@@ -58,6 +58,8 @@ struct event : event_base {
 #else
     event() : event_base{ 0, 0 } {}
 #endif
+    
+    void signal();
 };
 
 }

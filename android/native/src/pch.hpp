@@ -25,3 +25,6 @@
 #include <cassert>
 
 #include <common/connection.hpp>
+#include <common/synchronisation.hpp>
+#include <common/socket.hpp>
+#include <common/application/config.hpp>

@@ -9,99 +9,120 @@ static constexpr addrinfo HINTS = { .ai_family = AF_INET, .ai_socktype = SOCK_DG
 
 using namespace std::chrono_literals;
 
-static constexpr auto TIME_BETWEEN_HEARTBEATS = 50ms;
+static constexpr auto HEARTBEAT_PERIOD = 100ms;
 static constexpr auto TIMEOUT_DURATION = 1s;
 
 struct Connection {
-    Connection(Wrapper *wrapper);
-
-    sockaddr_in address = {};
-    void bind();
+    Connection(Wrapper *wrapper, const sockaddr_in &local_address);
     void connect(sockaddr_in peer_address);
-    void stop();
+    void disconnect();
     void send(std::span<const std::byte> buffer);
-    void send_heartbeat();
+    static lib::threads::return_type thread_entry(lib::threads::argument_type);
+private:
+    friend struct Connection_Manager;
 
-    enum class Status {
-        Unbound,
-        Listening,
-        Connected,
+    enum class Wait_Object : uint32_t {
+        Receive_Event,
+        Interrupt_Socket_Event,
+        Heartbeat_Timer,
+        Peer_Heartbeat_Timer, // When this timer is signalled, the connection has timed out as the peer has stopped responding.
+        Request_Missing_Packets_Timer,
+        Stop_Event, // Not owned by this object.
     };
 
-    Status status = Status::Unbound;
+    struct Synchronisation {
+        Synchronisation(Connection *connection);
+        Wait_Object wait();
+    private:
+#if defined(_MSC_VER)
+        std::array<HANDLE, 6> wait_objects;
+#else
+        ndk::epoll epoll{ 0 };
+#endif
+    };
 
-    std::mutex connection_state_mutex;
-private:
-    static void *thread_entry(void *connection);
-    void loop();
+    Wrapper *wrapper;
+    lib::event receive_event;
+    lib::event interrupt_socket_event;
+    lib::timer heartbeat_timer;
+    lib::timer peer_heartbeat_timer;
+    lib::repeater request_missing_packets_timer;
+    std::mutex send_mutex;
+    lib::socket socket{ HINTS };
+    Synchronisation sync;
+
     void prime();
     void handle(std::span<std::byte> buffer);
-    void disconnect();
+    void loop();
     void on_connected();
-
-    ndk::Receive_Resource resource;
-
-    std::mutex send_mutex;
-    lib::thread thread;
-
-    Wrapper *wrapper = nullptr;
-    sockaddr_in peer_address = {};
-
-    ndk::socket socket{ HINTS };
-    ndk::epoll epoll{ 0 };
-    ndk::event_fd stop_eventfd{ 0, 0 };
-    ndk::event_fd interrupt_socket_eventfd{ 0, 0 };
-    ndk::timer_fd heartbeat_timerfd{ CLOCK_MONOTONIC, TFD_NONBLOCK };
-    ndk::timer_fd peer_heartbeat_timerfd{ CLOCK_MONOTONIC, TFD_NONBLOCK };
-    ndk::timer_fd request_missing_packets_timer{ CLOCK_MONOTONIC, TFD_NONBLOCK };
-
-    enum : uint32_t {
-        EPOLL_EVENTFD_STOP = 1,
-        EPOLL_SOCKET_IN,
-        EPOLL_EVENTFD_INTERRUPT_SOCKET,
-        EPOLL_TIMERFD_HEARTBEAT,
-        EPOLL_TIMERFD_PEER_HEARTBEAT,
-        EPOLL_TIMERFD_REQUEST_MISSING_PACKETS,
-    };
+    void send_heartbeat();
 };
 
 struct Connection_Manager {
-private:
-    Wrapper *wrapper = nullptr;
-public:
-    friend struct Connection;
-    Connection_Manager(Wrapper *wrapper);
-    void send(std::span<const std::byte> packet_buffer);
-    void connect(std::string_view port);
-    bool connected() const;
-    Connection connection;
-private:
-    bool reset_connection_cooldown(); // Returns `false` if the previous cooldown hadn't expired.
-    void loop();
-    static void *thread_entry(void *connection_manager);
-    void receive(std::span<std::byte> buffer);
-    void connect_socket();
-    static constexpr std::chrono::milliseconds REQUEST_MISSING_PACKETS_PERIOD = 50ms;
-    static constexpr std::chrono::seconds CONNECTION_COOLDOWN = 1s;
-    static constexpr std::chrono::milliseconds BROADCAST_TIMER_PERIOD = 100ms;
-
-    enum : uint32_t {
-        EPOLL_EVENT_SHUTDOWN = 1,
-        EPOLL_SOCKET_READABLE,
-        EPOLL_TIMER_BROADCAST,
+    struct Init_State {
+        Wrapper *wrapper;
+        uint16_t service_port;
+        sockaddr_in local_address;
+        sockaddr_in remote_address;
+        Init_State(Wrapper *wrapper, uint16_t service_port, sockaddr_in local_address, sockaddr_in remote_address);
     };
 
-    ndk::Receive_Resource resource;
-
-    uint16_t port = 0;
-    ndk::socket socket{ HINTS };
-    ndk::epoll epoll{ 0 };
-    ndk::event_fd stop_event{ 0, 0 };
-    ndk::timer_fd broadcast_timer{ CLOCK_MONOTONIC, TFD_NONBLOCK };
-    ndk::timer_fd connection_cooldown_timer{ CLOCK_MONOTONIC, TFD_NONBLOCK };
-
-    sockaddr_in address = {};
-    sockaddr_in broadcast_address = {};
+    Connection_Manager(const Init_State &init_state);
+private:
+    Wrapper *wrapper;
+public:
+    Connection connection;
     lib::thread thread;
+    void send(std::span<const std::byte> buffer);
+private:
+    friend struct Connection;
+
+    enum class Wait_Object : uint32_t {
+        Receive_Event,
+        Broadcast_Timer,
+        Connection_Cooldown, // Use for disconnecting a connection that hasn't been confirmed.
+        Event,
+        Stop_Event, // Not owned by this object.
+    };
+
+    struct Synchronisation {
+        Synchronisation(Connection_Manager *connection_manager);
+        Wait_Object wait();
+    private:
+#if defined(_MSC_VER)
+        std::array<HANDLE, 5> wait_objects;
+#else
+        ndk::epoll epoll{ 0 };
+#endif
+    };
+
+    // Config.
+
+    uint16_t service_port;
+    sockaddr_in broadcast_address;
+
+    // From UI.
+
+    bool can_connect_automatically = false;
+
+    // Initialised immediately.
+
+    lib::socket socket{ HINTS };
+    lib::repeater broadcast_repeater;
+    lib::timer connection_cooldown_timer;
     std::mutex send_mutex;
+    Synchronisation sync;
+
+    // TODO.
+
+    lib::thread connection_thread;
+    bool awaiting_connection_confirmation = false;
+
+    void loop();
+    void handle(const sockaddr_in &address, std::span<const std::byte> buffer);
+    void do_broadcast();
+    void prime();
+    static lib::threads::return_type thread_entry_point(lib::threads::argument_type);
 };
+
+Connection_Manager::Init_State create_connection_manager_init_state(Wrapper *wrapper, uint16_t service_port);

@@ -108,6 +108,12 @@ struct socket : base_type {
     handle_type synchronisation_handle() const {
         return state.event.base();
     }
+
+    void cancel() {
+#if defined(_MSC_VER)
+        base_type::cancel();
+#endif
+    }
 private:
     receive_state state;
 #if defined(_MSC_VER)

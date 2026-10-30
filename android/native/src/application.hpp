@@ -4,11 +4,12 @@
 #include "frame_manager.hpp"
 #include "declaration.hpp"
 
+static constexpr const char *CONFIG_ASSET_PATH = "config.txt";
+
 struct Application_Parameters {
     int width;
     int height;
     int dpi;
-
     Application_Parameters(int width, int height, int dpi);
 };
 
@@ -44,13 +45,10 @@ struct Application {
     Wrapper *wrapper = nullptr;
     Application_Parameters parameters;
 
-    static constexpr const char *config_asset_path = "config.txt";
-
     // These objects are given global references.
 
     jobject sync_application = nullptr; // sync/sync/SyncApplication
     jobject application = nullptr; // android/app/Application
-    jobject asset_manager = nullptr; // android/content/res/AssetManager
 
     std::mutex jvm_thread_mutex;
     std::condition_variable jvm_thread_cv;
@@ -60,14 +58,11 @@ struct Application {
 
     void post_and_await(Jvm_Thread_Message message);
 
-    AAssetManager *aasset_manager = nullptr;
     JavaVM *java_vm = nullptr;
     std::thread thread;
 
     Application(Wrapper *wrapper, JNIEnv *env, jobject sync_application, jobject application, Application_Parameters parameters, const char *external_storage_path);
     ~Application();
-    void init_aasset_manager(JNIEnv *env);
-    [[nodiscard]] std::vector<std::string> read_config_asset(JNIEnv *env);
     void thread_function();
     void stop();
     void send(Application_Header header, std::span<const std::byte> payload);
@@ -82,12 +77,12 @@ struct Wrapper {
     Connection_Manager connection_manager;
     Application application;
     Frame_Manager frame_manager;
+    lib::event stop_event;
     Message_Manager<Application, Connection> message_manager;
 
-    Wrapper(JNIEnv *env, jobject sync_application, jobject application_object, Application_Parameters parameters, const char *external_storage_path) :
-        connection_manager(this),
+    Wrapper(JNIEnv *env, jobject sync_application, jobject application_object, Application_Parameters parameters, Config config, const char *external_storage_path) :
+        connection_manager{ create_connection_manager_init_state(this, config.port) },
         application(this, env, sync_application, application_object, parameters, external_storage_path),
         frame_manager(&application),
-        message_manager(&this->application, &connection_manager.connection) {
-    }
+        message_manager(&this->application, &connection_manager.connection) {}
 };
