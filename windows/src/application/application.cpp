@@ -302,5 +302,5 @@ void Application::loop() {
 
 Wrapper::Wrapper(Config &config) :
     application{ this },
-    connection_manager{ this, config.port },
+    connection_manager{ create_connection_manager_init_state(this, config.port) },
     message_manager{ &application, &connection_manager.connection } {}

@@ -4,11 +4,12 @@
 
 #include "application/application.hpp"
 
-static sockaddr_in get_broadcast_address(uint16_t service_port) {
+Connection_Manager_Init_State create_connection_manager_init_state(Wrapper *wrapper, uint16_t service_port) {
     Adapter_Info adapter_info = get_adapter_info();
     sockaddr_in broadcast_address = adapter_info.broadcast;
     broadcast_address.sin_port = htons(service_port);
-    return broadcast_address;
+    Connection_Manager_Init_State state{ wrapper, service_port, adapter_info.unicast, broadcast_address };
+    return state;
 }
 
 static std::strong_ordering operator<=>(const sockaddr_in &left, const sockaddr_in &right) {
@@ -20,9 +21,21 @@ static std::strong_ordering operator<=>(const sockaddr_in &left, const sockaddr_
 }
 
 #pragma region Connection
-Connection::Connection(Wrapper *wrapper) :
-    wrapper(wrapper) {
-    wait_objects[Stop_Event] = wrapper->stop_event.base();
+Connection::Connection(Wrapper *wrapper, const sockaddr_in &local_address) :
+    wrapper(wrapper),
+    wait_objects{
+        socket.synchronisation_handle(),
+        interrupt_socket_event.base(),
+        heartbeat_timer.base(),
+        peer_heartbeat_timer.base(),
+        request_missing_packets_timer.base(),
+        wrapper->stop_event.base()
+    } {
+    print_debug("Binding connection to local address so we can get a port");
+    assert(local_address.sin_port == 0);
+    socket.bind(local_address);
+
+    print_debug("Connection constructor finished; bound to {}", socket.local_address());
 }
 
 void Connection::on_connected() {
@@ -35,19 +48,22 @@ void Connection::on_connected() {
 }
 
 void Connection::connect(sockaddr_in remote_address) {
+    print_debug("Connection is connecting");
+
     if (!wrapper->connection_manager.reset_connection_cooldown()) {
         std::println("Not connecting to {} because of connection cooldown", remote_address);
         return;
     }
 
     socket.connect(remote_address);
-    std::println("Connected to {} (as the lower address)", socket.remote_address());
+    print_info("Connected to {} (as the lower address)", socket.remote_address());
 }
 
 void Connection::disconnect() {
-    // TODO: Tear down whole connection.
+    throw std::runtime_error("TODO: Disconnect");
 }
 
+// TODO: Start thread.
 DWORD Connection::thread_entry(LPVOID thread_parameter) {
     Connection &connection = *reinterpret_cast<Connection *>(thread_parameter);
     connection.loop();
@@ -68,7 +84,13 @@ void Connection::send(std::span<const std::byte> buffer) {
 void Connection::handle(std::span<std::byte> buffer) {
     if (is_acknowledgement_packet(buffer)) {
         print_debug("Acknowledgement packet received");
-        wrapper->application.on_connected();
+
+        if (wrapper->connection_manager.awaiting_connection_confirmation) {
+            wrapper->connection_manager.awaiting_connection_confirmation = false;
+            on_connected();
+        }
+
+        wrapper->message_manager.on_connected(lib::PACKET_SIZE);
     } else {
         peer_heartbeat_timer.arm(TIMEOUT_DURATION);
         if (!is_heartbeat(buffer)) {
@@ -97,23 +119,21 @@ void Connection::loop() {
             break;
         case Stop_Event:
             std::println("Stop received for Connection");
-            goto STOP_RECEIVED;
+            goto FINISHED;
         case Interrupt_Socket_Event: {
             std::println("Listening interrupted; assuming now connected and switching to waiting for a connect result");
             socket.cancel();
             prime();
             break;
         }
-        case Heartbeat_Timer: {
+        case Heartbeat_Timer:
             send_heartbeat();
             break;
-        }
         case Peer_Heartbeat_Timer:
             std::println("Peer timed out");
             socket.cancel();
             disconnect();
-            prime();
-            break;
+            goto FINISHED;
         case Request_Missing_Packets_Timer:
             wrapper->message_manager.request_missing_packets();
             request_missing_packets_timer.arm(HEARTBEAT_PERIOD);
@@ -122,7 +142,7 @@ void Connection::loop() {
             throw std::runtime_error(std::format("Unhandled wait result {}", wait_index));
         }
     }
-STOP_RECEIVED:;
+FINISHED:;
 }
 #pragma endregion
 
@@ -169,11 +189,10 @@ void Connection_Manager::handle(const sockaddr_in &address, std::span<const std:
 
             print_debug("Connecting to {} as whose address is higher", peer_address);
             connection.connect(peer_address);
-            wrapper->application.on_connected();
+            connection.on_connected();
 
             print_debug("Sending acknowledgement to {}", address);
             connection.send(lib::wrap(Acknowledgement_Packet{}));
-            awaiting_connection_confirmation = false;
             connection_cooldown_timer.disarm();
         } else {
             throw std::runtime_error(std::format("Unexpected handshake packet from {} whose IP address is lower than this device's ({})", address, socket.local_address()));
@@ -196,25 +215,27 @@ void Connection_Manager::prime() {
 
 void Connection_Manager::loop() {
     prime();
-    print_debug("Receiving on {}", socket.local_address());
     while (true) {
         DWORD wait_index = w32::wait_for_multiple_objects(wait_objects);
         switch (wait_index) {
         case Receive_Event:
+            print_debug("Connection Manager event triggered");
             prime();
             break;
         case Broadcast_Timer:
+            print_debug("Broadcast timer triggered");
             broadcast_repeater.reset();
             do_broadcast();
             break;
         case Connection_Cooldown:
+            print_debug("Connection cooldown timer triggered");
             if (awaiting_connection_confirmation) {
                 connection.disconnect();
             }
             connection_cooldown_timer.disarm();
             break;
         case Event: {
-            std::println("Connection event received");
+            std::println("Connection event received (desktop only)");
             while (true) {
                 auto batch = events.pull();
 
@@ -241,13 +262,14 @@ void Connection_Manager::loop() {
             break;
         }
         case Stop_Event:
+            print_debug("Stop event triggered");
             goto STOP;
         default:
             throw std::runtime_error("Unexpected wait result");
         }
     }
 STOP:;
-    std::println("Connection manager finished");
+    print_debug("Connection Manager finished");
 }
 
 void Connection_Manager::do_broadcast() {
@@ -270,11 +292,11 @@ bool Connection_Manager::reset_connection_cooldown() {
     return true;
 }
 
-Connection_Manager::Connection_Manager(Wrapper *wrapper, uint16_t service_port) :
-    wrapper(wrapper),
-    connection(wrapper),
-    service_port{ service_port },
-    broadcast_address{ get_broadcast_address(service_port) },
+Connection_Manager::Connection_Manager(const Connection_Manager_Init_State &init_state) :
+    wrapper{ init_state.wrapper },
+    connection{ init_state.wrapper, init_state.local_address },
+    service_port{ init_state.service_port },
+    broadcast_address{ init_state.remote_address },
     wait_objects{
         socket.synchronisation_handle(),
         broadcast_repeater.base(),
@@ -282,6 +304,8 @@ Connection_Manager::Connection_Manager(Wrapper *wrapper, uint16_t service_port) 
         events.semaphore.base(),
         wrapper->stop_event.base(),
     } {
+    print_info("Initialising connection manager");
+
     socket.set_broadcast();
     broadcast_repeater.arm(HEARTBEAT_PERIOD);
 
@@ -294,7 +318,11 @@ Connection_Manager::Connection_Manager(Wrapper *wrapper, uint16_t service_port) 
         socket.bind(listen_address);
     }
 
+    print_info("Kicking off connection manager thread");
+
     thread = lib::thread{ Connection_Manager::thread_entry_point, this, "Sync Conn Mgr" };
+
+    print_info("Returning from Connection Manager constructor");
 
     // TODO: Start the connection thread when there's something to connect to.
     // connection_thread = lib::thread{ Connection::thread_entry, &connection, "Sync Conn" };
@@ -303,6 +331,7 @@ Connection_Manager::Connection_Manager(Wrapper *wrapper, uint16_t service_port) 
 lib::threads::return_type Connection_Manager::thread_entry_point(lib::threads::argument_type argument) {
     Connection_Manager &connection_manager = *reinterpret_cast<Connection_Manager *>(argument);
     connection_manager.loop();
+    print_info("Returning from Connection Manager thread");
     return {};
 }
 

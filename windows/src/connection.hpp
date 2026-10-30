@@ -7,12 +7,22 @@ static constexpr ADDRINFO HINTS = { .ai_family = AF_INET, .ai_socktype = SOCK_DG
 static constexpr auto HEARTBEAT_PERIOD = 100ms;
 static constexpr auto TIMEOUT_DURATION = 1s;
 
+struct Connection_Manager_Init_State {
+    Wrapper *wrapper;
+    uint16_t service_port;
+    sockaddr_in local_address;
+    sockaddr_in remote_address;
+    Connection_Manager_Init_State(Wrapper *wrapper, uint16_t service_port, sockaddr_in local_address, sockaddr_in remote_address) : wrapper(wrapper), service_port(service_port), local_address(local_address), remote_address(remote_address) {}
+};
+
+Connection_Manager_Init_State create_connection_manager_init_state(Wrapper *wrapper, uint16_t service_port);
+
 struct Connection {
-    Connection(Wrapper *wrapper);
+    Connection(Wrapper *wrapper, const sockaddr_in &local_address);
     void connect(sockaddr_in peer_address);
     void disconnect();
     void send(std::span<const std::byte> buffer);
-    static lib::threads::return_type thread_entry(lib::threads::argument_type thread_parameter);
+    static lib::threads::return_type thread_entry(lib::threads::argument_type);
 private:
     friend struct Connection_Manager;
     enum Wait_Object {
@@ -32,13 +42,7 @@ private:
     std::mutex send_mutex;
 
     lib::socket socket{ HINTS };
-    std::array<HANDLE, 6> wait_objects{
-        socket.synchronisation_handle(),
-        interrupt_socket_event.base(),
-        heartbeat_timer.base(),
-        peer_heartbeat_timer.base(),
-        request_missing_packets_timer.base(),
-    };
+    std::array<HANDLE, 6> wait_objects;
 
     Wrapper *wrapper = nullptr;
 
@@ -50,7 +54,7 @@ private:
 };
 
 struct Connection_Manager {
-    Connection_Manager(Wrapper *wrapper, uint16_t service_port);
+    Connection_Manager(const Connection_Manager_Init_State &init_state);
     Connection connection;
     lib::thread thread;
     Semaphore_Queue<Connection_Event, 64> events;
