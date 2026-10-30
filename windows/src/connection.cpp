@@ -47,14 +47,6 @@ Connection_Manager::Init_State create_connection_manager_init_state(Wrapper *wra
     return state;
 }
 
-static std::strong_ordering operator<=>(const sockaddr_in &left, const sockaddr_in &right) {
-    uint32_t left_value;
-    uint32_t right_value;
-    std::ranges::copy_backward(lib::wrap(left.sin_addr), lib::writable_wrap(left_value).begin());
-    std::ranges::copy_backward(lib::wrap(right.sin_addr), lib::writable_wrap(right_value).begin());
-    return left_value <=> right_value;
-}
-
 #pragma region Connection
 Connection::Connection(Wrapper *wrapper, const sockaddr_in &local_address) :
     wrapper(wrapper),

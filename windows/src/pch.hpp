@@ -73,5 +73,6 @@ using namespace std::literals;
 #include <common/thread.hpp>
 #include <common/socket.hpp>
 #include <common/synchronisation.hpp>
+#include <common/application/config.hpp>
 
 #include "declaration.hpp"

@@ -5,4 +5,4 @@ struct Config {
     Config(uint16_t port);
 };
 
-Config read_config(std::string_view config_path);
+Config parse_config(std::span<const char> buffer);

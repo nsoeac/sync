@@ -2,7 +2,7 @@
 
 #include "lib/lib.hpp"
 
-void init_libraries() {
+static void init_libraries() {
     constexpr bool PRINT_DEBUG_STRINGS = false;
 
     {
@@ -23,6 +23,12 @@ void init_libraries() {
             w32::error_wsa("WSAStartup");
         }
     }
+}
+
+static Config read_config(std::string_view config_path) {
+    std::vector<std::byte> buffer = read_file(config_path);
+    std::span<const char> buffer_span{ reinterpret_cast<char *>(buffer.data()), buffer.size() };
+    return parse_config(buffer_span);
 }
 
 int main(int argc, char *argv[]) {

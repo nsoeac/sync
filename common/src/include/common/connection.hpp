@@ -1,5 +1,7 @@
 #pragma once
 
+#include "base.hpp"
+
 struct Adapter_Info {
     sockaddr_in unicast;
     sockaddr_in broadcast;
@@ -64,3 +66,5 @@ inline bool is_acknowledgement_packet(std::span<const std::byte> buffer) {
 inline bool is_heartbeat(std::span<const std::byte> buffer) {
     return (buffer.size() == 8) && std::ranges::all_of(buffer, [](uint8_t value) { return value == UINT8_MAX; }, [](std::byte byte) { return std::to_integer<uint8_t>(byte); });
 }
+
+std::strong_ordering operator<=>(const sockaddr_in &left, const sockaddr_in &right);

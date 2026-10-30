@@ -1,6 +1,5 @@
 #pragma once
 
-#include "../config.hpp"
 #include "../window.hpp"
 #include "../renderer/renderer.hpp"
 #include "../connection.hpp"
