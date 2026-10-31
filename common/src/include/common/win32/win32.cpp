@@ -276,7 +276,7 @@ thread::thread(thread &&other) {
 
 thread &thread::operator=(thread &&other) {
     if (*this) {
-        throw std::runtime_error("Should'nt move into this thread which hasn't been joined yet");
+        throw std::runtime_error("Shouldn't move into this thread which hasn't been joined yet");
     }
 
     handle_ = other.handle_;

@@ -36,7 +36,7 @@ private:
     enum class Wait_Object : uint32_t {
         Receive_Event,
         Interrupt_Socket_Event,
-        Heartbeat_Timer,
+        Heartbeat_Repeater,
         Peer_Heartbeat_Timer, // When this timer is signalled, the connection has timed out as the peer has stopped responding.
         Request_Missing_Packets_Timer,
         Stop_Event, // Not owned by this object.
@@ -55,7 +55,7 @@ private:
 
     lib::event receive_event;
     lib::event interrupt_socket_event;
-    lib::timer heartbeat_timer;
+    lib::repeater heartbeat_repeater;
     lib::timer peer_heartbeat_timer;
     lib::repeater request_missing_packets_timer;
     std::mutex send_mutex;

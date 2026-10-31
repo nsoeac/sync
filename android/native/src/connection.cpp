@@ -25,7 +25,7 @@ Connection::Synchronisation::Synchronisation(Connection *connection) :
     wait_objects{
         connection->socket.synchronisation_handle(),
         connection->interrupt_socket_event.base(),
-        connection->heartbeat_timer.base(),
+        connection->heartbeat_repeater.base(),
         connection->peer_heartbeat_timer.base(),
         connection->request_missing_packets_timer.base(),
         connection->wrapper->stop_event.base()
@@ -41,7 +41,7 @@ Connection::Synchronisation::Synchronisation(Connection *connection) {
     epoll.add(connection->wrapper->stop_event.base(), EPOLLIN, { .u32 = std::underlying_type_t<Wait_Object>(Stop_Event) });
     epoll.add(connection->socket.base(), EPOLLIN | EPOLLET, { .u32 = std::underlying_type_t<Wait_Object>(Receive_Event) });
     epoll.add(connection->interrupt_socket_event.base(), EPOLLIN, { .u32 = std::underlying_type_t<Wait_Object>(Interrupt_Socket_Event) });
-    epoll.add(connection->heartbeat_timer.base(), EPOLLIN, { .u32 = std::underlying_type_t<Wait_Object>(Heartbeat_Timer) });
+    epoll.add(connection->heartbeat_repeater.base(), EPOLLIN, { .u32 = std::underlying_type_t<Wait_Object>(Heartbeat_Repeater) });
     epoll.add(connection->peer_heartbeat_timer.base(), EPOLLIN, { .u32 = std::underlying_type_t<Wait_Object>(Peer_Heartbeat_Timer) });
     epoll.add(connection->request_missing_packets_timer.base(), EPOLLIN, { .u32 = std::underlying_type_t<Wait_Object>(Request_Missing_Packets_Timer) });
 }
@@ -88,10 +88,11 @@ Connection::Connection(Wrapper *wrapper, Connection_Wrapper *connection_wrapper,
 }
 
 void Connection::on_connected() {
+    print_debug("Connected to {}", socket.remote_address());
+
     wrapper->connection_manager.on_connected();
 
-    print_debug("Connected to {}", socket.remote_address());
-    heartbeat_timer.arm(HEARTBEAT_PERIOD);
+    heartbeat_repeater.arm(HEARTBEAT_PERIOD);
     request_missing_packets_timer.arm(HEARTBEAT_PERIOD);
     peer_heartbeat_timer.arm(TIMEOUT_DURATION);
 
@@ -107,7 +108,7 @@ void Connection::connect(sockaddr_in remote_address) {
     }
 
     socket.connect(remote_address);
-    print_info("Connected to {}", socket.remote_address());
+    on_connected();
 }
 
 void Connection::disconnect() {
@@ -122,7 +123,6 @@ lib::threads::return_type Connection::thread_entry(lib::threads::argument_type t
 }
 
 void Connection::send_heartbeat() {
-    print_debug("Sending heartbeat");
     static constexpr uint64_t HEARTBEAT = static_cast<uint64_t>(-1);
     send_internal(lib::wrap(HEARTBEAT));
 }
@@ -163,24 +163,27 @@ void Connection::prime() {
 }
 
 void Connection::loop() {
+    print_debug("Connection loop started");
     using enum Wait_Object;
     prime();
     while (true) {
         Wait_Object wait_index = sync.wait();
         switch (wait_index) {
         case Receive_Event:
+            print_debug("Received on Connection object");
             prime();
             break;
         case Stop_Event:
             print_debug("Stop received for Connection");
             goto FINISHED;
-        case Interrupt_Socket_Event: {
+        case Interrupt_Socket_Event:
             print_debug("Listening interrupted; assuming now connected and switching to waiting for a connect result");
             socket.cancel();
             prime();
             break;
-        }
-        case Heartbeat_Timer:
+        case Heartbeat_Repeater:
+            heartbeat_repeater.reset();
+            print_debug("Heartbeat repeater triggered");
             send_heartbeat();
             break;
         case Peer_Heartbeat_Timer:
@@ -189,6 +192,7 @@ void Connection::loop() {
             disconnect();
             goto FINISHED;
         case Request_Missing_Packets_Timer:
+            print_debug("Request missing packets timer triggred");
             connection_wrapper->message_manager.request_missing_packets();
             request_missing_packets_timer.arm(HEARTBEAT_PERIOD);
             break;
@@ -389,7 +393,6 @@ void Connection_Manager::send(std::span<const std::byte> buffer) {
 }
 
 void Connection_Manager::on_connected() {
-    assert(awaiting_connection_confirmation);
     awaiting_connection_confirmation = false;
 }
 #pragma endregion
