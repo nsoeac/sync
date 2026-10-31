@@ -9,18 +9,6 @@ namespace w32 {
 
 namespace detail {
 
-[[nodiscard]] std::string format_address(const SOCKADDR_IN &address) {
-    wchar_t wide_string[INET_ADDRSTRLEN] = {};
-    DWORD wide_string_size = INET_ADDRSTRLEN;
-
-    if (WSAAddressToStringW(reinterpret_cast<SOCKADDR *>(const_cast<SOCKADDR_IN *>(&address)), sizeof(address), NULL, wide_string, &wide_string_size) != 0) {
-        w32::error_wsa("WSAAddressToStringW");
-    }
-
-    std::string string = utf::convert(wide_string); // TODO: convert_into function
-    return string;
-}
-
 [[nodiscard]] bool is_signaled(const HANDLE &handle) {
     DWORD result = WaitForSingleObject(handle, 0);
     if (result == WAIT_OBJECT_0) {

@@ -368,5 +368,6 @@ lib::threads::return_type Connection_Manager::thread_entry_point(lib::threads::a
 void Connection_Manager::send(std::span<const std::byte> buffer) {
     std::scoped_lock lock{ send_mutex };
     socket.send_to(buffer, broadcast_address);
+    print_verbose("Sent {} bytes to {}", buffer.size(), broadcast_address);
 }
 #pragma endregion

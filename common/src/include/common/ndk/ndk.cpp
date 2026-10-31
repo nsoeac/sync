@@ -61,19 +61,6 @@ int create_nonblocking_socket(const addrinfo &hints) {
     }
 }
 
-std::string format_address(const sockaddr_in &address) {
-    std::string string(INET_ADDRSTRLEN + 6, '\0');
-    const char *result = inet_ntop(address.sin_family, &address.sin_addr, string.data(), string.size());
-
-    if (result == nullptr) {
-        error("inet_ntop");
-    }
-
-    std::string::iterator it = string.begin() + std::distance(const_cast<const char *>(string.data()), result);
-    std::format_to(it, ":{}", ntohs(address.sin_port));
-    return string;
-}
-
 }
 
 namespace {

@@ -128,14 +128,3 @@ void close_socket(SOCKET &socket);
 DWORD wait_for_multiple_objects(std::span<const HANDLE> handles);
 
 }
-
-template <>
-struct std::formatter<SOCKADDR_IN> {
-    constexpr auto parse(auto &context) {
-        return context.begin();
-    }
-
-    auto format(const SOCKADDR_IN &address, auto &context) const {
-        return std::ranges::copy(w32::detail::format_address(address), context.out()).out;
-    }
-};
