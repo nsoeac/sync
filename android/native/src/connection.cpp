@@ -254,7 +254,6 @@ void Connection_Manager::handle(const sockaddr_in &address, std::span<const std:
 
             print_debug("Connecting to {} whose address is higher", peer_address);
             connection_wrapper.connection.connect(peer_address);
-            connection_wrapper.connection.on_connected();
 
             print_debug("Sending acknowledgement to {}", address);
             connection_wrapper.connection.send_internal(lib::wrap(Acknowledgement_Packet{}));
