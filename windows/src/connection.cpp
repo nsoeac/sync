@@ -95,20 +95,12 @@ void Connection::on_connected() {
     heartbeat_repeater.arm(HEARTBEAT_PERIOD);
     request_missing_packets_timer.arm(HEARTBEAT_PERIOD);
     peer_heartbeat_timer.arm(TIMEOUT_DURATION);
-
-    thread = lib::thread{ Connection::thread_entry, this, "Sync Conn" };
 }
 
 void Connection::connect(sockaddr_in remote_address) {
     print_debug("Connection is connecting");
-
-    if (wrapper->connection_manager.connection_cooldown_timer.armed()) {
-        print_debug("Not connecting to {} because of connection cooldown", remote_address);
-        return;
-    }
-
+    thread = lib::thread{ Connection::thread_entry, this, "Sync Conn" };
     socket.connect(remote_address);
-    on_connected();
 }
 
 void Connection::disconnect() {
@@ -192,7 +184,7 @@ void Connection::loop() {
             disconnect();
             goto FINISHED;
         case Request_Missing_Packets_Timer:
-            print_debug("Request missing packets timer triggred");
+            print_debug("Request missing packets timer triggered");
             connection_wrapper->message_manager.request_missing_packets();
             request_missing_packets_timer.arm(HEARTBEAT_PERIOD);
             break;
@@ -254,6 +246,7 @@ void Connection_Manager::handle(const sockaddr_in &address, std::span<const std:
 
             print_debug("Connecting to {} whose address is higher", peer_address);
             connection_wrapper.connection.connect(peer_address);
+            connection_wrapper.connection.on_connected();
 
             print_debug("Sending acknowledgement to {}", address);
             connection_wrapper.connection.send_internal(lib::wrap(Acknowledgement_Packet{}));
