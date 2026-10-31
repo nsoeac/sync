@@ -175,7 +175,7 @@ GOT_ADAPTER_ADDRESSES:;
 std::strong_ordering operator<=>(const sockaddr_in &left, const sockaddr_in &right) {
     uint32_t left_value;
     uint32_t right_value;
-    std::ranges::copy_backward(lib::wrap(left.sin_addr), lib::writable_wrap(left_value).begin());
-    std::ranges::copy_backward(lib::wrap(right.sin_addr), lib::writable_wrap(right_value).begin());
+    std::ranges::copy_backward(lib::wrap(left.sin_addr), lib::writable_wrap(left_value).end());
+    std::ranges::copy_backward(lib::wrap(right.sin_addr), lib::writable_wrap(right_value).end());
     return left_value <=> right_value;
 }
