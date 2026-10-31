@@ -88,10 +88,14 @@ Connection::Connection(Wrapper *wrapper, Connection_Wrapper *connection_wrapper,
 }
 
 void Connection::on_connected() {
+    wrapper->connection_manager.on_connected();
+
     print_debug("Connected to {}", socket.remote_address());
     heartbeat_timer.arm(HEARTBEAT_PERIOD);
     request_missing_packets_timer.arm(HEARTBEAT_PERIOD);
-    interrupt_socket_event.signal();
+    peer_heartbeat_timer.arm(TIMEOUT_DURATION);
+
+    thread = lib::thread{ Connection::thread_entry, this, "Sync Conn" };
 }
 
 void Connection::connect(sockaddr_in remote_address) {
@@ -118,9 +122,9 @@ lib::threads::return_type Connection::thread_entry(lib::threads::argument_type t
 }
 
 void Connection::send_heartbeat() {
-    std::vector<std::byte> packet(sizeof(uint64_t)); // TODO: Don't allocate every time.
-    std::ranges::fill(packet, std::byte(-1));
-    send_internal(packet);
+    print_debug("Sending heartbeat");
+    static constexpr uint64_t HEARTBEAT = static_cast<uint64_t>(-1);
+    send_internal(lib::wrap(HEARTBEAT));
 }
 
 void Connection::send(std::span<const std::byte> buffer) {
@@ -139,11 +143,7 @@ void Connection::send_internal(std::span<const std::byte> buffer) {
 void Connection::handle(std::span<std::byte> buffer) {
     if (is_acknowledgement_packet(buffer)) {
         print_debug("Acknowledgement packet received");
-
-        if (wrapper->connection_manager.awaiting_connection_confirmation) {
-            wrapper->connection_manager.awaiting_connection_confirmation = false;
-            on_connected();
-        }
+        on_connected();
     } else {
         peer_heartbeat_timer.arm(TIMEOUT_DURATION);
         if (!is_heartbeat(buffer)) {
@@ -227,8 +227,9 @@ void Connection_Manager::handle(const sockaddr_in &address, std::span<const std:
 
             // Send handshake broadcast.
 
-            print_debug("Sending handshake broadcast advertising local address");
-            Handshake_Broadcast handshake{ local_address, lib::PACKET_SIZE };
+            sockaddr_in connect_address = connection_wrapper.connection.socket.local_address();
+            print_debug("Sending handshake broadcast advertising local address {}", connect_address);
+            Handshake_Broadcast handshake{ connect_address, lib::PACKET_SIZE };
             send(lib::wrap(handshake));
 
             // Set the cooldown timer so we disconnect in case the peer doesn't respond.
@@ -385,5 +386,10 @@ void Connection_Manager::send(std::span<const std::byte> buffer) {
     std::scoped_lock lock{ send_mutex };
     socket.send_to(buffer, broadcast_address);
     print_verbose("Sent {} bytes to {}", buffer.size(), broadcast_address);
+}
+
+void Connection_Manager::on_connected() {
+    assert(awaiting_connection_confirmation);
+    awaiting_connection_confirmation = false;
 }
 #pragma endregion

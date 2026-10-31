@@ -60,6 +60,7 @@ private:
     lib::repeater request_missing_packets_timer;
     std::mutex send_mutex;
     lib::socket socket{ HINTS };
+    lib::thread thread;
     Synchronisation sync;
 
     void send_internal(std::span<const std::byte> buffer);
@@ -134,11 +135,9 @@ private:
     std::mutex send_mutex;
     Synchronisation sync;
 
-    // TODO.
-
-    lib::thread connection_thread;
     bool awaiting_connection_confirmation = false;
 
+    void on_connected();
     void loop();
     void handle(const sockaddr_in &address, std::span<const std::byte> buffer);
     void do_broadcast();
