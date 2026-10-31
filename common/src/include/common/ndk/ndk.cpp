@@ -403,14 +403,14 @@ mutex::mutex() {
 #pragma clang diagnostic pop
 }
 
-void mutex::lock() {
-    if (int result = pthread_mutex_lock(&handle) != 0) {
+void mutex::lock() const {
+    if (int result = pthread_mutex_lock(const_cast<pthread_mutex_t *>(&handle)) != 0) {
         error("pthread_mutex_lock", result);
     }
 }
 
-void mutex::release() {
-    if (int result = pthread_mutex_unlock(&handle) != 0) {
+void mutex::release() const {
+    if (int result = pthread_mutex_unlock(const_cast<pthread_mutex_t *>(&handle)) != 0) {
         error("pthread_mutex_unlock", result);
     }
 }

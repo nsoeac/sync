@@ -205,8 +205,8 @@ private:
 
 struct mutex {
     mutex();
-    void lock();
-    void release();
+    void lock() const;
+    void release() const;
     ~mutex();
 protected:
     pthread_mutex_t handle;
