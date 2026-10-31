@@ -55,9 +55,8 @@ struct event : event_base {
 #if defined(_MSC_VER)
     event() : event_base{ true, false } {}
 #else
-    event() : event_base{ 0, 0 } {}
+    event() : event_base{ 0, EFD_NONBLOCK } {}
 #endif
-    void signal();
 };
 
 }

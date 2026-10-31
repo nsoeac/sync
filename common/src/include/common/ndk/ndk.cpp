@@ -188,13 +188,42 @@ void timer_fd::reset() {
 
 event_fd::event_fd(int initial_value, int flags) : fd{ detail::create_eventfd(initial_value, flags) } {}
 
-void event_fd::write(uint64_t value) {
-    detail::write(this->fd_, value);
+void event_fd::wait() {
+    pollfd event{};
+    event.events = POLLIN;
+    event.fd = fd_;
+    int result = poll(&event, 1, -1);
+    if (result == 1) {
+        return;
+    } else if (result == -1) {
+        error("poll");
+    } else {
+        unexpected("poll", result);
+    }
 }
 
-uint64_t event_fd::read() {
-    uint64_t result = detail::read<uint64_t>(this->fd_);
-    return result;
+[[nodiscard]] bool event_fd::signaled() const {
+    pollfd event{};
+    event.events = POLLIN;
+    event.fd = fd_;
+    int result = poll(&event, 1, 0);
+    if (result == -1) {
+        error("poll");
+    } else if (result == 1) {
+        return true;
+    } else if (result == 0) {
+        return false;
+    } else {
+        error("poll", result);
+    }
+}
+
+void event_fd::signal() {
+    detail::write<uint64_t>(fd_, 1);
+}
+
+void event_fd::reset() {
+    detail::read_discard_nonblocking<uint64_t>(fd_);
 }
 
 epoll::epoll(int flags) : fd{ detail::create_epoll(flags) } {}
@@ -357,5 +386,4 @@ void thread::join() {
         thread_ = 0;
     }
 }
-
 }

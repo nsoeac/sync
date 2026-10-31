@@ -61,8 +61,7 @@ void write(int file_descriptor, const T &data) {
 
 template <typename T>
 [[nodiscard]] size_t unchecked_read(int file_descriptor, T &value) {
-    static constexpr size_t EXPECTED_RESULT = sizeof(T);
-    return ::read(file_descriptor, &value, EXPECTED_RESULT);
+    return ::read(file_descriptor, &value, sizeof(value));
 }
 
 template <typename T>
@@ -75,6 +74,24 @@ template <typename T>
         return value;
     } else if (result == -1) {
         error("read");
+    } else {
+        unexpected("read", result, EXPECTED_RESULT);
+    }
+}
+
+template <typename T>
+bool read_discard_nonblocking(int file_descriptor) {
+    uint64_t value;
+    static constexpr size_t EXPECTED_RESULT = sizeof(value);
+    size_t result = unchecked_read(file_descriptor, value);
+    if (result == EXPECTED_RESULT) {
+        return true;
+    } else if (result == -1) {
+        if (errno == EWOULDBLOCK) {
+            return false;
+        } else {
+            error("read");
+        }
     } else {
         unexpected("read", result, EXPECTED_RESULT);
     }
@@ -136,9 +153,11 @@ struct timer_fd : fd {
 };
 
 struct event_fd : fd {
-    event_fd(int initial_value, int flags);
-    void write(uint64_t value);
-    uint64_t read();
+    explicit event_fd(int initial_value, int flags);
+    [[nodiscard]] bool signaled() const;
+    void signal();
+    void reset();
+    void wait();
 };
 
 struct epoll : fd {
