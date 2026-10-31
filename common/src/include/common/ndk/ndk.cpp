@@ -388,10 +388,13 @@ void thread::join() {
 }
 
 mutex::mutex() {
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wmany-braces-around-scalar-init"
     static constexpr pthread_mutexattr_t ATTRIBUTE{ PTHREAD_ERRORCHECK_MUTEX_INITIALIZER_NP }; // TODO: Change to non-error checking. Currently we only do release builds for Android so there's no value to check for this.
     if (int result = pthread_mutex_init(&handle, &ATTRIBUTE) != 0) {
         unexpected("pthread_mutex_init", result);
     }
+#pragma clang diagnostic pop
 }
 
 void mutex::lock() {

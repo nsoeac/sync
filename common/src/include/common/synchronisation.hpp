@@ -9,9 +9,11 @@ namespace synchronisation {
 #if defined(_MSC_VER)
 using timer_base = w32::timer;
 using event_base = w32::event;
+using mutex_base = w32::mutex;
 #else
 using timer_base = ndk::timer_fd;
 using event_base = ndk::event_fd;
+using mutex_base = ndk::mutex;
 #endif
 
 struct timer {
@@ -59,10 +61,23 @@ struct event : event_base {
 #endif
 };
 
+struct mutex : mutex_base {};
+
+struct lock {
+    explicit lock(struct mutex &mutex);
+    ~lock();
+    lock(const lock &) = delete;
+    lock(lock &&) = delete;
+protected:
+    mutex &mutex;
+};
+
 }
 
 using timer = synchronisation::timer;
 using repeater = synchronisation::repeater;
 using event = synchronisation::event;
+using mutex = synchronisation::mutex;
+using lock = synchronisation::lock;
 
 }
