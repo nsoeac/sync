@@ -6,10 +6,14 @@
 #include "application/event.hpp"
 #endif
 
+#if !defined(_MSC_VER)
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wmissing-designated-field-initializers"
+#endif
 static constexpr addrinfo HINTS = { .ai_family = AF_INET, .ai_socktype = SOCK_DGRAM, .ai_protocol = IPPROTO_UDP };
+#if !defined(_MSC_VER)
 #pragma clang diagnostic pop
+#endif
 
 using namespace std::chrono_literals;
 
