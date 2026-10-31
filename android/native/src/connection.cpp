@@ -126,18 +126,14 @@ lib::threads::return_type Connection::thread_entry(lib::threads::argument_type t
 
 void Connection::send_heartbeat() {
     static constexpr uint64_t HEARTBEAT = static_cast<uint64_t>(-1);
-    send_internal(lib::wrap(HEARTBEAT));
-}
-
-void Connection::send(std::span<const std::byte> buffer) {
-    connection_wrapper->message_manager.send_application_data(buffer);
+    send(lib::wrap(HEARTBEAT));
 }
 
 void Connection::handle_completed_message(std::span<const std::byte> buffer) {
     wrapper->application.receive(buffer);
 }
 
-void Connection::send_internal(std::span<const std::byte> buffer) {
+void Connection::send(std::span<const std::byte> buffer) {
     std::scoped_lock lock{ send_mutex };
     socket.send(buffer);
 }
@@ -259,7 +255,7 @@ void Connection_Manager::handle(const sockaddr_in &address, std::span<const std:
             connection_wrapper.connection.on_connected();
 
             print_debug("Sending acknowledgement to {}", address);
-            connection_wrapper.connection.send_internal(lib::wrap(Acknowledgement_Packet{}));
+            connection_wrapper.connection.send(lib::wrap(Acknowledgement_Packet{}));
             connection_cooldown_timer.disarm();
         } else {
             throw std::runtime_error(std::format("Unexpected handshake packet from {} whose IP address is lower than this device's ({})", address, local_address));

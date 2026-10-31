@@ -27,7 +27,7 @@ struct Connection {
     void disconnect();
     static lib::threads::return_type thread_entry(lib::threads::argument_type);
 
-    void send(std::span<const std::byte> buffer); // Use for application data only.
+    void send(std::span<const std::byte> buffer);
     void handle_completed_message(std::span<const std::byte> buffer); // TODO: This should be part of the type of Message_Manager so we don't have to make it public.
 private:
     friend struct Connection_Manager;
@@ -65,7 +65,6 @@ private:
     lib::thread thread;
     Synchronisation sync;
 
-    void send_internal(std::span<const std::byte> buffer);
     void prime();
     void handle(std::span<std::byte> buffer);
     void loop();
