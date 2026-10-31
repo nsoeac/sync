@@ -193,6 +193,11 @@ FINISHED:;
 
 #pragma region Connection_Manager
 void Connection_Manager::handle(const sockaddr_in &address, std::span<const std::byte> buffer) {
+    if (address == local_address) {
+        print_warn("Ignoring broadcast from this address");
+        return;
+    }
+
     if (connection_cooldown_timer.armed()) {
         print_info("Ignoring broadcast from {} due to connection cooldown", address);
         return;
@@ -200,7 +205,7 @@ void Connection_Manager::handle(const sockaddr_in &address, std::span<const std:
 
     if (is_broadcast(buffer)) {
         Broadcast broadcast{ buffer };
-        if (address < socket.local_address()) {
+        if (address < local_address) {
             // If the sender's IP addres is lower than ours, connect our socket to them and then send a handshake broadcast. We then await a response on the connection
             // The peer's connection socket's local port is in the broadcast.
 
@@ -213,18 +218,18 @@ void Connection_Manager::handle(const sockaddr_in &address, std::span<const std:
 
             // Send handshake broadcast.
 
-            Handshake_Broadcast handshake{ socket.local_address(), lib::PACKET_SIZE };
+            Handshake_Broadcast handshake{ local_address, lib::PACKET_SIZE };
             socket.send(lib::wrap(handshake));
 
             // Set the cooldown timer so we disconnect in case the peer doesn't respond.
 
             connection_cooldown_timer.arm(TIMEOUT_DURATION);
         } else {
-            print_verbose("Not connecting to peer {} on port {} as their address is higher (ours is {})", address, broadcast.port, socket.local_address());
+            print_verbose("Not connecting to peer {} on port {} as their address is higher (ours is {})", address, broadcast.port, local_address);
         }
     } else if (is_handshake_broadcast(buffer)) {
         Handshake_Broadcast handshake{ buffer };
-        if (handshake.address() > socket.local_address()) {
+        if (handshake.address() > local_address) {
             // If the sender's IP address is higher than ours, they will have connected to our connection socket.
             // We can connect ours to theirs which they are advertising in the handshake, and then send them an acknowledgement.
             // Note we don't set awaiting_connection_confirmation because from our perspective we are already connected.
@@ -240,7 +245,7 @@ void Connection_Manager::handle(const sockaddr_in &address, std::span<const std:
             connection.send(lib::wrap(Acknowledgement_Packet{}));
             connection_cooldown_timer.disarm();
         } else {
-            throw std::runtime_error(std::format("Unexpected handshake packet from {} whose IP address is lower than this device's ({})", address, socket.local_address()));
+            throw std::runtime_error(std::format("Unexpected handshake packet from {} whose IP address is lower than this device's ({})", address, local_address));
         }
     } else {
         throw std::runtime_error(std::format("Unexpected broadcast received from {} ({} bytes)", address, buffer.size()));
@@ -333,7 +338,8 @@ Connection_Manager::Connection_Manager(const Init_State &init_state) :
     service_port{ init_state.service_port },
     broadcast_address{ init_state.remote_address },
     sync{ this },
-    connection{ init_state.wrapper, init_state.local_address } {
+    connection{ init_state.wrapper, init_state.local_address },
+    local_address{ init_state.local_address } {
     print_info("Initialising connection manager");
 
     socket.set_broadcast();

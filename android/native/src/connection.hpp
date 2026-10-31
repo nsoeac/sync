@@ -109,6 +109,7 @@ private:
     // Config.
 
     uint16_t service_port;
+    sockaddr_in local_address; // We need this because we bind to 0.0.0.0.
     sockaddr_in broadcast_address;
 
     // From UI.
