@@ -84,6 +84,7 @@ struct socket : base_type {
                 throw std::runtime_error("receive_from called while connected"); // Not an error but doesn't make any sense to do this (for now).
             }
             std::span<std::byte> buffer = base_type::get_overlapped_result(state);
+            pending_operation = false;
             return std::make_tuple(state.from_address, buffer);
         } else {
             auto opt = base_type::receive_from(state);
