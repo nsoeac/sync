@@ -377,12 +377,14 @@ thread::~thread() {
 }
 
 void thread::join() {
-    void *return_value;
-    int result = pthread_join(thread_, &return_value);
-    if (result != 0) {
-        error("pthread_join", result);
+    if (joinable()) {
+        void *return_value;
+        int result = pthread_join(thread_, &return_value);
+        if (result != 0) {
+            error("pthread_join", result);
+        }
+        thread_ = 0;
     }
-    thread_ = 0;
 }
 
 [[nodiscard]] bool thread::joinable() const {

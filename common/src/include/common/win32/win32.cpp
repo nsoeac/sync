@@ -199,7 +199,7 @@ thread::~thread() {
 }
 
 void thread::join() {
-    if (*this) {
+    if (joinable()) {
         wait(*this);
         close(handle_);
     }
