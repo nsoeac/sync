@@ -104,7 +104,7 @@ void Connection::connect(sockaddr_in remote_address) {
 }
 
 void Connection::disconnect() {
-    throw std::runtime_error("TODO: Disconnect");
+    wrapper->connection_manager.on_disconnected();
 }
 
 // TODO: Start thread.
@@ -386,5 +386,12 @@ void Connection_Manager::send(std::span<const std::byte> buffer) {
 
 void Connection_Manager::on_connected() {
     awaiting_connection_confirmation = false;
+    broadcast_repeater.disarm();
+}
+
+void Connection_Manager::on_disconnected() {
+    connection_cooldown_timer.disarm();
+    awaiting_connection_confirmation = false;
+    broadcast_repeater.arm(HEARTBEAT_PERIOD);
 }
 #pragma endregion

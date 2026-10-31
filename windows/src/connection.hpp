@@ -137,6 +137,7 @@ private:
 
     bool awaiting_connection_confirmation = false;
 
+    void on_disconnected();
     void on_connected();
     void loop();
     void handle(const sockaddr_in &address, std::span<const std::byte> buffer);
