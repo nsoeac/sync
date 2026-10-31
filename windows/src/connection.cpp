@@ -13,6 +13,7 @@ Connection_Manager::Synchronisation::Synchronisation(Connection_Manager *connect
         connection_manager->broadcast_repeater.base(),
         connection_manager->connection_cooldown_timer.base(),
         connection_manager->events.semaphore.base(),
+        connection_manager->client_intends_to_disconnect_event.base(),
         connection_manager->wrapper->stop_event.base(),
     } {}
 
@@ -28,7 +29,7 @@ Connection::Synchronisation::Synchronisation(Connection *connection) :
         connection->heartbeat_repeater.base(),
         connection->peer_heartbeat_timer.base(),
         connection->request_missing_packets_repeater.base(),
-        connection->wrapper->stop_event.base()
+        connection->stop_event.base()
     } {}
 
 Connection::Wait_Object Connection::Synchronisation::wait() {
@@ -38,7 +39,7 @@ Connection::Wait_Object Connection::Synchronisation::wait() {
 #else
 Connection::Synchronisation::Synchronisation(Connection *connection) {
     using enum Wait_Object;
-    epoll.add(connection->wrapper->stop_event.base(), EPOLLIN, { .u32 = std::underlying_type_t<Wait_Object>(Stop_Event) });
+    epoll.add(connection->stop_event.base(), EPOLLIN, { .u32 = std::underlying_type_t<Wait_Object>(Stop_Event) });
     epoll.add(connection->socket.base(), EPOLLIN | EPOLLET, { .u32 = std::underlying_type_t<Wait_Object>(Receive_Event) });
     epoll.add(connection->interrupt_socket_event.base(), EPOLLIN, { .u32 = std::underlying_type_t<Wait_Object>(Interrupt_Socket_Event) });
     epoll.add(connection->heartbeat_repeater.base(), EPOLLIN, { .u32 = std::underlying_type_t<Wait_Object>(Heartbeat_Repeater) });
@@ -57,6 +58,7 @@ Connection_Manager::Synchronisation::Synchronisation(Connection_Manager *connect
     epoll.add(connection_manager->socket.base(), EPOLLIN | EPOLLET, { .u32 = std::underlying_type_t<Wait_Object>(Receive_Event) });
     epoll.add(connection_manager->broadcast_repeater.base(), EPOLLIN, { .u32 = std::underlying_type_t<Wait_Object>(Broadcast_Timer) });
     epoll.add(connection_manager->connection_cooldown_timer.base(), EPOLLIN, { .u32 = std::underlying_type_t<Wait_Object>(Connection_Cooldown) });
+    epoll.add(connection_manager->client_intends_to_disconnect_event.base(), EPOLLIN, { .u32 = std::underlying_type_t<Wait_Object>(Client_Intends_To_Disconnect) });
 }
 
 Connection::Wait_Object Connection::Synchronisation::wait() {
@@ -104,7 +106,10 @@ void Connection::connect(sockaddr_in remote_address) {
 }
 
 void Connection::disconnect() {
-    wrapper->connection_manager.on_disconnected();
+    heartbeat_repeater.disarm();
+    request_missing_packets_repeater.disarm();
+    peer_heartbeat_timer.disarm();
+    wrapper->connection_manager.client_intends_to_disconnect_event.signal();
 }
 
 // TODO: Start thread.
@@ -323,6 +328,10 @@ void Connection_Manager::loop() {
             throw std::runtime_error("Unexpected UI event on this platform for Connection Manager");
 #endif
         }
+        case Client_Intends_To_Disconnect:
+            connection_wrapper.connection.stop_event.signal();
+            connection_wrapper.connection.thread.join();
+            connection_wrapper.connection.stop_event.reset();
         case Stop_Event:
             print_debug("Stop event triggered");
             goto STOP;

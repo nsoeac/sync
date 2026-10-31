@@ -201,4 +201,13 @@ private:
     pthread_t thread_ = 0;
 };
 
+struct mutex {
+    mutex();
+    void lock();
+    void release();
+    ~mutex();
+protected:
+    pthread_mutex_t handle;
+};
+
 }
