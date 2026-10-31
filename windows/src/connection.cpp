@@ -103,7 +103,7 @@ void Connection::connect(sockaddr_in remote_address) {
     }
 
     socket.connect(remote_address);
-    print_info("Connected to {} (as the lower address)", socket.remote_address());
+    print_info("Connected to {}", socket.remote_address());
 }
 
 void Connection::disconnect() {
@@ -227,8 +227,9 @@ void Connection_Manager::handle(const sockaddr_in &address, std::span<const std:
 
             // Send handshake broadcast.
 
+            print_debug("Sending handshake broadcast advertising local address");
             Handshake_Broadcast handshake{ local_address, lib::PACKET_SIZE };
-            socket.send(lib::wrap(handshake));
+            send(lib::wrap(handshake));
 
             // Set the cooldown timer so we disconnect in case the peer doesn't respond.
 
@@ -246,7 +247,7 @@ void Connection_Manager::handle(const sockaddr_in &address, std::span<const std:
             sockaddr_in peer_address = address;
             peer_address.sin_port = htons(handshake.port);
 
-            print_debug("Connecting to {} as whose address is higher", peer_address);
+            print_debug("Connecting to {} whose address is higher", peer_address);
             connection_wrapper.connection.connect(peer_address);
             connection_wrapper.connection.on_connected();
 
