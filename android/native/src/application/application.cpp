@@ -207,7 +207,7 @@ void Application::send(Application_Header header, std::span<const std::byte> pay
     std::vector<std::byte> buffer{ payload.size() + sizeof(header) };
     std::memcpy(buffer.data(), &header, sizeof(header));
     std::memcpy(buffer.data() + sizeof(header), payload.data(), payload.size());
-    wrapper->message_manager.send(buffer);
+    wrapper->connection_manager.connection_wrapper.connection.send(buffer);
 }
 
 void Application::on_connected() {

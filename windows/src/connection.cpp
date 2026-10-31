@@ -2,6 +2,10 @@
 
 #include "application/application.hpp"
 
+Connection_Wrapper::Connection_Wrapper(Wrapper *wrapper, const sockaddr_in &local_address) :
+    connection{ wrapper, this, local_address },
+    message_manager{ &connection } {}
+
 #if defined(_MSC_VER)
 Connection_Manager::Synchronisation::Synchronisation(Connection_Manager *connection_manager) :
     wait_objects{
@@ -72,8 +76,9 @@ Connection_Manager::Init_State create_connection_manager_init_state(Wrapper *wra
 }
 
 #pragma region Connection
-Connection::Connection(Wrapper *wrapper, const sockaddr_in &local_address) :
-    wrapper(wrapper),
+Connection::Connection(Wrapper *wrapper, Connection_Wrapper *connection_wrapper, const sockaddr_in &local_address) :
+    wrapper{ wrapper },
+    connection_wrapper{ connection_wrapper },
     sync{ this } {
     print_debug("Binding connection to local address so we can get a port");
     assert(local_address.sin_port == 0);
@@ -87,8 +92,6 @@ void Connection::on_connected() {
     heartbeat_timer.arm(HEARTBEAT_PERIOD);
     request_missing_packets_timer.arm(HEARTBEAT_PERIOD);
     interrupt_socket_event.signal();
-
-    wrapper->message_manager.on_connected(lib::PACKET_SIZE);
 }
 
 void Connection::connect(sockaddr_in remote_address) {
@@ -117,10 +120,18 @@ lib::threads::return_type Connection::thread_entry(lib::threads::argument_type t
 void Connection::send_heartbeat() {
     std::vector<std::byte> packet(sizeof(uint64_t)); // TODO: Don't allocate every time.
     std::ranges::fill(packet, std::byte(-1));
-    send(packet);
+    send_internal(packet);
 }
 
 void Connection::send(std::span<const std::byte> buffer) {
+    connection_wrapper->message_manager.send_application_data(buffer);
+}
+
+void Connection::handle_completed_message(std::span<const std::byte> buffer) {
+    wrapper->application.receive(buffer);
+}
+
+void Connection::send_internal(std::span<const std::byte> buffer) {
     std::scoped_lock lock{ send_mutex };
     socket.send(buffer);
 }
@@ -133,12 +144,10 @@ void Connection::handle(std::span<std::byte> buffer) {
             wrapper->connection_manager.awaiting_connection_confirmation = false;
             on_connected();
         }
-
-        wrapper->message_manager.on_connected(lib::PACKET_SIZE);
     } else {
         peer_heartbeat_timer.arm(TIMEOUT_DURATION);
         if (!is_heartbeat(buffer)) {
-            wrapper->message_manager.receive(buffer);
+            connection_wrapper->message_manager.receive(buffer);
         }
     }
 }
@@ -180,7 +189,7 @@ void Connection::loop() {
             disconnect();
             goto FINISHED;
         case Request_Missing_Packets_Timer:
-            wrapper->message_manager.request_missing_packets();
+            connection_wrapper->message_manager.request_missing_packets();
             request_missing_packets_timer.arm(HEARTBEAT_PERIOD);
             break;
         default:
@@ -213,7 +222,7 @@ void Connection_Manager::handle(const sockaddr_in &address, std::span<const std:
 
             sockaddr_in peer_address = address;
             peer_address.sin_port = htons(broadcast.port);
-            connection.connect(peer_address);
+            connection_wrapper.connection.connect(peer_address);
             awaiting_connection_confirmation = true;
 
             // Send handshake broadcast.
@@ -238,11 +247,11 @@ void Connection_Manager::handle(const sockaddr_in &address, std::span<const std:
             peer_address.sin_port = htons(handshake.port);
 
             print_debug("Connecting to {} as whose address is higher", peer_address);
-            connection.connect(peer_address);
-            connection.on_connected();
+            connection_wrapper.connection.connect(peer_address);
+            connection_wrapper.connection.on_connected();
 
             print_debug("Sending acknowledgement to {}", address);
-            connection.send(lib::wrap(Acknowledgement_Packet{}));
+            connection_wrapper.connection.send_internal(lib::wrap(Acknowledgement_Packet{}));
             connection_cooldown_timer.disarm();
         } else {
             throw std::runtime_error(std::format("Unexpected handshake packet from {} whose IP address is lower than this device's ({})", address, local_address));
@@ -281,7 +290,7 @@ void Connection_Manager::loop() {
         case Connection_Cooldown:
             print_debug("Connection cooldown timer triggered");
             if (awaiting_connection_confirmation) {
-                connection.disconnect();
+                connection_wrapper.connection.disconnect();
             }
             connection_cooldown_timer.disarm();
             break;
@@ -328,7 +337,7 @@ STOP:;
 }
 
 void Connection_Manager::do_broadcast() {
-    uint16_t broadcast_port = ntohs(connection.socket.local_address().sin_port);
+    uint16_t broadcast_port = ntohs(connection_wrapper.connection.socket.local_address().sin_port);
     Broadcast broadcast{ broadcast_port, static_cast<uint16_t>(lib::PACKET_SIZE) };
     send(lib::wrap(broadcast));
 }
@@ -338,7 +347,7 @@ Connection_Manager::Connection_Manager(const Init_State &init_state) :
     service_port{ init_state.service_port },
     broadcast_address{ init_state.remote_address },
     sync{ this },
-    connection{ init_state.wrapper, init_state.local_address },
+    connection_wrapper{ init_state.wrapper, init_state.local_address },
     local_address{ init_state.local_address } {
     print_info("Initialising connection manager");
 

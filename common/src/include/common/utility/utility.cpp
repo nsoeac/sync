@@ -6,7 +6,7 @@ Writer::Writer(std::span<std::byte> buffer) :
     buffer(buffer),
     head(buffer.begin()) {}
 
-void Writer::put(void *data, size_t byte_count) {
+void Writer::put(const void *data, size_t byte_count) {
     if (!can_put(byte_count)) {
         throw std::runtime_error(std::format("Writer::put: Can't put {} bytes in buffer with {} bytes remaining", byte_count, remaining()));
     }

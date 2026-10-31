@@ -79,11 +79,9 @@ struct Wrapper {
     Connection_Manager connection_manager;
     Application application;
     Frame_Manager frame_manager;
-    Message_Manager<Application, Connection> message_manager;
 
     Wrapper(JNIEnv *env, jobject sync_application, jobject application_object, Application_Parameters parameters, Config config, const char *external_storage_path) :
         connection_manager{ create_connection_manager_init_state(this, config.port) },
         application(this, env, sync_application, application_object, parameters, external_storage_path),
-        frame_manager(&application),
-        message_manager(&this->application, &connection_manager.connection) {}
+        frame_manager(&application) {}
 };

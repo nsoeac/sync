@@ -134,7 +134,6 @@ struct Wrapper {
     lib::event stop_event;
 
     Connection_Manager connection_manager;
-    Message_Manager<Application, Connection> message_manager;
     Application application;
 
     [[nodiscard]] NV12_Render_State create_nv12_render_state(uint32_t width, uint32_t height, std::string_view name = "");

@@ -1,5 +1,8 @@
 #include "connection.hpp"
 
+#include <common/encoding/encoding.hpp>
+#include <common/log/log.hpp>
+
 Adapter_Info::Adapter_Info(sockaddr_in unicast, sockaddr_in broadcast) : unicast(unicast), broadcast(broadcast) {}
 
 #if defined(_MSC_VER)
@@ -11,10 +14,10 @@ Adapter_Info::Adapter_Info(sockaddr_in unicast, sockaddr_in broadcast) : unicast
         ULONG result = GetAdaptersAddresses(AF_INET, GAA_FLAG_SKIP_DNS_SERVER, NULL, reinterpret_cast<PIP_ADAPTER_ADDRESSES>(buffer.data()), &buffer_size);
         switch (result) {
         case ERROR_SUCCESS:
-            std::println("Got adapter addresses");
+            print_verbose("Got adapter addresses");
             goto GOT_ADAPTER_ADDRESSES;
         case ERROR_NOT_ENOUGH_MEMORY:
-            std::println("Failed to get adapter addresses due to not enough memory; buffer can hold {} bytes but {} is needed", buffer.size(), buffer_size);
+            print_verbose("Failed to get adapter addresses due to not enough memory; buffer can hold {} bytes but {} is needed", buffer.size(), buffer_size);
             buffer.resize(buffer_size);
             break;
         default:
@@ -41,16 +44,16 @@ GOT_ADAPTER_ADDRESSES:;
         bool has_valid_interface = (adapter->IfType == IF_TYPE_ETHERNET_CSMACD) || (adapter->IfType == IF_TYPE_IEEE80211);
         bool has_valid_status = adapter->OperStatus == IfOperStatusUp;
 
-        std::println("Adapter {}: {} ({})", adapter_count, friendly_name, description);
+        print_verbose("Adapter {}: {} ({})", adapter_count, friendly_name, description);
 
         if (!has_valid_flags) {
-            std::println("\tHas invalid flags");
+            print_verbose("\tHas invalid flags");
         } else if (!has_valid_interface) {
-            std::println("\tHas invalid interface");
+            print_verbose("\tHas invalid interface");
         } else if (!has_valid_status) {
-            std::println("\tHas invalid status");
+            print_verbose("\tHas invalid status");
         } else {
-            std::println("\tIs valid with a {}-byte MTU", adapter->Mtu);
+            print_verbose("\tIs valid with a {}-byte MTU", adapter->Mtu);
 
             PIP_ADAPTER_UNICAST_ADDRESS_LH socket_address = adapter->FirstUnicastAddress;
             while (socket_address != nullptr) {
@@ -65,8 +68,8 @@ GOT_ADAPTER_ADDRESSES:;
                 SOCKADDR_IN broadcast_address = unicast_address;
                 broadcast_address.sin_addr.S_un.S_addr |= mask;
 
-                std::println("\tUnicast {}", unicast_address);
-                std::println("\tBroadcast {}", broadcast_address);
+                print_verbose("\tUnicast {}", unicast_address);
+                print_verbose("\tBroadcast {}", broadcast_address);
 
                 Adapter_Info adapter_info{ unicast_address, broadcast_address };
                 return adapter_info;

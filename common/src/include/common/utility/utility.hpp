@@ -1,12 +1,12 @@
 #pragma once
 
 struct Writer {
-private:
+protected:
     std::span<std::byte> buffer;
     std::span<std::byte>::iterator head;
 public:
     Writer(std::span<std::byte> buffer);
-    void put(void *data, size_t byte_count);
+    void put(const void *data, size_t byte_count);
     size_t remaining() const;
     bool can_put(size_t byte_count) const;
     size_t position() const;

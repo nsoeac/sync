@@ -4,8 +4,6 @@
 
 namespace lib {
 
-constexpr size_t PACKET_SIZE = 1'384;
-
 namespace networking {
 
 #if defined(_MSC_VER)

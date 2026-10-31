@@ -26,4 +26,6 @@ std::span<std::byte> writable_wrap(T &object) {
     return span;
 }
 
+inline constexpr size_t PACKET_SIZE = 1'384;
+
 }

@@ -21,13 +21,17 @@ static constexpr auto HEARTBEAT_PERIOD = 100ms;
 static constexpr auto TIMEOUT_DURATION = 1s;
 
 struct Connection {
-    Connection(Wrapper *wrapper, const sockaddr_in &local_address);
+    Connection(Wrapper *wrapper, struct Connection_Wrapper *connection_wrapper, const sockaddr_in &local_address);
     void connect(sockaddr_in peer_address);
     void disconnect();
-    void send(std::span<const std::byte> buffer);
     static lib::threads::return_type thread_entry(lib::threads::argument_type);
+
+    void send(std::span<const std::byte> buffer); // Use for application data only.
+    void handle_completed_message(std::span<const std::byte> buffer); // TODO: This should be part of the type of Message_Manager so we don't have to make it public.
 private:
     friend struct Connection_Manager;
+    Wrapper *wrapper;
+    struct Connection_Wrapper *connection_wrapper;
 
     enum class Wait_Object : uint32_t {
         Receive_Event,
@@ -49,7 +53,6 @@ private:
 #endif
     };
 
-    Wrapper *wrapper;
     lib::event receive_event;
     lib::event interrupt_socket_event;
     lib::timer heartbeat_timer;
@@ -59,11 +62,18 @@ private:
     lib::socket socket{ HINTS };
     Synchronisation sync;
 
+    void send_internal(std::span<const std::byte> buffer);
     void prime();
     void handle(std::span<std::byte> buffer);
     void loop();
     void on_connected();
     void send_heartbeat();
+};
+
+struct Connection_Wrapper {
+    Connection connection;
+    lib::mm::Message_Manager<Connection> message_manager;
+    Connection_Wrapper(Wrapper *wrapper, const sockaddr_in &local_address);
 };
 
 struct Connection_Manager {
@@ -135,7 +145,7 @@ private:
     void prime();
     static lib::threads::return_type thread_entry_point(lib::threads::argument_type);
 public:
-    Connection connection;
+    Connection_Wrapper connection_wrapper;
 };
 
 Connection_Manager::Init_State create_connection_manager_init_state(Wrapper *wrapper, uint16_t service_port);
