@@ -343,7 +343,7 @@ Connection_Manager::Connection_Manager(const Init_State &init_state) :
         sockaddr_in listen_address{};
         listen_address.sin_addr = in_addr{ INADDR_ANY };
         listen_address.sin_family = AF_INET;
-        listen_address.sin_port = service_port;
+        listen_address.sin_port = htons(service_port);
         print_debug("Binding connection manager to {}", listen_address);
         socket.bind(listen_address);
     }
