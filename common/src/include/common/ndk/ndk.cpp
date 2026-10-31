@@ -377,14 +377,20 @@ thread::~thread() {
 }
 
 void thread::join() {
-    if (thread_ != 0) {
-        void *return_value;
-        int result = pthread_join(thread_, &return_value);
-        if (result != 0) {
-            error("pthread_join", result);
-        }
-        thread_ = 0;
+    void *return_value;
+    int result = pthread_join(thread_, &return_value);
+    if (result != 0) {
+        error("pthread_join", result);
     }
+    thread_ = 0;
+}
+
+[[nodiscard]] bool thread::joinable() const {
+    return thread_ != 0;
+}
+
+[[nodiscard]] thread::operator bool() const {
+    return joinable();
 }
 
 mutex::mutex() {

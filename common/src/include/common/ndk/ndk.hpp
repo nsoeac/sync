@@ -197,6 +197,8 @@ struct thread {
     thread &operator=(thread &&other);
     ~thread();
     void join();
+    [[nodiscard]] bool joinable() const;
+    [[nodiscard]] operator bool() const;
 private:
     pthread_t thread_ = 0;
 };
