@@ -89,6 +89,11 @@ Connection::Connection(Wrapper *wrapper, Connection_Wrapper *connection_wrapper,
     print_debug("Connection constructor finished; bound to {}", socket.local_address());
 }
 
+Connection::~Connection() {
+    stop_event.signal();
+    thread.join();
+}
+
 void Connection::on_connected() {
     print_debug("Connected to {}", socket.remote_address());
 
