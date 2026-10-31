@@ -68,6 +68,7 @@ inline bool is_heartbeat(std::span<const std::byte> buffer) {
 }
 
 std::strong_ordering operator<=>(const sockaddr_in &left, const sockaddr_in &right);
+bool operator==(const sockaddr_in &left, const sockaddr_in &right);
 
 template <>
 struct std::formatter<sockaddr_in> {

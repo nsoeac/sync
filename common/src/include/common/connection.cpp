@@ -179,3 +179,10 @@ std::strong_ordering operator<=>(const sockaddr_in &left, const sockaddr_in &rig
     std::ranges::copy_backward(lib::wrap(right.sin_addr), lib::writable_wrap(right_value).end());
     return left_value <=> right_value;
 }
+
+bool operator==(const sockaddr_in &left, const sockaddr_in &right) {
+    if ((left.sin_family != AF_INET) || (right.sin_family != AF_INET)) {
+        throw std::runtime_error("Can't compare non-IPv4 sockaddr_in");
+    }
+    return std::memcmp(&left.sin_addr, &right.sin_addr, sizeof(left.sin_addr)) == 0;
+}
