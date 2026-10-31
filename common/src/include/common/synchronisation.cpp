@@ -67,7 +67,7 @@ lib::handle_type repeater::base() const {
     return timer_.base();
 }
 
-lock::lock(struct mutex &mutex) : mutex(mutex) {
+lock::lock(const struct mutex &mutex) : mutex(mutex) {
     mutex.lock();
 }
 

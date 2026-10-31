@@ -1,10 +1,6 @@
 #pragma once
 
-#if defined(_MSC_VER)
-#include "win32/win32.hpp"
-#else
-#include "ndk/ndk.hpp"
-#endif
+#include <common/synchronisation.hpp>
 
 namespace lib {
 
@@ -24,10 +20,13 @@ using return_type = void *;
 
 using entry_point_type = return_type (*)(argument_type);
 
-struct thread : base_type {
+struct thread : protected base_type {
     thread() = default;
     thread(entry_point_type entry_point, void *argument, std::string_view name = "");
+    [[nodiscard]] bool joinable() const;
+    void join();
 private:
+    mutex mutex;
     static handle_type create_handle(entry_point_type start_routine, void *argument);
     static base_type create_thread(entry_point_type start_routine, void *argument, std::string_view name);
 };

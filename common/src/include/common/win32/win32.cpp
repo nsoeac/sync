@@ -205,6 +205,10 @@ void thread::join() {
     }
 }
 
+[[nodiscard]] bool thread::joinable() const {
+    return *this;
+}
+
 event::event(bool manual_reset, bool initial_state) {
     handle_ = CreateEventW(NULL, manual_reset, initial_state, NULL);
     if (handle_ == 0) {

@@ -64,12 +64,12 @@ struct event : event_base {
 struct mutex : mutex_base {};
 
 struct lock {
-    explicit lock(struct mutex &mutex);
+    explicit lock(const mutex &mutex);
     ~lock();
     lock(const lock &) = delete;
     lock(lock &&) = delete;
 protected:
-    mutex &mutex;
+    const mutex &mutex;
 };
 
 }

@@ -52,6 +52,7 @@ struct thread : handle {
     thread &operator=(thread &&other);
     ~thread();
     void join();
+    [[nodiscard]] bool joinable() const;
 };
 
 struct event : handle {

@@ -38,6 +38,21 @@ base_type thread::create_thread(entry_point_type entry_point, void *argument, st
     }
 }
 
+[[nodiscard]] bool thread::joinable() const {
+    lock l{ mutex };
+    return base_type::joinable();
+}
+
+void thread::join() {
+    lock l{ mutex };
+
+    if (!*this) {
+        throw std::runtime_error("Can't join invalid thread");
+    }
+
+    return base_type::join();
+}
+
 }
 
 }
