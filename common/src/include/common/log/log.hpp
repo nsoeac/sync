@@ -7,9 +7,16 @@ namespace logging {
 #if defined(_MSC_VER)
 template <typename... Types>
 void format_and_print(std::string_view preamble, std::string_view postamble, const std::format_string<Types...> format_string, Types &&...arguments) {
-    std::format_to(std::ostreambuf_iterator<char>(std::cout), "{}", preamble);
-    std::format_to(std::ostreambuf_iterator<char>(std::cout), format_string, std::forward<Types>(arguments)...);
-    std::format_to(std::ostreambuf_iterator<char>(std::cout), "{}\n", postamble);
+    std::string string;
+    string.resize(
+        std::formatted_size("{}", preamble) +
+        std::formatted_size(format_string, std::forward<Types>(arguments)...) +
+        std::formatted_size("{}\n", postamble));
+    auto it = string.begin();
+    it = std::format_to(it, "{}", preamble);
+    it = std::format_to(it, format_string, std::forward<Types>(arguments)...);
+    std::format_to(it, "{}\n", postamble);
+    std::print("{}", string);
 }
 #else
 void print_error(std::string_view string);
