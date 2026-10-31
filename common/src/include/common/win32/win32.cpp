@@ -458,4 +458,21 @@ DWORD wait_for_multiple_objects(std::span<const HANDLE> handles) {
     }
 }
 
+mutex::mutex() {
+    handle_ = CreateMutexW(NULL, FALSE, NULL);
+    if (handle_ == NULL) {
+        error("CreateMutexW");
+    }
+}
+
+void mutex::lock() const {
+    wait(*this);
+}
+
+void mutex::release() const {
+    if (ReleaseMutex(handle_) == 0) {
+        error("ReleaseMutex");
+    }
+}
+
 }

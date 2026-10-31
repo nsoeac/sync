@@ -115,6 +115,12 @@ private:
     SOCKET socket_ = INVALID_SOCKET;
 };
 
+struct mutex : handle {
+    mutex();
+    void lock() const;
+    void release() const;
+};
+
 [[noreturn]] void error_code(std::string_view function, DWORD error_code);
 [[noreturn]] void error(std::string_view function);
 [[noreturn]] void error_wsa(std::string_view function);
