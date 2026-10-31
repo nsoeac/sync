@@ -161,7 +161,7 @@ void Connection::prime() {
 }
 
 void Connection::loop() {
-    print_debug("Connection loop started");
+    print_debug("Connection loop started; listening on {} to {}", socket.local_address(), socket.remote_address());
     using enum Wait_Object;
     prime();
     while (true) {
