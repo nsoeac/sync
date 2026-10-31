@@ -161,7 +161,13 @@ void timer_fd::disarm() {
 }
 
 void timer_fd::reset() {
-    std::ignore = ndk::detail::read<uint64_t>(this->fd_);
+    uint64_t value;
+    size_t result = detail::unchecked_read(this->fd_, value);
+    if (result == static_cast<uint64_t>(-1)) {
+        if (errno != EWOULDBLOCK) {
+            error("read", result);
+        }
+    }
 }
 
 [[nodiscard]] itimerspec timer_fd::get_time() const {

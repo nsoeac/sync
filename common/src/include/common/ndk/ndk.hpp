@@ -60,11 +60,17 @@ void write(int file_descriptor, const T &data) {
 }
 
 template <typename T>
+[[nodiscard]] size_t unchecked_read(int file_descriptor, T &value) {
+    static constexpr size_t EXPECTED_RESULT = sizeof(T);
+    return ::read(file_descriptor, &value, EXPECTED_RESULT);
+}
+
+template <typename T>
 [[nodiscard]] T read(int file_descriptor) {
     static constexpr size_t EXPECTED_RESULT = sizeof(T);
 
     T value;
-    size_t result = ::read(file_descriptor, &value, EXPECTED_RESULT);
+    size_t result = unchecked_read(file_descriptor, value);
     if (result == EXPECTED_RESULT) {
         return value;
     } else if (result == -1) {
@@ -127,7 +133,6 @@ struct timer_fd : fd {
             unexpected("timerfd_settime", result);
         }
     }
-
 };
 
 struct event_fd : fd {

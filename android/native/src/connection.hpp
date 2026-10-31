@@ -38,7 +38,7 @@ private:
         Interrupt_Socket_Event,
         Heartbeat_Repeater,
         Peer_Heartbeat_Timer, // When this timer is signalled, the connection has timed out as the peer has stopped responding.
-        Request_Missing_Packets_Timer,
+        Request_Missing_Packets_Repeater,
         Stop_Event, // Not owned by this object.
     };
 
@@ -57,7 +57,7 @@ private:
     lib::event interrupt_socket_event;
     lib::repeater heartbeat_repeater;
     lib::timer peer_heartbeat_timer;
-    lib::repeater request_missing_packets_timer;
+    lib::repeater request_missing_packets_repeater;
     std::mutex send_mutex;
     lib::socket socket{ HINTS };
     lib::thread thread;

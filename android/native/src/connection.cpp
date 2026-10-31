@@ -27,7 +27,7 @@ Connection::Synchronisation::Synchronisation(Connection *connection) :
         connection->interrupt_socket_event.base(),
         connection->heartbeat_repeater.base(),
         connection->peer_heartbeat_timer.base(),
-        connection->request_missing_packets_timer.base(),
+        connection->request_missing_packets_repeater.base(),
         connection->wrapper->stop_event.base()
     } {}
 
@@ -43,7 +43,7 @@ Connection::Synchronisation::Synchronisation(Connection *connection) {
     epoll.add(connection->interrupt_socket_event.base(), EPOLLIN, { .u32 = std::underlying_type_t<Wait_Object>(Interrupt_Socket_Event) });
     epoll.add(connection->heartbeat_repeater.base(), EPOLLIN, { .u32 = std::underlying_type_t<Wait_Object>(Heartbeat_Repeater) });
     epoll.add(connection->peer_heartbeat_timer.base(), EPOLLIN, { .u32 = std::underlying_type_t<Wait_Object>(Peer_Heartbeat_Timer) });
-    epoll.add(connection->request_missing_packets_timer.base(), EPOLLIN, { .u32 = std::underlying_type_t<Wait_Object>(Request_Missing_Packets_Timer) });
+    epoll.add(connection->request_missing_packets_repeater.base(), EPOLLIN, { .u32 = std::underlying_type_t<Wait_Object>(Request_Missing_Packets_Repeater) });
 }
 
 Connection_Manager::Wait_Object Connection_Manager::Synchronisation::wait() {
@@ -93,7 +93,7 @@ void Connection::on_connected() {
     wrapper->connection_manager.on_connected();
 
     heartbeat_repeater.arm(HEARTBEAT_PERIOD);
-    request_missing_packets_timer.arm(HEARTBEAT_PERIOD);
+    request_missing_packets_repeater.arm(HEARTBEAT_PERIOD);
     peer_heartbeat_timer.arm(TIMEOUT_DURATION);
 }
 
@@ -183,10 +183,10 @@ void Connection::loop() {
             socket.cancel();
             disconnect();
             goto FINISHED;
-        case Request_Missing_Packets_Timer:
-            print_debug("Request missing packets timer triggered");
+        case Request_Missing_Packets_Repeater:
+            request_missing_packets_repeater.reset();
+            print_debug("Request missing packets repeater triggered");
             connection_wrapper->message_manager.request_missing_packets();
-            request_missing_packets_timer.arm(HEARTBEAT_PERIOD);
             break;
         default:
             throw std::runtime_error(std::format("Unhandled wait result {}", std::underlying_type_t<Wait_Object>(wait_index)));
