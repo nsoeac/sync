@@ -47,11 +47,15 @@ void UI::handle_text_input(uint32_t code_point) {
 }
 
 void Application::on_connected() {
-    std::println("Connected; requesting files");
+    print_info("Application is connected");
     Application_Header header;
     header.service = SERVICE_FILES;
     header.message_type = static_cast<Message_Type>(MESSAGE_TYPE_REQUEST | FILES_FLAG_HOME_DIRECTORY);
     send(header, {});
+}
+
+void Application::on_disconnected() {
+    print_warn("Application is disconnected");
 }
 
 void Application::receive(std::span<const std::byte> buffer) {

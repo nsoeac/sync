@@ -401,11 +401,15 @@ void Connection_Manager::send(std::span<const std::byte> buffer) {
 void Connection_Manager::on_connected() {
     awaiting_connection_confirmation = false;
     broadcast_repeater.disarm();
+
+    wrapper->application.on_connected();
 }
 
 void Connection_Manager::on_disconnected() {
     connection_cooldown_timer.disarm();
     awaiting_connection_confirmation = false;
     broadcast_repeater.arm(HEARTBEAT_PERIOD);
+
+    wrapper->application.on_disconnected();
 }
 #pragma endregion

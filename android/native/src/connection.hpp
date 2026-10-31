@@ -22,6 +22,7 @@ static constexpr auto TIMEOUT_DURATION = 1s;
 
 struct Connection {
     Connection(Wrapper *wrapper, struct Connection_Wrapper *connection_wrapper, const sockaddr_in &local_address);
+    ~Connection();
     void connect(sockaddr_in peer_address);
     void disconnect();
     static lib::threads::return_type thread_entry(lib::threads::argument_type);
@@ -39,7 +40,7 @@ private:
         Heartbeat_Repeater,
         Peer_Heartbeat_Timer, // When this timer is signalled, the connection has timed out as the peer has stopped responding.
         Request_Missing_Packets_Repeater,
-        Stop_Event, // Not owned by this object.
+        Stop_Event,
     };
 
     struct Synchronisation {
@@ -53,6 +54,7 @@ private:
 #endif
     };
 
+    lib::event stop_event;
     lib::event receive_event;
     lib::event interrupt_socket_event;
     lib::repeater heartbeat_repeater;
@@ -103,6 +105,7 @@ private:
         Broadcast_Timer,
         Connection_Cooldown, // Use for disconnecting a connection that hasn't been confirmed.
         Event,
+        Client_Intends_To_Disconnect,
         Stop_Event, // Not owned by this object.
     };
 
@@ -111,7 +114,7 @@ private:
         Wait_Object wait();
     private:
 #if defined(_MSC_VER)
-        std::array<HANDLE, 5> wait_objects;
+        std::array<HANDLE, 6> wait_objects;
 #else
         ndk::epoll epoll{ 0 };
 #endif
@@ -129,6 +132,7 @@ private:
 
     // Initialised immediately.
 
+    lib::event client_intends_to_disconnect_event;
     lib::socket socket{ HINTS };
     lib::repeater broadcast_repeater;
     lib::timer connection_cooldown_timer;

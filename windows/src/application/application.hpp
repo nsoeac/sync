@@ -124,6 +124,7 @@ struct Application {
     UI ui;
     Application(Wrapper *wrapper);
     void on_connected();
+    void on_disconnected();
     void receive(std::span<const std::byte> buffer);
     void send(Application_Header header, std::span<const std::byte> payload);
     [[nodiscard]] Frame_State handle_window_events();
