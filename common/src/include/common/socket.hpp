@@ -59,6 +59,7 @@ struct socket : base_type {
             if (!connected) {
                 throw std::runtime_error("receive called while not connected"); // Not an error but doesn't make any sense to do this (for now).
             }
+            pending_operation = false;
             return base_type::get_overlapped_result(state);
         } else {
             auto opt = base_type::receive(state);

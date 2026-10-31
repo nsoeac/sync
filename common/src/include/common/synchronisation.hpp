@@ -14,7 +14,6 @@ using timer_base = ndk::timer_fd;
 using event_base = ndk::event_fd;
 #endif
 
-// Non-blocking and manual-reset because Linux doesn't support automatic-reset.
 struct timer {
     timer();
     void disarm();

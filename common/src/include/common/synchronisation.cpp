@@ -7,7 +7,7 @@ namespace synchronisation {
 using namespace std::chrono_literals;
 
 #if defined(_MSC_VER)
-timer::timer() : timer_{ timer_base{ true } } {}
+timer::timer() : timer_{ timer_base{ false } } {}
 #else
 timer::timer() : timer_{ timer_base{ CLOCK_MONOTONIC, TFD_NONBLOCK } } {}
 #endif
