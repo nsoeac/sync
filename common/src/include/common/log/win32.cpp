@@ -2,6 +2,18 @@
 
 #include <print>
 
+namespace lib {
+
+namespace logging {
+
+void print(std::string_view string) {
+    std::print("{}", string);
+}
+
+}
+
+}
+
 void print_error(std::string_view string) {
     std::println("\x1B[31m{}\x1B[m", string);
 }

@@ -5,8 +5,15 @@ namespace lib {
 namespace logging {
 
 #if defined(_MSC_VER)
+void print(std::string_view string);
+inline constexpr std::string_view ANSI_RED = "\x1B[31m";
+inline constexpr std::string_view ANSI_YELLOW = "\x1B[33m";
+inline constexpr std::string_view ANSI_GREEN = "\x1B[32m";
+inline constexpr std::string_view ANSI_BLUE = "\x1B[34m";
+inline constexpr std::string_view ANSI_RESET = "\x1B[m";
+
 template <typename... Types>
-void format_and_print(std::string_view preamble, std::string_view postamble, const std::format_string<Types...> format_string, Types &&...arguments) {
+std::string format(std::string_view preamble, std::string_view postamble, const std::format_string<Types...> format_string, Types &&...arguments) {
     std::string string;
     string.resize(
         std::formatted_size("{}", preamble) +
@@ -16,7 +23,36 @@ void format_and_print(std::string_view preamble, std::string_view postamble, con
     it = std::format_to(it, "{}", preamble);
     it = std::format_to(it, format_string, std::forward<Types>(arguments)...);
     std::format_to(it, "{}\n", postamble);
-    std::print("{}", string);
+    return string;
+}
+
+template <typename... Types>
+std::string format_with_module_name(std::string_view module_name, std::string_view preamble, std::string_view postamble, const std::format_string<Types...> format_string, Types &&...arguments) {
+    static constexpr std::format_string<std::string_view &> MODULE_NAME_FORMAT_STRING = "\x1B[1m[ {} ] \x1B[22m";
+    std::string string;
+    string.resize(
+        std::formatted_size("{}", preamble) +
+        std::formatted_size(MODULE_NAME_FORMAT_STRING, module_name) +
+        std::formatted_size(format_string, std::forward<Types>(arguments)...) +
+        std::formatted_size("{}\n", postamble));
+    auto it = string.begin();
+    it = std::format_to(it, "{}", preamble);
+    it = std::format_to(it, MODULE_NAME_FORMAT_STRING, module_name);
+    it = std::format_to(it, format_string, std::forward<Types>(arguments)...);
+    std::format_to(it, "{}\n", postamble);
+    return string;
+}
+
+template <typename... Types>
+void format_with_module_name_and_print(std::string_view module_name, std::string_view preamble, std::string_view postamble, const std::format_string<Types...> format_string, Types &&...arguments) {
+    std::string string = format_with_module_name(module_name, preamble, postamble, format_string, std::forward<Types>(arguments)...);
+    print(string);
+}
+
+template <typename... Types>
+void format_and_print(std::string_view preamble, std::string_view postamble, const std::format_string<Types...> format_string, Types &&...arguments) {
+    std::string string = format(preamble, postamble, format_string, std::forward<Types>(arguments)...);
+    print(string);
 }
 #else
 void print_error(std::string_view string);
@@ -33,27 +69,27 @@ void print_verbose(std::string_view string);
 #if defined(_MSC_VER)
 template <typename... Types>
 void print_error(const std::format_string<Types...> format_string, Types &&...arguments) {
-    lib::logging::format_and_print("\x1B[31m", "\x1B[m", format_string, std::forward<Types>(arguments)...);
+    lib::logging::format_and_print(lib::logging::ANSI_RED, lib::logging::ANSI_RESET, format_string, std::forward<Types>(arguments)...);
 }
 
 template <typename... Types>
 void print_warn(const std::format_string<Types...> format_string, Types &&...arguments) {
-    lib::logging::format_and_print("\x1B[33m", "\x1B[m", format_string, std::forward<Types>(arguments)...);
+    lib::logging::format_and_print(lib::logging::ANSI_YELLOW, lib::logging::ANSI_RESET, format_string, std::forward<Types>(arguments)...);
 }
 
 template <typename... Types>
 void print_info(const std::format_string<Types...> format_string, Types &&...arguments) {
-    lib::logging::format_and_print("\x1B[32m", "\x1B[m", format_string, std::forward<Types>(arguments)...);
+    lib::logging::format_and_print(lib::logging::ANSI_GREEN, lib::logging::ANSI_RESET, format_string, std::forward<Types>(arguments)...);
 }
 
 template <typename... Types>
 void print_debug(const std::format_string<Types...> format_string, Types &&...arguments) {
-    lib::logging::format_and_print("\x1B[34m", "\x1B[m", format_string, std::forward<Types>(arguments)...);
+    lib::logging::format_and_print(lib::logging::ANSI_BLUE, lib::logging::ANSI_RESET, format_string, std::forward<Types>(arguments)...);
 }
 
 template <typename... Types>
 void print_verbose(const std::format_string<Types...> format_string, Types &&...arguments) {
-    lib::logging::format_and_print("", "", format_string, std::forward<Types>(arguments)...);
+    lib::logging::format_and_print("", lib::logging::ANSI_RESET, format_string, std::forward<Types>(arguments)...);
 }
 #else
 template <typename... Types>
@@ -81,3 +117,33 @@ void print_verbose(const std::format_string<Types...> format_string, Types &&...
     lib::logging::print_verbose(std::format(format_string, std::forward<Types>(arguments)...));
 }
 #endif
+
+template <const char Module_Name[]>
+struct Module_Logger {
+    template <typename... Types>
+    static void print_error(const std::format_string<Types...> format_string, Types &&...arguments) {
+        lib::logging::format_with_module_name_and_print(module_name, lib::logging::ANSI_RED, lib::logging::ANSI_RESET, format_string, std::forward<Types>(arguments)...);
+    }
+
+    template <typename... Types>
+    static void print_warn(const std::format_string<Types...> format_string, Types &&...arguments) {
+        lib::logging::format_with_module_name_and_print(module_name, lib::logging::ANSI_YELLOW, lib::logging::ANSI_RESET, format_string, std::forward<Types>(arguments)...);
+    }
+
+    template <typename... Types>
+    static void print_info(const std::format_string<Types...> format_string, Types &&...arguments) {
+        lib::logging::format_with_module_name_and_print(module_name, lib::logging::ANSI_GREEN, lib::logging::ANSI_RESET, format_string, std::forward<Types>(arguments)...);
+    }
+
+    template <typename... Types>
+    static void print_debug(const std::format_string<Types...> format_string, Types &&...arguments) {
+        lib::logging::format_with_module_name_and_print(module_name, lib::logging::ANSI_BLUE, lib::logging::ANSI_RESET, format_string, std::forward<Types>(arguments)...);
+    }
+
+    template <typename... Types>
+    static void print_verbose(const std::format_string<Types...> format_string, Types &&...arguments) {
+        lib::logging::format_with_module_name_and_print(module_name, "", "", format_string, std::forward<Types>(arguments)...);
+    }
+private:
+    static constexpr std::string_view module_name = Module_Name;
+};
