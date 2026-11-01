@@ -7,34 +7,16 @@ constexpr bool DEBUG_ITERATORS = false;
 #endif
 
 template <typename T, size_t S>
-struct Queue_Resource {
+    requires(std::popcount(S) == 1) // So the head and tail can be monotonically increasing.
+struct Queue_Buffer {
     alignas(T) std::byte buffer[sizeof(T) * S];
-    std::atomic<size_t> tail{ 0 };
-    std::atomic<size_t> head{ 0 };
 };
 
-template <typename T, size_t S>
-struct Batch_Resource {
-    Queue_Resource<T, S> *queue_resource = nullptr;
-    size_t head_index = 0;
-    size_t tail_index = 0;
-
-    Batch_Resource() = default;
-
-    Batch_Resource(Queue_Resource<T, S> *queue_resource, size_t head_index, size_t tail_index) : queue_resource(queue_resource), head_index(head_index), tail_index(tail_index) {}
-
-    void release() {
-        for (size_t counter = head_index; counter != tail_index; counter++) {
-            size_t item_index = counter & (S - 1);
-            T &item = reinterpret_cast<T *>(queue_resource->buffer)[item_index];
-            item.~T();
-        }
-
-        size_t current_head = queue_resource->head.load(std::memory_order_relaxed);
-        size_t count = tail_index - head_index;
-        queue_resource->head.store(current_head + count, std::memory_order_release);
-    }
-};
+template <typename T, size_t S, template <typename, size_t> typename Queue>
+auto pull_batch(Queue<T, S> &queue) {
+    typename Queue<T, S>::batch_resource resource = queue.pull();
+    return typename Queue<T, S>::batch{ resource };
+}
 
 template <typename T, size_t S, typename Resource>
 struct Batch_Iterator;
@@ -67,42 +49,6 @@ struct Batch {
 private:
     Resource resource;
 };
-
-template <typename T, size_t S>
-    requires(std::popcount(S) == 1) // So the head and tail can be monotonically increasing.
-struct Queue : private Queue_Resource<T, S> {
-    using batch_resource = Batch_Resource<T, S>;
-    using batch = Batch<T, S, batch_resource>;
-
-    template <typename Event>
-        requires std::is_nothrow_convertible_v<std::remove_cvref_t<Event>, T>
-    [[nodiscard]] constexpr void push(Event &&event) {
-        size_t current_head = this->head.load(std::memory_order_acquire);
-        size_t current_tail = this->tail.load(std::memory_order_relaxed);
-
-        if ((current_tail - current_head) == S) {
-            throw std::runtime_error("Queue full");
-        }
-
-        size_t index = current_tail & (S - 1); // Because S is a power of 2, this is the same as tail % S.
-        T *destination = reinterpret_cast<T *>(this->buffer) + index;
-        new (destination) T(std::forward<Event>(event));
-
-        this->tail.store(current_tail + 1, std::memory_order_release);
-    }
-
-    [[nodiscard]] constexpr Batch_Resource<T, S> pull() {
-        size_t current_head = this->head.load(std::memory_order_relaxed);
-        size_t current_tail = this->tail.load(std::memory_order_acquire);
-        return Batch_Resource<T, S>{ this, current_head, current_tail };
-    }
-};
-
-template <typename T, size_t S>
-auto pull_batch(Queue<T, S> &queue) {
-    typename Queue<T, S>::batch_resource resource = queue.pull();
-    return typename Queue<T, S>::batch{ resource };
-}
 
 template <typename T, size_t S, typename Resource>
 struct Batch_Iterator {
@@ -152,10 +98,70 @@ private:
     size_t index; // TODO: This is a hack to make the queue work with MSVC iterator checks. This ideally would be an iterator.
 };
 
-#if defined(_MSC_VER)
+#pragma region Atomic
 template <typename T, size_t S>
-    requires(std::popcount(S) == 1)
-struct Semaphore_Queue : public Queue<T, S> {
+struct Atomic_Queue_Resource : Queue_Buffer<T, S> {
+    std::atomic<size_t> tail{ 0 };
+    std::atomic<size_t> head{ 0 };
+};
+
+template <typename T, size_t S>
+struct Atomic_Batch_Resource {
+    Atomic_Queue_Resource<T, S> *queue_resource = nullptr;
+    size_t head_index = 0;
+    size_t tail_index = 0;
+
+    Atomic_Batch_Resource() = default;
+
+    Atomic_Batch_Resource(Atomic_Queue_Resource<T, S> *queue_resource, size_t head_index, size_t tail_index) : queue_resource(queue_resource), head_index(head_index), tail_index(tail_index) {}
+
+    void release() {
+        for (size_t counter = head_index; counter != tail_index; counter++) {
+            size_t item_index = counter & (S - 1);
+            T &item = reinterpret_cast<T *>(queue_resource->buffer)[item_index];
+            item.~T();
+        }
+
+        size_t current_head = queue_resource->head.load(std::memory_order_relaxed);
+        size_t count = tail_index - head_index;
+        queue_resource->head.store(current_head + count, std::memory_order_release);
+    }
+};
+
+template <typename T, size_t S>
+struct Atomic_Queue : private Atomic_Queue_Resource<T, S> {
+    using batch_resource = Atomic_Batch_Resource<T, S>;
+    using batch = Batch<T, S, batch_resource>;
+
+    template <typename Event>
+        requires std::is_nothrow_convertible_v<std::remove_cvref_t<Event>, T>
+    [[nodiscard]] constexpr void push(Event &&event) {
+        size_t current_head = this->head.load(std::memory_order_acquire);
+        size_t current_tail = this->tail.load(std::memory_order_relaxed);
+
+        if ((current_tail - current_head) == S) {
+            throw std::runtime_error("Queue full");
+        }
+
+        size_t index = current_tail & (S - 1); // Because S is a power of 2, this is the same as tail % S.
+        T *destination = reinterpret_cast<T *>(this->buffer) + index;
+        new (destination) T(std::forward<Event>(event));
+
+        this->tail.store(current_tail + 1, std::memory_order_release);
+    }
+
+    [[nodiscard]] constexpr batch_resource pull() {
+        size_t current_head = this->head.load(std::memory_order_relaxed);
+        size_t current_tail = this->tail.load(std::memory_order_acquire);
+        return batch_resource{ this, current_head, current_tail };
+    }
+};
+#pragma endregion Atomic
+
+#if defined(_MSC_VER)
+// TODO: Separate synchronisation state as with the atomic queue.
+template <typename T, size_t S>
+struct Semaphore_Queue : public Atomic_Queue<T, S> {
     w32::handle semaphore;
 
     Semaphore_Queue() {
@@ -167,7 +173,7 @@ struct Semaphore_Queue : public Queue<T, S> {
     template <typename Event>
         requires std::is_nothrow_convertible_v<std::remove_cvref_t<Event>, T>
     [[nodiscard]] constexpr void push(Event &&event) {
-        Queue<T, S>::push(std::forward<Event>(event));
+        Atomic_Queue<T, S>::push(std::forward<Event>(event));
 
         if (ReleaseSemaphore(semaphore.base(), 1, NULL) == 0) {
             w32::error("ReleaseSemaphore");

@@ -33,7 +33,7 @@ struct Window {
     std::wstring window_name;
     lib::thread thread;
 
-    Queue<Event, 1'024> events;
+    Atomic_Queue<Event, 1'024> events;
 
     std::mutex shutting_down_mutex;
     std::condition_variable shutting_down_condition_variable;
