@@ -58,16 +58,29 @@ void Index_Tracking::handle(uint64_t index) {
         handled.insert(insert_it, index);
     }
 
-    while (!handled.empty() && (lowest_unhandled == handled.front())) {
-        lowest_unhandled++;
-        handled.erase(handled.begin());
-    }
+    auto it = std::ranges::find_if(handled, [this](auto index) {
+        if (index == lowest_unhandled) {
+            lowest_unhandled++;
+            return true;
+        } else {
+            return false;
+        }
+    });
+
+    auto right_subrange = std::ranges::rotate(handled, it);
+    handled.resize(std::distance(handled.begin(), right_subrange.begin()));
 }
 
 void Inbound_State::reset() {
     messages.clear();
     indices.reset();
     highest_index_encountered_plus_one = 0;
+}
+
+void Inbound_State::mark_seen(uint64_t index) {
+    if (index >= highest_index_encountered_plus_one) {
+        highest_index_encountered_plus_one = index + 1;
+    }
 }
 
 void Outbound_State::reset() {

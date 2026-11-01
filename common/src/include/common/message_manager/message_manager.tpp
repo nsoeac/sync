@@ -40,6 +40,8 @@ void Message_Manager<C>::receive(std::span<const std::byte> payload) {
 
     print_verbose("Received {} bytes: {}", payload.size(), header);
 
+    inbound.mark_seen(header.message.index);
+
     switch (header.message.type) {
     case MESSAGE_TYPE_APPLICATION_DATA:
         return handle_application_data(header, reader.remaining_span());
@@ -228,10 +230,6 @@ void Message_Manager<C>::handle_missing_packets_request(Packet_Header &header, R
 
 template <Connection_Type C>
 void Message_Manager<C>::handle_application_data(const Packet_Header &header, std::span<const std::byte> payload) {
-    if (header.message.index >= inbound.highest_index_encountered_plus_one) {
-        inbound.highest_index_encountered_plus_one = header.message.index + 1;
-    }
-
     auto it = std::ranges::find(inbound.messages, header.message.index, [](const Inbound_Message &m) { return m.info.index; });
     if (it == inbound.messages.end()) {
         if (inbound.indices.is_handled(header.message.index)) {

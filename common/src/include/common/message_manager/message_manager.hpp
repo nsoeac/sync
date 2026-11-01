@@ -67,6 +67,7 @@ struct Inbound_State {
     Index_Tracking indices;
     uint64_t highest_index_encountered_plus_one = 0;
     void reset();
+    void mark_seen(uint64_t index);
     bool message_index_not_encountered(uint64_t message_index) const;
 };
 
