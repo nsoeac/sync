@@ -106,8 +106,8 @@ void Connection::on_connected() {
 
 void Connection::connect(sockaddr_in remote_address) {
     print_debug("Connection is connecting");
-    thread = lib::thread{ Connection::thread_entry, this, "Sync Conn" };
     socket.connect(remote_address);
+    thread = lib::thread{ Connection::thread_entry, this, "Sync Conn" };
 }
 
 void Connection::disconnect() {
