@@ -7,11 +7,13 @@ struct std::formatter<FP> {
     }
 
     constexpr auto format(const FP &fp, auto &context) const {
-        int64_t integer = fp::integer(fp);
-        int64_t fraction = 0;
-        if (fp::fraction(fp) != 0) {
-            fraction = fp::fraction(fp) / (1ll << (32 - 6));
+        int64_t integerised = fp::integer(fp * 128);
+        int64_t integer = integerised / 128;
+        int64_t fraction = integerised % 128;
+        if (fraction % 64) {
+            fraction += fp >= 0 ? 1 : -1;
         }
+        fraction /= 2;
         return std::format_to(context.out(), "{} {}/64", integer, std::abs(fraction));
     }
 };
