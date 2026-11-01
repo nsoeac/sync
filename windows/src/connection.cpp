@@ -337,6 +337,7 @@ void Connection_Manager::loop() {
             connection_wrapper.connection.stop_event.signal();
             connection_wrapper.connection.thread.join();
             connection_wrapper.connection.stop_event.reset();
+            on_disconnected();
             break;
         case Stop_Event:
             print_debug("Stop event triggered");
