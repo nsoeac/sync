@@ -4,8 +4,7 @@ namespace mm {
 
 template <typename F>
 void Packet_Writer::drain(F drain_functor) {
-    std::span<std::byte> written{ buffer.begin(), this->head };
-    drain_functor(written);
+    drain_functor(std::distance(buffer.begin(), this->head));
     this->head = buffer.begin();
     packets_sent++;
 }
@@ -70,8 +69,9 @@ void Message_Manager<C>::write_packet_header(const MESSAGE_TYPE &message_type) {
 
 template <Connection_Type C>
 void Message_Manager<C>::request_missing_packets() {
-    auto drain_func = [&](std::span<const std::byte> packet) {
+    auto drain_func = [&](size_t payload_byte_count) {
         write_packet_header(MESSAGE_TYPE_REQUEST_MISSING_PACKETS);
+        std::span<const std::byte> packet{ send_buffer.begin(), sizeof(Packet_Header) + payload_byte_count };
         connection->send(packet);
     };
 
@@ -120,8 +120,9 @@ void Message_Manager<C>::request_missing_packets() {
 
 template <Connection_Type C>
 void Message_Manager<C>::acknowledge(uint64_t message_index) {
-    auto drain_func = [&](std::span<const std::byte> packet) {
+    auto drain_func = [&](size_t payload_byte_count) {
         write_packet_header(MESSAGE_TYPE_ACKNOWLEDGEMENT);
+        std::span<const std::byte> packet{ send_buffer.begin(), sizeof(Packet_Header) + payload_byte_count };
         connection->send(packet);
     };
 
