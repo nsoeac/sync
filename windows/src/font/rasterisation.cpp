@@ -12,7 +12,7 @@ struct std::formatter<FP> {
         if (fp::fraction(fp) != 0) {
             fraction = fp::fraction(fp) / (1ll << (32 - 6));
         }
-        return std::format_to(context.out(), "{} {}/64", integer, fraction);
+        return std::format_to(context.out(), "{} {}/64", integer, std::abs(fraction));
     }
 };
 
