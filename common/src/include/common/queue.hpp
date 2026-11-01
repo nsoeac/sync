@@ -7,119 +7,114 @@ constexpr bool DEBUG_ITERATORS = false;
 #endif
 
 template <typename T, size_t S>
-struct Batch;
-
-template <typename T, size_t S>
-struct Batch_Iterator;
-
-template <typename T, size_t S>
-    requires(std::popcount(S) == 1) // So the head and tail can be monotonically increasing.
-struct Queue {
-    friend struct Batch<T, S>;
-
-    template <typename Event>
-        requires std::is_nothrow_convertible_v<std::remove_cvref_t<Event>, T>
-    [[nodiscard]] constexpr void push(Event &&event) {
-        size_t current_head = head.load(std::memory_order_acquire);
-        size_t current_tail = tail.load(std::memory_order_relaxed);
-
-        if ((current_tail - current_head) == S) {
-            throw std::runtime_error("Queue full");
-        }
-
-        size_t index = current_tail & (S - 1); // Because S is a power of 2, this is the same as tail % S.
-        T *destination = reinterpret_cast<T *>(buffer) + index;
-        new (destination) T(std::forward<Event>(event));
-
-        tail.store(current_tail + 1, std::memory_order_release);
-    }
-
-    [[nodiscard]] constexpr Batch<T, S> pull() {
-        size_t current_head = head.load(std::memory_order_relaxed);
-        size_t current_tail = tail.load(std::memory_order_acquire);
-
-        size_t available = current_tail - current_head;
-
-        if (available == 0) {
-            return Batch{ *this, available, {}, {} };
-        }
-
-        size_t head_index = current_head & (S - 1);
-        size_t tail_index = current_tail & (S - 1);
-
-        std::span<T> first;
-        std::span<T> second;
-        T *start = reinterpret_cast<T *>(buffer);
-        if (head_index < tail_index) {
-            first = { start + head_index, available };
-        } else {
-            size_t first_size = S - head_index;
-            first = { start + head_index, first_size };
-            second = { start, tail_index };
-        }
-
-        return Batch{ *this, available, first, second };
-    }
-private:
+struct Queue_Resource {
     alignas(T) std::byte buffer[sizeof(T) * S];
     std::atomic<size_t> tail{ 0 };
     std::atomic<size_t> head{ 0 };
 };
 
 template <typename T, size_t S>
-struct Batch {
-    friend struct Batch_Iterator<T, S>;
+struct Batch_Resource {
+    Queue_Resource<T, S> *queue_resource = nullptr;
+    size_t head_index = 0;
+    size_t tail_index = 0;
 
-    constexpr Batch(Queue<T, S> &event_queue, size_t count, std::span<T> first, std::span<T> second) noexcept : event_queue(event_queue), count(count), first(first), second(second) {}
+    Batch_Resource() = default;
+
+    Batch_Resource(Queue_Resource<T, S> *queue_resource, size_t head_index, size_t tail_index) : queue_resource(queue_resource), head_index(head_index), tail_index(tail_index) {}
+
+    void release() {
+        for (size_t counter = head_index; counter != tail_index; counter++) {
+            size_t item_index = counter & (S - 1);
+            T &item = reinterpret_cast<T *>(queue_resource->buffer)[item_index];
+            item.~T();
+        }
+
+        size_t current_head = queue_resource->head.load(std::memory_order_relaxed);
+        size_t count = tail_index - head_index;
+        queue_resource->head.store(current_head + count, std::memory_order_release);
+    }
+};
+
+template <typename T, size_t S, typename Resource>
+struct Batch_Iterator;
+
+template <typename T, size_t S, typename Resource>
+struct Batch {
+    friend struct Batch_Iterator<T, S, Resource>;
+
+    constexpr Batch(Resource resource) noexcept : resource(resource) {}
 
     constexpr ~Batch() {
-        if (!first.empty() || !second.empty()) {
-            for (auto &item : first) {
-                item.~T();
-            }
-
-            for (auto &item : second) {
-                item.~T();
-            }
-
-            size_t current_head = event_queue.head.load(std::memory_order_relaxed);
-            event_queue.head.store(current_head + count, std::memory_order_release);
-        }
+        resource.release();
     }
 
-    constexpr Batch_Iterator<T, S> begin() {
-        return Batch_Iterator{ this, 0 };
+    constexpr Batch_Iterator<T, S, Resource> begin() {
+        return Batch_Iterator{ this, resource.head_index };
     }
 
-    constexpr Batch_Iterator<T, S> end() {
-        return Batch_Iterator{ this, first.size() + second.size() };
+    constexpr Batch_Iterator<T, S, Resource> end() {
+        return Batch_Iterator{ this, resource.tail_index };
     }
 
     constexpr size_t size() const {
-        return count;
+        return resource.tail_index - resource.head_index;
     }
 
     constexpr bool empty() const {
-        return count == 0;
+        return resource.tail_index == resource.head_index;
     }
 private:
-    Queue<T, S> &event_queue;
-    size_t count;
-    std::span<T> first;
-    std::span<T> second;
+    Resource resource;
 };
 
 template <typename T, size_t S>
+    requires(std::popcount(S) == 1) // So the head and tail can be monotonically increasing.
+struct Queue : private Queue_Resource<T, S> {
+    using batch_resource = Batch_Resource<T, S>;
+    using batch = Batch<T, S, batch_resource>;
+
+    template <typename Event>
+        requires std::is_nothrow_convertible_v<std::remove_cvref_t<Event>, T>
+    [[nodiscard]] constexpr void push(Event &&event) {
+        size_t current_head = this->head.load(std::memory_order_acquire);
+        size_t current_tail = this->tail.load(std::memory_order_relaxed);
+
+        if ((current_tail - current_head) == S) {
+            throw std::runtime_error("Queue full");
+        }
+
+        size_t index = current_tail & (S - 1); // Because S is a power of 2, this is the same as tail % S.
+        T *destination = reinterpret_cast<T *>(this->buffer) + index;
+        new (destination) T(std::forward<Event>(event));
+
+        this->tail.store(current_tail + 1, std::memory_order_release);
+    }
+
+    [[nodiscard]] constexpr Batch_Resource<T, S> pull() {
+        size_t current_head = this->head.load(std::memory_order_relaxed);
+        size_t current_tail = this->tail.load(std::memory_order_acquire);
+        return Batch_Resource<T, S>{ this, current_head, current_tail };
+    }
+};
+
+template <typename T, size_t S>
+auto pull_batch(Queue<T, S> &queue) {
+    typename Queue<T, S>::batch_resource resource = queue.pull();
+    return typename Queue<T, S>::batch{ resource };
+}
+
+template <typename T, size_t S, typename Resource>
 struct Batch_Iterator {
     using value_type = T;
     using difference_type = ptrdiff_t;
 
-    constexpr Batch_Iterator() noexcept : event_batch(nullptr), index(SIZE_MAX) {}
+    constexpr Batch_Iterator() noexcept : batch(nullptr), index(SIZE_MAX) {}
 
-    constexpr Batch_Iterator(Batch<T, S> *event_batch, size_t index) noexcept : event_batch(event_batch), index(index) {}
+    constexpr Batch_Iterator(Batch<T, S, Resource> *batch, size_t index) noexcept : batch(batch), index(index) {}
 
     constexpr Batch_Iterator &operator=(const Batch_Iterator &other) {
-        event_batch = other.event_batch;
+        batch = other.batch;
         index = other.index;
         return *this;
     }
@@ -130,7 +125,7 @@ struct Batch_Iterator {
 
     constexpr bool operator==(const Batch_Iterator &other) const {
         if constexpr (DEBUG_ITERATORS) {
-            if (event_batch != other.event_batch) {
+            if (batch != other.batch) {
                 throw std::runtime_error("Incompatible iterators");
             }
         }
@@ -140,40 +135,20 @@ struct Batch_Iterator {
 
     constexpr Batch_Iterator &operator++(int count) {
         index += count;
-
-        if constexpr (DEBUG_ITERATORS) {
-            if (index > (event_batch->first.size() + event_batch->second.size())) {
-                throw std::runtime_error("Seeking iterator after end");
-            }
-        }
-
         return *this;
     }
 
     constexpr Batch_Iterator &operator++() {
-        return (*this).operator++(1);
+        index++;
+        return *this;
     }
 
     constexpr T &operator*() const {
-        if constexpr (DEBUG_ITERATORS) {
-            if (index < event_batch->first.size()) {
-                return event_batch->first[index];
-            } else {
-                size_t second_index = index - event_batch->first.size();
-                if constexpr (!DEBUG_ITERATORS) {
-                    return event_batch->second[second_index];
-                } else {
-                    if (second_index < event_batch->second.size()) {
-                        return event_batch->second[second_index];
-                    } else {
-                        throw std::runtime_error("Invalid iterator");
-                    }
-                }
-            }
-        }
+        size_t item_index = index & (S - 1);
+        return reinterpret_cast<T *>(batch->resource.queue_resource->buffer)[item_index];
     }
 private:
-    Batch<T, S> *event_batch;
+    Batch<T, S, Resource> *batch;
     size_t index; // TODO: This is a hack to make the queue work with MSVC iterator checks. This ideally would be an iterator.
 };
 

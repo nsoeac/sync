@@ -153,7 +153,7 @@ void Application::send(Application_Header header, std::span<const std::byte> pay
         }
     };
 
-    auto window_events = window.events.pull(); // TODO: Maybe copy here so that the batch object can go out of scope and the queue can be used again?
+    auto window_events = pull_batch(window.events); // TODO: Maybe copy here so that the batch object can go out of scope and the queue can be used again?
     std::ranges::for_each(window_events, [&overloads](auto &event) { std::visit(overloads, event); });
 
     if (!was_mouse_position_updated) {
