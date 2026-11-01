@@ -134,8 +134,12 @@ private:
         bool negative = (first < 0) ^ (second < 0);
         uint64_t unsigned_numerator = std::abs(first);
         uint64_t unsigned_denominator = std::abs(second);
-        uint64_t high_dividend = unsigned_numerator >> 32;
-        uint64_t low_dividend = unsigned_numerator << 32;
+
+        // We need to compute (unsigned_numerator * MULTIPLIER) / unsigned_denominator
+        // using a 128-bit product.
+        uint64_t high_dividend = 0;
+        uint64_t low_dividend = _umul128(unsigned_numerator, MULTIPLIER, &high_dividend);
+
         uint64_t remainder = 0;
         int64_t quotient = static_cast<int64_t>(_udiv128(high_dividend, low_dividend, unsigned_denominator, &remainder));
         int64_t result = negative ? -quotient : quotient;
