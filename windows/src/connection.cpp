@@ -134,6 +134,7 @@ void Connection::handle_completed_message(std::span<const std::byte> buffer) {
 }
 
 void Connection::send(std::span<const std::byte> buffer) {
+    print_debug("Sending {}-byte message to other client", buffer.size());
     std::scoped_lock lock{ send_mutex };
     socket.send(buffer);
 }
@@ -145,6 +146,9 @@ void Connection::handle(std::span<std::byte> buffer) {
     } else {
         peer_heartbeat_timer.arm(TIMEOUT_DURATION);
         if (!is_heartbeat(buffer)) {
+            if (buffer.size() < sizeof(lib::mm::Packet_Header)) {
+                throw std::runtime_error(std::format("Can't handle {}-byte message from other client because that's smaller than a packet header ({} bytes)", buffer.size(), sizeof(lib::mm::Packet_Header)));
+            }
             connection_wrapper->message_manager.receive(buffer);
         }
     }

@@ -101,7 +101,7 @@ void Application::send(Application_Header header, std::span<const std::byte> pay
     std::vector<std::byte> buffer{ sizeof(header) + payload.size() };
     std::memcpy(buffer.data(), &header, sizeof(header));
     std::memcpy(buffer.data() + sizeof(header), payload.data(), payload.size());
-    wrapper->connection_manager.connection_wrapper.connection.send(buffer);
+    wrapper->connection_manager.connection_wrapper.message_manager.send_application_data(buffer);
 }
 
 [[nodiscard]] Frame_State Application::handle_window_events() {
