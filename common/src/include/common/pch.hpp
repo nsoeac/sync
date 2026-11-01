@@ -6,10 +6,10 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <iphlpapi.h>
+
+#include <print>
 #else
 #include <jni.h>
-
-#include <android/log.h>
 
 #include <byteswap.h>
 #include <netdb.h>

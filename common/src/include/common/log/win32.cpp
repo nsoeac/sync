@@ -1,7 +1,5 @@
 #include "log.hpp"
 
-#include <print>
-
 namespace lib {
 
 namespace logging {

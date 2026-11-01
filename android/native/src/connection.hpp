@@ -17,10 +17,17 @@ static constexpr addrinfo HINTS = { .ai_family = AF_INET, .ai_socktype = SOCK_DG
 
 using namespace std::chrono_literals;
 
+namespace detail {
+
+inline constexpr char CONNECTION_MODULE_NAME[] = "conn";
+inline constexpr char CONNECTION_MANAGER_MODULE_NAME[] = "conn_mgr";
+
+};
+
 static constexpr auto HEARTBEAT_PERIOD = 100ms;
 static constexpr auto TIMEOUT_DURATION = 1s;
 
-struct Connection {
+struct Connection : Module_Logger<detail::CONNECTION_MODULE_NAME> {
     Connection(Wrapper *wrapper, struct Connection_Wrapper *connection_wrapper, const sockaddr_in &local_address);
     ~Connection();
     void connect(sockaddr_in peer_address);
@@ -78,7 +85,7 @@ struct Connection_Wrapper {
     Connection_Wrapper(Wrapper *wrapper, const sockaddr_in &local_address);
 };
 
-struct Connection_Manager {
+struct Connection_Manager : Module_Logger<detail::CONNECTION_MANAGER_MODULE_NAME> {
     struct Init_State {
         Wrapper *wrapper;
         uint16_t service_port;

@@ -60,6 +60,11 @@ void print_warn(std::string_view string);
 void print_info(std::string_view string);
 void print_debug(std::string_view string);
 void print_verbose(std::string_view string);
+void print_error(std::string_view string, std::string_view tag);
+void print_warn(std::string_view string, std::string_view tag);
+void print_info(std::string_view string, std::string_view tag);
+void print_debug(std::string_view string, std::string_view tag);
+void print_verbose(std::string_view string, std::string_view tag);
 #endif
 
 }
@@ -120,6 +125,7 @@ void print_verbose(const std::format_string<Types...> format_string, Types &&...
 
 template <const char Module_Name[]>
 struct Module_Logger {
+#if defined(_MSC_VER)
     template <typename... Types>
     static void print_error(const std::format_string<Types...> format_string, Types &&...arguments) {
         lib::logging::format_with_module_name_and_print(module_name, lib::logging::ANSI_RED, lib::logging::ANSI_RESET, format_string, std::forward<Types>(arguments)...);
@@ -144,6 +150,32 @@ struct Module_Logger {
     static void print_verbose(const std::format_string<Types...> format_string, Types &&...arguments) {
         lib::logging::format_with_module_name_and_print(module_name, "", "", format_string, std::forward<Types>(arguments)...);
     }
+#else
+    template <typename... Types>
+    static void print_error(const std::format_string<Types...> format_string, Types &&...arguments) {
+        lib::logging::print_error(std::format(format_string, std::forward<Types>(arguments)...), module_name);
+    }
+
+    template <typename... Types>
+    static void print_warn(const std::format_string<Types...> format_string, Types &&...arguments) {
+        lib::logging::print_warn(std::format(format_string, std::forward<Types>(arguments)...), module_name);
+    }
+
+    template <typename... Types>
+    static void print_info(const std::format_string<Types...> format_string, Types &&...arguments) {
+        lib::logging::print_info(std::format(format_string, std::forward<Types>(arguments)...), module_name);
+    }
+
+    template <typename... Types>
+    static void print_debug(const std::format_string<Types...> format_string, Types &&...arguments) {
+        lib::logging::print_debug(std::format(format_string, std::forward<Types>(arguments)...), module_name);
+    }
+
+    template <typename... Types>
+    static void print_verbose(const std::format_string<Types...> format_string, Types &&...arguments) {
+        lib::logging::print_verbose(std::format(format_string, std::forward<Types>(arguments)...), module_name);
+    }
+#endif
 private:
     static constexpr std::string_view module_name = Module_Name;
 };
