@@ -134,13 +134,11 @@ struct Batch_Iterator {
 
     constexpr Batch_Iterator &operator++(int count) {
         index += count;
-        check_index_validity();
         return *this;
     }
 
     constexpr Batch_Iterator &operator++() {
         index++;
-        check_index_validity();
         return *this;
     }
 
@@ -154,12 +152,6 @@ private:
     constexpr void check_compatible(const Batch_Iterator &other) const {
         if (batch != other.batch) {
             throw std::runtime_error("Incompatible iterators");
-        }
-    }
-
-    constexpr void check_index_validity() const {
-        if (index > batch->size()) {
-            throw std::runtime_error("Can't seek index past range end");
         }
     }
 };
