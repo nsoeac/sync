@@ -1,8 +1,10 @@
 #pragma once
 
 #include "base.hpp"
+#include "synchronisation.hpp"
 
 #pragma region Atomic
+
 template <typename T, size_t S>
 struct Atomic_Queue_Base : lib::Queue_Buffer<T, S> {
     std::atomic<size_t> tail{ 0 };
@@ -39,29 +41,44 @@ struct Atomic_Queue : private Atomic_Queue_Base<T, S> {
         return batch_type{ this, current_head, current_tail };
     }
 };
-#pragma endregion Atomic
 
-#if defined(_MSC_VER)
-// TODO: Separate synchronisation state as with the atomic queue.
+#pragma endregion
+
+#pragma region Signal
 template <typename T, size_t S>
-struct Semaphore_Queue : public Atomic_Queue<T, S> {
-    using base_type = Atomic_Queue<T, S>;
+struct Signal_Queue_Base : lib::Queue_Buffer<T, S> {
+    lib::mutex mutex;
+    lib::event event;
+    size_t head = 0;
+    size_t tail = 0;
 
-    w32::handle semaphore;
-
-    Semaphore_Queue() {
-        if ((semaphore = w32::handle{ CreateSemaphoreW(NULL, 0, S, NULL) }) == NULL) {
-            w32::error("CreateSemaphoreW");
-        }
+    void release(size_t head_index, size_t tail_index) {
+        head = head_index;
+        event.reset();
+        mutex.release();
     }
+};
+
+template <typename T, size_t S>
+struct Signal_Queue : private Signal_Queue_Base<T, S> {
+    using batch_type = lib::Batch<T, S, Signal_Queue_Base<T, S>>;
 
     template <typename T>
     constexpr void push(T &&item) {
-        base_type::push(std::forward<T>(item));
+        lib::lock lock{ this->mutex };
+        this->emplace(std::forward<T>(item), this->tail);
+        this->tail++;
+        this->event.signal();
+    }
 
-        if (ReleaseSemaphore(semaphore.base(), 1, NULL) == 0) {
-            w32::error("ReleaseSemaphore");
-        }
+    constexpr [[nodiscard]] batch_type pull() {
+        this->mutex.lock();
+        return batch_type{ this, this->head, this->tail };
+    }
+
+    lib::handle_type synchronisation_handle() const {
+        return this->event.base();
     }
 };
-#endif
+
+#pragma endregion

@@ -12,7 +12,7 @@ Connection_Manager::Synchronisation::Synchronisation(Connection_Manager *connect
         connection_manager->socket.synchronisation_handle(),
         connection_manager->broadcast_repeater.base(),
         connection_manager->connection_cooldown_timer.base(),
-        connection_manager->events.semaphore.base(),
+        connection_manager->events.synchronisation_handle(),
         connection_manager->client_intends_to_disconnect_event.base(),
         connection_manager->wrapper->stop_event.base(),
     } {}

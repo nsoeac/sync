@@ -19,8 +19,13 @@ using namespace std::chrono_literals;
 
 namespace detail {
 
+#if defined(_MSC_VER)
 inline constexpr char CONNECTION_MODULE_NAME[] = "Connection";
 inline constexpr char CONNECTION_MANAGER_MODULE_NAME[] = "Connection Manager";
+#else
+inline constexpr char CONNECTION_MODULE_NAME[] = "conn";
+inline constexpr char CONNECTION_MANAGER_MODULE_NAME[] = "conn_mgr";
+#endif
 
 };
 
@@ -45,7 +50,7 @@ private:
         Receive_Event,
         Interrupt_Socket_Event,
         Heartbeat_Repeater,
-        Peer_Heartbeat_Timer, // When this timer is signalled, the connection has timed out as the peer has stopped responding.
+        Peer_Heartbeat_Timer, // When this timer is signaled, the connection has timed out as the peer has stopped responding.
         Request_Missing_Packets_Repeater,
         Stop_Event,
     };
@@ -100,7 +105,7 @@ private:
 public:
     lib::thread thread;
 #if defined(_MSC_VER)
-    Semaphore_Queue<Connection_Event, 64> events;
+    Signal_Queue<Connection_Event, 64> events;
 #endif
     void send(std::span<const std::byte> buffer);
 private:
