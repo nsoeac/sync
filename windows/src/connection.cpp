@@ -405,7 +405,7 @@ void Connection_Manager::on_connected() {
     awaiting_connection_confirmation = false;
     broadcast_repeater.disarm();
 
-    wrapper->application.on_connected();
+    wrapper->application.on_connected(connection_wrapper.connection.socket.remote_address());
 }
 
 void Connection_Manager::on_disconnected() {

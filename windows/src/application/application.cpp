@@ -46,7 +46,10 @@ void UI::handle_text_input(uint32_t code_point) {
     text_field.add_character(code_point);
 }
 
-void Application::on_connected() {
+void Application::on_connected(sockaddr_in address) {
+    actual_application.connected_address = address;
+    actual_application.connected = true;
+
     print_info("Application is connected");
     Application_Header header;
     header.service = SERVICE_FILES;
@@ -55,6 +58,8 @@ void Application::on_connected() {
 }
 
 void Application::on_disconnected() {
+    actual_application.connected = false;
+
     print_warn("Application is disconnected");
 }
 
@@ -251,6 +256,14 @@ void Application::loop() {
                 }
                 renderer.draw_rounded_rect(cast<float>(checkbox.rect()), BLACK, BORDER_THICKNESS, RADIUS);
                 ui.elements.push_back(checkbox);
+
+                Vec2I32 next_line{ top_left + Vec2I32{ 0, checkbox.rect().height() } };
+                RectI32 connected_text_rect{ next_line.x, next_line.y, canvas.rect.right, next_line.y + LINE_HEIGHT };
+                if (actual_application.connected) {
+                    fm.draw_text("segoeui.ttf", format, std::format("Currently connected to {}", actual_application.connected_address), { Text_Alignment::Left, Paragraph_Alignment::Middle }, connected_text_rect, BLACK);
+                } else {
+                    fm.draw_text("segoeui.ttf", format, "Not connected to any client", { Text_Alignment::Left, Paragraph_Alignment::Middle }, connected_text_rect, BLACK);
+                }
             }
 
             {

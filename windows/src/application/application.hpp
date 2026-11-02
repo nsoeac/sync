@@ -101,6 +101,8 @@ private:
 struct Actual_Application {
     static constexpr std::string_view CONNECT_AUTOMATICALLY_TEXT = "Connect automatically";
     bool connect_automatically = false;
+    bool connected = false;
+    sockaddr_in connected_address{};
 };
 
 struct Application {
@@ -123,7 +125,7 @@ struct Application {
     Font_Manager fm{ &renderer };
     UI ui;
     Application(Wrapper *wrapper);
-    void on_connected();
+    void on_connected(sockaddr_in address);
     void on_disconnected();
     void receive(std::span<const std::byte> buffer);
     void send(Application_Header header, std::span<const std::byte> payload);
