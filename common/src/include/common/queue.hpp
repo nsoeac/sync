@@ -1,21 +1,43 @@
 #pragma once
 
+#include <bit>
+
 #if defined(_DEBUG)
 constexpr bool DEBUG_ITERATORS = true;
 #else
 constexpr bool DEBUG_ITERATORS = false;
 #endif
 
+template <size_t N>
+concept Even = std::has_single_bit(N);
+
+struct Batch_Base {
+    size_t head_index = 0;
+    size_t tail_index = 0;
+
+    Batch_Base() noexcept = default;
+
+    Batch_Base(size_t head_index, size_t tail_index) noexcept : head_index{ head_index }, tail_index{ tail_index } {}
+};
+
 template <typename T, size_t S>
-    requires(std::popcount(S) == 1) // So the head and tail can be monotonically increasing.
+    requires Even<S> // So the head and tail can be monotonically increasing and indexed by taking all the bits up to and including the set bit in S.
 struct Queue_Buffer {
     alignas(T) std::byte buffer[sizeof(T) * S];
+
+    void release(const Batch_Base &batch) {
+        for (size_t counter = batch.head_index; counter != batch.tail_index; counter++) {
+            size_t item_index = counter & (S - 1);
+            T &item = reinterpret_cast<T *>(buffer)[item_index];
+            item.~T();
+        }
+    }
 };
 
 template <typename T, size_t S, template <typename, size_t> typename Queue>
 auto pull_batch(Queue<T, S> &queue) {
-    typename Queue<T, S>::batch_resource resource = queue.pull();
-    return typename Queue<T, S>::batch{ resource };
+    typename Queue<T, S>::batch_base batch_base = queue.pull();
+    return typename Queue<T, S>::batch{ batch_base };
 }
 
 template <typename T, size_t S, typename Resource>
@@ -91,7 +113,7 @@ struct Batch_Iterator {
 
     constexpr T &operator*() const {
         size_t item_index = index & (S - 1);
-        return reinterpret_cast<T *>(batch->resource.queue_resource->buffer)[item_index];
+        return reinterpret_cast<T *>(batch->resource.queue_base->buffer)[item_index];
     }
 private:
     Batch<T, S, Resource> *batch;
@@ -100,38 +122,37 @@ private:
 
 #pragma region Atomic
 template <typename T, size_t S>
-struct Atomic_Queue_Resource : Queue_Buffer<T, S> {
+struct Atomic_Queue_Base : Queue_Buffer<T, S> {
+    using base = Queue_Buffer<T, S>;
     std::atomic<size_t> tail{ 0 };
     std::atomic<size_t> head{ 0 };
-};
 
-template <typename T, size_t S>
-struct Atomic_Batch_Resource {
-    Atomic_Queue_Resource<T, S> *queue_resource = nullptr;
-    size_t head_index = 0;
-    size_t tail_index = 0;
+    void release(const Batch_Base &batch) {
+        base::release(batch);
 
-    Atomic_Batch_Resource() = default;
-
-    Atomic_Batch_Resource(Atomic_Queue_Resource<T, S> *queue_resource, size_t head_index, size_t tail_index) : queue_resource(queue_resource), head_index(head_index), tail_index(tail_index) {}
-
-    void release() {
-        for (size_t counter = head_index; counter != tail_index; counter++) {
-            size_t item_index = counter & (S - 1);
-            T &item = reinterpret_cast<T *>(queue_resource->buffer)[item_index];
-            item.~T();
-        }
-
-        size_t current_head = queue_resource->head.load(std::memory_order_relaxed);
-        size_t count = tail_index - head_index;
-        queue_resource->head.store(current_head + count, std::memory_order_release);
+        size_t current_head = head.load(std::memory_order_relaxed);
+        size_t count = batch.tail_index - batch.head_index;
+        head.store(current_head + count, std::memory_order_release);
     }
 };
 
 template <typename T, size_t S>
-struct Atomic_Queue : private Atomic_Queue_Resource<T, S> {
-    using batch_resource = Atomic_Batch_Resource<T, S>;
-    using batch = Batch<T, S, batch_resource>;
+struct Atomic_Batch_Base : Batch_Base {
+    Atomic_Queue_Base<T, S> *queue_base = nullptr;
+
+    Atomic_Batch_Base() = default;
+
+    Atomic_Batch_Base(Atomic_Queue_Base<T, S> *queue_base, size_t head_index, size_t tail_index) : Batch_Base{ head_index, tail_index }, queue_base(queue_base) {}
+
+    void release() {
+        queue_base->release(*this);
+    }
+};
+
+template <typename T, size_t S>
+struct Atomic_Queue : private Atomic_Queue_Base<T, S> {
+    using batch_base = Atomic_Batch_Base<T, S>;
+    using batch = Batch<T, S, batch_base>;
 
     template <typename Event>
         requires std::is_nothrow_convertible_v<std::remove_cvref_t<Event>, T>
@@ -150,10 +171,10 @@ struct Atomic_Queue : private Atomic_Queue_Resource<T, S> {
         this->tail.store(current_tail + 1, std::memory_order_release);
     }
 
-    [[nodiscard]] constexpr batch_resource pull() {
+    [[nodiscard]] constexpr batch_base pull() {
         size_t current_head = this->head.load(std::memory_order_relaxed);
         size_t current_tail = this->tail.load(std::memory_order_acquire);
-        return batch_resource{ this, current_head, current_tail };
+        return batch_base{ this, current_head, current_tail };
     }
 };
 #pragma endregion Atomic
