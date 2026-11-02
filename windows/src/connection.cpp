@@ -306,7 +306,7 @@ void Connection_Manager::loop() {
 #if defined(_MSC_VER)
             print_debug("Connection event received (desktop only)");
             while (true) {
-                auto batch = pull_batch(events);
+                auto batch = events.pull();
 
                 if (batch.empty()) {
                     break;

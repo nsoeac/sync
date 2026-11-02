@@ -2,90 +2,85 @@
 
 #include <bit>
 
-#if defined(_DEBUG)
-constexpr bool DEBUG_ITERATORS = true;
-#else
-constexpr bool DEBUG_ITERATORS = false;
-#endif
-
 template <size_t N>
 concept Even = std::has_single_bit(N);
-
-template <typename Queue_Base>
-struct Batch_Base {
-    Queue_Base *queue_base;
-    size_t head_index = 0;
-    size_t tail_index = 0;
-
-    Batch_Base() noexcept = default;
-
-    Batch_Base(Queue_Base *queue_base, size_t head_index, size_t tail_index) noexcept : queue_base{ queue_base }, head_index{ head_index }, tail_index{ tail_index } {}
-
-    void release() {
-        queue_base->release(head_index, tail_index);
-    }
-};
 
 template <typename T, size_t S>
     requires Even<S> // So the head and tail can be monotonically increasing and indexed by taking all the bits up to and including the set bit in S.
 struct Queue_Buffer {
+    constexpr T &get_item(size_t index) {
+        return *get_item_location(index);
+    }
+
+    constexpr void buffer_release(size_t head_index, size_t tail_index) {
+        std::ranges::for_each(std::ranges::iota_view(head_index, tail_index), [this](size_t index) { get_item(index).~T(); });
+    }
+
+    template <typename T>
+    constexpr void emplace(T &&item, size_t index) {
+        T *item_location = get_item_location(index);
+        new (item_location) T(std::forward<T>(item));
+    }
+private:
     alignas(T) std::byte buffer[sizeof(T) * S];
 
-    void buffer_release(size_t head_index, size_t tail_index) {
-        for (size_t counter = head_index; counter != tail_index; counter++) {
-            size_t item_index = counter & (S - 1);
-            T &item = reinterpret_cast<T *>(buffer)[item_index];
-            item.~T();
-        }
+    constexpr T *get_item_location(size_t index) {
+        size_t buffer_index = index & (S - 1);
+        return reinterpret_cast<T *>(buffer) + buffer_index;
+    }
+
+    static constexpr size_t get_buffer_index(size_t index) {
+        return;
     }
 };
 
-template <typename T, size_t S, template <typename, size_t> typename Queue>
-auto pull_batch(Queue<T, S> &queue) {
-    typename Queue<T, S>::batch_base batch_base = queue.pull();
-    return typename Queue<T, S>::batch{ batch_base };
-}
-
-template <typename T, size_t S, typename Resource>
+template <typename T, size_t S, typename Queue_Base>
 struct Batch_Iterator;
 
-template <typename T, size_t S, typename Resource>
+template <typename T, size_t S, typename Queue_Base>
 struct Batch {
-    friend struct Batch_Iterator<T, S, Resource>;
+    using iterator_type = Batch_Iterator<T, S, Queue_Base>;
 
-    constexpr Batch(Resource resource) noexcept : resource(resource) {}
+    friend struct iterator_type;
+
+    constexpr Batch() noexcept = default;
+
+    constexpr Batch(Queue_Base *queue_base, size_t head_index, size_t tail_index) noexcept : queue_base{ queue_base }, head_index{ head_index }, tail_index{ tail_index } {}
 
     constexpr ~Batch() {
-        resource.release();
+        queue_base->release(head_index, tail_index);
     }
 
-    constexpr Batch_Iterator<T, S, Resource> begin() {
-        return Batch_Iterator{ this, resource.head_index };
+    constexpr iterator_type begin() {
+        return iterator_type{ this, head_index };
     }
 
-    constexpr Batch_Iterator<T, S, Resource> end() {
-        return Batch_Iterator{ this, resource.tail_index };
+    constexpr iterator_type end() {
+        return iterator_type{ this, tail_index };
     }
 
     constexpr size_t size() const {
-        return resource.tail_index - resource.head_index;
+        return tail_index - head_index;
     }
 
     constexpr bool empty() const {
-        return resource.tail_index == resource.head_index;
+        return tail_index == head_index;
     }
 private:
-    Resource resource;
+    Queue_Base *queue_base = nullptr;
+    size_t head_index = 0;
+    size_t tail_index = 0;
 };
 
-template <typename T, size_t S, typename Resource>
+template <typename T, size_t S, typename Queue_Base>
 struct Batch_Iterator {
+    using batch_type = Batch<T, S, Queue_Base>;
     using value_type = T;
     using difference_type = ptrdiff_t;
 
-    constexpr Batch_Iterator() noexcept : batch(nullptr), index(SIZE_MAX) {}
+    constexpr Batch_Iterator() noexcept = default;
 
-    constexpr Batch_Iterator(Batch<T, S, Resource> *batch, size_t index) noexcept : batch(batch), index(index) {}
+    constexpr Batch_Iterator(batch_type *batch, size_t index) noexcept : batch{ batch }, index{ index } {}
 
     constexpr Batch_Iterator &operator=(const Batch_Iterator &other) {
         batch = other.batch;
@@ -93,37 +88,46 @@ struct Batch_Iterator {
         return *this;
     }
 
-    constexpr ptrdiff_t operator-(const Batch_Iterator &other) const {
-        return static_cast<ptrdiff_t>(index) - static_cast<ptrdiff_t>(other.index);
+    constexpr difference_type operator-(const Batch_Iterator &other) const {
+        check_compatible(other);
+        return static_cast<difference_type>(index) - static_cast<difference_type>(other.index);
     }
 
     constexpr bool operator==(const Batch_Iterator &other) const {
-        if constexpr (DEBUG_ITERATORS) {
-            if (batch != other.batch) {
-                throw std::runtime_error("Incompatible iterators");
-            }
-        }
-
+        check_compatible(other);
         return index == other.index;
     }
 
     constexpr Batch_Iterator &operator++(int count) {
         index += count;
+        check_index_validity();
         return *this;
     }
 
     constexpr Batch_Iterator &operator++() {
         index++;
+        check_index_validity();
         return *this;
     }
 
-    constexpr T &operator*() const {
-        size_t item_index = index & (S - 1);
-        return reinterpret_cast<T *>(batch->resource.queue_base->buffer)[item_index];
+    constexpr value_type &operator*() const {
+        return batch->queue_base->get_item(index);
     }
 private:
-    Batch<T, S, Resource> *batch;
-    size_t index; // TODO: This is a hack to make the queue work with MSVC iterator checks. This ideally would be an iterator.
+    batch_type *batch = nullptr;
+    size_t index = 0;
+
+    constexpr void check_compatible(const Batch_Iterator &other) const {
+        if (batch != other.batch) {
+            throw std::runtime_error("Incompatible iterators");
+        }
+    }
+
+    constexpr void check_index_validity() const {
+        if (index > batch->size()) {
+            throw std::runtime_error("Can't seek index past range end");
+        }
+    }
 };
 
 #pragma region Atomic
@@ -143,30 +147,26 @@ struct Atomic_Queue_Base : Queue_Buffer<T, S> {
 
 template <typename T, size_t S>
 struct Atomic_Queue : private Atomic_Queue_Base<T, S> {
-    using batch_base = Batch_Base<Atomic_Queue_Base<T, S>>;
-    using batch = Batch<T, S, batch_base>;
+    using batch_type = Batch<T, S, Atomic_Queue_Base<T, S>>;
 
     template <typename Event>
-        requires std::is_nothrow_convertible_v<std::remove_cvref_t<Event>, T>
     [[nodiscard]] constexpr void push(Event &&event) {
         size_t current_head = this->head.load(std::memory_order_acquire);
         size_t current_tail = this->tail.load(std::memory_order_relaxed);
 
-        if ((current_tail - current_head) == S) {
+        if ((current_tail - current_head) != S) {
+            this->emplace(std::forward<T>(event), current_tail);
+        } else {
             throw std::runtime_error("Queue full");
         }
-
-        size_t index = current_tail & (S - 1); // Because S is a power of 2, this is the same as tail % S.
-        T *destination = reinterpret_cast<T *>(this->buffer) + index;
-        new (destination) T(std::forward<Event>(event));
 
         this->tail.store(current_tail + 1, std::memory_order_release);
     }
 
-    [[nodiscard]] constexpr batch_base pull() {
+    [[nodiscard]] constexpr batch_type pull() {
         size_t current_head = this->head.load(std::memory_order_relaxed);
         size_t current_tail = this->tail.load(std::memory_order_acquire);
-        return batch_base{ this, current_head, current_tail };
+        return batch_type{ this, current_head, current_tail };
     }
 };
 #pragma endregion Atomic
