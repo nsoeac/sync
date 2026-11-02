@@ -6,6 +6,8 @@ concept Even = std::has_single_bit(N);
 template <typename T, size_t S>
     requires Even<S> // So the head and tail can be monotonically increasing and indexed by taking all the bits up to and including the set bit in S.
 struct Queue_Buffer {
+    using value_type = T;
+
     constexpr T &get_item(size_t index) {
         return *get_item_location(index);
     }
@@ -16,8 +18,8 @@ struct Queue_Buffer {
 
     template <typename T>
     constexpr void emplace(T &&item, size_t index) {
-        T *item_location = get_item_location(index);
-        new (item_location) T(std::forward<T>(item));
+        value_type *item_location = get_item_location(index);
+        new (item_location) value_type(std::forward<T>(item));
     }
 private:
     alignas(T) std::byte buffer[sizeof(T) * S];
@@ -25,10 +27,6 @@ private:
     constexpr T *get_item_location(size_t index) {
         size_t buffer_index = index & (S - 1);
         return reinterpret_cast<T *>(buffer) + buffer_index;
-    }
-
-    static constexpr size_t get_buffer_index(size_t index) {
-        return;
     }
 };
 
@@ -54,6 +52,7 @@ struct Batch {
     constexpr Batch(Queue_Base *queue_base, size_t head_index, size_t tail_index) noexcept : queue_base{ queue_base }, head_index{ head_index }, tail_index{ tail_index } {}
 
     constexpr ~Batch() {
+        queue_base->buffer_release(head_index, tail_index);
         queue_base->release(head_index, tail_index);
     }
 
@@ -144,8 +143,6 @@ struct Atomic_Queue_Base : Queue_Buffer<T, S> {
     std::atomic<size_t> head{ 0 };
 
     void release(size_t head_index, size_t tail_index) {
-        this->buffer_release(head_index, tail_index);
-
         size_t current_head = head.load(std::memory_order_relaxed);
         size_t count = tail_index - head_index;
         head.store(current_head + count, std::memory_order_release);
@@ -156,13 +153,13 @@ template <typename T, size_t S>
 struct Atomic_Queue : private Atomic_Queue_Base<T, S> {
     using batch_type = Batch<T, S, Atomic_Queue_Base<T, S>>;
 
-    template <typename Event>
-    [[nodiscard]] constexpr void push(Event &&event) {
+    template <typename T>
+    constexpr void push(T &&item) {
         size_t current_head = this->head.load(std::memory_order_acquire);
         size_t current_tail = this->tail.load(std::memory_order_relaxed);
 
         if ((current_tail - current_head) != S) {
-            this->emplace(std::forward<T>(event), current_tail);
+            this->emplace(std::forward<T>(item), current_tail);
         } else {
             throw std::runtime_error("Queue full");
         }
@@ -182,6 +179,8 @@ struct Atomic_Queue : private Atomic_Queue_Base<T, S> {
 // TODO: Separate synchronisation state as with the atomic queue.
 template <typename T, size_t S>
 struct Semaphore_Queue : public Atomic_Queue<T, S> {
+    using base_type = Atomic_Queue<T, S>;
+
     w32::handle semaphore;
 
     Semaphore_Queue() {
@@ -190,10 +189,9 @@ struct Semaphore_Queue : public Atomic_Queue<T, S> {
         }
     }
 
-    template <typename Event>
-        requires std::is_nothrow_convertible_v<std::remove_cvref_t<Event>, T>
-    [[nodiscard]] constexpr void push(Event &&event) {
-        Atomic_Queue<T, S>::push(std::forward<Event>(event));
+    template <typename T>
+    constexpr void push(T &&item) {
+        base_type::push(std::forward<T>(item));
 
         if (ReleaseSemaphore(semaphore.base(), 1, NULL) == 0) {
             w32::error("ReleaseSemaphore");
