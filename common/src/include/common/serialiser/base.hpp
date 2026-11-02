@@ -115,6 +115,7 @@ struct Directory_Entry {
 };
 
 struct Directory_Deserialiser {
+    String_Deserialiser path;
     std::vector<Directory_Entry_Deserialiser> entries;
     std::optional<Directory_Entry_Deserialiser> entry_opt;
     void read(Deserialisation_State &state);
@@ -123,10 +124,10 @@ struct Directory_Deserialiser {
 
 struct Directory_Serialiser_State {
     std::string path;
+    String_Serialiser path_serialiser;
     std::optional<Directory_Entry_Serialiser> entry_opt;
     bool complete = false;
-
-    Directory_Serialiser_State(std::string_view path) : path{ path } {}
+    Directory_Serialiser_State(std::string_view path);
 };
 
 struct Directory_Serialiser_Base : Directory_Serialiser_State {

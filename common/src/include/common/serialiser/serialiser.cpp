@@ -159,6 +159,13 @@ bool Directory_Entry_Deserialiser::complete() const {
 }
 
 void Directory_Deserialiser::read(Deserialisation_State &state) {
+    if (!path.complete()) {
+        path.read(state);
+        if (!path.complete()) {
+            return;
+        }
+    }
+
     while (!state.complete()) {
         if (entry_opt == std::nullopt) {
             entry_opt = Directory_Entry_Deserialiser{};
@@ -175,6 +182,16 @@ void Directory_Deserialiser::read(Deserialisation_State &state) {
 
 bool Directory_Deserialiser::can_complete() const {
     return entry_opt == std::nullopt;
+}
+
+[[nodiscard]] Deserialised_Directory get_deserialised_directory(Directory_Deserialiser &&deserialiser) {
+    Deserialised_Directory result;
+    result.entries.reserve(deserialiser.entries.size());
+    result.path = std::move(deserialiser.path.string);
+    for (Directory_Entry_Deserialiser &entry_deserialiser : deserialiser.entries) {
+        result.entries.push_back(get_directory_entry(std::move(entry_deserialiser)));
+    }
+    return result;
 }
 
 [[nodiscard]] std::vector<Directory_Entry> get_directory_entries(Directory_Deserialiser &&deserialiser) {

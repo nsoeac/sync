@@ -11,6 +11,10 @@ Directory_Serialiser_Base::Directory_Serialiser_Base(std::string_view path) : Di
 }
 
 void Directory_Serialiser_Base::next_entry() {
+    if (!path_serialiser.complete()) {
+        throw std::logic_error("Finish writing path before getting entries");
+    }
+
     if (dir == nullptr) {
         throw std::runtime_error("Can't get next entry when dir is null");
     }

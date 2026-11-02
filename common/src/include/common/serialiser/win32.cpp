@@ -71,6 +71,10 @@ Directory_Serialiser_Base::Directory_Serialiser_Base(std::string_view path) : Di
 }
 
 void Directory_Serialiser_Base::next_entry() {
+    if (!path_serialiser.complete()) {
+        throw std::logic_error("Finish writing path before getting entries");
+    }
+
     if (!find_handle) {
         throw std::runtime_error("Can't get next entry when dir is null");
     }
@@ -97,7 +101,7 @@ void Directory_Serialiser_Base::next_entry() {
         }
 
         std::string file_name = utf::convert(find_data.cFileName);
-        std::string file_path = std::format("{}/{}", path, file_name);
+        std::string file_path = std::format("{}/{}", path_serialiser.view, file_name);
         File_Times file_times = get_file_times(file_path);
         if (file_times.creation_time.dwHighDateTime < 0) { throw std::runtime_error("Negative file time (creation time)"); }
         if (file_times.last_access_time.dwHighDateTime < 0) { throw std::runtime_error("Negative file time (last access time)"); }
