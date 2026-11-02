@@ -116,6 +116,7 @@ struct Actual_Application {
     bool connected = false;
     sockaddr_in connected_address{};
     bool directory_entries_received = false;
+    std::string directory_path;
     std::vector<Directory_Entry> directory_entries;
 };
 

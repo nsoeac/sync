@@ -63,7 +63,9 @@ void Application::receive(std::span<const std::byte> buffer) {
                 Directory_Deserialiser deserialiser;
                 Deserialisation_State state{ reader.remaining_span() };
                 deserialiser.read(state);
-                actual_application.directory_entries = get_directory_entries(std::move(deserialiser));
+                Deserialised_Directory directory = get_deserialised_directory(std::move(deserialiser));
+                actual_application.directory_entries = std::move(directory.entries);
+                actual_application.directory_path = std::move(directory.path);
                 actual_application.directory_entries_received = true;
             } else {
                 throw std::runtime_error("Unexpected flag");
@@ -242,6 +244,14 @@ void Application::draw_left_side(Frame_State &frame_state, otf::Format &format, 
     }
 
     if (actual_application.directory_entries_received) {
+        {
+            RectI32 path_container{ cursor.x, cursor.y, canvas.right, cursor.y + LINE_HEIGHT };
+            RectI32 text_rect = shrink(path_container, TEXT_PAD);
+            fm.draw_text("segoeui.ttf", format, actual_application.directory_path, { Text_Alignment::Left, Paragraph_Alignment::Middle }, text_rect, BLACK);
+
+            cursor.y += LINE_HEIGHT;
+        }
+
         for (Directory_Entry &entry : actual_application.directory_entries) {
             RectI32 directory_entry_container{ cursor.x, cursor.y, canvas.right, cursor.y + LINE_HEIGHT };
 
