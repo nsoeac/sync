@@ -468,6 +468,7 @@ struct Glyph_Rasterisation_State {
     std::vector<std::byte> rasterise();
     void add_line(Vec2FP start, Vec2FP end);
     void add_bezier(const Vec2FP &start, const Vec2FP &control, const Vec2FP &end);
+    void add_cell(Vec2FP current, FP average_x, FP next_y, Vec2U32 cell_reference);
 };
 
 struct Glyph_Layout {

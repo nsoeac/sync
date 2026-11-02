@@ -319,62 +319,57 @@ static [[nodiscard]] uint32_t increment_cell_reference(uint32_t current, uint32_
     return incremented;
 }
 
-static Vec2U32 get_cell_reference(Vec2FP start, Vec2FP end, Vec2FP min, Vec2FP max, Vec2FP d) {
+static Vec2U32 get_cell_reference(Vec2FP current, Vec2FP end, Vec2FP min, Vec2FP max, Vec2FP d) {
     Vec2U32 cell;
-    if ((d.x >= 0) &&
-        !((start.x == max.x) && (end.x == max.x))) {
-        cell.x = static_cast<uint32_t>(fp::truncate_down(start.x - min.x));
+
+    bool against_right_edge = ((current.x == max.x) && (end.x == max.x));
+    if ((d.x >= 0) && !against_right_edge) {
+        cell.x = static_cast<uint32_t>(fp::truncate_down(current.x - min.x));
     } else {
-        cell.x = static_cast<uint32_t>(fp::truncate_up(start.x - min.x - 1));
+        cell.x = static_cast<uint32_t>(fp::truncate_up(current.x - min.x - 1));
     }
+
     if (d.y >= 0) {
-        cell.y = static_cast<uint32_t>(fp::truncate_down(start.y - min.y));
+        cell.y = static_cast<uint32_t>(fp::truncate_down(current.y - min.y));
     } else {
-        cell.y = static_cast<uint32_t>(fp::truncate_up(start.y - min.y - 1));
+        cell.y = static_cast<uint32_t>(fp::truncate_up(current.y - min.y - 1));
     }
+
     return cell;
 }
 
-void Glyph_Rasterisation_State::add_line(Vec2FP start_point, Vec2FP end_point) {
-    auto add_cell = [this](Vec2FP current, FP average_x, FP next_y, Vec2U32 cell_reference) {
-        if ((cell_reference.x >= columns) || (cell_reference.y >= rows)) {
-            throw std::logic_error("Invalid reference");
-        }
-        int32_t coverage = static_cast<int32_t>(fp::truncate((next_y - current.y) * 64));
-        if (coverage != 0) {
-            FP column_right = fp::truncate_down(average_x + 1);
-            FP width = column_right - average_x;
-            int32_t fill = static_cast<int32_t>(fp::truncate((width * 64) * coverage));
-            cells.emplace_back(cell_reference.x, cell_reference.y, fill, coverage);
-        }
-    };
+void Glyph_Rasterisation_State::add_cell(Vec2FP current, FP average_x, FP next_y, Vec2U32 cell_reference) {
+    if ((cell_reference.x >= columns) || (cell_reference.y >= rows)) {
+        throw std::logic_error("Invalid reference");
+    }
+    int32_t coverage = static_cast<int32_t>(fp::truncate((next_y - current.y) * 64));
+    if (coverage != 0) {
+        FP column_right = fp::truncate_down(average_x + 1);
+        FP width = column_right - average_x;
+        int32_t fill = static_cast<int32_t>(fp::truncate((width * 64) * coverage));
+        cells.emplace_back(cell_reference.x, cell_reference.y, fill, coverage);
+    }
+}
 
+void Glyph_Rasterisation_State::add_line(Vec2FP start_point, Vec2FP end_point) {
     const Vec2FP start = truncate(start_point);
     const Vec2FP end = truncate(end_point);
     const Vec2FP d = end - start;
     const FP m = (d.x != 0) ? (d.y / d.x) : 0;
     Vec2FP p = start;
-    Vec2U32 cell = get_cell_reference(start, end, min, max, d);
     while (p.y != end.y) {
+        Vec2U32 cell = get_cell_reference(p, end, min, max, d);
         FP next_y = next_coordinate(p.y, end.y);
         if (p.x != end.x) {
             FP next_x = next_coordinate(p.x, end.x);
             FP run = next_x - p.x;
-            Vec2U32 current_cell = cell;
             FP next_x_y = FP{ p.y + run * m, 6 };
-            if (fp::integer(next_x_y - next_y) == 0) {
-                cell.x = increment_cell_reference(cell.x, columns, start.x, next_x, end.x);
-                cell.y = increment_cell_reference(cell.y, rows, start.y, next_y, end.y);
-            } else if (((d.y >= 0) && (next_x_y > next_y)) || (!(d.y >= 0) && (next_x_y < next_y))) {
+            if (((d.y >= 0) && (next_x_y > next_y)) || ((d.y < 0) && (next_x_y < next_y))) {
                 next_x = FP{ start.x + (next_y - start.y) / m, 6 };
-                cell.y = increment_cell_reference(cell.y, rows, start.y, next_y, end.y);
-            } else if (((d.y >= 0) && (next_x_y < next_y)) || (!(d.y >= 0) && (next_x_y > next_y))) {
+            } else if (((d.y >= 0) && (next_x_y < next_y)) || ((d.y < 0) && (next_x_y > next_y))) {
                 next_y = next_x_y;
-                cell.x = increment_cell_reference(cell.x, columns, start.x, next_x, end.x);
-            } else {
-                throw std::logic_error("Invalid state");
             }
-            add_cell(p, (p.x + next_x) / 2, next_y, current_cell);
+            add_cell(p, (p.x + next_x) / 2, next_y, cell);
             p = { next_x, next_y };
         } else {
             add_cell(p, p.x, next_y, cell);
