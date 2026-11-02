@@ -103,6 +103,8 @@ struct Actual_Application {
     bool connect_automatically = false;
     bool connected = false;
     sockaddr_in connected_address{};
+    bool directory_entries_received = false;
+    std::vector<Directory_Entry> directory_entries;
 };
 
 struct Application {

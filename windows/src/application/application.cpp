@@ -77,19 +77,8 @@ void Application::receive(std::span<const std::byte> buffer) {
                 Directory_Deserialiser deserialiser;
                 Deserialisation_State state{ reader.remaining_span() };
                 deserialiser.read(state);
-                std::vector<Directory_Entry> entries = get_directory_entries(std::move(deserialiser));
-                for (Directory_Entry &entry : entries) {
-                    switch (entry.file_type) {
-                    case FILE_TYPE_FILE:
-                        std::println("File: {}", entry.name);
-                        break;
-                    case FILE_TYPE_DIRECTORY:
-                        std::println("Directory: {}", entry.name);
-                        break;
-                    default:
-                        throw std::runtime_error("Unexpected file type");
-                    }
-                }
+                actual_application.directory_entries = get_directory_entries(std::move(deserialiser));
+                actual_application.directory_entries_received = true;
             } else {
                 throw std::runtime_error("Unexpected flag");
             }
@@ -263,6 +252,26 @@ void Application::loop() {
                     fm.draw_text("segoeui.ttf", format, std::format("Currently connected to {}", actual_application.connected_address), { Text_Alignment::Left, Paragraph_Alignment::Middle }, connected_text_rect, BLACK);
                 } else {
                     fm.draw_text("segoeui.ttf", format, "Not connected to any client", { Text_Alignment::Left, Paragraph_Alignment::Middle }, connected_text_rect, BLACK);
+                }
+
+                if (actual_application.directory_entries_received) {
+                    for (Directory_Entry &entry : actual_application.directory_entries) {
+                        next_line.y += LINE_HEIGHT;
+
+                        RectI32 text_rect{ next_line.x, next_line.y, canvas.rect.right, next_line.y + LINE_HEIGHT };
+
+                        switch (entry.file_type) {
+                        case FILE_TYPE_FILE:
+                            break;
+                        case FILE_TYPE_DIRECTORY:
+                            renderer.fill_rounded_rect(cast<float>(text_rect), LIGHT_GREY, RADIUS);
+                            break;
+                        default:
+                            throw std::runtime_error("Unexpected file type");
+                        }
+
+                        fm.draw_text("segoeui.ttf", format, entry.name, { Text_Alignment::Left, Paragraph_Alignment::Middle }, text_rect, BLACK);
+                    }
                 }
             }
 
