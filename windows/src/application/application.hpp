@@ -144,6 +144,7 @@ struct Application {
     void receive(std::span<const std::byte> buffer);
     void send(Application_Header header, std::span<const std::byte> payload);
     [[nodiscard]] Frame_State handle_window_events();
+    void draw_left_side(Frame_State &frame_state, otf::Format &format, RectI32 canvas);
     void loop();
 };
 

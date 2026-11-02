@@ -76,7 +76,8 @@ struct NV12_Render_State {
     NV12_Render_State &operator=(NV12_Render_State &&other);
     ~NV12_Render_State();
     operator bool() const;
-    std::array<Texture_Vertex, 6> get_vertices(uint32_t window_width, uint32_t window_height, RectF rect);
+    std::array<Texture_Vertex, 6> get_vertices(Vec2U32 window_dimensions, RectF rect);
+    uint32_t get_width(uint32_t available_height) const;
 private:
     void copy(const NV12_Render_State &other);
     static void check_coordinates(Vector_2D<float> top_left, Vector_2D<float> bottom_right);

@@ -65,21 +65,15 @@ constexpr RectF offset_rect_for_border(RectF rect, float thickness) {
     return result;
 }
 
-std::array<Texture_Vertex, 6> NV12_Render_State::get_vertices(uint32_t window_width, uint32_t window_height, RectF rect) {
-    float aspect_ratio = static_cast<float>(width) / height;
-    float rect_width = rect.width();
-    float rect_height = rect.height();
-    float rect_aspect_ratio = rect_width / rect_height;
-    if (rect_aspect_ratio > aspect_ratio) {
-        rect_width = aspect_ratio * rect_height;
-    } else {
-        rect_height = rect_width / aspect_ratio;
-    }
+uint32_t NV12_Render_State::get_width(uint32_t available_height) const {
+    return (available_height * width) / height;
+}
 
-    float left = x_ndc(window_width, rect.left);
-    float top = y_ndc(window_height, rect.top);
-    float right = x_ndc(window_width, rect.left + rect_width);
-    float bottom = y_ndc(window_height, rect.top + rect_height);
+std::array<Texture_Vertex, 6> NV12_Render_State::get_vertices(Vec2U32 window_dimensions, RectF rect) {
+    float left = x_ndc(window_dimensions.x, rect.left);
+    float top = y_ndc(window_dimensions.y, rect.top);
+    float right = x_ndc(window_dimensions.x, rect.right);
+    float bottom = y_ndc(window_dimensions.y, rect.bottom);
     check_coordinates({ left, top }, { right, bottom });
     std::array<Texture_Vertex, 6> vertices = texture_vertices(left, top, right, bottom);
     return vertices;
@@ -203,7 +197,7 @@ void Renderer::draw_nv12(NV12_Render_State *state, RectF rect) {
     if (!*state) {
         throw std::runtime_error("Invalid NV12 state");
     }
-    texture_pipeline.vertices.buffer.append_range(state->get_vertices(window_dimensions.x, window_dimensions.y, rect));
+    texture_pipeline.vertices.buffer.append_range(state->get_vertices(window_dimensions, rect));
     drawables.push_back(state);
 }
 
