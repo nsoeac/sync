@@ -21,13 +21,13 @@ template <typename T, size_t S>
 struct Atomic_Queue : private Atomic_Queue_Base<T, S> {
     using batch_type = lib::Batch<T, S, Atomic_Queue_Base<T, S>>;
 
-    template <typename T>
-    constexpr void push(T &&item) {
+    template <typename T_>
+    constexpr void push(T_ &&item) {
         size_t current_head = this->head.load(std::memory_order_acquire);
         size_t current_tail = this->tail.load(std::memory_order_relaxed);
 
         if ((current_tail - current_head) != S) {
-            this->emplace(std::forward<T>(item), current_tail);
+            this->emplace(std::forward<T_>(item), current_tail);
         } else {
             throw std::runtime_error("Queue full");
         }
@@ -53,6 +53,7 @@ struct Signal_Queue_Base : lib::Queue_Buffer<T, S> {
     size_t tail = 0;
 
     void release(size_t head_index, size_t tail_index) {
+        std::ignore = head_index;
         head = tail_index;
         event.reset();
         mutex.release();
@@ -63,15 +64,15 @@ template <typename T, size_t S>
 struct Signal_Queue : private Signal_Queue_Base<T, S> {
     using batch_type = lib::Batch<T, S, Signal_Queue_Base<T, S>>;
 
-    template <typename T>
-    constexpr void push(T &&item) {
+    template <typename T_>
+    void push(T_ &&item) {
         lib::lock lock{ this->mutex };
-        this->emplace(std::forward<T>(item), this->tail);
+        this->emplace(std::forward<T_>(item), this->tail);
         this->tail++;
         this->event.signal();
     }
 
-    constexpr [[nodiscard]] batch_type pull() {
+    [[nodiscard]] batch_type pull() {
         this->mutex.lock();
         return batch_type{ this, this->head, this->tail };
     }

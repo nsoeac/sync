@@ -44,10 +44,10 @@ struct Queue_Buffer {
         std::ranges::for_each(std::ranges::iota_view(head_index, tail_index), [this](size_t index) { get_item(index).~T(); });
     }
 
-    template <typename T>
-    constexpr void emplace(T &&item, size_t index) {
+    template <typename T_>
+    constexpr void emplace(T_ &&item, size_t index) {
         value_type *item_location = get_item_location(index);
-        new (item_location) value_type(std::forward<T>(item));
+        new (item_location) value_type(std::forward<T_>(item));
     }
 private:
     alignas(T) std::byte buffer[sizeof(T) * S];
@@ -73,7 +73,7 @@ template <typename T, size_t S, typename Queue_Base>
 struct Batch {
     using iterator_type = Batch_Iterator<T, S, Queue_Base>;
 
-    friend struct iterator_type;
+    friend struct Batch_Iterator<T, S, Queue_Base>;
 
     constexpr Batch() noexcept = default;
 

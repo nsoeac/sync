@@ -334,11 +334,13 @@ void Connection_Manager::loop() {
 #endif
         }
         case Client_Intends_To_Disconnect:
+            print_debug("Client intends to disconnect");
             client_intends_to_disconnect_event.reset();
             connection_wrapper.connection.stop_event.signal();
             connection_wrapper.connection.thread.join();
             connection_wrapper.connection.stop_event.reset();
             on_disconnected();
+            print_debug("Finished handling disconnect");
             break;
         case Stop_Event:
             print_debug("Stop event triggered");

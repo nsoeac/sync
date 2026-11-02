@@ -68,7 +68,7 @@ struct Application {
     void send(Application_Header header, std::span<const std::byte> payload);
 
     void receive(std::span<const std::byte> buffer);
-    void on_connected();
+    void on_connected(sockaddr_in address);
     void on_disconnected();
     void on_initial_video_frames();
 };

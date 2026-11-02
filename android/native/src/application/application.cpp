@@ -210,7 +210,8 @@ void Application::send(Application_Header header, std::span<const std::byte> pay
     wrapper->connection_manager.connection_wrapper.message_manager.send_application_data(buffer);
 }
 
-void Application::on_connected() {
+void Application::on_connected(sockaddr_in address) {
+    std::ignore = address;
     wrapper->frame_manager.reset();
     post_and_await(Jvm_Thread_Message::Call_On_Connected);
     if (wrapper->frame_manager.has_config_and_video_frame()) {
