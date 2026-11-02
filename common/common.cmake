@@ -21,6 +21,8 @@ function(add_common_sources)
     target_sources(${CMAKE_PROJECT_NAME} PRIVATE
       "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/log/ndk.cpp"
       "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/ndk/ndk.cpp"
+      "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/serialiser/ndk.cpp"
+      "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/serialiser/directory.cpp"
     )
   else()
     set_desktop_compile_options()

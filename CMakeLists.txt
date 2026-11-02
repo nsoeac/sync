@@ -48,8 +48,6 @@ else()
     "android/native/src/application/application.cpp"
     "android/native/src/connection.cpp"
     "android/native/src/frame_manager.cpp"
-    "android/native/src/serialiser.cpp"
-    "android/native/src/utility.cpp"
   )
   set_android_compile_options()
   add_common_to_project()

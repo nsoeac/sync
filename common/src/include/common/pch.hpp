@@ -12,12 +12,14 @@
 #include <jni.h>
 
 #include <byteswap.h>
+#include <dirent.h>
 #include <netdb.h>
 #include <netinet/in.h>
 #include <poll.h>
 #include <sys/epoll.h>
 #include <sys/eventfd.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/timerfd.h>
 #include <unistd.h>

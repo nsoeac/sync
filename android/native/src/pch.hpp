@@ -9,11 +9,9 @@
 #include <media/NdkMediaCodecStore.h>
 
 #include <arpa/inet.h>
-#include <dirent.h>
 #include <ifaddrs.h>
 #include <net/if.h>
 #include <sys/ioctl.h>
-#include <sys/stat.h>
 
 #include <string>
 #include <span>

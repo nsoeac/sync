@@ -1,7 +1,8 @@
 #include "serialiser.hpp"
 
-Directory_Serialiser::Directory_Serialiser(std::string_view path) : path{ path } {
+Directory_Serialiser_Base::Directory_Serialiser_Base(std::string_view path) : Directory_Serialiser_State{ path } {
     dir = opendir(path.data());
+
     if (dir == nullptr) {
         ndk::error("opendir");
     }
@@ -9,33 +10,14 @@ Directory_Serialiser::Directory_Serialiser(std::string_view path) : path{ path }
     next_entry();
 }
 
-Directory_Serialiser::~Directory_Serialiser() {
-    close();
-}
-
-void Directory_Serialiser::write(Serialisation_State &state) {
-    assert(!complete());
-    while (!complete()) {
-        assert(entry_opt != std::nullopt);
-        Directory_Entry_Serialiser &entry = *entry_opt;
-        assert(!entry.complete());
-        entry.write(state);
-        if (!entry.complete()) {
-            return;
-        } else {
-            entry_opt = std::nullopt;
-            next_entry();
-        }
+void Directory_Serialiser_Base::next_entry() {
+    if (dir == nullptr) {
+        throw std::runtime_error("Can't get next entry when dir is null");
     }
-}
 
-bool Directory_Serialiser::complete() const {
-    return dir == nullptr;
-}
-
-void Directory_Serialiser::next_entry() {
-    assert(dir != nullptr);
-    assert(entry_opt == std::nullopt);
+    if (entry_opt != std::nullopt) {
+        throw std::runtime_error("Can't get next entry when there's already an entry");
+    }
 
     while (true) {
         errno = 0;
@@ -44,7 +26,7 @@ void Directory_Serialiser::next_entry() {
         if (entry == nullptr) {
             if (errno == 0) {
                 close();
-                assert(complete());
+                complete = true;
                 return;
             } else {
                 ndk::error("readdir");
@@ -69,7 +51,7 @@ void Directory_Serialiser::next_entry() {
         if (file_data.st_mtim.tv_sec < 0) { throw std::runtime_error("Negative stat::st_mtim::tv_sec"); }
         if (file_data.st_ctim.tv_sec < 0) { throw std::runtime_error("Negative stat::st_ctim::tv_sec"); }
 
-        entry_opt = Directory_Entry_Serialiser{
+        this->entry_opt = Directory_Entry_Serialiser{
             file_type,
             static_cast<uint64_t>(file_data.st_atim.tv_sec),
             static_cast<uint64_t>(file_data.st_mtim.tv_sec),
@@ -80,8 +62,11 @@ void Directory_Serialiser::next_entry() {
     }
 }
 
-void Directory_Serialiser::close() {
-    assert(entry_opt == std::nullopt);
+void Directory_Serialiser_Base::close() {
+    if (entry_opt != std::nullopt) {
+        throw std::runtime_error("Shouldn't close directory serialiser while an entry is in progress");
+    }
+
     if (dir != nullptr) {
         if (closedir(dir) != -1) {
             dir = nullptr;

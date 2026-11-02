@@ -1,9 +1,7 @@
 #include "application.hpp"
 
 #include "../connection.hpp"
-#include "../utility.hpp"
 #include "../frame_manager.hpp"
-#include "../serialiser.hpp"
 
 [[nodiscard]] static Config read_config(JNIEnv *env, jobject application) {
     print_debug("Getting Application class");
@@ -177,7 +175,7 @@ void Application::receive(std::span<const std::byte> buffer) {
                 constexpr size_t BUFFER_SIZE_INCREMENT = 4'096;
                 std::vector<std::byte> buffer{ BUFFER_SIZE_INCREMENT };
                 size_t bytes_written = 0;
-                while (!external_storage_path_serialiser.complete()) {
+                while (!external_storage_path_serialiser.complete) {
                     if (bytes_written == buffer.size()) {
                         buffer.resize(buffer.size() + BUFFER_SIZE_INCREMENT);
                     }
