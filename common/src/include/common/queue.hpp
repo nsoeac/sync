@@ -1,7 +1,5 @@
 #pragma once
 
-#include <bit>
-
 template <size_t N>
 concept Even = std::has_single_bit(N);
 
@@ -35,9 +33,17 @@ private:
 };
 
 template <typename T, size_t S, typename Queue_Base>
+concept Queue_Base_Type = requires(Queue_Base &queue_base, size_t head_index, size_t tail_index) {
+    std::derived_from<Queue_Buffer<T, S>, Queue_Base>;
+    { queue_base.release(head_index, tail_index) } -> std::same_as<void>;
+};
+
+template <typename T, size_t S, typename Queue_Base>
+    requires Queue_Base_Type<T, S, Queue_Base>
 struct Batch_Iterator;
 
 template <typename T, size_t S, typename Queue_Base>
+    requires Queue_Base_Type<T, S, Queue_Base>
 struct Batch {
     using iterator_type = Batch_Iterator<T, S, Queue_Base>;
 
@@ -73,6 +79,7 @@ private:
 };
 
 template <typename T, size_t S, typename Queue_Base>
+    requires Queue_Base_Type<T, S, Queue_Base>
 struct Batch_Iterator {
     using batch_type = Batch<T, S, Queue_Base>;
     using value_type = T;
