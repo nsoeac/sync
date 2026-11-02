@@ -99,6 +99,7 @@ struct Message_Manager {
     std::span<std::byte> get_payload_buffer();
     void write_packet_header(const MESSAGE_TYPE &message_type);
     void request_missing_packets();
+    void reset();
 private:
     Connection *connection = nullptr;
     Inbound_State inbound;

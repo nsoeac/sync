@@ -114,6 +114,7 @@ void Connection::disconnect() {
     heartbeat_repeater.disarm();
     request_missing_packets_repeater.disarm();
     peer_heartbeat_timer.disarm();
+    connection_wrapper->message_manager.reset();
     wrapper->connection_manager.client_intends_to_disconnect_event.signal();
 }
 

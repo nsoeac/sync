@@ -70,6 +70,12 @@ void Message_Manager<C>::write_packet_header(const MESSAGE_TYPE &message_type) {
 }
 
 template <Connection_Type C>
+void Message_Manager<C>::reset() {
+    inbound.reset();
+    outbound.reset();
+}
+
+template <Connection_Type C>
 void Message_Manager<C>::request_missing_packets() {
     auto drain_func = [&](size_t payload_byte_count) {
         write_packet_header(MESSAGE_TYPE_REQUEST_MISSING_PACKETS);
@@ -233,7 +239,7 @@ void Message_Manager<C>::handle_application_data(const Packet_Header &header, st
     auto it = std::ranges::find(inbound.messages, header.message.index, [](const Inbound_Message &m) { return m.info.index; });
     if (it == inbound.messages.end()) {
         if (inbound.indices.is_handled(header.message.index)) {
-            print_verbose("Message_Manager::handle_application_data: Client ready received");
+            print_verbose("Message_Manager::handle_application_data: Already handled message index {}", header.message.index);
             return;
         }
 
