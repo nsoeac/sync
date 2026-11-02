@@ -53,7 +53,7 @@ struct Signal_Queue_Base : lib::Queue_Buffer<T, S> {
     size_t tail = 0;
 
     void release(size_t head_index, size_t tail_index) {
-        head = head_index;
+        head = tail_index;
         event.reset();
         mutex.release();
     }
