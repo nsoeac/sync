@@ -11,13 +11,19 @@ constexpr bool DEBUG_ITERATORS = false;
 template <size_t N>
 concept Even = std::has_single_bit(N);
 
+template <typename Queue_Base>
 struct Batch_Base {
+    Queue_Base *queue_base;
     size_t head_index = 0;
     size_t tail_index = 0;
 
     Batch_Base() noexcept = default;
 
-    Batch_Base(size_t head_index, size_t tail_index) noexcept : head_index{ head_index }, tail_index{ tail_index } {}
+    Batch_Base(Queue_Base *queue_base, size_t head_index, size_t tail_index) noexcept : queue_base{ queue_base }, head_index{ head_index }, tail_index{ tail_index } {}
+
+    void release() {
+        queue_base->release(head_index, tail_index);
+    }
 };
 
 template <typename T, size_t S>
@@ -25,8 +31,8 @@ template <typename T, size_t S>
 struct Queue_Buffer {
     alignas(T) std::byte buffer[sizeof(T) * S];
 
-    void release(const Batch_Base &batch) {
-        for (size_t counter = batch.head_index; counter != batch.tail_index; counter++) {
+    void buffer_release(size_t head_index, size_t tail_index) {
+        for (size_t counter = head_index; counter != tail_index; counter++) {
             size_t item_index = counter & (S - 1);
             T &item = reinterpret_cast<T *>(buffer)[item_index];
             item.~T();
@@ -123,35 +129,21 @@ private:
 #pragma region Atomic
 template <typename T, size_t S>
 struct Atomic_Queue_Base : Queue_Buffer<T, S> {
-    using base = Queue_Buffer<T, S>;
     std::atomic<size_t> tail{ 0 };
     std::atomic<size_t> head{ 0 };
 
-    void release(const Batch_Base &batch) {
-        base::release(batch);
+    void release(size_t head_index, size_t tail_index) {
+        this->buffer_release(head_index, tail_index);
 
         size_t current_head = head.load(std::memory_order_relaxed);
-        size_t count = batch.tail_index - batch.head_index;
+        size_t count = tail_index - head_index;
         head.store(current_head + count, std::memory_order_release);
     }
 };
 
 template <typename T, size_t S>
-struct Atomic_Batch_Base : Batch_Base {
-    Atomic_Queue_Base<T, S> *queue_base = nullptr;
-
-    Atomic_Batch_Base() = default;
-
-    Atomic_Batch_Base(Atomic_Queue_Base<T, S> *queue_base, size_t head_index, size_t tail_index) : Batch_Base{ head_index, tail_index }, queue_base(queue_base) {}
-
-    void release() {
-        queue_base->release(*this);
-    }
-};
-
-template <typename T, size_t S>
 struct Atomic_Queue : private Atomic_Queue_Base<T, S> {
-    using batch_base = Atomic_Batch_Base<T, S>;
+    using batch_base = Batch_Base<Atomic_Queue_Base<T, S>>;
     using batch = Batch<T, S, batch_base>;
 
     template <typename Event>
