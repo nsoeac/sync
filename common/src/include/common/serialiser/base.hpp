@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../base.hpp"
+
 template <typename T>
 concept Arithmetic_Not_Bool = std::is_arithmetic_v<T> && !std::is_same_v<T, bool>;
 
@@ -129,6 +131,8 @@ struct Directory_Serialiser_State {
 
 struct Directory_Serialiser_Base : Directory_Serialiser_State {
 #if defined(_MSC_VER)
+    w32::handle find_handle;
+    WIN32_FIND_DATAW find_data{};
 #else
     DIR *dir = nullptr;
 #endif

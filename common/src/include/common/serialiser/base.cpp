@@ -1,10 +1,10 @@
-#include "serialiser.hpp"
+#include "base.hpp"
+
+Directory_Serialiser::Directory_Serialiser(std::string_view path) : Directory_Serialiser_Base{ path } {}
 
 Directory_Serialiser_Base::~Directory_Serialiser_Base() {
     close();
 }
-
-Directory_Serialiser::Directory_Serialiser(std::string_view path) : Directory_Serialiser_Base{ path } {}
 
 void Directory_Serialiser::write(Serialisation_State &state) {
     if (complete) {
