@@ -1,7 +1,6 @@
 #include "application.hpp"
 
 #include "../lib/lib.hpp"
-#include "layout.hpp"
 
 using Microsoft::WRL::ComPtr;
 
@@ -15,31 +14,6 @@ Frame_State::Frame_State(Vec2I32 mouse_position) : mouse_position{ mouse_positio
         return true;
     }
     return false;
-}
-
-Checkbox::Checkbox(
-    std::string_view name,
-    Vec2I32 position,
-    Frame_State &frame_state,
-    bool checked,
-    void (*on_click)(struct Application *, Checkbox *)) :
-    position(position),
-    checked(checked),
-    on_click(on_click),
-    hash(std::hash<std::string_view>{}(name)) {
-    if (frame_state.hovered(hash)) {
-        hovered = true;
-    }
-}
-
-[[nodiscard]] RectI32 Checkbox::rect() const {
-    RectI32 result{
-        position.x,
-        position.y,
-        static_cast<int32_t>(position.x + DIMENSIONS.x),
-        static_cast<int32_t>(position.y + DIMENSIONS.y),
-    };
-    return result;
 }
 
 void UI::handle_text_input(uint32_t code_point) {
@@ -107,11 +81,16 @@ void Application::send(Application_Header header, std::span<const std::byte> pay
     auto handle_mouse_movement = [&](Vec2I32 position) -> size_t {
         was_mouse_position_updated = true;
         last_mouse_position = position;
-        for (Checkbox &checkbox : std::ranges::reverse_view(ui.elements)) {
-            auto rect = checkbox.rect();
-            if (contains(rect, position)) {
-                frame_state.hovered_hash = checkbox.hash;
-                return checkbox.hash;
+        for (auto &element : std::ranges::reverse_view(ui.elements)) {
+            std::visit(
+                [&](auto &element) {
+                    if (contains(element.rect, position)) {
+                        frame_state.hovered_hash = element.hash;
+                    }
+                },
+                element);
+            if (frame_state.hovered_hash != SIZE_MAX) {
+                return frame_state.hovered_hash;
             }
         }
 
@@ -161,11 +140,19 @@ void Application::send(Application_Header header, std::span<const std::byte> pay
 
     auto event_handlers = Overloads{
         [this](Click &click) {
-            auto it = std::ranges::find_if(ui.elements, [&click](Checkbox &element) { return element.hash == click.hash; });
+            auto it = std::ranges::find_if(ui.elements, [&click](auto &element) {
+                bool matches = false;
+                std::visit([&](auto &element) { matches = element.hash == click.hash; }, element);
+                return matches;
+            });
             assert(it != ui.elements.end());
-            Checkbox &checkbox = *it;
-            assert(checkbox.on_click != nullptr);
-            checkbox.on_click(this, &checkbox);
+            auto &element = *it;
+            std::visit(
+                [&](auto &element) {
+                    assert(element.on_click != nullptr);
+                    element.on_click(this, &element);
+                },
+                element);
         },
         [](auto) {
             throw std::runtime_error("Unhandled UI event");
@@ -201,14 +188,12 @@ void Application::loop() {
     constexpr Vec4F BLACK{ 0.0f, 0.0f, 0.0f, 1.0f };
     constexpr Vec4F LIGHT_GREY{ 0.8f, 0.8f, 0.8f, 1.0f };
     constexpr Vec4F RED{ 1.0f, 0.0f, 0.0f, 1.0f };
-    constexpr Vec2U32 OUTER_MARGIN{ 4, 4 };
+    static constexpr uint32_t OUTER_MARGIN = 4;
     constexpr uint32_t PADDING = 2;
     constexpr uint32_t BORDER_THICKNESS = 1;
     constexpr Vec4F RADIUS{ 3.0f, 3.0f, 3.0f, 3.0f };
     constexpr uint32_t EXPECTED_TEXT_HEIGHT = 12 * 96 / 72;
     constexpr uint32_t LINE_HEIGHT = EXPECTED_TEXT_HEIGHT + 2 * PADDING + 2 * BORDER_THICKNESS + 2;
-    constexpr uint32_t CHECKBOX_PAD = (LINE_HEIGHT - Checkbox::DIMENSIONS.x) / 2;
-    constexpr Vec2U32 CHECKBOX_PADDING{ CHECKBOX_PAD, CHECKBOX_PAD };
     constexpr uint32_t TEXT_PAD = (LINE_HEIGHT - EXPECTED_TEXT_HEIGHT) / 2;
     constexpr Vec2U32 TEXT_PADDING{ TEXT_PAD, TEXT_PAD };
     otf::Format format{ 12, 96 };
@@ -218,24 +203,24 @@ void Application::loop() {
             decoder.process_messages();
             Frame_State frame_state = handle_window_events();
 
-            Canvas canvas{ renderer.window_dimensions, OUTER_MARGIN };
+            RectI32 window_rect{ 0, 0, renderer.window_dimensions.x, renderer.window_dimensions.y };
+            RectI32 canvas = shrink(window_rect, OUTER_MARGIN);
 
+            Vec2I32 cursor{ canvas.left, canvas.top };
+            RectI32 checkbox_container{ cursor.x, cursor.y, cursor.x + LINE_HEIGHT, cursor.y + LINE_HEIGHT };
+            cursor.x += LINE_HEIGHT;
             {
-                Element_Metrics checkbox_metrics;
-                checkbox_metrics.dimensions = Checkbox::DIMENSIONS;
-                checkbox_metrics.padding = CHECKBOX_PADDING;
-                Vec2I32 top_left = canvas.add_element(checkbox_metrics) + checkbox_metrics.padding;
+                RectI32 checkbox_rect = shrink(checkbox_container, TEXT_PAD);
                 Checkbox checkbox{
-                    "my_checkbox",
-                    top_left,
                     frame_state,
+                    "my_checkbox",
+                    checkbox_rect,
                     actual_application.connect_automatically,
-                    [](Application *application, Checkbox *) {
+                    [](Application *application, Box *) {
                         application->actual_application.connect_automatically = !application->actual_application.connect_automatically;
                         application->wrapper->connection_manager.events.push(Connection_Settings_Changed{ application->actual_application.connect_automatically });
                     }
                 };
-                RectI32 checkbox_rect = checkbox.rect();
                 if (checkbox.hovered) {
                     renderer.fill_rounded_rect(cast<float>(checkbox_rect), LIGHT_GREY, RADIUS);
                 }
@@ -243,45 +228,47 @@ void Application::loop() {
                     RectI32 rect = shrink(checkbox_rect, 2);
                     renderer.fill_rounded_rect(cast<float>(rect), RED, RADIUS);
                 }
-                renderer.draw_rounded_rect(cast<float>(checkbox.rect()), BLACK, BORDER_THICKNESS, RADIUS);
+                renderer.draw_rounded_rect(cast<float>(checkbox.rect), BLACK, BORDER_THICKNESS, RADIUS);
                 ui.elements.push_back(checkbox);
+            }
 
-                Vec2I32 next_line{ top_left + Vec2I32{ 0, checkbox.rect().height() } };
-                RectI32 connected_text_rect{ next_line.x, next_line.y, canvas.rect.right, next_line.y + LINE_HEIGHT };
+            RectI32 checkbox_label{ cursor.x, cursor.y, canvas.right, cursor.y + LINE_HEIGHT };
+            {
+                RectI32 text_rect = shrink(checkbox_label, TEXT_PAD);
+                fm.draw_text("segoeui.ttf", format, Actual_Application::CONNECT_AUTOMATICALLY_TEXT, { Text_Alignment::Left, Paragraph_Alignment::Middle }, text_rect, BLACK);
+            }
+
+            cursor = { canvas.left, cursor.y + static_cast<int32_t>(LINE_HEIGHT) };
+            RectI32 connection_status_container{ cursor.x, cursor.y, canvas.right, cursor.y + LINE_HEIGHT };
+            cursor.y += LINE_HEIGHT;
+            {
+                RectI32 text_rect = shrink(connection_status_container, TEXT_PAD);
                 if (actual_application.connected) {
-                    fm.draw_text("segoeui.ttf", format, std::format("Currently connected to {}", actual_application.connected_address), { Text_Alignment::Left, Paragraph_Alignment::Middle }, connected_text_rect, BLACK);
+                    fm.draw_text("segoeui.ttf", format, std::format("Currently connected to {}", actual_application.connected_address), { Text_Alignment::Left, Paragraph_Alignment::Middle }, text_rect, BLACK);
                 } else {
-                    fm.draw_text("segoeui.ttf", format, "Not connected to any client", { Text_Alignment::Left, Paragraph_Alignment::Middle }, connected_text_rect, BLACK);
-                }
-
-                if (actual_application.directory_entries_received) {
-                    for (Directory_Entry &entry : actual_application.directory_entries) {
-                        next_line.y += LINE_HEIGHT;
-
-                        RectI32 text_rect{ next_line.x, next_line.y, canvas.rect.right, next_line.y + LINE_HEIGHT };
-
-                        switch (entry.file_type) {
-                        case FILE_TYPE_FILE:
-                            break;
-                        case FILE_TYPE_DIRECTORY:
-                            renderer.fill_rounded_rect(cast<float>(text_rect), LIGHT_GREY, RADIUS);
-                            break;
-                        default:
-                            throw std::runtime_error("Unexpected file type");
-                        }
-
-                        fm.draw_text("segoeui.ttf", format, entry.name, { Text_Alignment::Left, Paragraph_Alignment::Middle }, text_rect, BLACK);
-                    }
+                    fm.draw_text("segoeui.ttf", format, "Not connected to any client", { Text_Alignment::Left, Paragraph_Alignment::Middle }, text_rect, BLACK);
                 }
             }
 
-            {
-                Element_Metrics text_metrics;
-                text_metrics.dimensions = Vec2U32{ 512, EXPECTED_TEXT_HEIGHT };
-                text_metrics.padding = TEXT_PADDING;
-                Vec2I32 top_left = canvas.add_element(text_metrics) + text_metrics.padding;
-                RectI32 rect{ top_left.x, top_left.y, top_left.x + text_metrics.dimensions.x, top_left.y + text_metrics.dimensions.y };
-                fm.draw_text("segoeui.ttf", format, Actual_Application::CONNECT_AUTOMATICALLY_TEXT, { Text_Alignment::Left, Paragraph_Alignment::Middle }, rect, BLACK);
+            if (actual_application.directory_entries_received) {
+                for (Directory_Entry &entry : actual_application.directory_entries) {
+                    RectI32 directory_entry_container{ cursor.x, cursor.y, canvas.right, cursor.y + LINE_HEIGHT };
+
+                    switch (entry.file_type) {
+                    case FILE_TYPE_FILE:
+                        break;
+                    case FILE_TYPE_DIRECTORY:
+                        renderer.fill_rounded_rect(cast<float>(directory_entry_container), LIGHT_GREY, RADIUS);
+                        break;
+                    default:
+                        throw std::runtime_error("Unexpected file type");
+                    }
+
+                    RectI32 text_rect = shrink(directory_entry_container, TEXT_PAD);
+                    fm.draw_text("segoeui.ttf", format, entry.name, { Text_Alignment::Left, Paragraph_Alignment::Middle }, text_rect, BLACK);
+
+                    cursor.y += LINE_HEIGHT;
+                }
             }
 
             if (decoder.render_state) {

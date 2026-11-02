@@ -31,20 +31,32 @@ struct Frame_State {
     [[nodiscard]] bool hovered(size_t hash);
 };
 
-struct Checkbox {
-    static constexpr Vec2U32 DIMENSIONS{ 16, 16 };
-    bool checked;
-    bool hovered = false;
-    void (*on_click)(struct Application *, Checkbox *);
-    Vec2I32 position;
+struct Box {
+    RectI32 rect;
     size_t hash;
-    Checkbox(std::string_view name, Vec2I32 position, Frame_State &frame_state, bool checked, void (*on_click)(struct Application *, Checkbox *));
-    [[nodiscard]] RectI32 rect() const;
+    void (*on_click)(struct Application *, Box *);
+    bool hovered;
+
+    Box(Frame_State &frame_state, std::string_view name, RectI32 rect, void (*on_click)(struct Application *, Box *)) :
+        rect{ rect },
+        hash{ std::hash<std::string_view>{}(name) },
+        on_click{ on_click },
+        hovered{ frame_state.hovered(hash) } {}
 };
+
+struct Checkbox : Box {
+    bool checked;
+
+    Checkbox(Frame_State &frame_state, std::string_view name, RectI32 rect, bool checked, void (*on_click)(struct Application *, Box *)) :
+        Box{ frame_state, name, rect, on_click },
+        checked{ checked } {}
+};
+
+using Element = std::variant<Box, Checkbox>;
 
 struct UI {
     Text_Field text_field;
-    std::vector<Checkbox> elements; // Will be a variant.
+    std::vector<Element> elements;
     void handle_text_input(uint32_t code_point);
 };
 
