@@ -1,5 +1,15 @@
 #pragma once
 
+enum class Log_Level {
+    Everything,
+    Verbose,
+    Debug,
+    Info,
+    Warn,
+    Error,
+    Nothing,
+};
+
 namespace lib {
 
 namespace logging {
@@ -123,59 +133,80 @@ void print_verbose(const std::format_string<Types...> format_string, Types &&...
 }
 #endif
 
-template <const char Module_Name[]>
+template <const char MODULE_NAME[], Log_Level LOG_LEVEL = Log_Level::Verbose>
 struct Module_Logger {
 #if defined(_MSC_VER)
     template <typename... Types>
     static void print_error(const std::format_string<Types...> format_string, Types &&...arguments) {
-        lib::logging::format_with_module_name_and_print(module_name, lib::logging::ANSI_RED, lib::logging::ANSI_RESET, format_string, std::forward<Types>(arguments)...);
+        if constexpr (log_level <= Log_Level::Error) {
+            lib::logging::format_with_module_name_and_print(module_name, lib::logging::ANSI_RED, lib::logging::ANSI_RESET, format_string, std::forward<Types>(arguments)...);
+        }
     }
 
     template <typename... Types>
     static void print_warn(const std::format_string<Types...> format_string, Types &&...arguments) {
-        lib::logging::format_with_module_name_and_print(module_name, lib::logging::ANSI_YELLOW, lib::logging::ANSI_RESET, format_string, std::forward<Types>(arguments)...);
+        if constexpr (log_level <= Log_Level::Warn) {
+            lib::logging::format_with_module_name_and_print(module_name, lib::logging::ANSI_YELLOW, lib::logging::ANSI_RESET, format_string, std::forward<Types>(arguments)...);
+        }
     }
 
     template <typename... Types>
     static void print_info(const std::format_string<Types...> format_string, Types &&...arguments) {
-        lib::logging::format_with_module_name_and_print(module_name, lib::logging::ANSI_GREEN, lib::logging::ANSI_RESET, format_string, std::forward<Types>(arguments)...);
+        if constexpr (log_level <= Log_Level::Info) {
+            lib::logging::format_with_module_name_and_print(module_name, lib::logging::ANSI_GREEN, lib::logging::ANSI_RESET, format_string, std::forward<Types>(arguments)...);
+        }
     }
 
     template <typename... Types>
     static void print_debug(const std::format_string<Types...> format_string, Types &&...arguments) {
-        lib::logging::format_with_module_name_and_print(module_name, lib::logging::ANSI_BLUE, lib::logging::ANSI_RESET, format_string, std::forward<Types>(arguments)...);
+        if constexpr (log_level <= Log_Level::Debug) {
+            lib::logging::format_with_module_name_and_print(module_name, lib::logging::ANSI_BLUE, lib::logging::ANSI_RESET, format_string, std::forward<Types>(arguments)...);
+        }
     }
 
     template <typename... Types>
     static void print_verbose(const std::format_string<Types...> format_string, Types &&...arguments) {
-        lib::logging::format_with_module_name_and_print(module_name, "", "", format_string, std::forward<Types>(arguments)...);
+        if constexpr (log_level <= Log_Level::Verbose) {
+            lib::logging::format_with_module_name_and_print(module_name, "", "", format_string, std::forward<Types>(arguments)...);
+        }
     }
 #else
     template <typename... Types>
     static void print_error(const std::format_string<Types...> format_string, Types &&...arguments) {
-        lib::logging::print_error(std::format(format_string, std::forward<Types>(arguments)...), module_name);
+        if constexpr (log_level <= Log_Level::Error) {
+            lib::logging::print_error(std::format(format_string, std::forward<Types>(arguments)...), module_name);
+        }
     }
 
     template <typename... Types>
     static void print_warn(const std::format_string<Types...> format_string, Types &&...arguments) {
-        lib::logging::print_warn(std::format(format_string, std::forward<Types>(arguments)...), module_name);
+        if constexpr (log_level <= Log_Level::Warn) {
+            lib::logging::print_warn(std::format(format_string, std::forward<Types>(arguments)...), module_name);
+        }
     }
 
     template <typename... Types>
     static void print_info(const std::format_string<Types...> format_string, Types &&...arguments) {
-        lib::logging::print_info(std::format(format_string, std::forward<Types>(arguments)...), module_name);
+        if constexpr (log_level <= Log_Level::Info) {
+            lib::logging::print_info(std::format(format_string, std::forward<Types>(arguments)...), module_name);
+        }
     }
 
     template <typename... Types>
     static void print_debug(const std::format_string<Types...> format_string, Types &&...arguments) {
-        lib::logging::print_debug(std::format(format_string, std::forward<Types>(arguments)...), module_name);
+        if constexpr (log_level <= Log_Level::Debug) {
+            lib::logging::print_debug(std::format(format_string, std::forward<Types>(arguments)...), module_name);
+        }
     }
 
     template <typename... Types>
     static void print_verbose(const std::format_string<Types...> format_string, Types &&...arguments) {
-        lib::logging::print_verbose(std::format(format_string, std::forward<Types>(arguments)...), module_name);
+        if constexpr (log_level <= Log_Level::Verbose) {
+            lib::logging::print_verbose(std::format(format_string, std::forward<Types>(arguments)...), module_name);
+        }
     }
 #endif
 private:
-    static constexpr std::string_view module_name = Module_Name;
+    static constexpr Log_Level log_level = LOG_LEVEL;
+    static constexpr std::string_view module_name = MODULE_NAME;
 };
