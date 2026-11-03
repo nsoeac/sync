@@ -170,7 +170,7 @@ void Text_Draw_State::process_glyph(Font_Manager &fm, size_t i) {
         do_horizontal_layout(line_width, line_rects);
         line_start_index = i;
 
-        cursor = { container.left, static_cast<int32_t>(container.top + glyph_state.metrics.line_height) };
+        cursor = { container.left, static_cast<int32_t>(cursor.y + glyph_state.metrics.line_height) };
         ++line_count;
         new_x = cursor.x + glyph.layout.advance;
     }
