@@ -90,8 +90,18 @@ struct Packet_Writer : private Writer {
     void ensure_can_put(size_t byte_count, F drain_functor);
 };
 
+namespace detail {
+
+#if defined(_MSC_VER)
+inline constexpr char MESSAGE_MANAGER_MODULE_NAME[] = "Message Manager";
+#else
+inline constexpr char MESSAGE_MANAGER_MODULE_NAME[] = "msg_mgr";
+#endif
+
+}
+
 template <Connection_Type Connection>
-struct Message_Manager {
+struct Message_Manager : Module_Logger<detail::MESSAGE_MANAGER_MODULE_NAME> {
     std::vector<std::byte> send_buffer = std::vector<std::byte>(PACKET_SIZE);
     Message_Manager(Connection *connection);
     void send_application_data(std::span<const std::byte> buffer);

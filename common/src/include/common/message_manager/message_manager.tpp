@@ -21,7 +21,7 @@ Message_Manager<C>::Message_Manager(C *connection) : connection(connection) {}
 
 template <Connection_Type C>
 void Message_Manager<C>::send_application_data(std::span<const std::byte> buffer) {
-    print_verbose("Message_Manager::send: Sending {}-byte payload", buffer.size());
+    print_verbose("Sending {}-byte payload", buffer.size());
 
     Outbound_Message message = create_outbound(MESSAGE_TYPE_APPLICATION_DATA, buffer);
     for (uint64_t i = 0; i < message.packet_count; i++) {
@@ -122,7 +122,7 @@ void Message_Manager<C>::request_missing_packets() {
     }
 
     if (writer.packets_sent > 0) {
-        print_info("Message_Manager::request_missing_packets: Sent {} packets in respect of missing packet indices", writer.packets_sent);
+        print_info("Sent {} packets in respect of missing packet indices", writer.packets_sent);
     }
 }
 
@@ -141,7 +141,7 @@ void Message_Manager<C>::acknowledge(uint64_t message_index) {
     uint64_t end_index = inbound.indices.lowest_unhandled;
 
     if (start_index == end_index) {
-        print_verbose("Message_Manager::acknowledge: Can't acknowledge message index {} because the next unacknowledged message index is {}", message_index, inbound.indices.lowest_unhandled);
+        print_verbose("Can't acknowledge message index {} because the next unacknowledged message index is {}", message_index, inbound.indices.lowest_unhandled);
         return;
     }
 
@@ -158,7 +158,7 @@ void Message_Manager<C>::acknowledge(uint64_t message_index) {
         writer.drain(drain_func);
     }
 
-    print_verbose("Message_Manager::acknowledge: Acknowledged {} messages; next unacknowledged message index is {}", end_index - start_index, inbound.indices.lowest_unhandled);
+    print_verbose("Acknowledged {} messages; next unacknowledged message index is {}", end_index - start_index, inbound.indices.lowest_unhandled);
 }
 
 template <Connection_Type C>
@@ -180,13 +180,13 @@ void Message_Manager<C>::handle_missing_packets_request(Packet_Header &header, R
         if (message_it != outbound.messages.end()) {
             return *message_it;
         } else {
-            throw std::runtime_error(std::format("Message_Manager::handle_missing_packets_request: Outbound message {} is missing", message_index));
+            throw std::runtime_error(std::format("Outbound message {} is missing", message_index));
         }
     };
 
     auto resend_entire_message = [&](uint64_t message_index) {
         if (outbound.indices.is_handled(message_index)) {
-            print_warn("Message_Manager::handle_missing_packets_request: Message {} requested in full but already acknowledged by other party", message_index);
+            print_warn("Message {} requested in full but already acknowledged by other party", message_index);
             return;
         }
 
@@ -196,7 +196,7 @@ void Message_Manager<C>::handle_missing_packets_request(Packet_Header &header, R
             connection->send(packet);
         }
 
-        print_verbose("Message_Manager::handle_missing_packets_request: Resent message {} in full", message.info);
+        print_verbose("Resent message {} in full", message.info);
     };
 
     auto resend_specified_packets = [&](uint64_t message_index, uint64_t packet_index_count) {
@@ -205,7 +205,7 @@ void Message_Manager<C>::handle_missing_packets_request(Packet_Header &header, R
 
         if (outbound.indices.is_handled(message_index)) {
             reader.advance(read_size);
-            print_warn("Message_Manager::handle_missing_packets_request: Message {} requested in full but already acknowledged by other party", message_index);
+            print_warn("Message {} requested in full but already acknowledged by other party", message_index);
             return;
         }
 
@@ -216,7 +216,7 @@ void Message_Manager<C>::handle_missing_packets_request(Packet_Header &header, R
             connection->send(packet);
         }
 
-        print_verbose("Message_Manager::handle_missing_packets_request: Resent {} packets for message {} in full", packet_index_count, message.info);
+        print_verbose("Resent {} packets for message {} in full", packet_index_count, message.info);
     };
 
     while (reader.remaining() > 0) {
@@ -239,7 +239,7 @@ void Message_Manager<C>::handle_application_data(const Packet_Header &header, st
     auto it = std::ranges::find(inbound.messages, header.message.index, [](const Inbound_Message &m) { return m.info.index; });
     if (it == inbound.messages.end()) {
         if (inbound.indices.is_handled(header.message.index)) {
-            print_verbose("Message_Manager::handle_application_data: Already handled message index {}", header.message.index);
+            print_verbose("Already handled message index {}", header.message.index);
             return;
         }
 
@@ -271,7 +271,7 @@ template <Connection_Type C>
 void Message_Manager<C>::handle_acknowledgement(Packet_Header &header, Reader &reader) {
     while (reader.remaining() > 0) {
         if (reader.remaining() < sizeof(uint64_t)) {
-            throw std::runtime_error(std::format("Message_Manager::handle_acknowledgement: Expected to be able to read {} bytes but only {} bytes remain in acknowledgement packet", sizeof(uint64_t), reader.remaining()));
+            throw std::runtime_error(std::format("Expected to be able to read {} bytes but only {} bytes remain in acknowledgement packet", sizeof(uint64_t), reader.remaining()));
         }
 
         uint64_t message_index = reader.get<uint64_t>();
@@ -280,9 +280,9 @@ void Message_Manager<C>::handle_acknowledgement(Packet_Header &header, Reader &r
         auto it = std::ranges::find(outbound.messages, message_index, [](const Outbound_Message &m) { return m.info.index; });
         if (it != outbound.messages.end()) {
             outbound.messages.erase(it);
-            print_verbose("Message_Manager::handle_acknowledgement: Removed outbound message index {} and associated message data", message_index);
+            print_verbose("Removed outbound message index {} and associated message data", message_index);
         } else {
-            print_warn("Message_Manager::handle_acknowledgement: Removed outbound message index {} but no message data was found", message_index);
+            print_warn("Removed outbound message index {} but no message data was found", message_index);
         }
     }
 
