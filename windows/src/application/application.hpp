@@ -80,10 +80,15 @@ struct Font_State {
     Font_State(otf::Font &&font);
 };
 
+struct Glyph_Draw_Descriptor {
+    RectI32 rect;
+    uint32_t srv_index;
+    Glyph_Draw_Descriptor(RectI32 rect, uint32_t srv_index);
+};
+
 struct Text_Draw_State {
     size_t line_count = 1;
-    std::vector<RectI32> rects;
-    std::vector<uint32_t> srv_indices;
+    std::vector<Glyph_Draw_Descriptor> glyph_descriptors;
     Vec2I32 cursor;
     size_t line_start_index = 0;
     const RectI32 &container;
@@ -93,7 +98,7 @@ struct Text_Draw_State {
     Glyph_State &glyph_state;
     Text_Draw_State(Font_State &font_state, Glyph_State &glyph_state, std::span<const uint32_t> code_points, const RectI32 &container, const Alignment &alignment);
     void process_glyph(struct Font_Manager &fm, size_t i);
-    void do_horizontal_layout(int32_t line_width, std::span<RectI32> line_rects);
+    void do_horizontal_layout(int32_t line_width, std::span<Glyph_Draw_Descriptor> gdds);
     void do_vertical_layout();
 };
 
