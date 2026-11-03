@@ -112,6 +112,7 @@ struct socket : base_type {
     void cancel() {
 #if defined(_MSC_VER)
         base_type::cancel();
+        pending_operation = false;
 #endif
     }
 private:
