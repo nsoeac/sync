@@ -40,11 +40,17 @@ void Font_Manager::draw_text_field(std::string_view font_filename, otf::Format &
         ds.process_glyph(*this, i);
     }
 
+    if (text.cursor_code_point_index == text.code_points.size()) {
+        text_field_cursor_rect = { ds.cursor.x, ds.cursor.y, ds.cursor.x + Text_Field::CURSOR_WIDTH, static_cast<int32_t>(ds.cursor.y + glyph_state.metrics.line_height) };
+    }
+
     ds.do_vertical_layout();
 
     for (size_t i = 0; i < text.code_points.size(); i++) {
         renderer->draw_text(ds.srv_indices[i], colour, ds.rects[i]);
     }
+
+    renderer->draw_rect(cast<float>(text_field_cursor_rect), { 1.0f, 0.0f, 0.0f, 1.0f });
 }
 
 void Font_Manager::draw_text_by_code_points(std::string_view font_filename, otf::Format &format, std::span<const uint32_t> code_points, Alignment alignment, RectI32 container, Vec4F colour) {
