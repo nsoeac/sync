@@ -229,6 +229,7 @@ void Application::draw_left_side(Frame_State &frame_state, otf::Format &format, 
     {
         RectI32 text_rect = shrink(checkbox_label, TEXT_PAD);
         fm.draw_text("segoeui.ttf", format, Actual_Application::CONNECT_AUTOMATICALLY_TEXT, { Text_Alignment::Left, Paragraph_Alignment::Middle }, text_rect, BLACK);
+        renderer.draw_rounded_rect(cast<float>(checkbox_label), RED, BORDER_THICKNESS, RADIUS);
     }
 
     cursor = { canvas.left, cursor.y + static_cast<int32_t>(LINE_HEIGHT) };

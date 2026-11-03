@@ -117,8 +117,8 @@ Glyph_State &Font_Manager::get_glyph_state(Font_State &font_state, otf::Format &
 Text_Draw_State::Text_Draw_State(Font_State &font_state, Glyph_State &glyph_state, std::span<const uint32_t> code_points, const RectI32 &container, const Alignment &alignment) : state(font_state), glyph_state(glyph_state), code_points(code_points), rects(code_points.size()), srv_indices(code_points.size()), cursor{ container.left, container.top }, container(container), alignment(alignment) {}
 
 void Text_Draw_State::do_vertical_layout() {
-    int32_t text_bottom = cursor.y + glyph_state.metrics.line_height;
-    int32_t text_height = text_bottom - container.top;
+    int32_t cursor_y_to_baseline = cursor.y + static_cast<int32_t>(glyph_state.metrics.ascender + (line_count - 1) * glyph_state.metrics.line_height);
+    int32_t text_height = cursor_y_to_baseline - container.top;
     int32_t offset = 0;
     switch (alignment.paragraph) {
     case Paragraph_Alignment::Top:
@@ -171,6 +171,7 @@ void Text_Draw_State::process_glyph(Font_Manager &fm, size_t i) {
         line_start_index = i;
 
         cursor = { container.left, static_cast<int32_t>(container.top + glyph_state.metrics.line_height) };
+        ++line_count;
         new_x = cursor.x + glyph.layout.advance;
     }
 

@@ -81,6 +81,7 @@ struct Font_State {
 };
 
 struct Text_Draw_State {
+    size_t line_count = 1;
     std::vector<RectI32> rects;
     std::vector<uint32_t> srv_indices;
     Vec2I32 cursor;
