@@ -236,7 +236,7 @@ void Connection_Manager::handle(const sockaddr_in &address, std::span<const std:
 
             sockaddr_in connect_address = connection_wrapper.connection.socket.local_address();
             print_debug("Sending handshake broadcast advertising local address {}", connect_address);
-            Handshake_Broadcast handshake{ connect_address, lib::PACKET_SIZE };
+            Handshake_Broadcast handshake{ connect_address };
             send(lib::wrap(handshake));
 
             // Set the cooldown timer so we disconnect in case the peer doesn't respond.
@@ -356,7 +356,7 @@ STOP:;
 
 void Connection_Manager::do_broadcast() {
     uint16_t broadcast_port = ntohs(connection_wrapper.connection.socket.local_address().sin_port);
-    Broadcast broadcast{ broadcast_port, static_cast<uint16_t>(lib::PACKET_SIZE) };
+    Broadcast broadcast{ broadcast_port };
     send(lib::wrap(broadcast));
 }
 

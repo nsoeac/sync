@@ -10,23 +10,24 @@ struct Adapter_Info {
 
 struct Broadcast {
     uint16_t port = 0; // In host byte-order.
-    uint16_t mtu = 0;
     Broadcast(std::span<const std::byte> buffer);
-    Broadcast(uint16_t port, uint16_t mtu);
+    Broadcast(uint16_t port);
 };
 
 struct Handshake_Broadcast {
     uint16_t port;
-    uint16_t mtu;
     uint8_t octets[4];
     Handshake_Broadcast(std::span<const std::byte> buffer);
-    Handshake_Broadcast(const sockaddr_in &socket_local_address, uint16_t mtu);
+    Handshake_Broadcast(const sockaddr_in &socket_local_address);
     sockaddr_in address() const;
 };
 
 struct Acknowledgement_Packet {
     uint8_t acknowledgement = 1;
 };
+
+static_assert(sizeof(Broadcast) != sizeof(Handshake_Broadcast));
+static_assert(sizeof(Handshake_Broadcast) != sizeof(Acknowledgement_Packet));
 
 template <>
 struct std::formatter<sockaddr_in> {

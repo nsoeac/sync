@@ -53,8 +53,6 @@ GOT_ADAPTER_ADDRESSES:;
         } else if (!has_valid_status) {
             print_verbose("\tHas invalid status");
         } else {
-            print_verbose("\tIs valid with a {}-byte MTU", adapter->Mtu);
-
             PIP_ADAPTER_UNICAST_ADDRESS_LH socket_address = adapter->FirstUnicastAddress;
             while (socket_address != nullptr) {
                 if (socket_address->Address.iSockaddrLength != sizeof(SOCKADDR_IN)) {
@@ -195,7 +193,7 @@ Broadcast::Broadcast(std::span<const std::byte> buffer) {
     std::memcpy(this, buffer.data(), sizeof(Broadcast));
 }
 
-Broadcast::Broadcast(uint16_t port, uint16_t mtu) : port(port), mtu(mtu) {}
+Broadcast::Broadcast(uint16_t port) : port{ port } {}
 
 bool is_broadcast(std::span<const std::byte> buffer) {
     return buffer.size() == sizeof(Broadcast);
@@ -206,7 +204,7 @@ Handshake_Broadcast::Handshake_Broadcast(std::span<const std::byte> buffer) {
     std::memcpy(this, buffer.data(), sizeof(Handshake_Broadcast));
 }
 
-Handshake_Broadcast::Handshake_Broadcast(const sockaddr_in &socket_local_address, uint16_t mtu) : mtu(mtu) {
+Handshake_Broadcast::Handshake_Broadcast(const sockaddr_in &socket_local_address) {
     port = ntohs(socket_local_address.sin_port);
     std::memcpy(octets, &socket_local_address.sin_addr, sizeof(octets));
 }
