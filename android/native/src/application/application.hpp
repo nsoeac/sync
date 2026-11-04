@@ -52,9 +52,6 @@ struct Application {
     lib::event stop_event;
     Signal_Queue<Connection_Event, 64> connection_events;
 
-    void receive(std::span<const std::byte> buffer);
-    void on_connected(sockaddr_in address);
-    void on_disconnected();
     void on_initial_video_frames();
 private:
     enum class Event {
