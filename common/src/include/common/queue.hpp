@@ -77,7 +77,7 @@ struct Signal_Queue : private Signal_Queue_Base<T, S> {
         return batch_type{ this, this->head, this->tail };
     }
 
-    lib::handle_type synchronisation_handle() const {
+    [[nodiscard]] lib::handle_type synchronisation_handle() const {
         return this->event.base();
     }
 };

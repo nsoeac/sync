@@ -40,7 +40,7 @@ struct Connection : Module_Logger<detail::CONNECTION_MODULE_NAME> {
     static lib::threads::return_type thread_entry(lib::threads::argument_type);
 
     void send(std::span<const std::byte> buffer);
-    void handle_completed_message(std::span<const std::byte> buffer); // TODO: This should be part of the type of Message_Manager so we don't have to make it public.
+    void handle_completed_message(std::vector<std::byte>&& buffer);
 private:
     friend struct Connection_Manager;
     Wrapper *wrapper;
@@ -105,7 +105,7 @@ private:
 public:
     lib::thread thread;
 #if defined(_MSC_VER)
-    Signal_Queue<Connection_Event, 64> events;
+    Signal_Queue<Connection_UI_Event, 64> events;
 #endif
     void send(std::span<const std::byte> buffer);
 private:

@@ -13,18 +13,6 @@ struct Application_Parameters {
     Application_Parameters(int width, int height, int dpi);
 };
 
-enum class Jvm_Thread_Message {
-    Call_On_Connected,
-    Call_On_Disconnected,
-};
-
-struct Jvm_Thread_Waitable {
-    size_t index = SIZE_MAX;
-    Jvm_Thread_Message message = {};
-
-    bool operator==(const Jvm_Thread_Waitable &) const = default;
-};
-
 enum Service : uint8_t {
     SERVICE_VIDEO = 1,
     SERVICE_FILES = 2,
@@ -50,14 +38,7 @@ struct Application {
     jobject sync_application = nullptr; // sync/sync/SyncApplication
     jobject application = nullptr; // android/app/Application
 
-    std::mutex jvm_thread_mutex;
-    std::condition_variable jvm_thread_cv;
-    std::vector<Jvm_Thread_Waitable> jvm_thread_waitables;
-    std::atomic<size_t> next_jvm_thread_waitable_index = 0;
     std::string external_storage_path;
-
-    void post_and_await(Jvm_Thread_Message message);
-
     JavaVM *java_vm = nullptr;
     std::thread thread;
 
@@ -67,10 +48,19 @@ struct Application {
     void stop();
     void send(Application_Header header, std::span<const std::byte> payload);
 
+    ndk::epoll epoll{ 0 };
+    lib::event stop_event;
+    Signal_Queue<Connection_Event, 64> connection_events;
+
     void receive(std::span<const std::byte> buffer);
     void on_connected(sockaddr_in address);
     void on_disconnected();
     void on_initial_video_frames();
+private:
+    enum class Event {
+        Shutdown,
+        Connection,
+    };
 };
 
 struct Wrapper {

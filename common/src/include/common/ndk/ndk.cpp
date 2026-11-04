@@ -188,7 +188,7 @@ void timer_fd::reset() {
 
 event_fd::event_fd(int initial_value, int flags) : fd{ detail::create_eventfd(initial_value, flags) } {}
 
-void event_fd::wait() {
+void event_fd::wait() const {
     pollfd event{};
     event.events = POLLIN;
     event.fd = fd_;

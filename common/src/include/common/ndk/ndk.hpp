@@ -157,7 +157,7 @@ struct event_fd : fd {
     [[nodiscard]] bool signaled() const;
     void signal();
     void reset();
-    void wait();
+    void wait() const;
 };
 
 struct epoll : fd {

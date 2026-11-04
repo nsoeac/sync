@@ -62,6 +62,9 @@ Application::Application(Wrapper *wrapper, JNIEnv *env, jobject sync_application
     wrapper(wrapper),
     parameters(parameters_),
     external_storage_path(external_storage_path_) {
+    epoll.add(stop_event.base(), EPOLLIN, { .u32 = static_cast<std::underlying_type_t<Event>>(Event::Shutdown) });
+    epoll.add(connection_events.synchronisation_handle(), EPOLLIN, { .u32 = static_cast<std::underlying_type_t<Event>>(Event::Connection) });
+
     java_vm = ndk::get_java_vm(env);
     sync_application = env->NewGlobalRef(sync_application_);
     application = env->NewGlobalRef(application_);
@@ -91,43 +94,54 @@ void Application::thread_function() {
         ndk::error_jni(env, "JavaVM::AttachCurrentThread");
     }
 
-    std::unique_lock lock(jvm_thread_mutex);
-
     jclass sync_application_class = env->GetObjectClass(sync_application);
-    jmethodID on_connected = env->GetMethodID(sync_application_class, "onConnected", "()V");
-    jmethodID on_disconnected = env->GetMethodID(sync_application_class, "onDisconnected", "()V");
+    jmethodID on_connected_method = env->GetMethodID(sync_application_class, "onConnected", "()V");
+    jmethodID on_disconnected_method = env->GetMethodID(sync_application_class, "onDisconnected", "()V");
 
     while (true) {
-        print_debug("JVM thread waiting");
-
-        while (jvm_thread_waitables.empty()) {
-            jvm_thread_cv.wait(lock, [this]() { return !jvm_thread_waitables.empty(); });
-        }
-
-        print_debug("JVM thread woke up");
-
-        for (Jvm_Thread_Waitable waitable : jvm_thread_waitables) {
-            using enum Jvm_Thread_Message;
-            switch (waitable.message) {
-            case Call_On_Connected: {
+        epoll_event event = epoll.wait();
+        switch (static_cast<Event>(event.data.u32)) {
+        case Event::Shutdown:
+            print_debug("Shutdown triggered on JVM thread");
+            goto SHUTDOWN;
+        case Event::Connection: {
+            auto on_connected = [this, &env, &on_connected_method](Connected &) {
                 print_debug("JVM thread calling onConnected");
-                env->CallVoidMethod(sync_application, on_connected);
-                break;
-            }
-            case Call_On_Disconnected: {
-                print_debug("JVM thread calling onDisconnected");
-                env->CallVoidMethod(sync_application, on_disconnected);
-                print_debug("onDisconnected completed");
-                break;
-            }
-            default:
-                throw std::runtime_error("Unrecognised JVM thread message");
-            }
-        }
+                env->CallVoidMethod(sync_application, on_connected_method);
+                print_debug("JVM thread returned from onConnected");
 
-        jvm_thread_waitables.clear();
-        jvm_thread_cv.notify_all();
+                wrapper->frame_manager.reset();
+                if (wrapper->frame_manager.has_config_and_video_frame()) {
+                    wrapper->frame_manager.send_initial_frames();
+                } else {
+                    print_warn("Application::on_connect: Called but no config or video frames; these should be sent when they arrive");
+                }
+            };
+
+            auto on_disconnected = [this, &env, &on_disconnected_method](Disconnected &) {
+                print_debug("JVM thread calling onDisconnected");
+                env->CallVoidMethod(sync_application, on_disconnected_method);
+                print_debug("JVM thread returned from onDisconnected");
+            };
+
+            auto overloads = Overloads{
+                on_connected,
+                on_disconnected,
+                [](auto &&) {
+                    throw std::runtime_error("Unexpected overload");
+                }
+            };
+
+            auto batch = connection_events.pull();
+            std::ranges::for_each(batch, [&overloads](auto &&event) { std::visit(overloads, std::forward<decltype(event)>(event)); });
+            break;
+        }
+        default:
+            throw std::runtime_error(std::format("Unrecognised event: {}", event.data.u32));
+        }
     }
+
+SHUTDOWN:;
 
     if (java_vm->DetachCurrentThread() == JNI_OK) {
         print_debug("Thread detached");
@@ -208,38 +222,8 @@ void Application::send(Application_Header header, std::span<const std::byte> pay
     wrapper->connection_manager.connection_wrapper.message_manager.send_application_data(buffer);
 }
 
-void Application::on_connected(sockaddr_in address) {
-    std::ignore = address;
-    wrapper->frame_manager.reset();
-    post_and_await(Jvm_Thread_Message::Call_On_Connected);
-    if (wrapper->frame_manager.has_config_and_video_frame()) {
-        wrapper->frame_manager.send_initial_frames();
-    } else {
-        print_warn("Application::on_connect: Called but no config or video frames; these should be sent when they arrive");
-    }
-}
-
-void Application::on_disconnected() {
-    post_and_await(Jvm_Thread_Message::Call_On_Disconnected);
-}
-
 void Application::on_initial_video_frames() {
     wrapper->frame_manager.send_initial_frames();
-}
-
-void Application::post_and_await(Jvm_Thread_Message message) {
-    Jvm_Thread_Waitable waitable;
-    waitable.index = next_jvm_thread_waitable_index.fetch_add(1);
-    waitable.message = message;
-
-    print_info("post_and_await");
-
-    std::unique_lock lock(jvm_thread_mutex);
-    jvm_thread_waitables.push_back(waitable);
-    jvm_thread_cv.notify_all();
-    jvm_thread_cv.wait(lock, [this, &waitable]() { return std::ranges::none_of(jvm_thread_waitables, [&waitable](const Jvm_Thread_Waitable &existing_waitable) { return existing_waitable == waitable; }); });
-
-    print_info("post_and_await completed");
 }
 
 extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_handleConfigFrame(JNIEnv *env, jobject sync_application, jobject byte_buffer, jint offset, jint size) {

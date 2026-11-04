@@ -130,8 +130,8 @@ void Connection::send_heartbeat() {
     send(lib::wrap(HEARTBEAT));
 }
 
-void Connection::handle_completed_message(std::span<const std::byte> buffer) {
-    wrapper->application.receive(buffer);
+void Connection::handle_completed_message(std::vector<std::byte> &&buffer) {
+    wrapper->application.connection_events.push(Message_Received{ std::move(buffer) });
 }
 
 void Connection::send(std::span<const std::byte> buffer) {
@@ -327,7 +327,7 @@ void Connection_Manager::loop() {
                     }
                 };
 
-                std::ranges::for_each(batch, [&event_handlers](auto &event) { std::visit(event_handlers, event); });
+                std::ranges::for_each(batch, [&event_handlers](auto &&event) { std::visit(event_handlers, std::forward<decltype(event)>(event)); });
             }
             break;
 #else
@@ -408,7 +408,7 @@ void Connection_Manager::on_connected() {
     awaiting_connection_confirmation = false;
     broadcast_repeater.disarm();
 
-    wrapper->application.on_connected(connection_wrapper.connection.socket.remote_address());
+    wrapper->application.connection_events.push(Connected{ connection_wrapper.connection.socket.remote_address() });
 }
 
 void Connection_Manager::on_disconnected() {
@@ -416,6 +416,6 @@ void Connection_Manager::on_disconnected() {
     awaiting_connection_confirmation = false;
     broadcast_repeater.arm(HEARTBEAT_PERIOD);
 
-    wrapper->application.on_disconnected();
+    wrapper->application.connection_events.push(Disconnected{});
 }
 #pragma endregion
