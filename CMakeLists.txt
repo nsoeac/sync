@@ -42,6 +42,7 @@ else()
   set(ANDROID_PLATFORM "android-37" CACHE STRING "Android platform")
 
   include("common/common.cmake")
+  add_common_as_library()
 
   project("sync" CXX)
   add_library(${CMAKE_PROJECT_NAME} SHARED

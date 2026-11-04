@@ -52,7 +52,7 @@ void write(int file_descriptor, const T &data) {
     size_t result = ::write(file_descriptor, &data, EXPECTED_RESULT);
     if (result == EXPECTED_RESULT) {
         return;
-    } else if (result == -1) {
+    } else if (result == static_cast<size_t>(-1)) {
         error("write");
     } else {
         unexpected("write", result, EXPECTED_RESULT);
@@ -72,7 +72,7 @@ template <typename T>
     size_t result = unchecked_read(file_descriptor, value);
     if (result == EXPECTED_RESULT) {
         return value;
-    } else if (result == -1) {
+    } else if (result == static_cast<size_t>(-1)) {
         error("read");
     } else {
         unexpected("read", result, EXPECTED_RESULT);
@@ -86,7 +86,7 @@ bool read_discard_nonblocking(int file_descriptor) {
     size_t result = unchecked_read(file_descriptor, value);
     if (result == EXPECTED_RESULT) {
         return true;
-    } else if (result == -1) {
+    } else if (result == static_cast<size_t>(-1)) {
         if (errno == EWOULDBLOCK) {
             return false;
         } else {

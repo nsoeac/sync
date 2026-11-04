@@ -210,7 +210,7 @@ void Message_Manager<C>::handle_missing_packets_request(Packet_Header &header, R
         }
 
         Outbound_Message &message = get_message(message_index);
-        for (uint64_t i : std::ranges::iota_view(packet_index_count)) {
+        for (uint64_t _ : std::ranges::iota_view(packet_index_count)) {
             uint64_t packet_index = reader.get<uint64_t>();
             std::span<const std::byte> packet = get_packet(message, packet_index);
             connection->send(packet);

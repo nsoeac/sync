@@ -8,11 +8,6 @@
 #include <android/asset_manager_jni.h>
 #include <media/NdkMediaCodecStore.h>
 
-#include <arpa/inet.h>
-#include <ifaddrs.h>
-#include <net/if.h>
-#include <sys/ioctl.h>
-
 #include <string>
 #include <span>
 #include <format>

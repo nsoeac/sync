@@ -39,7 +39,7 @@ endfunction()
 
 function(add_common_as_library)
   project("common" CXX)
-  add_library(${CMAKE_PROJECT_NAME})
+  add_library(${CMAKE_PROJECT_NAME} STATIC)
   add_common_sources()
 endfunction()
 
