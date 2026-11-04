@@ -36,3 +36,4 @@
 #include <ranges>
 #include <bit>
 #include <concepts>
+#include <variant>
