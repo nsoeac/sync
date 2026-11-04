@@ -6,4 +6,4 @@ struct Connection_Settings_Changed {
     Connection_Settings_Changed(bool can_connect_automatically) : can_connect_automatically{ can_connect_automatically } {}
 };
 
-using Connection_Event = std::variant<Connection_Settings_Changed>;
+using Connection_UI_Event = std::variant<Connection_Settings_Changed>; // TODO: Rename this.

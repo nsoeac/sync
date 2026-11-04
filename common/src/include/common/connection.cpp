@@ -229,3 +229,7 @@ bool is_acknowledgement_packet(std::span<const std::byte> buffer) {
 bool is_heartbeat(std::span<const std::byte> buffer) {
     return (buffer.size() == 8) && std::ranges::all_of(buffer, [](uint8_t value) { return value == UINT8_MAX; }, [](std::byte byte) { return std::to_integer<uint8_t>(byte); });
 }
+
+Message_Received::Message_Received(std::vector<std::byte> &&buffer) : buffer{ std::move(buffer) } {}
+
+Connected::Connected(sockaddr_in address) : address{ address } {}

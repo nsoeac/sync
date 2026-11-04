@@ -411,7 +411,7 @@ void Renderer::render() {
     ID3D12DescriptorHeap *heaps[] = { cbv_srv_uav_heap.Get() };
     graphics_command_list->SetDescriptorHeaps(_countof(heaps), heaps);
 
-    std::ranges::for_each(drawables, [&](auto &drawable) { std::visit(draw_overloads, drawable); });
+    std::ranges::for_each(drawables, [&](auto &&drawable) { std::visit(draw_overloads, std::forward<decltype(drawable)>(drawable)); });
 
     {
         D3D12_RESOURCE_BARRIER barrier = CD3DX12_RESOURCE_BARRIER::Transition(backbuffers[frame_index].Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PRESENT);

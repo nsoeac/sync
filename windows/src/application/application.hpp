@@ -134,6 +134,8 @@ struct Application {
 
     using UI_Event = std::variant<Click>;
 
+    Atomic_Queue<Connection_Event, 64> connection_events;
+
     Vec2I32 last_mouse_position{ INT32_MIN, INT32_MIN };
     size_t mouse_down_hash = 0;
     Actual_Application actual_application;
@@ -146,13 +148,12 @@ struct Application {
     Font_Manager fm{ &renderer };
     UI ui;
     Application(Wrapper *wrapper);
-    void on_connected(sockaddr_in address);
-    void on_disconnected();
-    void receive(std::span<const std::byte> buffer);
     void send(Application_Header header, std::span<const std::byte> payload);
     [[nodiscard]] Frame_State handle_window_events();
     void draw_left_side(Frame_State &frame_state, otf::Format &format, RectI32 canvas);
     void loop();
+private:
+    void handle_connection_events();
 };
 
 struct Wrapper {

@@ -9,9 +9,9 @@ namespace lib {
 namespace mm {
 
 template <typename T>
-concept Connection_Type = requires(T *connection, std::span<const std::byte> buffer) {
+concept Connection_Type = requires(T *connection, std::span<const std::byte> buffer, std::vector<std::byte> message_data) {
     { connection->send(buffer) } -> std::same_as<void>;
-    { connection->handle_completed_message(buffer) } -> std::same_as<void>;
+    { connection->handle_completed_message(std::move(message_data)) } -> std::same_as<void>;
 };
 
 enum MESSAGE_TYPE : uint64_t {

@@ -32,51 +32,65 @@ void UI::handle_text_input(uint32_t code_point) {
     text_field.add_character(code_point);
 }
 
-void Application::on_connected(sockaddr_in address) {
-    actual_application.connected_address = address;
-    actual_application.connected = true;
+void Application::handle_connection_events() {
+    auto on_message_received = [this](Message_Received &event) {
+        std::vector<std::byte> &buffer = event.buffer;
 
-    print_info("Application is connected");
-    Application_Header header;
-    header.service = SERVICE_FILES;
-    header.message_type = static_cast<Message_Type>(MESSAGE_TYPE_REQUEST | FILES_FLAG_HOME_DIRECTORY);
-    send(header, {});
-}
-
-void Application::on_disconnected() {
-    actual_application.connected = false;
-
-    print_warn("Application is disconnected");
-}
-
-void Application::receive(std::span<const std::byte> buffer) {
-    Reader reader(buffer);
-    Application_Header header;
-    reader.read(&header);
-    switch (header.service) {
-    case SERVICE_VIDEO:
-        decoder.post_message(reader.remaining_span());
-        break;
-    case SERVICE_FILES:
-        if (header.message_type & MESSAGE_TYPE_RESPONSE) {
-            if (header.message_type & FILES_FLAG_HOME_DIRECTORY) {
-                Directory_Deserialiser deserialiser;
-                Deserialisation_State state{ reader.remaining_span() };
-                deserialiser.read(state);
-                Deserialised_Directory directory = get_deserialised_directory(std::move(deserialiser));
-                actual_application.directory_entries = std::move(directory.entries);
-                actual_application.directory_path = std::move(directory.path);
-                actual_application.directory_entries_received = true;
+        Reader reader{ buffer };
+        Application_Header header;
+        reader.read(&header);
+        switch (header.service) {
+        case SERVICE_VIDEO:
+            decoder.post_message(reader.remaining_span());
+            break;
+        case SERVICE_FILES:
+            if (header.message_type & MESSAGE_TYPE_RESPONSE) {
+                if (header.message_type & FILES_FLAG_HOME_DIRECTORY) {
+                    Directory_Deserialiser deserialiser;
+                    Deserialisation_State state{ reader.remaining_span() };
+                    deserialiser.read(state);
+                    Deserialised_Directory directory = get_deserialised_directory(std::move(deserialiser));
+                    actual_application.directory_entries = std::move(directory.entries);
+                    actual_application.directory_path = std::move(directory.path);
+                    actual_application.directory_entries_received = true;
+                } else {
+                    throw std::runtime_error("Unexpected flag");
+                }
             } else {
                 throw std::runtime_error("Unexpected flag");
             }
-        } else {
-            throw std::runtime_error("Unexpected flag");
+            break;
+        default:
+            throw std::runtime_error("Unexpected service");
         }
-        break;
-    default:
-        throw std::runtime_error("Unexpected service");
-    }
+    };
+
+    auto on_connected = [this](Connected &event) {
+        actual_application.connected_address = event.address;
+        actual_application.connected = true;
+
+        print_info("Application is connected");
+        Application_Header header;
+        header.service = SERVICE_FILES;
+        header.message_type = static_cast<Message_Type>(MESSAGE_TYPE_REQUEST | FILES_FLAG_HOME_DIRECTORY);
+        send(header, {});
+    };
+
+    auto on_disconnected = [this](Disconnected &) {
+        actual_application.connected = false;
+
+        print_warn("Application is disconnected");
+    };
+
+    auto batch = connection_events.pull();
+
+    auto overloads = Overloads{
+        on_message_received,
+        on_connected,
+        on_disconnected,
+    };
+
+    std::ranges::for_each(batch, [this, &overloads](auto &&object) { std::visit(overloads, std::forward<decltype(object)>(object)); });
 }
 
 void Application::send(Application_Header header, std::span<const std::byte> payload) {
@@ -141,7 +155,7 @@ void Application::send(Application_Header header, std::span<const std::byte> pay
     };
 
     auto window_events = window.events.pull(); // TODO: Maybe copy here so that the batch object can go out of scope and the queue can be used again?
-    std::ranges::for_each(window_events, [&overloads](auto &event) { std::visit(overloads, event); });
+    std::ranges::for_each(window_events, [&overloads](auto &&event) { std::visit(overloads, std::forward<decltype(event)>(event)); });
 
     if (!was_mouse_position_updated) {
         handle_mouse_movement(last_mouse_position);
@@ -173,7 +187,7 @@ void Application::send(Application_Header header, std::span<const std::byte> pay
         }
     };
 
-    std::ranges::for_each(events, [&event_handlers](auto &event) { std::visit(event_handlers, event); });
+    std::ranges::for_each(events, [&event_handlers](auto &&event) { std::visit(event_handlers, std::forward<decltype(event)>(event)); });
 
     ui.elements.clear();
     return frame_state;
@@ -279,6 +293,7 @@ void Application::loop() {
 
     while (true) {
         if (DWORD result = WaitForSingleObject(wrapper->stop_event.base(), 0); result == WAIT_TIMEOUT) {
+            handle_connection_events();
             decoder.process_messages();
             Frame_State frame_state = handle_window_events();
 

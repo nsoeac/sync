@@ -49,3 +49,17 @@ struct std::formatter<sockaddr_in> {
 [[nodiscard]] bool is_heartbeat(std::span<const std::byte> buffer);
 [[nodiscard]] std::strong_ordering operator<=>(const sockaddr_in &left, const sockaddr_in &right);
 [[nodiscard]] bool operator==(const sockaddr_in &left, const sockaddr_in &right);
+
+struct Message_Received {
+    std::vector<std::byte> buffer;
+    Message_Received(std::vector<std::byte> &&buffer);
+};
+
+struct Connected {
+    sockaddr_in address;
+    Connected(sockaddr_in address);
+};
+
+struct Disconnected {};
+
+using Connection_Event = std::variant<Message_Received, Connected, Disconnected>;

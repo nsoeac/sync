@@ -248,7 +248,7 @@ void Message_Manager<C>::handle_application_data(const Packet_Header &header, st
         if (message.complete()) {
             print_info("Inplace completion of message index {}", message.info.index);
             acknowledge(message.info.index);
-            connection->handle_completed_message(message.payload);
+            connection->handle_completed_message(std::move(message.payload));
         } else {
             auto insert_it = std::ranges::lower_bound(inbound.messages, header.message.index, std::less<>(), [](const Inbound_Message &m) { return m.info.index; });
             inbound.messages.insert(insert_it, std::move(message));
@@ -259,7 +259,7 @@ void Message_Manager<C>::handle_application_data(const Packet_Header &header, st
         if (message.complete()) {
             print_info("Completion of message index {}", message.info.index);
             acknowledge(message.info.index);
-            connection->handle_completed_message(message.payload);
+            connection->handle_completed_message(std::move(message.payload));
             inbound.messages.erase(it);
         } else {
             print_info("{} packets remain for message index {}", message.remaining(), message.info.index);
