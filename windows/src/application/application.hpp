@@ -141,6 +141,7 @@ struct Application {
     Actual_Application actual_application;
 
     // Initialised in order.
+    otf::Format format{ 12, 96 };
     Wrapper *wrapper;
     Window window{ wrapper };
     Renderer renderer{ wrapper };
@@ -150,9 +151,10 @@ struct Application {
     Application(Wrapper *wrapper);
     void send(Application_Header header, std::span<const std::byte> payload);
     [[nodiscard]] Frame_State handle_window_events();
-    void draw_left_side(Frame_State &frame_state, otf::Format &format, RectI32 canvas);
     void loop();
 private:
+    void draw_file_browser(Frame_State &frame_state, RectI32 canvas);
+    void draw_left_side(Frame_State &frame_state, RectI32 canvas);
     void handle_connection_events();
 };
 

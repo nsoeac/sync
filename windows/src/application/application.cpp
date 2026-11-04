@@ -212,7 +212,9 @@ Application::Application(Wrapper *wrapper) : wrapper{ wrapper } {
     window.thread.join();
 }
 
-void Application::draw_left_side(Frame_State &frame_state, otf::Format &format, RectI32 canvas) {
+void Application::draw_left_side(Frame_State &frame_state, RectI32 canvas) {
+    renderer.draw_rounded_rect(cast<float>(canvas), RED, BORDER_THICKNESS, RADIUS);
+
     Vec2I32 cursor{ canvas.left, canvas.top };
     RectI32 checkbox_container{ cursor.x, cursor.y, cursor.x + LINE_HEIGHT, cursor.y + LINE_HEIGHT };
     cursor.x += LINE_HEIGHT;
@@ -283,14 +285,12 @@ void Application::draw_left_side(Frame_State &frame_state, otf::Format &format, 
             RectI32 text_rect = shrink(directory_entry_container, TEXT_PAD);
             fm.draw_text("segoeui.ttf", format, entry.name, { Text_Alignment::Left, Paragraph_Alignment::Middle }, text_rect, BLACK);
 
-            cursor.y += LINE_HEIGHT;
+            cursor.y += LINE_HEIGHT + PADDING;
         }
     }
 }
 
 void Application::loop() {
-    otf::Format format{ 12, 96 };
-
     while (true) {
         if (DWORD result = WaitForSingleObject(wrapper->stop_event.base(), 0); result == WAIT_TIMEOUT) {
             handle_connection_events();
@@ -306,11 +306,11 @@ void Application::loop() {
                 left_region.right -= width + OUTER_MARGIN;
                 RectI32 right_region{ left_region.right + OUTER_MARGIN, left_region.top, canvas.right, canvas.bottom };
 
-                draw_left_side(frame_state, format, left_region);
+                draw_left_side(frame_state, left_region);
                 NV12_Render_State &rs = *decoder.render_state;
                 renderer.draw_nv12(&rs, cast<float>(right_region));
             } else {
-                draw_left_side(frame_state, format, canvas);
+                draw_left_side(frame_state, canvas);
             }
 
             {
