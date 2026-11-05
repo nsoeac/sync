@@ -487,7 +487,8 @@ struct Glyph : public Glyph_Layout {
 };
 
 [[nodiscard]] Glyph rasterise_glyph(Font &font, Metrics &metrics, uint32_t glyph_index);
-[[nodiscard]] Glyph get_whitespace_glyph(Font &font, Metrics &metrics, uint32_t glyph_index);
+[[nodiscard]] Glyph get_whitespace_glyph(Font &font, Metrics &metrics, uint32_t glyph_index); // TODO: Remove.
+[[nodiscard]] Glyph_Layout get_whitespace_glyph_layout(Font &font, Metrics &metrics, uint32_t glyph_index);
 bool is_whitespace(uint32_t code_point);
 
 }
