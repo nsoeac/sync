@@ -36,9 +36,9 @@ struct Map_Index {
         return map.get(key);
     }
 
-    template <typename V>
-    constexpr V &operator=(V &&value) {
-        return map.set(key, std::forward<V>(value));
+    template <typename V_>
+    constexpr V &operator=(V_ &&value) {
+        return map.set(key, std::forward<V_>(value));
     }
 private:
     friend M<K, V>;
@@ -62,15 +62,15 @@ struct Map {
         return Map_Index(*this, key);
     }
 
-    template <typename V>
-    constexpr V &set(const K &key, V &&value) {
+    template <typename V_>
+    constexpr V &set(const K &key, V_ &&value) {
         if (auto key_it = std::ranges::find(keys, key); key_it != keys.end()) {
             auto value_it = values.begin() + std::distance(keys.begin(), key_it);
-            *value_it = std::forward<V>(value);
+            *value_it = std::forward<V_>(value);
             return *value_it;
         } else {
             keys.push_back(key);
-            values.emplace_back(std::forward<V>(value));
+            values.emplace_back(std::forward<V_>(value));
             return values.back();
         }
     }

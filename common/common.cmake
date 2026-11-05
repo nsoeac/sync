@@ -15,6 +15,7 @@ function(add_common_sources)
     "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/synchronisation.cpp"
     "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/connection.cpp"
     "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/queue.cpp"
+    "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/map.cpp"
     "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/application/config.cpp"
   )
   if(ANDROID_BUILD)
