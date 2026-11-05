@@ -7,6 +7,9 @@ concept Is_std_Hashable = requires(const T &value) {
     { std::hash<T>{}(value) } -> std::same_as<size_t>;
 };
 
+template <typename T, typename U>
+concept Compatible_Hashes = std::same_as<U, T> || std::is_nothrow_constructible_v<U, T>;
+
 template <typename K, typename V>
 struct Map_Iterator;
 
@@ -17,12 +20,14 @@ template <typename K, typename V>
     requires std::is_scalar_v<K> || Is_std_Hashable<K>
 struct Map_Types {
     static constexpr bool use_key_as_hash = std::is_scalar_v<K>;
-    using map = Map<K, V>;
     using key = std::conditional_t<use_key_as_hash, K, decltype(std::declval<std::hash<K>>()(std::declval<K>()))>;
     using key_iterator = std::vector<key>::const_iterator;
     using value_iterator = std::vector<V>::iterator;
     using iterator = Map_Iterator<K, V>;
 };
+
+template <typename K, typename V, typename T>
+concept Compatible_Key_Type = Map_Types<K, V>::use_key_as_hash || Compatible_Hashes<K, T>;
 
 template <typename K, typename V>
 struct Map_Iterator {
@@ -58,7 +63,8 @@ private:
     types::value_iterator value_it;
 };
 
-template <typename K, typename V, template <typename, typename> typename M>
+template <typename K, typename V, template <typename, typename> typename M, typename T>
+    requires Compatible_Key_Type<K, V, T>
 struct Map_Index {
     using types = Map_Types<K, V>;
 
@@ -75,13 +81,13 @@ struct Map_Index {
         return map->set(*key, std::forward<V_>(value));
     }
 private:
-    friend Map;
-    types::map *map = nullptr;
-    const K *key;
+    friend M<K, V>;
+    M<K, V> *map = nullptr;
+    const T *key;
 
     constexpr Map_Index() = default;
 
-    constexpr Map_Index(M<K, V> *map, const K *key) noexcept : map{ map }, key{ key } {}
+    constexpr Map_Index(M<K, V> *map, const T *key) noexcept : map{ map }, key{ key } {}
 };
 
 template <typename K, typename V>
@@ -163,6 +169,13 @@ template <typename K, typename V>
 struct Ordered_Map {
     using types = Map_Types<K, V>;
 
+    struct Key_Iterator {
+        types::key_iterator iterator;
+        bool valid;
+
+        Key_Iterator(types::key_iterator iterator, bool valid) : iterator{ iterator }, valid{ valid } {}
+    };
+
     constexpr Ordered_Map() = default;
 
     constexpr Ordered_Map(size_t count) {
@@ -170,34 +183,40 @@ struct Ordered_Map {
         values.reserve(count);
     }
 
-    constexpr auto operator[](const K &key) {
+    template <typename T>
+        requires Compatible_Key_Type<K, V, T>
+    constexpr auto operator[](const T &key) {
         return Map_Index{ this, &key };
     }
 
-    template <typename V_>
-    constexpr V &set(const K &key, V_ &&value) {
-        auto key_it = std::ranges::lower_bound(keys, key);
+    template <typename T, typename V_>
+        requires Compatible_Key_Type<K, V, T>
+    constexpr V &set(const T &key, V_ &&value) {
+        auto [key_it, valid] = get_key_iterator(key);
         auto value_it = get_value_iterator(key_it);
-        if (key_it != keys.end()) {
-            if (*key_it == key) {
-                *value_it = std::forward<V_>(value);
-            } else {
-                keys.insert(key_it, key);
-                values.insert(value_it, std::forward<V_>(value));
-            }
-            return *value_it;
+        if (valid) {
+            const_cast<V &>(*value_it) = std::forward<V_>(value);
         } else {
-            keys.insert(key_it, key);
+            if constexpr (types::use_key_as_hash) {
+                keys.insert(std::next(keys.begin(), std::distance(keys.cbegin(), key_it)), key);
+            } else {
+                size_t hash = std::hash<T>{}(key);
+                keys.insert(std::next(keys.begin(), std::distance(keys.cbegin(), key_it)), hash);
+            }
             values.insert(value_it, std::forward<V_>(value));
-            return *value_it;
         }
+        return const_cast<V &>(*value_it);
     }
 
-    constexpr V &get(const K &key) {
+    template <typename T>
+        requires Compatible_Key_Type<K, V, T>
+    constexpr V &get(const T &key) {
         return const_cast<V &>(std::as_const(*this).get(key));
     }
 
-    constexpr const V &get(const K &key) const {
+    template <typename T>
+        requires Compatible_Key_Type<K, V, T>
+    constexpr const V &get(const T &key) const {
         auto key_it = std::ranges::lower_bound(keys, key);
         if ((key_it != keys.end()) && (*key_it == key)) {
             return *get_value_iterator(key_it);
@@ -206,13 +225,14 @@ struct Ordered_Map {
         }
     }
 
-    constexpr types::iterator find(const K &key) {
-        typename std::vector<types::key>::const_iterator key_it = get_key_iterator(key);
-        if ((key_it != keys.end()) && (*key_it == key)) {
-            auto value_it = get_value_iterator(key_it);
-            return { key_it, value_it };
+    template <typename T>
+        requires Compatible_Key_Type<K, V, T>
+    constexpr types::iterator find(const T &key) {
+        Key_Iterator key_iterator = get_key_iterator(key);
+        if (key_iterator.valid) {
+            return key_iterator.iterator;
         } else {
-            return { keys.end(), values.end() };
+            return keys.end();
         }
     }
 
@@ -224,19 +244,34 @@ struct Ordered_Map {
         return { keys.end(), values.end() };
     }
 
-    constexpr bool contains(const K &key) const {
-        auto key_it = std::ranges::lower_bound(keys, key);
-        if ((key_it != keys.end()) && (*key_it == key)) {
-            return true;
+    template <typename T>
+        requires Compatible_Key_Type<K, V, T>
+    constexpr bool contains(const T &key) const {
+        if constexpr (types::use_key_as_hash) {
+            auto it = std::ranges::lower_bound(keys, key);
+            (it != keys.cend()) && (*it == key);
         } else {
-            return false;
+            size_t hash = std::hash<T>{}(key);
+            auto it = std::ranges::lower_bound(keys, hash);
+            return (it != keys.cend()) && (*it == hash);
         }
     }
 private:
-    constexpr std::vector<V>::iterator get_value_iterator(std::vector<K>::iterator key_iterator) const {
-        return std::next(values.begin(), std::distance(keys.begin(), key_iterator));
+    constexpr Key_Iterator get_key_iterator(const auto &key) const {
+        if constexpr (types::use_key_as_hash) {
+            auto it = std::ranges::lower_bound(keys, key);
+            return { it, (it != keys.cend()) && (*it == key) };
+        } else {
+            size_t hash = std::hash<std::remove_cvref_t<decltype(key)>>{}(key);
+            auto it = std::ranges::lower_bound(keys, hash);
+            return { it, (it != keys.cend()) && (*it == hash) };
+        }
     }
 
-    std::vector<K> keys;
+    constexpr std::vector<V>::const_iterator get_value_iterator(typename std::vector<typename types::key>::const_iterator key_iterator) const {
+        return std::next(values.cbegin(), std::distance(keys.cbegin(), key_iterator));
+    }
+
+    std::vector<typename types::key> keys;
     std::vector<V> values;
 };
