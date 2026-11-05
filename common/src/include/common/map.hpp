@@ -25,11 +25,27 @@ struct Map_Iterator {
     constexpr operator iterator_type() const {
         return its;
     }
+
+    constexpr const K &key() const {
+        return *std::get<0>(its);
+    }
+
+    constexpr K &key() {
+        return const_cast<K &>(std::as_const(*this).key());
+    }
+
+    constexpr const V &value() const {
+        return *std::get<1>(its);
+    }
+
+    constexpr V &value() {
+        return const_cast<V &>(std::as_const(*this).value());
+    }
 private:
     iterator_type its;
 };
 
-template <typename K, typename V, typename M>
+template <typename K, typename V, template <typename, typename> typename M>
 struct Map_Index {
     constexpr operator V &() {
         return map->get(*key);
@@ -44,13 +60,13 @@ struct Map_Index {
         return map->set(*key, std::forward<V_>(value));
     }
 private:
-    friend M;
-    M *map = nullptr;
+    friend M<K, V>;
+    M<K, V> *map = nullptr;
     const K *key = nullptr;
 
     constexpr Map_Index() = default;
 
-    constexpr Map_Index(M *map, const K *key) noexcept : map{ map }, key{ key } {}
+    constexpr Map_Index(M<K, V> *map, const K *key) noexcept : map{ map }, key{ key } {}
 };
 
 template <typename K, typename V>
@@ -65,7 +81,7 @@ struct Map {
     }
 
     constexpr auto operator[](const K &key) {
-        return Map_Index(*this, key);
+        return Map_Index{ this, &key };
     }
 
     template <typename V_>
@@ -81,7 +97,7 @@ struct Map {
         }
     }
 
-    constexpr V &get(const K &key) {
+    constexpr const V &get(const K &key) const {
         if (auto key_it = std::ranges::find(keys, key); key_it != keys.end()) {
             auto value_it = values.begin() + std::distance(keys.begin(), key_it);
             return *value_it;
@@ -90,14 +106,8 @@ struct Map {
         }
     }
 
-    // TODO: Merge with non-const code above.
-    constexpr const V &get(const K &key) const {
-        if (auto key_it = std::ranges::find(keys, key); key_it != keys.end()) {
-            auto value_it = values.begin() + std::distance(keys.begin(), key_it);
-            return *value_it;
-        } else {
-            throw std::runtime_error("No entry");
-        }
+    constexpr V &get(const K &key) {
+        return const_cast<V &>(std::as_const(*this).get(key));
     }
 
     constexpr iterator_type find(const K &key) {
@@ -162,12 +172,7 @@ struct Ordered_Map {
     }
 
     constexpr V &get(const K &key) {
-        auto key_it = std::ranges::lower_bound(keys, key);
-        if ((key_it != keys.end()) && (*key_it == key)) {
-            return *get_value_iterator(key_it);
-        } else {
-            throw std::runtime_error("No entry");
-        }
+        return const_cast<V &>(std::as_const(*this).get(key));
     }
 
     // TODO: Merge with non-const code above.

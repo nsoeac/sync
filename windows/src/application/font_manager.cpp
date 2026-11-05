@@ -87,7 +87,7 @@ Glyph_Descriptor &Font_Manager::get_glyph_descriptor(uint32_t code_point, Font_S
         state.code_point_to_glyph_index[code_point] = glyph_index;
         auto glyph_descriptor_it = glyph_state.glyph_index_to_glyph_descriptor.find(glyph_index);
         if (glyph_descriptor_it != glyph_state.glyph_index_to_glyph_descriptor.end()) {
-            return *std::get<1>(glyph_descriptor_it.its);
+            return glyph_descriptor_it.value();
         } else {
             if (!otf::is_whitespace(code_point)) {
                 otf::Glyph glyph = otf::rasterise_glyph(state.font, glyph_state.metrics, glyph_index);
