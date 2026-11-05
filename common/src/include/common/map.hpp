@@ -217,9 +217,9 @@ struct Ordered_Map {
     template <typename T>
         requires Compatible_Key_Type<K, V, T>
     constexpr const V &get(const T &key) const {
-        auto key_it = std::ranges::lower_bound(keys, key);
-        if ((key_it != keys.end()) && (*key_it == key)) {
-            return *get_value_iterator(key_it);
+        auto iterator = get_key_iterator(key);
+        if (iterator.valid) {
+            return *get_value_iterator(iterator.iterator);
         } else {
             throw std::runtime_error("No entry");
         }
