@@ -491,3 +491,11 @@ struct Glyph : public Glyph_Layout {
 bool is_whitespace(uint32_t code_point);
 
 }
+
+template <>
+struct std::hash<otf::Format> {
+    constexpr size_t operator()(const otf::Format &format) const noexcept {
+        static_assert(sizeof(size_t) == sizeof(format));
+        return *reinterpret_cast<const size_t *>(&format);
+    }
+};
