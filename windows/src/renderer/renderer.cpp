@@ -8,7 +8,13 @@ using Microsoft::WRL::ComPtr;
 
 CBV_SRV_UAV_Heap_Reference::CBV_SRV_UAV_Heap_Reference(uint32_t index) : index(index) {}
 
-Texture_Reference::Texture_Reference(uint32_t srv_index) : srv_index(srv_index) {}
+Texture_Reference::Texture_Reference(uint32_t srv_index) noexcept : srv_index{ srv_index } {}
+
+Texture_Reference::Texture_Reference() noexcept : srv_index{ UINT32_MAX } {}
+
+Texture_Reference::operator bool() const {
+    return srv_index != UINT32_MAX;
+}
 
 Resource::Resource(Microsoft::WRL::ComPtr<ID3D12Resource> &&resource) : resource(std::move(resource)) {}
 

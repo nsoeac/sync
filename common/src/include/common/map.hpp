@@ -165,6 +165,8 @@ private:
     std::vector<V> values;
 };
 
+// TODO: A call to contains followed by an index operation does the same search twice.
+
 template <typename K, typename V>
 struct Ordered_Map {
     using types = Map_Types<K, V>;
@@ -249,7 +251,7 @@ struct Ordered_Map {
     constexpr bool contains(const T &key) const {
         if constexpr (types::use_key_as_hash) {
             auto it = std::ranges::lower_bound(keys, key);
-            (it != keys.cend()) && (*it == key);
+            return (it != keys.cend()) && (*it == key);
         } else {
             size_t hash = std::hash<T>{}(key);
             auto it = std::ranges::lower_bound(keys, hash);

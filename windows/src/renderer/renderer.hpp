@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../font/font.hpp"
+
 template <typename T>
 struct Vertices {
     std::vector<T> buffer;
@@ -46,7 +48,9 @@ struct CBV_SRV_UAV_Heap_Reference {
 
 struct Texture_Reference {
     uint32_t srv_index;
-    Texture_Reference(uint32_t srv_index);
+    Texture_Reference() noexcept;
+    Texture_Reference(uint32_t srv_index) noexcept;
+    operator bool() const;
 };
 
 struct Triangle_Drawable {
@@ -92,6 +96,7 @@ struct Renderer {
     Microsoft::WRL::ComPtr<IDXGISwapChain3> swap_chain;
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> rtv_heap;
     uint32_t rtv_descriptor_size = 0;
+    uint32_t dpi = 96; // TODO: Get DPI via Window events.
     D3D12_VIEWPORT viewport = CD3DX12_VIEWPORT(0.0f, 0.0f, static_cast<float>(window_dimensions.x), static_cast<float>(window_dimensions.y));
     D3D12_RECT scissor{ 0, 0, static_cast<long>(window_dimensions.x), static_cast<long>(window_dimensions.y) };
     std::array<Microsoft::WRL::ComPtr<ID3D12Resource>, FRAME_COUNT> backbuffers;
@@ -127,6 +132,7 @@ struct Renderer {
     Renderer(struct Wrapper *wrapper);
     void update_dimensions(uint32_t width, uint32_t height);
     void draw_nv12(NV12_Render_State *state, RectF rect);
+    void draw_text(std::string_view font, std::string_view text, uint32_t text_size, RectI32 container, Alignment alignment, Vec4F colour);
     void draw_text(uint32_t srv_index, Vec4F colour, RectI32 rect);
     void draw_triangle(Vec2F first_point, Vec2F second_point, Vec2F third_point, Vec4F colour);
     void draw_rounded_rect(RectF rect, Vec4F colour, uint32_t thickness, Vec4F radius);
@@ -136,6 +142,30 @@ struct Renderer {
     [[nodiscard]] Texture_Reference upload_bitmap(std::vector<std::byte> &&data, uint32_t width, uint32_t height);
     void render();
 private:
+    struct Glyph_Descriptor {
+        otf::Glyph_Layout layout;
+        Texture_Reference texture_reference;
+    };
+
+    struct Font_Format {
+        otf::Metrics metrics;
+        Ordered_Map<uint32_t, Glyph_Descriptor> glyph_descriptors; // Indexed by glyph ID.
+    };
+
+    struct Font_State {
+        otf::Font font;
+        Ordered_Map<uint32_t, uint32_t> glyph_indices; // Indexed by code point.
+        Ordered_Map<otf::Format, Font_Format> formats;
+
+        Font_State(otf::Font &&font) : font{ std::move(font) } {}
+    };
+
+    struct Text_State {
+        Ordered_Map<std::string, Font_State> fonts;
+    };
+
+    Text_State text_state;
+
     void upload_pending_bitmaps();
     void update();
     void create_backbuffers();
