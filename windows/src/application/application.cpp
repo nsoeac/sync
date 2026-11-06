@@ -254,9 +254,11 @@ void Application::draw_left_side(Frame_State &frame_state, RectI32 canvas) {
     {
         RectI32 text_rect = shrink(connection_status_container, TEXT_PAD);
         if (actual_application.connected) {
-            fm.draw_text("segoeui.ttf", format, std::format("Currently connected to {}", actual_application.connected_address), { Text_Alignment::Left, Paragraph_Alignment::Middle }, text_rect, BLACK);
+            renderer.draw_text("segoeui.ttf", std::format("Currently connected to {}", actual_application.connected_address), 10, text_rect, { Text_Alignment::Left, Paragraph_Alignment::Middle }, BLACK);
+            // fm.draw_text("segoeui.ttf", format, std::format("Currently connected to {}", actual_application.connected_address), { Text_Alignment::Left, Paragraph_Alignment::Middle }, text_rect, BLACK);
         } else {
-            fm.draw_text("segoeui.ttf", format, "Not connected to any client", { Text_Alignment::Left, Paragraph_Alignment::Middle }, text_rect, BLACK);
+            renderer.draw_text("segoeui.ttf", "Not connected to any client", 10, text_rect, { Text_Alignment::Left, Paragraph_Alignment::Middle }, BLACK);
+            // fm.draw_text("segoeui.ttf", format, "Not connected to any client", { Text_Alignment::Left, Paragraph_Alignment::Middle }, text_rect, BLACK);
         }
     }
 

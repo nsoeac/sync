@@ -198,16 +198,18 @@ struct Ordered_Map {
         auto value_it = get_value_iterator(key_it);
         if (valid) {
             const_cast<V &>(*value_it) = std::forward<V_>(value);
+            return const_cast<V &>(*get_value_iterator(key_it));
         } else {
+            size_t index = std::distance(keys.cbegin(), key_it);
             if constexpr (types::use_key_as_hash) {
-                keys.insert(std::next(keys.begin(), std::distance(keys.cbegin(), key_it)), key);
+                keys.insert(std::next(keys.begin(), index), key);
             } else {
                 size_t hash = std::hash<T>{}(key);
-                keys.insert(std::next(keys.begin(), std::distance(keys.cbegin(), key_it)), hash);
+                keys.insert(std::next(keys.begin(), index), hash);
             }
             values.insert(value_it, std::forward<V_>(value));
+            return values[index];
         }
-        return const_cast<V &>(*value_it);
     }
 
     template <typename T>
