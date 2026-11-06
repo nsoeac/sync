@@ -90,29 +90,23 @@ const Renderer::Glyph_Descriptor &Renderer::get_glyph_descriptor(Font_State &fon
     }
 }
 
-Renderer::Draw_Text_State Renderer::get_draw_text_state(std::string_view font_name, std::string_view text, uint32_t text_size) {
+void Renderer::draw_text(std::string_view font_name, std::string_view text, uint32_t text_size, RectI32 container, Alignment alignment, Vec4F colour) {
     otf::Format format{ text_size, dpi };
-    std::vector<uint32_t> code_points = utf::code_points(text);
     Font_State &font_state = get_font_state(font_name);
     Font_Format &font_format = get_font_format(font_state, format);
-    std::vector<Glyph_Descriptor> glyph_descriptors = code_points
-        | std::views::transform([&](uint32_t code_point) { return get_glyph_descriptor(font_state, font_format, code_point); })
-        | std::ranges::to<std::vector>();
-
-    return Draw_Text_State{ font_state, font_format, std::move(glyph_descriptors) };
-}
-
-void Renderer::draw_text(std::string_view font_name, std::string_view text, uint32_t text_size, RectI32 container, Alignment alignment, Vec4F colour) {
-    Draw_Text_State state = get_draw_text_state(font_name, text, text_size);
 
     std::vector<Glyph_Draw_Descriptor> gdds;
-    gdds.reserve(state.glyph_descriptors.size());
+    const size_t code_point_count = utf::code_point_count(text);
+    gdds.reserve(code_point_count);
+
     Vec2I32 cursor{ container.left, container.top };
     int32_t last_glyph_right = 0;
     size_t line_start_index = 0;
     size_t line_count = 1;
-    for (size_t i = 0; i < state.glyph_descriptors.size(); i++) {
-        Glyph_Descriptor &glyph = state.glyph_descriptors[i];
+    std::string_view::iterator text_it = text.begin();
+    for (size_t i = 0; text_it != text.end(); ++i) {
+        uint32_t code_point = utf::code_point(text, text_it);
+        const Glyph_Descriptor &glyph = get_glyph_descriptor(font_state, font_format, code_point);
 
         int32_t glyph_right = cursor.x + glyph.rect.right;
         if ((glyph_right > container.right) && (i != line_start_index)) {
@@ -122,7 +116,7 @@ void Renderer::draw_text(std::string_view font_name, std::string_view text, uint
 
             line_count++;
             cursor.x = container.left;
-            cursor.y += state.font_format.metrics.line_height;
+            cursor.y += font_format.metrics.line_height;
             last_glyph_right = cursor.x + glyph.rect.right;
             line_start_index = i;
         } else {
@@ -133,7 +127,9 @@ void Renderer::draw_text(std::string_view font_name, std::string_view text, uint
         cursor.x += glyph.advance;
     }
 
-    do_vertical_layout(gdds, line_count, container, state.font_format.metrics, alignment);
+    assert(gdds.size() == code_point_count);
+
+    do_vertical_layout(gdds, line_count, container, font_format.metrics, alignment);
 
     for (Glyph_Draw_Descriptor &gd : gdds) {
         if (gd.rect.height() != 0) {
