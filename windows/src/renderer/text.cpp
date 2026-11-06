@@ -115,7 +115,7 @@ void Renderer::draw_text(std::string_view font_name, std::string_view text, uint
     int32_t line_start_offset = 0;
     int32_t line_end_offset = line_start_offset + container.width();
     size_t line_count = 0;
-    for (size_t i : std::ranges::iota_view(state.glyph_descriptors.size())) {
+    for (size_t i = 0; i < state.glyph_descriptors.size(); i++) {
         Glyph_Descriptor &glyph = state.glyph_descriptors[i];
 
         if (i == line_start_index) {
