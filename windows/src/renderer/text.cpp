@@ -90,7 +90,7 @@ void Renderer::draw_text(std::string_view font_name, std::string_view text, uint
     };
 
     auto do_vertical_layout = [](size_t line_count, RectI32 container, const otf::Metrics &metrics, Alignment alignment, std::span<Glyph_Draw_Descriptor> glyph_descriptors) {
-        int32_t text_height = metrics.ascender + metrics.line_height * (line_count - 1);
+        int32_t text_height = static_cast<int32_t>(metrics.ascender + metrics.line_height * (line_count - 1));
         int32_t offset = container.top;
         switch (alignment.paragraph) {
         case Paragraph_Alignment::Top:
@@ -125,7 +125,7 @@ void Renderer::draw_text(std::string_view font_name, std::string_view text, uint
             do_horizontal_layout(state, glyph, line_start_index, i, line_start_offset, alignment, container, line_count);
             ++line_count;
         } else if (i == (state.glyph_descriptors.size() - 1)) {
-            do_horizontal_layout(state, glyph, line_start_index, i, line_start_offset, alignment, container, line_count);
+            do_horizontal_layout(state, glyph, line_start_index, i + 1, line_start_offset, alignment, container, line_count);
         }
     }
 
