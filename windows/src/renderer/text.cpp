@@ -135,4 +135,10 @@ void Renderer::draw_text(std::string_view font_name, std::string_view text, uint
     }
 
     do_vertical_layout(line_count, container, state.font_format.metrics, alignment, state.glyph_descriptors);
+
+    for (Glyph_Descriptor &gd : state.glyph_descriptors) {
+        if (gd.rect.height() != 0) {
+            draw_text(gd.texture_reference.srv_index, colour, gd.rect);
+        }
+    }
 }
