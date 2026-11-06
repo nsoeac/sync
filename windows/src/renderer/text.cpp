@@ -48,31 +48,18 @@ Renderer::Draw_Text_State Renderer::get_draw_text_state(std::string_view font_na
     std::vector<uint32_t> code_points = utf::code_points(text);
     Font_State &font_state = get_font_state(font_name);
     Font_Format &font_format = get_font_format(font_state, format);
-    int32_t left = 0;
-    auto get_glyph_draw_descriptor = [&](uint32_t code_point) {
-        const Glyph_Descriptor &gd = get_glyph_descriptor(font_state, font_format, code_point);
-        Glyph_Draw_Descriptor gdd{ translate(gd.rect, left, 0), gd.texture_reference };
-        left += gd.advance;
-        return gdd;
-    };
-    std::vector<Glyph_Draw_Descriptor> glyph_draw_descriptors = code_points
-        | std::views::transform(get_glyph_draw_descriptor)
+    std::vector<Glyph_Descriptor> glyph_descriptors = code_points
+        | std::views::transform([&](uint32_t code_point) { return get_glyph_descriptor(font_state, font_format, code_point); })
         | std::ranges::to<std::vector>();
 
-    return Draw_Text_State{ font_state, font_format, std::move(glyph_draw_descriptors) };
+    return Draw_Text_State{ font_state, font_format, std::move(glyph_descriptors) };
 }
 
 void Renderer::draw_text(std::string_view font_name, std::string_view text, uint32_t text_size, RectI32 container, Alignment alignment, Vec4F colour) {
     Draw_Text_State state = get_draw_text_state(font_name, text, text_size);
 
-    auto do_horizontal_layout = [](Draw_Text_State &state, Glyph_Draw_Descriptor &glyph, size_t start_index, size_t end_index, int32_t start_offset, Alignment alignment, RectI32 container, size_t line_count) {
-        int32_t line_width = glyph.rect.right - start_offset;
-        std::span<Glyph_Draw_Descriptor> glyph_descriptors{
-            state.glyph_descriptors.begin() + start_index,
-            state.glyph_descriptors.begin() + end_index
-        };
-
-        int32_t offset = -start_offset + container.left;
+    auto do_horizontal_layout = [](std::span<Glyph_Draw_Descriptor> gdds, int32_t line_width, Alignment alignment, RectI32 container) {
+        int32_t offset = 0;
         switch (alignment.text) {
         case Text_Alignment::Left:
             break;
@@ -84,23 +71,28 @@ void Renderer::draw_text(std::string_view font_name, std::string_view text, uint
             break;
         }
 
-        std::ranges::for_each(glyph_descriptors, [&](Glyph_Draw_Descriptor &gd) {
-            gd.rect = translate(gd.rect, offset, static_cast<int32_t>(line_count * state.font_format.metrics.line_height));
-        });
+        if (offset == 0) {
+            return;
+        }
+
+        std::ranges::for_each(gdds, [offset](Glyph_Draw_Descriptor &gdd) { gdd.rect = translate(gdd.rect, offset, 0); });
     };
 
-    auto do_vertical_layout = [](size_t line_count, RectI32 container, const otf::Metrics &metrics, Alignment alignment, std::span<Glyph_Draw_Descriptor> glyph_descriptors) {
-        int32_t text_height = static_cast<int32_t>(metrics.ascender + metrics.line_height * (line_count - 1));
-        int32_t offset = container.top;
+    auto do_vertical_layout = [](std::span<Glyph_Draw_Descriptor> glyph_descriptors, size_t line_count, RectI32 container, const otf::Metrics &metrics, Alignment alignment) {
+        int32_t text_height = static_cast<int32_t>((line_count - 1) * metrics.line_height + metrics.ascender);
+        int32_t offset = 0;
         switch (alignment.paragraph) {
         case Paragraph_Alignment::Top:
             break;
         case Paragraph_Alignment::Middle: {
-            offset += (container.bottom - container.top - text_height) / 2;
+            // container_centre = (top + bottom) / 2
+            // text_centre = (top + (top + text_height)) / 2
+            // offset = container_centre - text_centre = (top + bottom) / 2 - (2 * top + text_height) / 2 = (bottom - top - text_height) / 2
+            offset = (container.bottom - container.top - text_height) / 2;
             break;
         }
         case Paragraph_Alignment::Bottom:
-            offset += container.height() - text_height;
+            offset = container.height() - text_height;
             break;
         }
 
@@ -109,29 +101,37 @@ void Renderer::draw_text(std::string_view font_name, std::string_view text, uint
         });
     };
 
+    std::vector<Glyph_Draw_Descriptor> gdds;
+    gdds.reserve(state.glyph_descriptors.size());
+    Vec2I32 cursor{ container.left, container.top };
+    int32_t last_glyph_right = 0;
     size_t line_start_index = 0;
-    int32_t line_start_offset = 0;
-    int32_t line_end_offset = line_start_offset + container.width();
-    size_t line_count = 0;
+    size_t line_count = 1;
     for (size_t i = 0; i < state.glyph_descriptors.size(); i++) {
-        Glyph_Draw_Descriptor &glyph = state.glyph_descriptors[i];
+        Glyph_Descriptor &glyph = state.glyph_descriptors[i];
 
-        if (i == line_start_index) {
-            line_start_offset = glyph.rect.left;
-            line_end_offset = line_start_offset + container.width();
+        int32_t glyph_right = cursor.x + glyph.rect.right;
+        if ((glyph_right > container.right) && (i != line_start_index)) {
+            int32_t line_width = last_glyph_right - container.left;
+            std::span<Glyph_Draw_Descriptor> line_gdds{ std::next(gdds.begin(), line_start_index), std::next(gdds.begin(), i) };
+            do_horizontal_layout(line_gdds, line_width, alignment, container);
+
+            line_count++;
+            cursor.x = container.left;
+            cursor.y += state.font_format.metrics.line_height;
+            last_glyph_right = cursor.x + glyph.rect.right;
+            line_start_index = i;
+        } else {
+            last_glyph_right = glyph_right;
         }
 
-        if ((glyph.rect.right > line_end_offset) && (i != line_start_index)) {
-            do_horizontal_layout(state, glyph, line_start_index, i, line_start_offset, alignment, container, line_count);
-            ++line_count;
-        } else if (i == (state.glyph_descriptors.size() - 1)) {
-            do_horizontal_layout(state, glyph, line_start_index, i + 1, line_start_offset, alignment, container, line_count);
-        }
+        gdds.emplace_back(translate(glyph.rect, cursor.x, cursor.y), glyph.texture_reference);
+        cursor.x += glyph.advance;
     }
 
-    do_vertical_layout(line_count, container, state.font_format.metrics, alignment, state.glyph_descriptors);
+    do_vertical_layout(gdds, line_count, container, state.font_format.metrics, alignment);
 
-    for (Glyph_Draw_Descriptor &gd : state.glyph_descriptors) {
+    for (Glyph_Draw_Descriptor &gd : gdds) {
         if (gd.rect.height() != 0) {
             draw_text(gd.texture_reference.srv_index, colour, gd.rect);
         }
