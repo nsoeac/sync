@@ -179,6 +179,12 @@ private:
     };
 
     Draw_Text_State get_draw_text_state(std::string_view font_name, std::string_view text, uint32_t text_size);
+    Font_State &get_font_state(std::string_view font_name);
+    static uint32_t get_glyph_id(Renderer::Font_State &font_state, uint32_t code_point);
+    static Font_Format &get_font_format(Font_State &font_state, const otf::Format &format);
+    const Glyph_Descriptor &get_glyph_descriptor(Font_State &font_state, Font_Format &font_format, uint32_t code_point);
+    static void do_horizontal_layout(std::span<Glyph_Draw_Descriptor> gdds, int32_t line_width, Alignment alignment, RectI32 container);
+    static void do_vertical_layout(std::span<Glyph_Draw_Descriptor> glyph_descriptors, size_t line_count, RectI32 container, const otf::Metrics &metrics, Alignment alignment);
 
     Text_State text_state;
 
