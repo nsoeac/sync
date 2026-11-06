@@ -554,10 +554,9 @@ Metrics create_metrics(otf::Font &font, Format format) {
     return glyph;
 }
 
-[[nodiscard]] Glyph_Layout get_whitespace_glyph_layout(Font &font, Metrics &metrics, uint32_t glyph_index) {
+[[nodiscard]] uint32_t get_whitespace_glyph_advance(Font &font, Metrics &metrics, uint32_t glyph_index) {
     uint32_t advance = static_cast<uint32_t>(fp::truncate_up(metrics.scale_factor * font.hmtx[glyph_index].advanceWidth));
-    Glyph_Layout layout{ 0, 0, 0, 0, advance };
-    return layout;
+    return advance;
 }
 
 }

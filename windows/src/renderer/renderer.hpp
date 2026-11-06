@@ -143,7 +143,7 @@ struct Renderer {
     void render();
 private:
     struct Glyph_Descriptor {
-        otf::Glyph_Layout layout;
+        RectI32 rect{};
         Texture_Reference texture_reference;
     };
 
@@ -163,6 +163,16 @@ private:
     struct Text_State {
         Ordered_Map<std::string, Font_State> fonts;
     };
+
+    struct Draw_Text_State {
+        Font_State &font_state;
+        Font_Format &font_format;
+        std::vector<Glyph_Descriptor> glyph_descriptors;
+
+        Draw_Text_State(Font_State &font_state, Font_Format &font_format, std::vector<Glyph_Descriptor> &&glyph_descriptors) : font_state{ font_state }, font_format{ font_format }, glyph_descriptors{ std::move(glyph_descriptors) } {}
+    };
+
+    Draw_Text_State get_draw_text_state(std::string_view font_name, std::string_view text, uint32_t text_size);
 
     Text_State text_state;
 
