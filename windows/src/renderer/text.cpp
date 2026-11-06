@@ -90,50 +90,57 @@ const Renderer::Glyph_Descriptor &Renderer::get_glyph_descriptor(Font_State &fon
     }
 }
 
-void Renderer::draw_text(std::string_view font_name, std::string_view text, uint32_t text_size, RectI32 container, Alignment alignment, Vec4F colour) {
-    otf::Format format{ text_size, dpi };
-    Font_State &font_state = get_font_state(font_name);
-    Font_Format &font_format = get_font_format(font_state, format);
-
-    std::vector<Glyph_Draw_Descriptor> gdds;
-    const size_t code_point_count = utf::code_point_count(text);
+Renderer::Draw_Text_Loop_State::Draw_Text_Loop_State(std::string_view &text, RectI32 container, Alignment alignment, otf::Format format, Font_State &font_state, Font_Format &font_format) : text{ text }, container{ container }, alignment{ alignment }, format{ format }, font_state{ font_state }, font_format{ font_format }, code_point_count{ utf::code_point_count(text) }, cursor{ container.left, container.top }, last_glyph_right{ container.left }, text_it{ text.begin() } {
     gdds.reserve(code_point_count);
+}
 
-    Vec2I32 cursor{ container.left, container.top };
-    int32_t last_glyph_right = 0;
-    size_t line_start_index = 0;
-    size_t line_count = 1;
-    std::string_view::iterator text_it = text.begin();
-    for (size_t i = 0; text_it != text.end(); ++i) {
-        uint32_t code_point = utf::code_point(text, text_it);
-        const Glyph_Descriptor &glyph = get_glyph_descriptor(font_state, font_format, code_point);
+void Renderer::Draw_Text_Loop_State::do_draw_text_loop_iteration(Renderer *renderer, size_t i) {
+    uint32_t code_point = utf::code_point(text, text_it);
+    const Glyph_Descriptor &glyph = renderer->get_glyph_descriptor(font_state, font_format, code_point);
 
-        int32_t glyph_right = cursor.x + glyph.rect.right;
-        if ((glyph_right > container.right) && (i != line_start_index)) {
-            int32_t line_width = last_glyph_right - container.left;
-            std::span<Glyph_Draw_Descriptor> line_gdds{ std::next(gdds.begin(), line_start_index), std::next(gdds.begin(), i) };
-            do_horizontal_layout(line_gdds, line_width, alignment, container);
+    int32_t glyph_right = cursor.x + glyph.rect.right;
+    if ((glyph_right > container.right) && (i != line_start_index)) {
+        int32_t line_width = last_glyph_right - container.left;
+        std::span<Glyph_Draw_Descriptor> line_gdds{ std::next(gdds.begin(), line_start_index), std::next(gdds.begin(), i) };
+        do_horizontal_layout(line_gdds, line_width, alignment, container);
 
-            line_count++;
-            cursor.x = container.left;
-            cursor.y += font_format.metrics.line_height;
-            last_glyph_right = cursor.x + glyph.rect.right;
-            line_start_index = i;
-        } else {
-            last_glyph_right = glyph_right;
-        }
-
-        gdds.emplace_back(translate(glyph.rect, cursor.x, cursor.y), glyph.texture_reference);
-        cursor.x += glyph.advance;
+        line_count++;
+        cursor.x = container.left;
+        cursor.y += font_format.metrics.line_height;
+        last_glyph_right = cursor.x + glyph.rect.right;
+        line_start_index = i;
+    } else {
+        last_glyph_right = glyph_right;
     }
 
+    gdds.emplace_back(translate(glyph.rect, cursor.x, cursor.y), glyph.texture_reference);
+    cursor.x += glyph.advance;
+}
+
+void Renderer::Draw_Text_Loop_State::do_draw_text_epilogue(Renderer *renderer, Vec4F colour) {
     assert(gdds.size() == code_point_count);
 
     do_vertical_layout(gdds, line_count, container, font_format.metrics, alignment);
 
     for (Glyph_Draw_Descriptor &gd : gdds) {
         if (gd.rect.height() != 0) {
-            draw_text(gd.texture_reference.srv_index, colour, gd.rect);
+            renderer->draw_texture(gd.texture_reference.srv_index, colour, gd.rect);
         }
     }
+}
+
+Renderer::Draw_Text_Loop_State Renderer::get_draw_text_loop_state(std::string_view font_name, std::string_view &text, uint32_t text_size, RectI32 container, Alignment alignment) {
+    otf::Format format{ text_size, dpi };
+    Font_State &font_state = get_font_state(font_name);
+    Font_Format &font_format = get_font_format(font_state, format);
+    return Draw_Text_Loop_State{ text, container, alignment, format, font_state, font_format };
+}
+
+void Renderer::draw_text(std::string_view font_name, std::string_view text, uint32_t text_size, RectI32 container, Alignment alignment, Vec4F colour) {
+    Draw_Text_Loop_State state = get_draw_text_loop_state(font_name, text, text_size, container, alignment);
+    for (size_t i = 0; state.text_it != text.end(); ++i) {
+        state.do_draw_text_loop_iteration(this, i);
+    }
+
+    state.do_draw_text_epilogue(this, colour);
 }

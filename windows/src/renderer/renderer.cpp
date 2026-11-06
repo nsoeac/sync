@@ -207,7 +207,7 @@ void Renderer::draw_nv12(NV12_Render_State *state, RectF rect) {
     drawables.push_back(state);
 }
 
-void Renderer::draw_text(uint32_t srv_index, Vec4F colour, RectI32 rect) {
+void Renderer::draw_texture(uint32_t srv_index, Vec4F colour, RectI32 rect) {
     float left = x_ndc(window_dimensions.x, static_cast<float>(rect.left));
     float right = x_ndc(window_dimensions.x, static_cast<float>(rect.right));
     float top = y_ndc(window_dimensions.y, static_cast<float>(rect.top));

@@ -49,7 +49,7 @@ void Font_Manager::draw_text_field(std::string_view font_filename, otf::Format &
     ds.do_vertical_layout();
 
     for (Glyph_Draw_Descriptor &gdd : ds.glyph_descriptors) {
-        renderer->draw_text(gdd.srv_index, colour, gdd.rect);
+        renderer->draw_texture(gdd.srv_index, colour, gdd.rect);
     }
 
     renderer->draw_rect(cast<float>(text_field_cursor_rect), { 1.0f, 0.0f, 0.0f, 1.0f });
@@ -67,7 +67,7 @@ void Font_Manager::draw_text_by_code_points(std::string_view font_filename, otf:
     ds.do_vertical_layout();
 
     for (Glyph_Draw_Descriptor &gdd : ds.glyph_descriptors) {
-        renderer->draw_text(gdd.srv_index, colour, gdd.rect);
+        renderer->draw_texture(gdd.srv_index, colour, gdd.rect);
     }
 }
 
