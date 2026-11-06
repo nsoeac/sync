@@ -26,6 +26,23 @@ struct Rect {
     [[nodiscard]] constexpr T height() const {
         return bottom - top;
     }
+
+    constexpr void translate(T x, T y) {
+        left += x;
+        right += x;
+        top += y;
+        bottom += y;
+    }
+
+    constexpr void translate_x(T x) {
+        left += x;
+        right += x;
+    }
+
+    constexpr void translate(T y) {
+        top += y;
+        bottom += y;
+    }
 };
 
 template <typename T, typename U>
