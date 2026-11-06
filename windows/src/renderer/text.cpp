@@ -67,8 +67,14 @@ Renderer::Draw_Text_State Renderer::get_draw_text_state(std::string_view font_na
 void Renderer::draw_text(std::string_view font_name, std::string_view text, uint32_t text_size, RectI32 container, Alignment alignment, Vec4F colour) {
     Draw_Text_State state = get_draw_text_state(font_name, text, text_size);
 
-    auto do_horizontal_layout = [](int32_t line_start_offset, int32_t line_width, Alignment alignment, RectI32 container, std::span<Glyph_Descriptor> glyph_descriptors, size_t line_count, int32_t line_height) {
-        int32_t offset = -line_start_offset;
+    auto do_horizontal_layout = [](Draw_Text_State &state, Glyph_Descriptor &glyph, size_t start_index, size_t end_index, int32_t start_offset, Alignment alignment, RectI32 container, size_t line_count) {
+        int32_t line_width = glyph.rect.right - start_offset;
+        std::span<Glyph_Descriptor> glyph_descriptors{
+            state.glyph_descriptors.begin() + start_index,
+            state.glyph_descriptors.begin() + end_index
+        };
+
+        int32_t offset = -start_offset;
         switch (alignment.text) {
         case Text_Alignment::Left:
             break;
@@ -81,37 +87,28 @@ void Renderer::draw_text(std::string_view font_name, std::string_view text, uint
         }
 
         std::ranges::for_each(glyph_descriptors, [&](Glyph_Descriptor &gd) {
-            gd.rect = translate(gd.rect, offset, static_cast<int32_t>(line_count * line_height));
+            gd.rect = translate(gd.rect, offset, static_cast<int32_t>(line_count * state.font_format.metrics.line_height));
         });
     };
 
     auto do_vertical_layout = [](size_t line_count, RectI32 container, const otf::Metrics &metrics, Alignment alignment, std::span<Glyph_Descriptor> glyph_descriptors) {
-        int32_t offset;
+        int32_t text_height = metrics.ascender + metrics.line_height * (line_count - 1);
+        int32_t offset = container.top;
         switch (alignment.paragraph) {
         case Paragraph_Alignment::Top:
-            offset = container.top + line_count * metrics.line_height;
             break;
         case Paragraph_Alignment::Middle: {
-            offset = (container.bottom + container.top - (metrics.ascender + metrics.line_height * line_count)) / 2;
+            offset += (container.bottom - container.top - text_height) / 2;
             break;
         }
         case Paragraph_Alignment::Bottom:
-            offset = container.bottom - (line_count * metrics.line_height);
+            offset += container.height() - text_height;
             break;
         }
 
         std::ranges::for_each(glyph_descriptors, [&offset](Glyph_Descriptor &gd) {
             gd.rect = translate(gd.rect, 0, offset);
         });
-    };
-
-    auto do_horizontal_layout_outer = [&](Glyph_Descriptor &glyph, int32_t line_start_offset, size_t line_start_index, size_t i, size_t line_count) {
-        int32_t line_width = glyph.rect.right - line_start_offset;
-        std::span<Glyph_Descriptor> glyph_descriptors{
-            state.glyph_descriptors.begin() + line_start_index,
-            state.glyph_descriptors.begin() + i
-        };
-        do_horizontal_layout(line_start_offset, line_width, alignment, container, glyph_descriptors, line_count, state.font_format.metrics.line_height);
     };
 
     size_t line_start_index = 0;
@@ -127,10 +124,10 @@ void Renderer::draw_text(std::string_view font_name, std::string_view text, uint
         }
 
         if ((glyph.rect.right > line_end_offset) && (i != line_start_index)) {
-            do_horizontal_layout_outer(glyph, line_start_offset, line_start_index, i, line_count);
+            do_horizontal_layout(state, glyph, line_start_index, i, line_start_offset, alignment, container, line_count);
             ++line_count;
         } else if (i == (state.glyph_descriptors.size() - 1)) {
-            do_horizontal_layout_outer(glyph, line_start_offset, line_start_index, i, line_count);
+            do_horizontal_layout(state, glyph, line_start_index, i, line_start_offset, alignment, container, line_count);
         }
     }
 
