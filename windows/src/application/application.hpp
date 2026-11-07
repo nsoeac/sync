@@ -107,13 +107,13 @@ struct Font_Manager {
     Renderer *renderer;
     std::map<std::string, Font_State, std::less<>> fonts;
     Font_Manager(Renderer *renderer);
-    void draw_text_field(std::string_view font_filename, otf::Format &format, Text_Field &text, RectI32 container, Vec4F colour);
-    void draw_text(std::string_view font_filename, otf::Format &format, std::string_view text, Alignment alignment, RectI32 container, Vec4F colour);
-    void draw_text_by_code_points(std::string_view font_filename, otf::Format &format, std::span<const uint32_t> code_points, Alignment alignment, RectI32 container, Vec4F colour);
+    void draw_text_field(std::string_view font_filename, const otf::Format &format, Text_Field &text, RectI32 container, Vec4F colour);
+    void draw_text(std::string_view font_filename, const otf::Format &format, std::string_view text, Alignment alignment, RectI32 container, Vec4F colour);
+    void draw_text_by_code_points(std::string_view font_filename, const otf::Format &format, std::span<const uint32_t> code_points, Alignment alignment, RectI32 container, Vec4F colour);
 private:
     Font_State &get_font_state(std::string_view font_filename);
     Glyph_Descriptor &get_glyph_descriptor(uint32_t code_point, Font_State &state, Glyph_State &glyph_state);
-    Glyph_State &get_glyph_state(Font_State &font_state, otf::Format &format);
+    Glyph_State &get_glyph_state(Font_State &font_state, const otf::Format &format);
 };
 
 struct Actual_Application {
@@ -141,7 +141,6 @@ struct Application {
     Actual_Application actual_application;
 
     // Initialised in order.
-    otf::Format format{ 12, 96 };
     Wrapper *wrapper;
     Window window{ wrapper };
     Renderer renderer{ wrapper };

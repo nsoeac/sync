@@ -27,7 +27,7 @@ Font_State &Font_Manager::get_font_state(std::string_view font_filename) {
     return (*it).second;
 }
 
-void Font_Manager::draw_text_field(std::string_view font_filename, otf::Format &format, Text_Field &text, RectI32 container, Vec4F colour) {
+void Font_Manager::draw_text_field(std::string_view font_filename, const otf::Format &format, Text_Field &text, RectI32 container, Vec4F colour) {
     Font_State &state = get_font_state(font_filename);
     Glyph_State &glyph_state = get_glyph_state(state, format);
     Text_Draw_State ds{ state, glyph_state, text.code_points, container, text.alignment };
@@ -55,7 +55,7 @@ void Font_Manager::draw_text_field(std::string_view font_filename, otf::Format &
     renderer->draw_rect(cast<float>(text_field_cursor_rect), { 1.0f, 0.0f, 0.0f, 1.0f });
 }
 
-void Font_Manager::draw_text_by_code_points(std::string_view font_filename, otf::Format &format, std::span<const uint32_t> code_points, Alignment alignment, RectI32 container, Vec4F colour) {
+void Font_Manager::draw_text_by_code_points(std::string_view font_filename, const otf::Format &format, std::span<const uint32_t> code_points, Alignment alignment, RectI32 container, Vec4F colour) {
     Font_State &state = get_font_state(font_filename);
     Glyph_State &glyph_state = get_glyph_state(state, format);
     Text_Draw_State ds{ state, glyph_state, code_points, container, alignment };
@@ -71,7 +71,7 @@ void Font_Manager::draw_text_by_code_points(std::string_view font_filename, otf:
     }
 }
 
-void Font_Manager::draw_text(std::string_view font_filename, otf::Format &format, std::string_view text, Alignment alignment, RectI32 container, Vec4F colour) {
+void Font_Manager::draw_text(std::string_view font_filename, const otf::Format &format, std::string_view text, Alignment alignment, RectI32 container, Vec4F colour) {
     std::vector<uint32_t> code_points = utf::code_points(text);
     draw_text_by_code_points(font_filename, format, code_points, alignment, container, colour);
 }
@@ -105,7 +105,7 @@ Glyph_Descriptor &Font_Manager::get_glyph_descriptor(uint32_t code_point, Font_S
     }
 }
 
-Glyph_State &Font_Manager::get_glyph_state(Font_State &font_state, otf::Format &format) {
+Glyph_State &Font_Manager::get_glyph_state(Font_State &font_state, const otf::Format &format) {
     std::map<otf::Format, Glyph_State>::iterator glyph_state_it = font_state.format_to_glyph_state.find(format);
     if (glyph_state_it == font_state.format_to_glyph_state.end()) {
         otf::Metrics metrics = otf::create_metrics(font_state.font, format);

@@ -133,6 +133,7 @@ struct Renderer {
     void update_dimensions(uint32_t width, uint32_t height);
     void draw_nv12(NV12_Render_State *state, RectF rect);
     void draw_text(std::string_view font, std::string_view text, uint32_t text_size, RectI32 container, Alignment alignment, Vec4F colour);
+    void draw_text_and_cursor(std::string_view font, std::span<const uint32_t> code_points, uint32_t text_size, RectI32 container, Alignment alignment, Vec4F colour, size_t text_cursor_character_index);
     void draw_texture(uint32_t srv_index, Vec4F colour, RectI32 rect);
     void draw_triangle(Vec2F first_point, Vec2F second_point, Vec2F third_point, Vec4F colour);
     void draw_rounded_rect(RectF rect, Vec4F colour, uint32_t thickness, Vec4F radius);
@@ -177,34 +178,14 @@ private:
         Draw_Text_State(Font_State &font_state, Font_Format &font_format) : font_state{ font_state }, font_format{ font_format } {}
     };
 
-    struct Draw_Text_Loop_State {
-        std::string_view &text;
-        RectI32 container;
-        Alignment alignment;
-
-        otf::Format format;
-        Font_State &font_state;
-        Font_Format &font_format;
-        std::vector<Glyph_Draw_Descriptor> gdds;
-        const size_t code_point_count;
-        Vec2I32 cursor;
-        int32_t last_glyph_right;
-        size_t line_start_index = 0;
-        size_t line_count = 1;
-        std::string_view::iterator text_it;
-
-        Draw_Text_Loop_State(std::string_view &text, RectI32 container, Alignment alignment, otf::Format format, Font_State &font_state, Font_Format &font_format);
-        void do_draw_text_loop_iteration(Renderer *renderer, size_t i);
-        void do_draw_text_epilogue(Renderer *renderer, Vec4F colour);
-    };
-
-    Draw_Text_Loop_State get_draw_text_loop_state(std::string_view font_name, std::string_view &text, uint32_t text_size, RectI32 container, Alignment alignment);
     Font_State &get_font_state(std::string_view font_name);
     static uint32_t get_glyph_id(Renderer::Font_State &font_state, uint32_t code_point);
     static Font_Format &get_font_format(Font_State &font_state, const otf::Format &format);
     const Glyph_Descriptor &get_glyph_descriptor(Font_State &font_state, Font_Format &font_format, uint32_t code_point);
     static void do_horizontal_layout(std::span<Glyph_Draw_Descriptor> gdds, int32_t line_width, Alignment alignment, RectI32 container);
     static void do_vertical_layout(std::span<Glyph_Draw_Descriptor> glyph_descriptors, size_t line_count, RectI32 container, const otf::Metrics &metrics, Alignment alignment);
+    static int32_t get_vertical_offset(size_t line_count, RectI32 container, const otf::Metrics &metrics, Alignment alignment);
+    static int32_t get_horizontal_offset(int32_t line_width, Alignment alignment, RectI32 container);
 
     Text_State text_state;
 

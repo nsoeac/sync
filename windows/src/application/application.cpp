@@ -9,6 +9,7 @@ static constexpr Vec4F LIGHT_GREY{ 0.8f, 0.8f, 0.8f, 1.0f };
 static constexpr Vec4F RED{ 1.0f, 0.0f, 0.0f, 1.0f };
 static constexpr uint32_t OUTER_MARGIN = 4;
 static constexpr uint32_t PADDING = 2;
+static constexpr otf::Format format{ 12, 96 };
 static constexpr uint32_t BORDER_THICKNESS = 1;
 static constexpr Vec4F RADIUS{ 3.0f, 3.0f, 3.0f, 3.0f };
 static constexpr uint32_t EXPECTED_TEXT_HEIGHT = 12 * 96 / 72;
@@ -330,7 +331,7 @@ void Application::loop() {
                 };
                 RectI32 outer_rect = expand(inner_rect, BORDER_THICKNESS + PADDING);
                 renderer.draw_rounded_rect(cast<float>(outer_rect), BLACK, BORDER_THICKNESS, RADIUS);
-                fm.draw_text_field("segoeui.ttf", format, ui.text_field, inner_rect, BLACK);
+                renderer.draw_text_and_cursor("segoeui.ttf", ui.text_field.code_points, format.point_size, inner_rect, { Text_Alignment::Left, Paragraph_Alignment::Top }, BLACK, ui.text_field.cursor_code_point_index);
             }
 
             renderer.render();

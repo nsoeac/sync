@@ -425,11 +425,11 @@ struct Format {
     uint32_t point_size;
     uint32_t dpi;
 
-    Format(uint32_t point_size, uint32_t dpi) : point_size(point_size), dpi(dpi) {}
+    constexpr Format(uint32_t point_size, uint32_t dpi) : point_size(point_size), dpi(dpi) {}
 
-    bool operator==(const Format &) const = default;
+    constexpr bool operator==(const Format &) const = default;
 
-    friend std::strong_ordering operator<=>(const Format &left, const Format &right) {
+    friend constexpr std::strong_ordering operator<=>(const Format &left, const Format &right) {
         auto point_size_comp = left.point_size <=> right.point_size;
         if (point_size_comp != std::strong_ordering::equal) {
             return point_size_comp;
