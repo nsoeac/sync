@@ -4,9 +4,7 @@
 #include "../renderer/renderer.hpp"
 #include "../connection.hpp"
 #include "../decoder.hpp"
-#include "../font/font.hpp"
 #include "text_field.hpp"
-#include "event.hpp"
 
 enum Service : uint8_t {
     SERVICE_VIDEO = 1,
@@ -60,62 +58,6 @@ struct UI {
     void handle_text_input(uint32_t code_point);
 };
 
-struct Glyph_Descriptor {
-    otf::Glyph_Layout layout;
-    uint32_t srv_index;
-    Glyph_Descriptor(otf::Glyph_Layout layout, uint32_t srv_index);
-    Glyph_Descriptor(otf::Glyph_Layout layout);
-};
-
-struct Glyph_State {
-    Map<uint32_t, Glyph_Descriptor> glyph_index_to_glyph_descriptor;
-    otf::Metrics metrics;
-    Glyph_State(otf::Metrics metrics);
-};
-
-struct Font_State {
-    otf::Font font;
-    std::map<uint32_t, uint32_t> code_point_to_glyph_index;
-    std::map<otf::Format, Glyph_State> format_to_glyph_state;
-    Font_State(otf::Font &&font);
-};
-
-struct Glyph_Draw_Descriptor {
-    RectI32 rect;
-    uint32_t srv_index;
-    Glyph_Draw_Descriptor(RectI32 rect, uint32_t srv_index);
-};
-
-struct Text_Draw_State {
-    size_t line_count = 1;
-    std::vector<Glyph_Draw_Descriptor> glyph_descriptors;
-    Vec2I32 cursor;
-    size_t line_start_index = 0;
-    const RectI32 &container;
-    const Alignment &alignment;
-    std::span<const uint32_t> code_points;
-    Font_State &state;
-    Glyph_State &glyph_state;
-    Text_Draw_State(Font_State &font_state, Glyph_State &glyph_state, std::span<const uint32_t> code_points, const RectI32 &container, const Alignment &alignment);
-    void process_glyph(struct Font_Manager &fm, size_t i);
-    void do_horizontal_layout(int32_t line_width, std::span<Glyph_Draw_Descriptor> gdds);
-    void do_vertical_layout();
-};
-
-struct Font_Manager {
-    friend struct Text_Draw_State;
-    Renderer *renderer;
-    std::map<std::string, Font_State, std::less<>> fonts;
-    Font_Manager(Renderer *renderer);
-    void draw_text_field(std::string_view font_filename, const otf::Format &format, Text_Field &text, RectI32 container, Vec4F colour);
-    void draw_text(std::string_view font_filename, const otf::Format &format, std::string_view text, Alignment alignment, RectI32 container, Vec4F colour);
-    void draw_text_by_code_points(std::string_view font_filename, const otf::Format &format, std::span<const uint32_t> code_points, Alignment alignment, RectI32 container, Vec4F colour);
-private:
-    Font_State &get_font_state(std::string_view font_filename);
-    Glyph_Descriptor &get_glyph_descriptor(uint32_t code_point, Font_State &state, Glyph_State &glyph_state);
-    Glyph_State &get_glyph_state(Font_State &font_state, const otf::Format &format);
-};
-
 struct Actual_Application {
     static constexpr std::string_view CONNECT_AUTOMATICALLY_TEXT = "Connect automatically";
     bool connect_automatically = false;
@@ -145,7 +87,6 @@ struct Application {
     Window window{ wrapper };
     Renderer renderer{ wrapper };
     Decoder decoder{ wrapper };
-    Font_Manager fm{ &renderer };
     UI ui;
     Application(Wrapper *wrapper);
     void send(Application_Header header, std::span<const std::byte> payload);
