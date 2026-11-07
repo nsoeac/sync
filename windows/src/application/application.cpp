@@ -4,26 +4,48 @@
 
 using Microsoft::WRL::ComPtr;
 
-static constexpr Vec4F BLACK{ 0.0f, 0.0f, 0.0f, 1.0f };
-static constexpr Vec4F LIGHT_GREY{ 0.8f, 0.8f, 0.8f, 1.0f };
-static constexpr Vec4F RED{ 1.0f, 0.0f, 0.0f, 1.0f };
-static constexpr uint32_t OUTER_MARGIN = 4;
-static constexpr uint32_t PADDING = 2;
-static constexpr otf::Format format{ 12, 96 };
-static constexpr uint32_t BORDER_THICKNESS = 1;
-static constexpr Vec4F RADIUS{ 3.0f, 3.0f, 3.0f, 3.0f };
-static constexpr uint32_t EXPECTED_TEXT_HEIGHT = 12 * 96 / 72;
-static constexpr uint32_t LINE_HEIGHT = EXPECTED_TEXT_HEIGHT + 2 * PADDING + 2 * BORDER_THICKNESS + 2;
-static constexpr uint32_t TEXT_PAD = (LINE_HEIGHT - EXPECTED_TEXT_HEIGHT) / 2;
-static constexpr Vec2U32 TEXT_PADDING{ TEXT_PAD, TEXT_PAD };
+void Checkbox::render(Frame_State &frame_state, Renderer &renderer) const {
+    renderer.draw_rounded_rect(cast<float>(rect), BLACK, BORDER_THICKNESS, RADIUS);
+
+    if (checked) {
+        renderer.fill_rounded_rect(cast<float>(shrink(rect, 2)), RED, RADIUS);
+    } else if (hover_start.time_since_epoch().count() != 0) {
+        std::println("Non-zero hover start");
+        static constexpr auto GRANULARITY = 1'000;
+        auto ratio = (std::chrono::duration_cast<std::chrono::microseconds>(frame_state.now - hover_start) * GRANULARITY) / ANIMATION_DURATION;
+        auto colour = LIGHT_GREY;
+        colour.w *= std::min(static_cast<float>(ratio) / GRANULARITY, 1.0f);
+        renderer.fill_rounded_rect(cast<float>(shrink(rect, 2)), colour, RADIUS);
+    }
+}
+
+Checkbox::Checkbox(Frame_State &frame_state, std::string_view name, RectI32 rect, void (*on_click)(struct Application *, void *), bool checked) :
+    hash{ std::hash<std::string_view>{}(name) },
+    rect{ rect },
+    on_click{ on_click },
+    checked{ checked } {
+    auto get_hash_from_variant = [](auto &element_variant) -> size_t {
+        auto get_hash_from_element = [](auto &element) -> size_t {
+            return element.hash;
+        };
+        return std::visit(get_hash_from_element, element_variant);
+    };
+
+    auto it = std::ranges::find(frame_state.previous_elements, hash, get_hash_from_variant); // TODO: Proper hashmap.
+    if (it != frame_state.previous_elements.end()) {
+        hover_start = std::get<Checkbox>(*it).hover_start;
+    }
+}
 
 Application::Click::Click(size_t hash) : hash(hash) {}
 
-Frame_State::Frame_State(Vec2I32 mouse_position) : mouse_position{ mouse_position } {}
+Frame_State::Frame_State(Vec2I32 mouse_position, const std::vector<Element> &previous_elements) :
+    mouse_position{ mouse_position },
+    previous_elements{ previous_elements } {}
 
 [[nodiscard]] bool Frame_State::hovered(size_t hash) {
     if (hash == hovered_hash) {
-        hovered_hash = SIZE_MAX;
+        hovered_hash = 0;
         return true;
     }
     return false;
@@ -103,27 +125,34 @@ void Application::send(Application_Header header, std::span<const std::byte> pay
 
 [[nodiscard]] Frame_State Application::handle_window_events() {
     bool was_mouse_position_updated = false;
-    Frame_State frame_state{ last_mouse_position };
+    Frame_State frame_state{ last_mouse_position, ui.previous_elements };
     std::vector<UI_Event> events;
 
     // Returns hash or 0 if not matched.
     auto handle_mouse_movement = [&](Vec2I32 position) -> size_t {
+        frame_state.hovered_hash = 0;
         was_mouse_position_updated = true;
         last_mouse_position = position;
         for (auto &element : std::ranges::reverse_view(ui.elements)) {
             std::visit(
                 [&](auto &element) {
-                    if (contains(element.rect, position)) {
+                    if ((frame_state.hovered_hash == 0) && contains(element.rect, position)) {
+                        if constexpr (Has_Hover_Start<decltype(element)>) {
+                            if (element.hover_start.time_since_epoch().count() == 0) {
+                                element.hover_start = frame_state.now;
+                            }
+                        }
                         frame_state.hovered_hash = element.hash;
+                    } else {
+                        if constexpr (Has_Hover_Start<decltype(element)>) {
+                            element.hover_start = {};
+                        }
                     }
                 },
                 element);
-            if (frame_state.hovered_hash != SIZE_MAX) {
-                return frame_state.hovered_hash;
-            }
         }
 
-        return 0;
+        return frame_state.hovered_hash;
     };
 
     std::optional<Window::Dimensions_Update> dimensions_update_opt;
@@ -189,7 +218,7 @@ void Application::send(Application_Header header, std::span<const std::byte> pay
     };
 
     std::ranges::for_each(events, [&event_handlers](auto &&event) { std::visit(event_handlers, std::forward<decltype(event)>(event)); });
-
+    std::swap(ui.elements, ui.previous_elements);
     ui.elements.clear();
     return frame_state;
 }
@@ -221,25 +250,18 @@ void Application::draw_left_side(Frame_State &frame_state, RectI32 canvas) {
     cursor.x += LINE_HEIGHT;
     {
         RectI32 checkbox_rect = shrink(checkbox_container, TEXT_PAD);
-        Checkbox checkbox{
+        Checkbox checkbox_2{
             frame_state,
             "my_checkbox",
             checkbox_rect,
-            actual_application.connect_automatically,
-            [](Application *application, Box *) {
+            [](Application *application, void *) {
                 application->actual_application.connect_automatically = !application->actual_application.connect_automatically;
                 application->wrapper->connection_manager.events.push(Connection_Settings_Changed{ application->actual_application.connect_automatically });
-            }
+            },
+            actual_application.connect_automatically
         };
-        if (checkbox.hovered) {
-            renderer.fill_rounded_rect(cast<float>(checkbox_rect), LIGHT_GREY, RADIUS);
-        }
-        if (checkbox.checked) {
-            RectI32 rect = shrink(checkbox_rect, 2);
-            renderer.fill_rounded_rect(cast<float>(rect), RED, RADIUS);
-        }
-        renderer.draw_rounded_rect(cast<float>(checkbox.rect), BLACK, BORDER_THICKNESS, RADIUS);
-        ui.elements.push_back(checkbox);
+        checkbox_2.render(frame_state, renderer);
+        ui.elements.push_back(checkbox_2);
     }
 
     RectI32 checkbox_label{ cursor.x, cursor.y, canvas.right, cursor.y + LINE_HEIGHT };

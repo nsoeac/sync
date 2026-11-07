@@ -6,6 +6,20 @@
 #include "../decoder.hpp"
 #include "text_field.hpp"
 
+static constexpr Vec4F BLACK{ 0.0f, 0.0f, 0.0f, 1.0f };
+static constexpr Vec4F LIGHT_GREY{ 0.8f, 0.8f, 0.8f, 1.0f };
+static constexpr Vec4F RED{ 1.0f, 0.0f, 0.0f, 1.0f };
+static constexpr uint32_t OUTER_MARGIN = 4;
+static constexpr uint32_t PADDING = 2;
+static constexpr otf::Format format{ 12, 96 };
+static constexpr uint32_t BORDER_THICKNESS = 1;
+static constexpr Vec4F RADIUS{ 3.0f, 3.0f, 3.0f, 3.0f };
+static constexpr uint32_t EXPECTED_TEXT_HEIGHT = 12 * 96 / 72;
+static constexpr uint32_t LINE_HEIGHT = EXPECTED_TEXT_HEIGHT + 2 * PADDING + 2 * BORDER_THICKNESS + 2;
+static constexpr uint32_t TEXT_PAD = (LINE_HEIGHT - EXPECTED_TEXT_HEIGHT) / 2;
+static constexpr Vec2U32 TEXT_PADDING{ TEXT_PAD, TEXT_PAD };
+static constexpr auto ANIMATION_DURATION = 100ms;
+
 enum Service : uint8_t {
     SERVICE_VIDEO = 1,
     SERVICE_FILES = 2,
@@ -22,38 +36,37 @@ struct Application_Header {
     Message_Type message_type;
 };
 
+struct Frame_State;
+
+template <typename T>
+concept Has_Hover_Start = requires(T &t) {
+    { t.hover_start } -> std::same_as<std::chrono::steady_clock::time_point &>;
+};
+
+struct Checkbox {
+    size_t hash;
+    RectI32 rect;
+    void (*on_click)(struct Application *, void *);
+    std::chrono::steady_clock::time_point hover_start{};
+    bool checked = false;
+    Checkbox(Frame_State &frame_state, std::string_view name, RectI32 rect, void (*on_click)(struct Application *, void *), bool checked);
+    void render(Frame_State &frame_state, Renderer &renderer) const;
+};
+
+using Element = std::variant<Checkbox>;
+
 struct Frame_State {
+    const std::vector<Element> &previous_elements;
     Vec2I32 mouse_position;
-    size_t hovered_hash = SIZE_MAX;
-    Frame_State(Vec2I32 mouse_position);
+    size_t hovered_hash = 0;
+    std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+    Frame_State(Vec2I32 mouse_position, const std::vector<Element> &previous_elements);
     [[nodiscard]] bool hovered(size_t hash);
 };
 
-struct Box {
-    RectI32 rect;
-    size_t hash;
-    void (*on_click)(struct Application *, Box *);
-    bool hovered;
-
-    Box(Frame_State &frame_state, std::string_view name, RectI32 rect, void (*on_click)(struct Application *, Box *)) :
-        rect{ rect },
-        hash{ std::hash<std::string_view>{}(name) },
-        on_click{ on_click },
-        hovered{ frame_state.hovered(hash) } {}
-};
-
-struct Checkbox : Box {
-    bool checked;
-
-    Checkbox(Frame_State &frame_state, std::string_view name, RectI32 rect, bool checked, void (*on_click)(struct Application *, Box *)) :
-        Box{ frame_state, name, rect, on_click },
-        checked{ checked } {}
-};
-
-using Element = std::variant<Box, Checkbox>;
-
 struct UI {
     Text_Field text_field;
+    std::vector<Element> previous_elements;
     std::vector<Element> elements;
     void handle_text_input(uint32_t code_point);
 };
@@ -93,7 +106,6 @@ struct Application {
     [[nodiscard]] Frame_State handle_window_events();
     void loop();
 private:
-    void draw_file_browser(Frame_State &frame_state, RectI32 canvas);
     void draw_left_side(Frame_State &frame_state, RectI32 canvas);
     void handle_connection_events();
 };
