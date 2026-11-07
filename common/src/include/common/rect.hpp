@@ -39,7 +39,7 @@ struct Rect {
         right += x;
     }
 
-    constexpr void translate(T y) {
+    constexpr void translate_y(T y) {
         top += y;
         bottom += y;
     }

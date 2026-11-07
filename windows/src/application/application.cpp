@@ -4,6 +4,13 @@
 
 using Microsoft::WRL::ComPtr;
 
+auto get_hash_from_variant = [](auto &element_variant) -> size_t {
+    auto get_hash_from_element = [](auto &element) -> size_t {
+        return element.hash;
+    };
+    return std::visit(get_hash_from_element, element_variant);
+};
+
 void Checkbox::render(Frame_State &frame_state, Renderer &renderer) const {
     renderer.draw_rounded_rect(cast<float>(rect), BLACK, BORDER_THICKNESS, RADIUS);
 
@@ -11,10 +18,10 @@ void Checkbox::render(Frame_State &frame_state, Renderer &renderer) const {
         renderer.fill_rounded_rect(cast<float>(shrink(rect, 2)), RED, RADIUS);
     } else if (hover_start.time_since_epoch().count() != 0) {
         std::println("Non-zero hover start");
-        static constexpr auto GRANULARITY = 1'000;
-        auto ratio = (std::chrono::duration_cast<std::chrono::microseconds>(frame_state.now - hover_start) * GRANULARITY) / ANIMATION_DURATION;
+        static constexpr auto GRANULARITY = 1'024;
+        float ratio = std::min(1.0f, static_cast<float>((std::chrono::duration_cast<std::chrono::microseconds>(frame_state.now - hover_start) * GRANULARITY) / ANIMATION_DURATION) / GRANULARITY);
         auto colour = LIGHT_GREY;
-        colour.w *= std::min(static_cast<float>(ratio) / GRANULARITY, 1.0f);
+        colour.w *= ratio;
         renderer.fill_rounded_rect(cast<float>(shrink(rect, 2)), colour, RADIUS);
     }
 }
@@ -24,16 +31,36 @@ Checkbox::Checkbox(Frame_State &frame_state, std::string_view name, RectI32 rect
     rect{ rect },
     on_click{ on_click },
     checked{ checked } {
-    auto get_hash_from_variant = [](auto &element_variant) -> size_t {
-        auto get_hash_from_element = [](auto &element) -> size_t {
-            return element.hash;
-        };
-        return std::visit(get_hash_from_element, element_variant);
-    };
-
     auto it = std::ranges::find(frame_state.previous_elements, hash, get_hash_from_variant); // TODO: Proper hashmap.
     if (it != frame_state.previous_elements.end()) {
         hover_start = std::get<Checkbox>(*it).hover_start;
+    }
+}
+
+Button::Button(Frame_State &frame_state, std::string_view name, RectI32 rect, void (*on_click)(struct Application *, void *), Vec4F colour, void *user_data) :
+    hash{ std::hash<std::string_view>{}(name) },
+    rect{ rect },
+    on_click{ on_click },
+    colour{ colour },
+    user_data{ user_data } {
+    auto it = std::ranges::find(frame_state.previous_elements, hash, get_hash_from_variant); // TODO: Proper hashmap.
+    if (it != frame_state.previous_elements.end()) {
+        hover_start = std::get<Button>(*it).hover_start;
+    }
+}
+
+void Button::render(Frame_State &frame_state, Renderer &renderer) const {
+    if (hover_start.time_since_epoch().count() != 0) {
+        static constexpr uint32_t GRANULARITY = 1'024;
+        float ratio = std::min(1.0f, static_cast<float>((std::chrono::duration_cast<std::chrono::microseconds>(frame_state.now - hover_start) * GRANULARITY) / ANIMATION_DURATION) / GRANULARITY);
+        float darken = 0.1f * ratio;
+        Vec4F render_colour = colour;
+        render_colour.x = std::max(render_colour.x - darken, 0.0f);
+        render_colour.y = std::max(render_colour.y - darken, 0.0f);
+        render_colour.z = std::max(render_colour.z - darken, 0.0f);
+        renderer.fill_rounded_rect(cast<float>(rect), render_colour, RADIUS);
+    } else {
+        renderer.fill_rounded_rect(cast<float>(rect), colour, RADIUS);
     }
 }
 
@@ -242,6 +269,73 @@ Application::Application(Wrapper *wrapper) : wrapper{ wrapper } {
     window.thread.join();
 }
 
+void Application::draw_file_list(Frame_State &frame_state, RectI32 canvas) {
+    auto entry_button_callback = [](Application *application, void *element_pointer) {
+        Button &button = *reinterpret_cast<Button *>(element_pointer);
+        size_t item_index;
+        static_assert(sizeof(button.user_data) == sizeof(item_index));
+        std::memcpy(&item_index, &button.user_data, sizeof(item_index));
+        std::println("Clicked on {}", application->actual_application.directory_entries[item_index].name);
+    };
+
+    auto get_background_colour = [](File_Type file_type) {
+        switch (file_type) {
+        case FILE_TYPE_FILE:
+            return WHITE;
+        case FILE_TYPE_DIRECTORY:
+            return LIGHT_GREY;
+        default:
+            throw std::runtime_error("Unexpected file type");
+        }
+    };
+
+    Vec2I32 cursor{ canvas.left, canvas.top };
+    if (!actual_application.directory_entries_received) {
+        return;
+    }
+
+    {
+        RectI32 path_container{ cursor.x, cursor.y, canvas.right, cursor.y + LINE_HEIGHT };
+        RectI32 text_rect = shrink(path_container, TEXT_PAD);
+        renderer.draw_text("segoeui.ttf", actual_application.directory_path, format.point_size, text_rect, { Text_Alignment::Left, Paragraph_Alignment::Middle }, BLACK);
+
+        cursor.y += LINE_HEIGHT;
+    }
+
+    if (actual_application.directory_entries.empty()) {
+        return;
+    }
+
+    static constexpr uint32_t ITEM_TOTAL_HEIGHT = LINE_HEIGHT + PADDING;
+    uint32_t max_scroll_offset = (static_cast<uint32_t>(actual_application.directory_entries.size()) * ITEM_TOTAL_HEIGHT) - PADDING; // The last element doesn't need bottom padding.
+    uint32_t scroll_offset = 0; // TODO: Increment using scroll events.
+    ui.list_scroll_offset = std::min(max_scroll_offset, scroll_offset);
+    uint32_t first_item_index = scroll_offset / ITEM_TOTAL_HEIGHT;
+
+    RectI32 directory_entry_container{ cursor.x, cursor.y, canvas.right, cursor.y + LINE_HEIGHT };
+    for (size_t entry_index = first_item_index; (directory_entry_container.top <= canvas.bottom) && (entry_index < actual_application.directory_entries.size()); ++entry_index) {
+        const Directory_Entry &entry = actual_application.directory_entries[entry_index];
+        Vec4F background_colour = get_background_colour(entry.file_type);
+
+        Button button{
+            frame_state,
+            std::format("list_item_{}", entry_index),
+            directory_entry_container,
+            entry_button_callback,
+            background_colour,
+            reinterpret_cast<void *>(entry_index)
+        };
+        ui.elements.push_back(button);
+
+        button.render(frame_state, renderer);
+
+        RectI32 text_rect = shrink(directory_entry_container, TEXT_PAD);
+        renderer.draw_text("segoeui.ttf", entry.name, format.point_size, text_rect, { Text_Alignment::Left, Paragraph_Alignment::Middle }, BLACK);
+
+        directory_entry_container.translate_y(ITEM_TOTAL_HEIGHT);
+    }
+}
+
 void Application::draw_left_side(Frame_State &frame_state, RectI32 canvas) {
     renderer.draw_rounded_rect(cast<float>(canvas), RED, BORDER_THICKNESS, RADIUS);
 
@@ -285,34 +379,8 @@ void Application::draw_left_side(Frame_State &frame_state, RectI32 canvas) {
         }
     }
 
-    if (actual_application.directory_entries_received) {
-        {
-            RectI32 path_container{ cursor.x, cursor.y, canvas.right, cursor.y + LINE_HEIGHT };
-            RectI32 text_rect = shrink(path_container, TEXT_PAD);
-            renderer.draw_text("segoeui.ttf", actual_application.directory_path, format.point_size, text_rect, { Text_Alignment::Left, Paragraph_Alignment::Middle }, BLACK);
-
-            cursor.y += LINE_HEIGHT;
-        }
-
-        for (Directory_Entry &entry : actual_application.directory_entries) {
-            RectI32 directory_entry_container{ cursor.x, cursor.y, canvas.right, cursor.y + LINE_HEIGHT };
-
-            switch (entry.file_type) {
-            case FILE_TYPE_FILE:
-                break;
-            case FILE_TYPE_DIRECTORY:
-                renderer.fill_rounded_rect(cast<float>(directory_entry_container), LIGHT_GREY, RADIUS);
-                break;
-            default:
-                throw std::runtime_error("Unexpected file type");
-            }
-
-            RectI32 text_rect = shrink(directory_entry_container, TEXT_PAD);
-            renderer.draw_text("segoeui.ttf", entry.name, format.point_size, text_rect, { Text_Alignment::Left, Paragraph_Alignment::Middle }, BLACK);
-
-            cursor.y += LINE_HEIGHT + PADDING;
-        }
-    }
+    RectI32 sub_canvas{ cursor.x, cursor.y, canvas.right, canvas.bottom };
+    draw_file_list(frame_state, sub_canvas);
 }
 
 void Application::loop() {
