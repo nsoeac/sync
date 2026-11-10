@@ -17,6 +17,7 @@ function(add_common_sources)
     "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/queue.cpp"
     "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/map.cpp"
     "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/application/config.cpp"
+    "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/allocator/allocator.cpp"
   )
   if(ANDROID_BUILD)
     set_multiplatform_compile_options()
