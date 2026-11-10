@@ -7,6 +7,16 @@
 #include <cassert>
 #include <algorithm>
 
+template <typename T>
+static T round_up(T numerator, T denominator) {
+    return ((numerator % denominator) == 0) ? numerator : (((numerator / denominator) + 1) * denominator);
+}
+
+template <typename T>
+static T round_up_divide(T numerator, T denominator) {
+    return round_up(numerator, denominator) / denominator;
+}
+
 static INIT_ONCE system_info_init_once = INIT_ONCE_STATIC_INIT;
 
 static BOOL init_system_info(PINIT_ONCE init_once, PVOID parameter, PVOID *context) {
@@ -29,21 +39,7 @@ static const SYSTEM_INFO &get_system_info() {
     }
 }
 
-template <typename T>
-static T round_up(T numerator, T denominator) {
-    return ((numerator % denominator) == 0) ? numerator : (((numerator / denominator) + 1) * denominator);
-}
-
-template <typename T>
-static T round_up_divide(T numerator, T denominator) {
-    return round_up(numerator, denominator) / denominator;
-}
-
 static const SYSTEM_INFO &system_info = get_system_info();
-
-static constexpr size_t KILOBYTE = 1'024;
-static constexpr size_t MEGABYTE = KILOBYTE * 1'024;
-static constexpr size_t GIGABYTE = MEGABYTE * 1'024;
 
 namespace lib {
 
@@ -268,6 +264,23 @@ void Allocator::do_decommit(size_t page_offset, size_t page_count) {
     if (VirtualFree(reinterpret_cast<std::byte *>(buffer) + page_offset * system_info.dwPageSize, system_info.dwPageSize * page_count, MEM_DECOMMIT) == 0) {
         throw std::runtime_error("VirtualFree failed to decommit");
     }
+}
+
+Memory_Resource::Memory_Resource() : allocator{ 1 << 30 } {}
+
+void *Memory_Resource::do_allocate(size_t size, size_t alignment) {
+    return allocator.allocate(size, alignment);
+}
+
+void Memory_Resource::do_deallocate(void *buffer, size_t size, size_t alignment) {
+    std::ignore = size;
+    std::ignore = alignment;
+    allocator.free(buffer);
+}
+
+bool Memory_Resource::do_is_equal(const std::pmr::memory_resource &other) const noexcept {
+    std::ignore = other;
+    return false;
 }
 
 }

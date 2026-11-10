@@ -2,6 +2,8 @@
 
 #include "vector_view.hpp"
 
+#include <memory_resource>
+
 namespace lib {
 
 namespace mem {
@@ -49,8 +51,18 @@ private:
     void do_release();
 };
 
+struct Memory_Resource : std::pmr::memory_resource {
+    Memory_Resource();
+    void *do_allocate(size_t size, size_t alignment);
+    void do_deallocate(void *buffer, size_t size, size_t alignment = 0);
+    bool do_is_equal(const std::pmr::memory_resource &other) const noexcept;
+private:
+    Allocator allocator;
+};
+
 }
 
 using allocator = mem::Allocator;
+using memory_resource = mem::Memory_Resource;
 
 }
