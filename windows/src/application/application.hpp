@@ -1,5 +1,6 @@
 #pragma once
 
+#include "handle_pool.hpp"
 #include "../window.hpp"
 #include "../renderer/renderer.hpp"
 #include "../connection.hpp"
@@ -104,7 +105,7 @@ struct Application {
     using UI_Event = std::variant<Click>;
 
     Atomic_Queue<Connection_Event, 64> connection_events;
-
+    Pool pool;
     Vec2I32 last_mouse_position{ INT32_MIN, INT32_MIN };
     size_t mouse_down_hash = 0;
     Actual_Application actual_application;

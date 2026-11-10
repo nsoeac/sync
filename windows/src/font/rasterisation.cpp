@@ -308,7 +308,7 @@ static FP next_coordinate(FP current, FP end) {
     return next;
 }
 
-static [[nodiscard]] uint32_t increment_cell_reference(uint32_t current, uint32_t max, FP start_coordinate, FP current_coordinate, FP end_coordinate) {
+[[nodiscard]] static uint32_t increment_cell_reference(uint32_t current, uint32_t max, FP start_coordinate, FP current_coordinate, FP end_coordinate) {
     uint32_t incremented = current;
     if (current_coordinate != end_coordinate) {
         incremented += (end_coordinate >= start_coordinate) ? 1 : -1;
