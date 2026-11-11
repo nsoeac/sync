@@ -47,7 +47,7 @@ void Column::do_layout(Application &application, const Layout &parent) {
 }
 
 void Main_Screen::do_layout(Application &application, const Layout &parent) {
-    row.do_layout(application, parent);
+    application.get_element<Row>(row_index).do_layout(application, parent);
 }
 
 }

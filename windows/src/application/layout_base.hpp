@@ -129,9 +129,10 @@ struct Video {
 };
 
 struct Main_Screen {
-    Row row;
+    size_t index;
+    size_t row_index;
     Layout layout;
-    Main_Screen(size_t index, Application &application);
+    Main_Screen(size_t index);
 
     void do_sizing(Application &application, const Layout &parent);
     void do_layout(Application &application, const Layout &parent);
@@ -186,5 +187,7 @@ void do_special_sizing(auto &element, Application &application, const Layout &pa
         }
     }
 }
+
+size_t create_main_screen(Application &application);
 
 }

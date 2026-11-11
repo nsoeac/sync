@@ -82,22 +82,58 @@ struct Actual_Application {
     std::vector<Directory_Entry> directory_entries;
 };
 
+struct Element_Reference {
+    size_t element_index;
+    Element_Reference(auto &element_variant) : element_index{ std::visit([](auto &element) { return element.index; }, element_variant) } {}
+};
+
 struct Application {
     std::vector<layout::Element_Variant> elements;
 
     size_t next_index = 0;
 
-    template <typename T, typename... Ts>
-    T &add_child(auto &parent, Ts &&...args) {
-        size_t index = next_index++;
-        elements.push_back(T{ index, std::forward<Ts>(args)... });
-        parent.children.push_back(index);
-        return std::get<T>(elements.back());
+    template <typename T>
+    T &get_element(const Element_Reference &reference) {
+        return std::get<T>(elements[reference.element_index]);
     }
 
     template <typename T>
-    T &get_element(size_t index) {
-        return std::get<T>(elements[index]);
+    T &get_element(size_t element_index) {
+        return std::get<T>(elements[element_index]);
+    }
+
+    template <typename T, typename... Ts>
+    Element_Reference create_element(Ts &&...args) {
+        size_t index = next_index++;
+        elements.push_back(T{ index, std::forward<Ts>(args)... });
+        return Element_Reference{ elements.back() };
+    }
+
+    void add_child_impl(const Element_Reference &parent, const Element_Reference &child) {
+        auto add_child_overloads = Overloads{
+            [&](layout::Main_Screen &element) {
+                layout::Row &row = get_element<layout::Row>(element.row_index);
+                row.children.push_back(child.element_index);
+            },
+            [&child](auto &element) {
+                using T = std::decay_t<decltype(element)>;
+                if constexpr (std::same_as<T, layout::Row> || std::same_as<T, layout::Column>) {
+                    element.children.push_back(child.element_index);
+                } else {
+                    throw std::runtime_error("Can't add child to this element type");
+                }
+            },
+
+        };
+
+        std::visit(add_child_overloads, elements[parent.element_index]);
+    }
+
+    template <typename T, typename... Ts>
+    Element_Reference add_child(const Element_Reference &parent, Ts &&...args) {
+        Element_Reference child = create_element<T>(std::forward<Ts>(args)...);
+        add_child_impl(parent, child);
+        return child;
     }
 
     layout::Element_Variant &get_element_variant(size_t index) {
@@ -154,6 +190,7 @@ struct Application {
     Renderer renderer{ wrapper };
     Decoder decoder{ wrapper };
     UI ui;
+    size_t main_screen_element_index = layout::create_main_screen(*this);
     Application(Wrapper *wrapper);
     void send(Application_Header header, std::span<const std::byte> payload);
     [[nodiscard]] Frame_State handle_window_events();
