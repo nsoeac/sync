@@ -299,7 +299,7 @@ void Application::draw_file_list(Frame_State &frame_state, RectI32 canvas) {
     {
         RectI32 path_container{ cursor.x, cursor.y, canvas.right, cursor.y + LINE_HEIGHT };
         RectI32 text_rect = shrink(path_container, TEXT_PAD);
-        renderer.draw_text("segoeui.ttf", actual_application.directory_path, format.point_size, text_rect, { Text_Alignment::Left, Paragraph_Alignment::Middle }, BLACK);
+        renderer.draw_text(FONT_NAME, actual_application.directory_path, FONT_FORMAT.point_size, text_rect, { Text_Alignment::Left, Paragraph_Alignment::Middle }, BLACK);
 
         cursor.y += LINE_HEIGHT;
     }
@@ -332,7 +332,7 @@ void Application::draw_file_list(Frame_State &frame_state, RectI32 canvas) {
         button.render(frame_state, renderer);
 
         RectI32 text_rect = shrink(directory_entry_container, TEXT_PAD);
-        renderer.draw_text("segoeui.ttf", entry.name, format.point_size, text_rect, { Text_Alignment::Left, Paragraph_Alignment::Middle }, BLACK);
+        renderer.draw_text(FONT_NAME, entry.name, FONT_FORMAT.point_size, text_rect, { Text_Alignment::Left, Paragraph_Alignment::Middle }, BLACK);
 
         directory_entry_container.translate_y(ITEM_TOTAL_HEIGHT);
     }
@@ -363,7 +363,7 @@ void Application::draw_left_side(Frame_State &frame_state, RectI32 canvas) {
     RectI32 checkbox_label{ cursor.x, cursor.y, canvas.right, cursor.y + LINE_HEIGHT };
     {
         RectI32 text_rect = shrink(checkbox_label, TEXT_PAD);
-        renderer.draw_text("segoeui.ttf", Actual_Application::CONNECT_AUTOMATICALLY_TEXT, format.point_size, text_rect, { Text_Alignment::Left, Paragraph_Alignment::Middle }, BLACK);
+        renderer.draw_text(FONT_NAME, Actual_Application::CONNECT_AUTOMATICALLY_TEXT, FONT_FORMAT.point_size, text_rect, { Text_Alignment::Left, Paragraph_Alignment::Middle }, BLACK);
         renderer.draw_rounded_rect(cast<float>(checkbox_label), RED, BORDER_THICKNESS, RADIUS);
     }
 
@@ -373,10 +373,10 @@ void Application::draw_left_side(Frame_State &frame_state, RectI32 canvas) {
     {
         RectI32 text_rect = shrink(connection_status_container, TEXT_PAD);
         if (actual_application.connected) {
-            renderer.draw_text("segoeui.ttf", std::format("Currently connected to {}", actual_application.connected_address), 10, text_rect, { Text_Alignment::Left, Paragraph_Alignment::Middle }, BLACK);
+            renderer.draw_text(FONT_NAME, std::format("Currently connected to {}", actual_application.connected_address), 10, text_rect, { Text_Alignment::Left, Paragraph_Alignment::Middle }, BLACK);
             renderer.draw_rounded_rect(cast<float>(text_rect), RED, BORDER_THICKNESS, RADIUS);
         } else {
-            renderer.draw_text("segoeui.ttf", "Not connected to any client", 12, text_rect, { Text_Alignment::Left, Paragraph_Alignment::Middle }, BLACK);
+            renderer.draw_text(FONT_NAME, "Not connected to any client", 12, text_rect, { Text_Alignment::Left, Paragraph_Alignment::Middle }, BLACK);
             renderer.draw_rounded_rect(cast<float>(text_rect), RED, BORDER_THICKNESS, RADIUS);
         }
     }
@@ -419,7 +419,7 @@ void Application::loop() {
                 };
                 RectI32 outer_rect = expand(inner_rect, BORDER_THICKNESS + PADDING);
                 renderer.draw_rounded_rect(cast<float>(outer_rect), BLACK, BORDER_THICKNESS, RADIUS);
-                renderer.draw_text_and_cursor("segoeui.ttf", ui.text_field.code_points, format.point_size, inner_rect, { Text_Alignment::Left, Paragraph_Alignment::Top }, BLACK, ui.text_field.cursor_code_point_index);
+                renderer.draw_text_and_cursor(FONT_NAME, ui.text_field.code_points, FONT_FORMAT.point_size, inner_rect, { Text_Alignment::Left, Paragraph_Alignment::Top }, BLACK, ui.text_field.cursor_code_point_index);
             }
 
             renderer.render();

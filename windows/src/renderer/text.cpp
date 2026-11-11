@@ -151,6 +151,33 @@ void Renderer::draw_text(std::string_view font_name, std::string_view text, uint
     }
 }
 
+uint32_t Renderer::get_text_height(std::string_view font_name, std::string_view text, uint32_t text_size, uint32_t width) {
+    otf::Format format{ text_size, dpi };
+    Font_State &font_state = get_font_state(font_name);
+    Font_Format &font_format = get_font_format(font_state, format);
+
+    Vec2I32 cursor{ 0, 0 };
+    size_t line_start_index = 0;
+    size_t line_count = 1;
+    size_t i = 0;
+    for (std::string_view::iterator text_it = text.begin(); text_it != text.end(); ++i) {
+        uint32_t code_point = utf::code_point(text, text_it);
+        const Glyph_Descriptor &glyph = get_glyph_descriptor(font_state, font_format, code_point);
+
+        int32_t glyph_right = cursor.x + glyph.rect.right;
+        if ((glyph_right > static_cast<int32_t>(width)) && (i != line_start_index)) {
+            line_count++;
+            cursor.x = 0;
+            cursor.y += font_format.metrics.line_height;
+            line_start_index = i;
+        }
+
+        cursor.x += glyph.advance;
+    }
+
+    return static_cast<uint32_t>((line_count - 1) * font_format.metrics.line_height + font_format.metrics.ascender);
+}
+
 void Renderer::draw_text_and_cursor(std::string_view font_name, std::span<const uint32_t> code_points, uint32_t text_size, RectI32 container, Alignment alignment, Vec4F colour, size_t text_cursor_character_index) {
     otf::Format format{ text_size, dpi };
     Font_State &font_state = get_font_state(font_name);

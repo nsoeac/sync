@@ -133,6 +133,7 @@ struct Renderer {
     void update_dimensions(uint32_t width, uint32_t height);
     void draw_nv12(NV12_Render_State *state, RectF rect);
     void draw_text(std::string_view font, std::string_view text, uint32_t text_size, RectI32 container, Alignment alignment, Vec4F colour);
+    uint32_t get_text_height(std::string_view font_name, std::string_view text, uint32_t text_size, uint32_t width);
     void draw_text_and_cursor(std::string_view font, std::span<const uint32_t> code_points, uint32_t text_size, RectI32 container, Alignment alignment, Vec4F colour, size_t text_cursor_character_index);
     void draw_texture(uint32_t srv_index, Vec4F colour, RectI32 rect);
     void draw_triangle(Vec2F first_point, Vec2F second_point, Vec2F third_point, Vec4F colour);

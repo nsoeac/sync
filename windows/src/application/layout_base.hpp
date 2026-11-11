@@ -1,10 +1,24 @@
 #pragma once
 
+static constexpr Vec4F BLACK{ 0.0f, 0.0f, 0.0f, 1.0f };
+static constexpr Vec4F LIGHT_GREY{ 0.8f, 0.8f, 0.8f, 1.0f };
+static constexpr Vec4F WHITE{ 1.0f, 1.0f, 1.0f, 1.0f };
+static constexpr Vec4F RED{ 1.0f, 0.0f, 0.0f, 1.0f };
+static constexpr uint32_t OUTER_MARGIN = 4;
+static constexpr uint32_t PADDING = 2;
+static constexpr otf::Format FONT_FORMAT{ 12, 96 };
+static constexpr uint32_t BORDER_THICKNESS = 1;
+static constexpr Vec4F RADIUS{ 3.0f, 3.0f, 3.0f, 3.0f };
+static constexpr uint32_t EXPECTED_TEXT_HEIGHT = 12 * 96 / 72;
+static constexpr uint32_t LINE_HEIGHT = EXPECTED_TEXT_HEIGHT + 2 * PADDING + 2 * BORDER_THICKNESS + 2;
+static constexpr uint32_t TEXT_PAD = (LINE_HEIGHT - EXPECTED_TEXT_HEIGHT) / 2;
+static constexpr Vec2U32 TEXT_PADDING{ TEXT_PAD, TEXT_PAD };
+static constexpr auto ANIMATION_DURATION = 100ms;
+static constexpr std::string_view FONT_NAME = "segoeui.ttf";
+
 struct Application;
 
 namespace layout {
-
-static constexpr uint32_t OUTER_MARGIN = 4;
 
 struct Grow {};
 struct Special {};
@@ -99,8 +113,10 @@ struct Checkbox {
 
 struct Text {
     size_t index;
+    Layout layout;
     std::string_view text;
     Text(size_t index) : index{ index } {}
+    void do_sizing(Application &application, const Layout &parent);
 };
 
 struct Video {

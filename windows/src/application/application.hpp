@@ -8,21 +8,6 @@
 #include "layout_base.hpp"
 #include "text_field.hpp"
 
-static constexpr Vec4F BLACK{ 0.0f, 0.0f, 0.0f, 1.0f };
-static constexpr Vec4F LIGHT_GREY{ 0.8f, 0.8f, 0.8f, 1.0f };
-static constexpr Vec4F WHITE{ 1.0f, 1.0f, 1.0f, 1.0f };
-static constexpr Vec4F RED{ 1.0f, 0.0f, 0.0f, 1.0f };
-static constexpr uint32_t OUTER_MARGIN = 4;
-static constexpr uint32_t PADDING = 2;
-static constexpr otf::Format format{ 12, 96 };
-static constexpr uint32_t BORDER_THICKNESS = 1;
-static constexpr Vec4F RADIUS{ 3.0f, 3.0f, 3.0f, 3.0f };
-static constexpr uint32_t EXPECTED_TEXT_HEIGHT = 12 * 96 / 72;
-static constexpr uint32_t LINE_HEIGHT = EXPECTED_TEXT_HEIGHT + 2 * PADDING + 2 * BORDER_THICKNESS + 2;
-static constexpr uint32_t TEXT_PAD = (LINE_HEIGHT - EXPECTED_TEXT_HEIGHT) / 2;
-static constexpr Vec2U32 TEXT_PADDING{ TEXT_PAD, TEXT_PAD };
-static constexpr auto ANIMATION_DURATION = 100ms;
-
 enum Service : uint8_t {
     SERVICE_VIDEO = 1,
     SERVICE_FILES = 2,

@@ -22,6 +22,16 @@ void Checkbox::do_sizing(Application &application, const Layout &parent) {
     do_generic_sizing(*this, parent);
 }
 
+void Text::do_sizing(Application &application, const Layout &parent) {
+    do_default_horizontal_sizing(parent, layout);
+    assert(!layout.dirty_width);
+
+    if (layout.dirty_height) {
+        layout.dims.y = application.renderer.get_text_height(FONT_NAME, text, FONT_FORMAT.point_size, layout.dims.x);
+        layout.dirty_height = false;
+    }
+}
+
 void Row::do_sizing(Application &application, const Layout &parent) {
     auto conditionally_do_special_sizing = [&](auto &element) {
         if constexpr (has_layout(element)) {
