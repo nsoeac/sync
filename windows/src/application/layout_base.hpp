@@ -46,6 +46,10 @@ struct Layout {
     bool dirty_height = true;
     bool dirty_pos = true;
 
+    bool dirty() const {
+        return dirty_dims() || dirty_pos;
+    }
+
     bool dirty_dims() const {
         return dirty_width || dirty_height;
     }
@@ -69,7 +73,7 @@ inline void do_default_horizontal_sizing(const Layout &parent, Layout &layout) {
 
 inline void do_default_vertical_sizing(const Layout &parent, Layout &layout) {
     if (!parent.dirty_height && layout.dirty_height && std::holds_alternative<Grow>(layout.sizing.vertical)) {
-        layout.dims.x = parent.dims.y - layout.margin * 2;
+        layout.dims.y = parent.dims.y - layout.margin * 2;
         layout.dirty_height = false;
     }
 }

@@ -9,7 +9,7 @@ auto element_has_dirty_layout = [](size_t element_index, Application &applicatio
         [](const auto &element) -> bool {
             using T = std::decay_t<decltype(element)>;
             if constexpr (Has_Layout<T>) {
-                return !element.layout.dirty_dims();
+                return element.layout.dirty();
             } else {
                 return false;
             }
