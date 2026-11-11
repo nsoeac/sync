@@ -5,6 +5,7 @@
 #include "../renderer/renderer.hpp"
 #include "../connection.hpp"
 #include "../decoder.hpp"
+#include "layout_base.hpp"
 #include "text_field.hpp"
 
 static constexpr Vec4F BLACK{ 0.0f, 0.0f, 0.0f, 1.0f };
@@ -97,6 +98,71 @@ struct Actual_Application {
 };
 
 struct Application {
+    std::vector<layout::Element_Variant> elements;
+
+    size_t next_index = 0;
+
+    template <typename T, typename... Ts>
+    T &create_element(Ts... args) {
+        size_t index = next_index++;
+        elements.emplace_back<T>(index, args...);
+        return std::get<T>(elements.back());
+    }
+
+    template <typename T>
+    T &get_element(size_t index) {
+        return std::get<T>(elements[index]);
+    }
+
+    layout::Element_Variant &get_element_variant(size_t index) {
+        return elements[index];
+    }
+
+    bool any_child_has_special_sizing(layout::Children &children) {
+        auto element_has_special_sizing = [](auto &element) -> bool {
+            if constexpr (has_layout(element)) {
+                return layout::has_special_sizing(element);
+            } else {
+                return false;
+            }
+        };
+
+        return std::ranges::any_of(children, [&](size_t element_index) {
+            return std::visit(element_has_special_sizing, get_element_variant(element_index));
+        });
+    }
+
+    template <typename F>
+    size_t count_children(layout::Children &children, F criterion) {
+        return std::ranges::count_if(children, [&](size_t element_index) {
+            return std::visit(criterion, get_element_variant(element_index));
+        });
+    }
+
+    size_t count_children_with_horizontal_grow(layout::Children &children) {
+        auto element_has_horizontal_grow = [](auto &element) -> bool {
+            if constexpr (has_layout(element)) {
+                return std::holds_alternative<layout::Grow>(element.layout.sizing.horizontal);
+            } else {
+                return false;
+            }
+        };
+
+        return count_children(children, element_has_horizontal_grow);
+    }
+
+    size_t count_children_with_vertical_grow(layout::Children &children) {
+        auto element_has_vertical_grow = [](auto &element) -> bool {
+            if constexpr (has_layout(element)) {
+                return std::holds_alternative<layout::Grow>(element.layout.sizing.vertical);
+            } else {
+                return false;
+            }
+        };
+
+        return count_children(children, element_has_vertical_grow);
+    }
+
     struct Click {
         size_t hash;
         Click(size_t hash);

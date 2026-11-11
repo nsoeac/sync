@@ -1,0 +1,142 @@
+#pragma once
+
+struct Application;
+
+namespace layout {
+
+static constexpr uint32_t OUTER_MARGIN = 4;
+
+struct Grow {};
+struct Special {};
+
+using Sizing = std::variant<Grow, Special>;
+using Children = std::vector<size_t>; // Indices.
+
+struct Sizing_2D {
+    Sizing horizontal;
+    Sizing vertical;
+};
+
+struct Layout {
+    Sizing_2D sizing;
+    Vec2U32 dims;
+    bool dirty_width = true;
+    bool dirty_height = true;
+    uint32_t margin = 0;
+    uint32_t padding = 0;
+
+    bool dirty() const {
+        return dirty_width || dirty_height;
+    }
+};
+
+inline void do_default_horizontal_sizing(const Layout &parent, Layout &layout) {
+    if (!parent.dirty_width && layout.dirty_width && std::holds_alternative<Grow>(layout.sizing.horizontal)) {
+        layout.dims.x = parent.dims.x - layout.margin * 2;
+        layout.dirty_width = false;
+    }
+}
+
+inline void do_default_vertical_sizing(const Layout &parent, Layout &layout) {
+    if (!parent.dirty_height && layout.dirty_height && std::holds_alternative<Grow>(layout.sizing.vertical)) {
+        layout.dims.x = parent.dims.y - layout.margin * 2;
+        layout.dirty_height = false;
+    }
+}
+
+struct Row {
+    size_t index;
+    Layout layout;
+    Children children;
+
+    Row(size_t index) : index{ index } {}
+
+    void do_sizing(Application &application, const Layout &parent);
+};
+
+struct Column {
+    size_t index;
+    Layout layout;
+    Children children;
+
+    Column(size_t index) : index{ index } {}
+
+    void do_sizing(Application &application, const Layout &parent);
+};
+
+struct Checkbox {
+    size_t index;
+    Layout layout;
+
+    Checkbox(size_t index) : index{ index } {}
+
+    void do_sizing(Application &application, const Layout &parent);
+};
+
+struct Text {
+    size_t index;
+    Text(size_t index) : index{ index } {}
+};
+
+struct Video {
+    size_t index;
+    Layout layout;
+    NV12_Render_State *render_state;
+    Video(size_t index, NV12_Render_State *render_state) : index{ index }, render_state{ render_state } {}
+    void do_sizing(Application &application, const Layout &parent);
+};
+
+struct Main_Screen {
+    Row row;
+    Layout layout;
+    Main_Screen(size_t index, Application &application);
+
+    void do_sizing(Application &application, const Layout &parent);
+};
+
+using Element_Variant = std::variant<Row, Column, Main_Screen, Video, Checkbox, Text>;
+
+template <typename T>
+concept Has_Do_Sizing = requires(T &element, Application &application, const Layout &parent) {
+    { element.do_sizing(application, parent) } -> std::same_as<void>;
+};
+
+template <typename T>
+concept Has_Layout = requires(T &element) {
+    { element.layout } -> std::same_as<Layout &>;
+};
+
+consteval bool has_layout(const auto &element) {
+    using T = std::decay_t<decltype(element)>;
+    return layout::Has_Layout<T>;
+}
+
+void do_generic_sizing(auto &element, const Layout &parent) {
+    do_default_horizontal_sizing(parent, element.layout);
+    do_default_vertical_sizing(parent, element.layout);
+}
+
+void do_default_sizing(auto &element, Application &application, const Layout &parent) {
+    using T = std::decay_t<decltype(element)>;
+    if constexpr (Has_Do_Sizing<T>) {
+        element.do_sizing(application, parent);
+    } else if constexpr (Has_Layout<T>) {
+        if (!parent.dirty_height) {
+            do_default_vertical_sizing(parent.dims, element.layout);
+        }
+        if (!parent.dirty_width) {
+            do_default_horizontal_sizing(parent.dims, element.layout);
+        }
+    }
+}
+
+bool has_special_sizing(const auto &element) {
+    if constexpr (has_layout(element)) {
+        return std::holds_alternative<layout::Special>(element.layout.sizing.horizontal)
+            || std::holds_alternative<layout::Special>(element.layout.sizing.vertical);
+    } else {
+        return false;
+    }
+}
+
+}
