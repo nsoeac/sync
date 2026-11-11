@@ -104,20 +104,6 @@ struct Application {
         return elements[index];
     }
 
-    bool any_child_has_special_sizing(layout::Children &children) {
-        auto element_has_special_sizing = [](auto &element) -> bool {
-            if constexpr (has_layout(element)) {
-                return layout::has_special_sizing(element);
-            } else {
-                return false;
-            }
-        };
-
-        return std::ranges::any_of(children, [&](size_t element_index) {
-            return std::visit(element_has_special_sizing, get_element_variant(element_index));
-        });
-    }
-
     template <typename F>
     size_t count_children(layout::Children &children, F criterion) {
         return std::ranges::count_if(children, [&](size_t element_index) {

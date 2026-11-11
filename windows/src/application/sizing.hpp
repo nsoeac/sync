@@ -33,14 +33,6 @@ void Text::do_sizing(Application &application, const Layout &parent) {
 }
 
 void Row::do_sizing(Application &application, const Layout &parent) {
-    auto conditionally_do_special_sizing = [&](auto &element) {
-        if constexpr (has_layout(element)) {
-            if (has_special_sizing(element)) {
-                element.do_sizing(application, layout);
-            }
-        }
-    };
-
     auto get_current_layout = [&]() -> Layout {
         Layout current_layout = layout;
 
@@ -49,12 +41,12 @@ void Row::do_sizing(Application &application, const Layout &parent) {
                 [&](auto &element) {
                     using T = std::decay_t<decltype(element)>;
                     if constexpr (Has_Layout<T>) {
-                        if (std::holds_alternative<Special>(element.layout.sizing.horizontal)
+                        if (is_special_sizing(element.layout.sizing.horizontal)
                             && !element.layout.dirty_width) {
                             current_layout.dims.x -= element.layout.dims.x;
                         }
 
-                        if (std::holds_alternative<Special>(element.layout.sizing.vertical)
+                        if (is_special_sizing(element.layout.sizing.vertical)
                             && !element.layout.dirty_height) {
                             current_layout.dims.y -= element.layout.dims.y;
                         }
@@ -71,19 +63,15 @@ void Row::do_sizing(Application &application, const Layout &parent) {
     })) {
         do_generic_sizing(*this, parent);
 
-        if (layout.dirty_dims()) {
-            throw std::runtime_error("Unexpected state");
-        }
-
-        if (application.any_child_has_special_sizing(children)) {
-            for (size_t child_index : children) {
-                std::visit(conditionally_do_special_sizing, application.get_element_variant(child_index));
-            }
-        }
-
-        if (application.any_child_has_special_sizing(children)) {
-            throw std::runtime_error("Unexpected state: unsized special");
-        }
+        std::ranges::for_each(
+            children,
+            [&](size_t index) {
+                std::visit(
+                    [&](auto &element) {
+                        do_special_sizing(element, application, layout);
+                    },
+                    application.get_element_variant(index));
+            });
 
         Layout current_layout = get_current_layout();
         size_t horizontal_grow_count = application.count_children_with_horizontal_grow(children);
@@ -149,12 +137,14 @@ Main_Screen::Main_Screen(size_t index, Application &application) : row{ index } 
     {
         {
             Row &checkbox_and_label_row = application.add_child<Row>(left_column);
+            checkbox_and_label_row.layout.sizing.vertical = Fit{};
+            checkbox_and_label_row.layout.sizing.horizontal = Grow{};
             Checkbox &checkbox = application.add_child<Checkbox>(checkbox_and_label_row);
             checkbox.layout.sizing.horizontal = Fixed{ LINE_HEIGHT };
             checkbox.layout.sizing.vertical = Grow{};
             Text &checkbox_label = application.add_child<Text>(checkbox_and_label_row);
-            checkbox.layout.sizing.horizontal = Grow{};
-            checkbox.layout.sizing.vertical = Special{};
+            checkbox_label.layout.sizing.horizontal = Grow{};
+            checkbox_label.layout.sizing.vertical = Special{};
             checkbox_label.text = "Connect automatically";
         }
 
@@ -163,8 +153,7 @@ Main_Screen::Main_Screen(size_t index, Application &application) : row{ index } 
     }
 
     Video &video = application.add_child<Video>(row, &application.decoder.render_state);
-    video.layout.sizing.horizontal = Special{}; // Until a video is shown.
+    video.layout.sizing.horizontal = Special{};
     video.layout.sizing.vertical = Grow{};
 }
-
 }

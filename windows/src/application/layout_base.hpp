@@ -22,12 +22,13 @@ namespace layout {
 
 struct Grow {};
 struct Special {};
+struct Fit {};
 struct Fixed {
     uint32_t value;
     Fixed(uint32_t value) : value{ value } {}
 };
 
-using Sizing = std::variant<Grow, Special, Fixed>;
+using Sizing = std::variant<Grow, Special, Fixed, Fit>;
 using Children = std::vector<size_t>; // Indices.
 
 struct Sizing_2D {
@@ -172,12 +173,17 @@ void do_default_sizing(auto &element, Application &application, const Layout &pa
     }
 }
 
-bool has_special_sizing(const auto &element) {
+inline bool is_special_sizing(Sizing sizing) {
+    return std::holds_alternative<Special>(sizing)
+        || std::holds_alternative<Fixed>(sizing);
+}
+
+void do_special_sizing(auto &element, Application &application, const Layout &parent) {
     if constexpr (has_layout(element)) {
-        return std::holds_alternative<layout::Special>(element.layout.sizing.horizontal)
-            || std::holds_alternative<layout::Special>(element.layout.sizing.vertical);
-    } else {
-        return false;
+        if (is_special_sizing(element.layout.sizing.horizontal)
+            || is_special_sizing(element.layout.sizing.vertical)) {
+            element.do_sizing(application, parent);
+        }
     }
 }
 
