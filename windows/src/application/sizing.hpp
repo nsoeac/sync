@@ -4,12 +4,12 @@
 
 namespace layout {
 
-auto element_has_dirty_layout = [](size_t element_index, Application &application) {
+auto element_has_dirty_dims = [](size_t element_index, Application &application) {
     return std::visit(
         [](const auto &element) -> bool {
             using T = std::decay_t<decltype(element)>;
             if constexpr (Has_Layout<T>) {
-                return element.layout.dirty();
+                return element.layout.dirty_dims();
             } else {
                 return false;
             }
@@ -59,7 +59,7 @@ void Row::do_sizing(Application &application, const Layout &parent) {
     };
 
     while (!std::ranges::none_of(children, [&](size_t index) {
-        return element_has_dirty_layout(index, application);
+        return element_has_dirty_dims(index, application);
     })) {
         do_generic_sizing(*this, parent);
 
@@ -81,17 +81,25 @@ void Row::do_sizing(Application &application, const Layout &parent) {
                 [&](auto &element) {
                     using T = std::decay_t<decltype(element)>;
                     if constexpr (Has_Layout<T>) {
-                        if (std::holds_alternative<Grow>(element.layout.sizing.vertical)) {
-                            element.layout.dims.y = current_layout.dims.y;
-                            element.layout.dirty_height = false;
+                        if (element.layout.dirty_height) {
+                            if (std::holds_alternative<Grow>(element.layout.sizing.vertical)) {
+                                element.layout.dims.y = current_layout.dims.y;
+                                element.layout.dirty_height = false;
+                            } else {
+                                throw std::runtime_error("Unimplemented");
+                            }
                         }
 
-                        if (std::holds_alternative<Grow>(element.layout.sizing.horizontal) && element.layout.dirty_width) {
-                            element.layout.dims.x = static_cast<uint32_t>(current_layout.dims.x / horizontal_grow_count);
-                            element.layout.dirty_width = false;
+                        if (element.layout.dirty_width) {
+                            if (std::holds_alternative<Grow>(element.layout.sizing.horizontal)) {
+                                element.layout.dims.x = static_cast<uint32_t>(current_layout.dims.x / horizontal_grow_count);
+                                element.layout.dirty_width = false;
 
-                            --horizontal_grow_count;
-                            current_layout.dims.x -= element.layout.dims.x;
+                                --horizontal_grow_count;
+                                current_layout.dims.x -= element.layout.dims.x;
+                            } else {
+                                throw std::runtime_error("Unimplemented");
+                            }
                         }
                     }
                 },
@@ -111,7 +119,7 @@ void Video::do_sizing(Application &application, const Layout &parent) {
 
     do_default_vertical_sizing(parent, layout);
 
-    if (!layout.dirty_height) {
+    if (!layout.dirty_height && layout.dirty_width) {
         if (*render_state) {
             layout.dims.x = (*render_state)->get_width(layout.dims.y);
         } else {
