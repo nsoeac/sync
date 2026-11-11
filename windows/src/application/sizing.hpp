@@ -76,6 +76,15 @@ void Row::do_sizing(Application &application, const Layout &parent) {
         Layout current_layout = get_current_layout();
         size_t horizontal_grow_count = application.count_children_with_horizontal_grow(children);
 
+        auto slice_current_layout = [&]() -> Layout {
+            Layout current_layout_copy = current_layout;
+            current_layout_copy.dims.x = static_cast<uint32_t>(current_layout.dims.x / horizontal_grow_count);
+
+            --horizontal_grow_count;
+            current_layout.dims.x -= current_layout_copy.dims.x;
+            return current_layout_copy;
+        };
+
         for (size_t child_index : children) {
             std::visit(
                 [&](auto &element) {
@@ -91,15 +100,7 @@ void Row::do_sizing(Application &application, const Layout &parent) {
                         }
 
                         if (element.layout.dirty_width) {
-                            if (std::holds_alternative<Grow>(element.layout.sizing.horizontal)) {
-                                element.layout.dims.x = static_cast<uint32_t>(current_layout.dims.x / horizontal_grow_count);
-                                element.layout.dirty_width = false;
-
-                                --horizontal_grow_count;
-                                current_layout.dims.x -= element.layout.dims.x;
-                            } else {
-                                throw std::runtime_error("Unimplemented");
-                            }
+                            element.do_sizing(application, slice_current_layout());
                         }
                     }
                 },
