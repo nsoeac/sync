@@ -15,14 +15,14 @@ void reset_layout(Application &application, auto &element) {
         reset_layout_inner(element.layout);
     }
 
-    if constexpr (std::same_as<T, Main_Screen>) {
-        reset_layout(application, application.get_element<Row>(element.row_index));
-    } else if constexpr (std::same_as<T, Column> || std::same_as<T, Row>) {
+    if constexpr (std::same_as<T, Column> || std::same_as<T, Row>) {
         std::ranges::for_each(
             element.children,
             [&](size_t index) {
                 auto &variant = application.get_element_variant(index);
-                std::visit([&](auto &element) { reset_layout(application, element); }, variant);
+                std::visit(
+                    [&](auto &element) { reset_layout(application, element); },
+                    variant);
             });
     }
 }
@@ -71,7 +71,4 @@ void Column::do_layout(Application &application, const Layout &parent) {
     }
 }
 
-void Main_Screen::do_layout(Application &application, const Layout &parent) {
-    application.get_element<Row>(row_index).do_layout(application, parent);
-}
 }

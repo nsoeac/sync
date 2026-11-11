@@ -83,8 +83,8 @@ struct Actual_Application {
 };
 
 struct Element_Reference {
-    size_t element_index;
-    Element_Reference(auto &element_variant) : element_index{ std::visit([](auto &element) { return element.index; }, element_variant) } {}
+    size_t index;
+    Element_Reference(auto &element_variant) : index{ std::visit([](auto &element) { return element.index; }, element_variant) } {}
 };
 
 struct Application {
@@ -94,7 +94,7 @@ struct Application {
 
     template <typename T>
     T &get_element(const Element_Reference &reference) {
-        return std::get<T>(elements[reference.element_index]);
+        return std::get<T>(elements[reference.index]);
     }
 
     template <typename T>
@@ -110,23 +110,16 @@ struct Application {
     }
 
     void add_child_impl(const Element_Reference &parent, const Element_Reference &child) {
-        auto add_child_overloads = Overloads{
-            [&](layout::Main_Screen &element) {
-                layout::Row &row = get_element<layout::Row>(element.row_index);
-                row.children.push_back(child.element_index);
-            },
+        std::visit(
             [&child](auto &element) {
                 using T = std::decay_t<decltype(element)>;
                 if constexpr (std::same_as<T, layout::Row> || std::same_as<T, layout::Column>) {
-                    element.children.push_back(child.element_index);
+                    element.children.push_back(child.index);
                 } else {
                     throw std::runtime_error("Can't add child to this element type");
                 }
             },
-
-        };
-
-        std::visit(add_child_overloads, elements[parent.element_index]);
+            elements[parent.index]);
     }
 
     template <typename T, typename... Ts>
@@ -190,7 +183,7 @@ struct Application {
     Renderer renderer{ wrapper };
     Decoder decoder{ wrapper };
     UI ui;
-    size_t main_screen_element_index = layout::create_main_screen(*this);
+    size_t main_row_element_index = layout::create_main_row(*this);
     Application(Wrapper *wrapper);
     void send(Application_Header header, std::span<const std::byte> payload);
     [[nodiscard]] Frame_State handle_window_events();

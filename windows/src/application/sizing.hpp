@@ -121,22 +121,11 @@ void Video::do_sizing(Application &application, const Layout &parent) {
     }
 }
 
-void Main_Screen::do_sizing(Application &application, const Layout &parent) {
-    application.get_element<Row>(row_index).do_sizing(application, parent);
-}
-
-Main_Screen::Main_Screen(size_t index) : index{ index } {}
-
-size_t create_main_screen(Application &application) {
-    auto main_screen_ref = application.create_element<Main_Screen>();
+size_t create_main_row(Application &application) {
     auto main_row_ref = application.create_element<Row>();
     {
-        Main_Screen &main_screen = application.get_element<Main_Screen>(main_screen_ref);
-        main_screen.layout.margin = OUTER_MARGIN;
-        main_screen.layout.sizing.horizontal = Grow{};
-        main_screen.layout.sizing.vertical = Grow{};
-        main_screen.row_index = main_row_ref.element_index;
         Row &main_row = application.get_element<Row>(main_row_ref);
+        main_row.layout.margin = OUTER_MARGIN;
         main_row.layout.sizing.horizontal = Grow{};
         main_row.layout.sizing.vertical = Grow{};
     }
@@ -176,7 +165,7 @@ size_t create_main_screen(Application &application) {
         video.layout.sizing.vertical = Grow{};
     }
 
-    return main_screen_ref.element_index;
+    return main_row_ref.index;
 }
 
 }

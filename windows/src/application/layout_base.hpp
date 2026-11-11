@@ -128,17 +128,7 @@ struct Video {
     void do_sizing(Application &application, const Layout &parent);
 };
 
-struct Main_Screen {
-    size_t index;
-    size_t row_index;
-    Layout layout;
-    Main_Screen(size_t index);
-
-    void do_sizing(Application &application, const Layout &parent);
-    void do_layout(Application &application, const Layout &parent);
-};
-
-using Element_Variant = std::variant<Row, Column, Main_Screen, Video, Checkbox, Text>;
+using Element_Variant = std::variant<Row, Column, Video, Checkbox, Text>;
 
 template <typename T>
 concept Has_Do_Sizing = requires(T &element, Application &application, const Layout &parent) {
@@ -188,6 +178,6 @@ void do_special_sizing(auto &element, Application &application, const Layout &pa
     }
 }
 
-size_t create_main_screen(Application &application);
+size_t create_main_row(Application &application);
 
 }

@@ -392,11 +392,11 @@ void Application::loop() {
             decoder.process_messages();
             Frame_State frame_state = handle_window_events();
 
-            layout::Main_Screen &main_screen = get_element<layout::Main_Screen>(main_screen_element_index);
-            layout::reset_layout(*this, main_screen);
+            layout::Row &main_row = get_element<layout::Row>(main_row_element_index);
+            layout::reset_layout(*this, main_row);
             auto window_layout = layout::create_window_layout(renderer.window_dimensions.x, renderer.window_dimensions.y);
-            main_screen.do_sizing(*this, window_layout);
-            main_screen.do_layout(*this, window_layout);
+            main_row.do_sizing(*this, window_layout);
+            main_row.do_layout(*this, window_layout);
 
             RectI32 window_rect{ 0, 0, renderer.window_dimensions.x, renderer.window_dimensions.y };
             RectI32 canvas = shrink(window_rect, OUTER_MARGIN);
