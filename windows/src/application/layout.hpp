@@ -89,9 +89,9 @@ void Row::do_sizing(Application &application, const Layout &parent) {
                         }
 
                         if (std::holds_alternative<Grow>(element.layout.sizing.horizontal) && element.layout.dirty_width) {
-                            element.layout.dims.x = current_layout.dims.x / horizontal_grow_count;
+                            element.layout.dims.x = static_cast<uint32_t>(current_layout.dims.x / horizontal_grow_count);
                             element.layout.dirty_width = false;
-                            
+
                             --horizontal_grow_count;
                             current_layout.dims.x -= element.layout.dims.x;
                         }
@@ -115,7 +115,7 @@ void Video::do_sizing(Application &application, const Layout &parent) {
 
     if (!layout.dirty_height) {
         if (*render_state) {
-            layout.dims.x = render_state->get_width(layout.dims.y);
+            layout.dims.x = (*render_state)->get_width(layout.dims.y);
         } else {
             layout.dims.x = 0;
         }
@@ -132,33 +132,28 @@ Main_Screen::Main_Screen(size_t index, Application &application) : row{ index } 
     layout.sizing.horizontal = Grow{};
     layout.sizing.vertical = Grow{};
 
-    Column &left_column = application.create_element<Column>();
-    row.children.push_back(left_column.index);
+    Column &left_column = application.add_child<Column>(row);
     left_column.layout.sizing.horizontal = Grow{};
     left_column.layout.sizing.vertical = Grow{};
 
     {
         {
-            Row &checkbox_and_label_row = application.create_element<Row>();
-            left_column.children.push_back(checkbox_and_label_row.index);
-
-            Checkbox &checkbox = application.create_element<Checkbox>();
-            checkbox_and_label_row.children.push_back(checkbox.index);
-
-            Text &checkbox_label = application.create_element<Text>();
-            checkbox_and_label_row.children.push_back(checkbox_label.index);
+            Row &checkbox_and_label_row = application.add_child<Row>(left_column);
+            Checkbox &checkbox = application.add_child<Checkbox>(checkbox_and_label_row);
+            checkbox.layout.sizing.horizontal = Fixed{ LINE_HEIGHT };
+            checkbox.layout.sizing.vertical = Grow{};
+            Text &checkbox_label = application.add_child<Text>(checkbox_and_label_row);
+            checkbox.layout.sizing.horizontal = Grow{};
+            checkbox.layout.sizing.vertical = Special{};
+            checkbox_label.text = "Connect automatically";
         }
 
-        Row &path = application.create_element<Row>();
-        left_column.children.push_back(path.index);
-
-        Column &files = application.create_element<Column>();
-        left_column.children.push_back(files.index);
+        // Row &path = application.add_child<Row>(left_column);
+        // Column &files = application.add_child<Column>(left_column);
     }
 
-    Column &right_column = application.create_element<Column>();
-    row.children.push_back(right_column.index);
-    right_column.layout.sizing.horizontal = Special{}; // Until a video is shown.
-    right_column.layout.sizing.vertical = Grow{};
+    Video &video = application.add_child<Video>(row, &application.decoder.render_state);
+    video.layout.sizing.horizontal = Special{}; // Until a video is shown.
+    video.layout.sizing.vertical = Grow{};
 }
 }

@@ -103,9 +103,10 @@ struct Application {
     size_t next_index = 0;
 
     template <typename T, typename... Ts>
-    T &create_element(Ts... args) {
+    T &add_child(auto &parent, Ts &&...args) {
         size_t index = next_index++;
-        elements.emplace_back<T>(index, args...);
+        elements.push_back(T{ index, std::forward<Ts>(args)... });
+        parent.children.push_back(index);
         return std::get<T>(elements.back());
     }
 

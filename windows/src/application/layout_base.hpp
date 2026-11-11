@@ -8,8 +8,12 @@ static constexpr uint32_t OUTER_MARGIN = 4;
 
 struct Grow {};
 struct Special {};
+struct Fixed {
+    uint32_t value;
+    Fixed(uint32_t value) : value{ value } {}
+};
 
-using Sizing = std::variant<Grow, Special>;
+using Sizing = std::variant<Grow, Special, Fixed>;
 using Children = std::vector<size_t>; // Indices.
 
 struct Sizing_2D {
@@ -75,14 +79,15 @@ struct Checkbox {
 
 struct Text {
     size_t index;
+    std::string_view text;
     Text(size_t index) : index{ index } {}
 };
 
 struct Video {
     size_t index;
     Layout layout;
-    NV12_Render_State *render_state;
-    Video(size_t index, NV12_Render_State *render_state) : index{ index }, render_state{ render_state } {}
+    std::optional<NV12_Render_State> *render_state;
+    Video(size_t index, std::optional<NV12_Render_State> *render_state) : index{ index }, render_state{ render_state } {}
     void do_sizing(Application &application, const Layout &parent);
 };
 
