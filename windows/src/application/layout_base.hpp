@@ -23,16 +23,27 @@ struct Sizing_2D {
 
 struct Layout {
     Sizing_2D sizing;
-    Vec2U32 dims;
-    bool dirty_width = true;
-    bool dirty_height = true;
+    Vec2U32 dims{};
+    Vec2I32 pos{};
     uint32_t margin = 0;
     uint32_t padding = 0;
+    bool dirty_width = true;
+    bool dirty_height = true;
+    bool dirty_pos = true;
 
-    bool dirty() const {
+    bool dirty_dims() const {
         return dirty_width || dirty_height;
     }
 };
+
+inline Layout create_window_layout(uint32_t width, uint32_t height) {
+    Layout layout;
+    layout.dims = { width, height };
+    layout.dirty_width = false;
+    layout.dirty_height = false;
+    layout.dirty_pos = false;
+    return layout;
+}
 
 inline void do_default_horizontal_sizing(const Layout &parent, Layout &layout) {
     if (!parent.dirty_width && layout.dirty_width && std::holds_alternative<Grow>(layout.sizing.horizontal)) {
@@ -48,6 +59,13 @@ inline void do_default_vertical_sizing(const Layout &parent, Layout &layout) {
     }
 }
 
+inline void do_default_layout(const Layout &parent, Layout &layout) {
+    if (!layout.dirty_width && !layout.dirty_height) {
+        layout.pos = parent.pos + Vec2I32{ static_cast<int32_t>(layout.margin), static_cast<int32_t>(layout.margin) };
+        layout.dirty_pos = false;
+    }
+}
+
 struct Row {
     size_t index;
     Layout layout;
@@ -56,6 +74,7 @@ struct Row {
     Row(size_t index) : index{ index } {}
 
     void do_sizing(Application &application, const Layout &parent);
+    void do_layout(Application &application, const Layout &parent);
 };
 
 struct Column {
@@ -66,6 +85,7 @@ struct Column {
     Column(size_t index) : index{ index } {}
 
     void do_sizing(Application &application, const Layout &parent);
+    void do_layout(Application &application, const Layout &parent);
 };
 
 struct Checkbox {
@@ -97,6 +117,7 @@ struct Main_Screen {
     Main_Screen(size_t index, Application &application);
 
     void do_sizing(Application &application, const Layout &parent);
+    void do_layout(Application &application, const Layout &parent);
 };
 
 using Element_Variant = std::variant<Row, Column, Main_Screen, Video, Checkbox, Text>;
