@@ -8,6 +8,8 @@
 #include "layout_base.hpp"
 #include "text_field.hpp"
 
+static constexpr otf::Format FONT_FORMAT{ 12, 96 };
+
 enum Service : uint8_t {
     SERVICE_VIDEO = 1,
     SERVICE_FILES = 2,
@@ -107,6 +109,59 @@ struct Application {
         size_t index = next_index++;
         elements.push_back(T{ index, std::forward<Ts>(args)... });
         return Element_Reference{ elements.back() };
+    }
+
+    template <typename T, typename F>
+        requires layout::Has_Children<T>
+    bool any_child(const T &parent, F functor) {
+        auto do_f = [&functor](const auto &element) -> bool { return functor(element); };
+
+        for (size_t child_index : parent.children) {
+            const auto &variant = get_element_variant(child_index);
+            if (std::visit(do_f, variant)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    template <typename T, typename F>
+        requires layout::Has_Children<T>
+    bool any_child_with_layout(const T &parent, F functor) {
+        return any_child(
+            parent,
+            [&functor](const auto &element) -> bool {
+                if constexpr (has_layout(element)) {
+                    return functor(element);
+                } else {
+                    return false;
+                }
+            });
+    }
+
+    template <typename T, typename F>
+        requires layout::Has_Children<T>
+    void for_each_child(T &parent, F f) {
+        for (size_t child_index : parent.children) {
+            auto &variant = get_element_variant(child_index);
+            std::visit([&f](auto &element) { f(element); }, variant);
+        }
+    }
+
+    template <typename T, typename F>
+        requires layout::Has_Children<T>
+    void for_each_child_with_layout(T &parent, F f) {
+        for (size_t child_index : parent.children) {
+            auto &variant = get_element_variant(child_index);
+            std::visit(
+                [&f](auto &element) {
+                    if constexpr (layout::has_layout(element)) {
+                        f(element);
+                    }
+                },
+                variant);
+        }
     }
 
     void add_child_impl(const Element_Reference &parent, const Element_Reference &child) {

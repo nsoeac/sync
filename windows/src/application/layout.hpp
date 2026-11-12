@@ -1,25 +1,27 @@
-#include "sizing.hpp"
+#pragma once
+
+#include "application.hpp"
 
 namespace layout {
 
 void reset_layout(Application &application, auto &element) {
-    using T = std::decay_t<decltype(element)>;
-
-    if constexpr (Has_Layout<T>) {
+    if constexpr (has_layout(element)) {
         element.layout.reset();
     }
 
-    if constexpr (std::same_as<T, Column> || std::same_as<T, Row>) {
-        std::ranges::for_each(
-            element.children,
-            [&](size_t index) {
-                auto &variant = application.get_element_variant(index);
-                std::visit(
-                    [&](auto &element) { reset_layout(application, element); },
-                    variant);
-            });
+    if constexpr (has_children(element)) {
+        application.for_each_child(element, [&application](auto &child) { reset_layout(application, child); });
     }
 }
+
+Layout create_window_layout(const Vec2U32 &dimensions);
+void do_default_vertical_sizing(const Layout &parent_layout, Layout &layout);
+void do_default_horizontal_sizing(const Layout &parent_layout, Layout &layout);
+void do_default_layout(const Layout &parent_layout, Layout &layout);
+Layout slice_current_layout(Layout &current_layout, size_t &grow_count, bool horizontal);
+
+Layout get_current_layout(Application &application, Children &children, Layout &layout, bool horizontal);
+void do_special_sizing_for_children(Application &application, Children &children, Layout &layout);
 
 void do_layout_for_child(Application &application, auto &element, Vec2I32 &cursor, bool horizontal) {
     if constexpr (has_layout(element)) {
@@ -41,33 +43,57 @@ void do_layout_for_child(Application &application, auto &element, Vec2I32 &curso
     }
 }
 
-void Row::do_layout(Application &application, const Layout &parent) {
-    do_default_layout(parent, layout);
-
-    assert(!layout.dirty_pos());
-
-    Vec2I32 cursor = layout.pos();
-    for (size_t child_index : children) {
-        std::visit(
-            [&](auto &element) -> void {
-                do_layout_for_child(application, element, cursor, true);
-            },
-            application.get_element_variant(child_index));
-    }
+bool any_child_has_dirty_dims(Application &application, auto &element) {
+    return application.any_child_with_layout(
+        element,
+        [](const auto &child) -> bool {
+            return child.layout.dirty_dims();
+        });
 }
 
-void Column::do_layout(Application &application, const Layout &parent) {
-    do_default_layout(parent, layout);
+void do_fit_sizing(Application &application, auto &element) {
+    auto element_sized_in_dimension = [&](auto &child, bool horizontal) -> bool {
+        if (has_layout(child)) {
+            if (horizontal) {
+                return !child.layout.dirty_width();
+            } else {
+                return !child.layout.dirty_height();
+            }
+        } else {
+            return true;
+        }
+    };
 
-    assert(!layout.dirty_pos());
+    auto get_largest_child_dimension = [&](bool horizontal) -> uint32_t {
+        uint32_t max = 0;
 
-    Vec2I32 cursor = layout.pos();
-    for (size_t child_index : children) {
-        std::visit(
-            [&](auto &element) -> void {
-                do_layout_for_child(application, element, cursor, false);
-            },
-            application.get_element_variant(child_index));
+        auto check_dimension = [&](auto &element) {
+            uint32_t dimension = horizontal ? element.layout.width() : element.layout.height();
+            max = std::max(dimension, max);
+        };
+
+        application.for_each_child_with_layout(element, check_dimension);
+        return max;
+    };
+
+    auto all_children_sized_in_dimension = [&](bool horizontal) -> bool {
+        auto element_not_sized = [&](const auto &child) -> bool {
+            return horizontal ? child.layout.dirty_width() : child.layout.dirty_height();
+        };
+
+        return !application.any_child_with_layout(element, element_not_sized);
+    };
+
+    if (element.layout.dirty_width() && std::holds_alternative<Fit>(element.layout.sizing.horizontal)) {
+        if (all_children_sized_in_dimension(true)) {
+            element.layout.set_width(get_largest_child_dimension(true));
+        }
+    }
+
+    if (element.layout.dirty_height() && std::holds_alternative<Fit>(element.layout.sizing.vertical)) {
+        if (all_children_sized_in_dimension(false)) {
+            element.layout.set_height(get_largest_child_dimension(false));
+        }
     }
 }
 
