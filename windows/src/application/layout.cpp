@@ -99,7 +99,7 @@ void Text::do_sizing(Application &application, const Layout &parent_layout) {
 void Row::do_sizing(Application &application, const Layout &parent_layout) {
     while (any_child_has_dirty_dims(application, *this)) {
         size_element(*this, parent_layout);
-        application.for_each_child_with_layout(*this, [&](auto &child) { size_child(child, application, parent_layout); });
+        application.for_each_child_with_layout(*this, [&](auto &child) { size_child(child, application, layout); });
 
         Layout current_layout = get_current_layout(application, children, layout, true);
         size_t grow_count = application.count_children_with_grow(children, true);
@@ -132,7 +132,7 @@ void Row::do_sizing(Application &application, const Layout &parent_layout) {
 void Column::do_sizing(Application &application, const Layout &parent_layout) {
     while (any_child_has_dirty_dims(application, *this)) {
         size_element(*this, parent_layout);
-        application.for_each_child_with_layout(*this, [&](auto &child) { size_child(child, application, parent_layout); });
+        application.for_each_child_with_layout(*this, [&](auto &child) { size_child(child, application, layout); });
 
         Layout current_layout = get_current_layout(application, children, layout, false);
         size_t grow_count = application.count_children_with_grow(children, false);
