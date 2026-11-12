@@ -7,6 +7,32 @@ namespace layout {
 #pragma region New
 
 template <Has_Layout T>
+void size_child_elements(Application &app, T &element) {
+    // Process all non-Fit.
+
+    while (app.any_child_with_layout(element, [](auto &child) {
+        return !std::holds_alternative<Fit> && child.layout.dirty_dims();
+    })) {
+        app.for_each_child_with_layout(element, [](auto &child) {
+            if constexpr (has_do_horizontal_sizing(child)) {
+                child.do_horizontal_sizing(app, element);
+            } else if (std::same_as<T, Column> && std::holds_alternative<Grow>(child.layout.sizing.horizontal)) {
+                child.layout.set_width(element.layout.width());
+            } else if (std::holds_alternative<Fixed>(child.layout.sizing.horizontal)) {
+                child.layout.set_width(std::get<Fixed>(child.layout.sizing.horizontal).value);
+            }
+            if constexpr (has_do_vertical_sizing(child)) {
+                child.do_vertical_sizing(app, element);
+            } else if (std::same_as<T, Row> && std::holds_alternative<Grow>(child.layout.sizing.vertical)) {
+                child.layout.set_height(element.layout.height());
+            } else if (std::holds_alternative<Fixed>(child.layout.sizing.vertical)) {
+                child.layout.set_height(std::get<Fixed>(child.layout.sizing.vertical).value);
+            }
+        });
+    }
+}
+
+template <Has_Layout T>
 void size_base_element(Application &app, T &element, const Vec2U32 &dimensions) {
     if (element.layout.dirty_width()) {
         if (std::holds_alternative<Grow>(element.layout.sizing.horizontal)) {
