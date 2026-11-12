@@ -141,6 +141,25 @@ struct Application {
     }
 
     template <typename F>
+    bool no_child_with_layout(const layout::Has_Children auto &parent, F functor) {
+        return !any_child_with_layout(parent, functor);
+    }
+
+    template <typename F>
+    bool all_children_with_layout(const layout::Has_Children auto &parent, F functor) {
+        auto do_f = [&functor](const auto &element) -> bool { return functor(element); };
+
+        for (size_t child_index : parent.children) {
+            const auto &variant = get_element_variant(child_index);
+            if (!std::visit(do_f, variant)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    template <typename F>
     void for_each_child(layout::Has_Children auto &parent, F f) {
         for (size_t child_index : parent.children) {
             auto &variant = get_element_variant(child_index);
