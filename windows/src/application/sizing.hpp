@@ -71,12 +71,17 @@ void do_special_sizing_for_children(Application &application, Children &children
         });
 }
 
-Layout slice_current_layout(Layout &current_layout, size_t &horizontal_grow_count) {
+Layout slice_current_layout(Layout &current_layout, size_t &grow_count, bool horizontal) {
     Layout current_layout_copy = current_layout;
-    current_layout_copy.dims.x = static_cast<uint32_t>(current_layout.dims.x / horizontal_grow_count);
+    if (horizontal) {
+        current_layout_copy.dims.x = static_cast<uint32_t>(current_layout.dims.x / grow_count);
+        current_layout.dims.x -= current_layout_copy.dims.x;
+    } else {
+        current_layout_copy.dims.y = static_cast<uint32_t>(current_layout.dims.y / grow_count);
+        current_layout.dims.y -= current_layout_copy.dims.y;
+    }
 
-    --horizontal_grow_count;
-    current_layout.dims.x -= current_layout_copy.dims.x;
+    --grow_count;
     return current_layout_copy;
 }
 
@@ -88,7 +93,7 @@ void Row::do_sizing(Application &application, const Layout &parent) {
         do_special_sizing_for_children(application, children, layout);
 
         Layout current_layout = get_current_layout(application, children, layout, true);
-        size_t horizontal_grow_count = application.count_children_with_grow(children, true);
+        size_t grow_count = application.count_children_with_grow(children, true);
 
         for (size_t child_index : children) {
             std::visit(
@@ -105,7 +110,7 @@ void Row::do_sizing(Application &application, const Layout &parent) {
                         }
 
                         if (element.layout.dirty_width) {
-                            element.do_sizing(application, slice_current_layout(current_layout, horizontal_grow_count));
+                            element.do_sizing(application, slice_current_layout(current_layout, grow_count, true));
                         }
                     }
                 },
@@ -115,9 +120,37 @@ void Row::do_sizing(Application &application, const Layout &parent) {
 }
 
 void Column::do_sizing(Application &application, const Layout &parent) {
-    // TODO
-    std::ignore = application;
-    std::ignore = parent;
+    while (!std::ranges::none_of(children, [&](size_t index) {
+        return element_has_dirty_dims(index, application);
+    })) {
+        do_generic_sizing(*this, parent);
+        do_special_sizing_for_children(application, children, layout);
+
+        Layout current_layout = get_current_layout(application, children, layout, false);
+        size_t grow_count = application.count_children_with_grow(children, false);
+
+        for (size_t child_index : children) {
+            std::visit(
+                [&](auto &element) {
+                    using T = std::decay_t<decltype(element)>;
+                    if constexpr (Has_Layout<T>) {
+                        if (element.layout.dirty_height) {
+                            if (std::holds_alternative<Grow>(element.layout.sizing.horizontal)) {
+                                element.layout.dims.x = current_layout.dims.x;
+                                element.layout.dirty_width = false;
+                            } else {
+                                throw std::runtime_error("Unimplemented");
+                            }
+                        }
+
+                        if (element.layout.dirty_height) {
+                            element.do_sizing(application, slice_current_layout(current_layout, grow_count, false));
+                        }
+                    }
+                },
+                application.get_element_variant(child_index));
+        }
+    }
 }
 
 void Video::do_sizing(Application &application, const Layout &parent) {
