@@ -43,6 +43,7 @@ struct Layout {
 
     void set_pos(const Vec2I32 &pos) {
         pos_ = pos;
+        dirty_pos_ = false;
     }
 
     void set_dims(const Vec2U32 &dims) {
@@ -223,13 +224,23 @@ concept Has_Do_Sizing = requires(T &element, Application &application, const Lay
 };
 
 template <typename T>
+concept Has_Do_Layout = requires(T &element, Application &application, const Layout &parent) {
+    { element.do_layout(application, parent) } -> std::same_as<void>;
+};
+
+template <typename T>
 concept Has_Layout = requires(T &element) {
     { element.layout } -> std::same_as<Layout &>;
 };
 
+consteval bool has_do_layout(const auto &element) {
+    using T = std::decay_t<decltype(element)>;
+    return Has_Do_Layout<T>;
+}
+
 consteval bool has_layout(const auto &element) {
     using T = std::decay_t<decltype(element)>;
-    return layout::Has_Layout<T>;
+    return Has_Layout<T>;
 }
 
 void do_generic_sizing(auto &element, const Layout &parent) {
@@ -247,11 +258,11 @@ void do_default_sizing(auto &element, Application &application, const Layout &pa
     if constexpr (Has_Do_Sizing<T>) {
         element.do_sizing(application, parent);
     } else if constexpr (Has_Layout<T>) {
-        if (!parent.dirty_height) {
-            do_default_vertical_sizing(parent.dims, element.layout);
+        if (!parent.dirty_height()) {
+            do_default_vertical_sizing(parent, element.layout);
         }
-        if (!parent.dirty_width) {
-            do_default_horizontal_sizing(parent.dims, element.layout);
+        if (!parent.dirty_width()) {
+            do_default_horizontal_sizing(parent, element.layout);
         }
     }
 }

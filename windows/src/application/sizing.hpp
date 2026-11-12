@@ -227,7 +227,7 @@ void Video::do_sizing(Application &application, const Layout &parent) {
         if (*render_state) {
             layout.set_width((*render_state)->get_width(layout.height()));
         } else {
-            layout.set_height(0);
+            layout.set_width(0);
         }
     }
 }
