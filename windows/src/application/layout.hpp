@@ -8,11 +8,14 @@ namespace layout {
 
 template <Has_Layout T>
 void size_child_elements(Application &app, T &element) {
+    auto dirty_non_fit_dim = [](auto &child) {
+        return child.layout.dirty_dims()
+            && !(std::holds_alternative<Fit>(child.layout.sizing.horizontal) || std::holds_alternative<Fit>(child.layout.sizing.vertical));
+    };
+
     // Process all non-Fit.
 
-    while (app.any_child_with_layout(element, [](auto &child) {
-        return !std::holds_alternative<Fit> && child.layout.dirty_dims();
-    })) {
+    while (app.any_child_with_layout(element, dirty_non_fit_dim)) {
         app.for_each_child_with_layout(element, [](auto &child) {
             if constexpr (has_do_horizontal_sizing(child)) {
                 child.do_horizontal_sizing(app, element);
