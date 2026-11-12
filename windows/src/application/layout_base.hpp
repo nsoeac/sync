@@ -4,6 +4,7 @@ static constexpr Vec4F BLACK{ 0.0f, 0.0f, 0.0f, 1.0f };
 static constexpr Vec4F LIGHT_GREY{ 0.8f, 0.8f, 0.8f, 1.0f };
 static constexpr Vec4F WHITE{ 1.0f, 1.0f, 1.0f, 1.0f };
 static constexpr Vec4F RED{ 1.0f, 0.0f, 0.0f, 1.0f };
+static constexpr Vec4F BLUE{ 0.0f, 0.0f, 1.0f, 1.0f };
 static constexpr uint32_t OUTER_MARGIN = 4;
 static constexpr uint32_t PADDING = 2;
 static constexpr uint32_t BORDER_THICKNESS = 1;
@@ -53,6 +54,7 @@ struct Layout {
     bool dirty_dims() const;
     bool dirty_width() const;
     bool dirty_height() const;
+    RectI32 rect() const;
 private:
     Vec2I32 pos_{};
     Vec2U32 dims_{};

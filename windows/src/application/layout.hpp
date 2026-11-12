@@ -29,10 +29,10 @@ void do_layout_for_child(Application &application, auto &element, Vec2I32 &curso
             element.layout.set_pos(cursor);
             if (horizontal) {
                 cursor.x += element.layout.width();
-                std::println("Row child laid out: {} at {} (size is {})", element.index, element.layout.pos(), element.layout.dims());
+                // std::println("Row child laid out: {} at {} (size is {})", element.index, element.layout.pos(), element.layout.dims());
             } else {
                 cursor.y += element.layout.height();
-                std::println("Column child laid out: {} at {} (size is {})", element.index, element.layout.pos(), element.layout.dims());
+                // std::println("Column child laid out: {} at {} (size is {})", element.index, element.layout.pos(), element.layout.dims());
             }
         }
 

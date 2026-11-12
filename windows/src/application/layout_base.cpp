@@ -66,6 +66,15 @@ bool Layout::dirty_height() const {
     return dirty_height_;
 }
 
+RectI32 Layout::rect() const {
+    RectI32 rect;
+    rect.left = pos_.x;
+    rect.top = pos_.y;
+    rect.right = pos_.x + dims_.x;
+    rect.bottom = pos_.y + dims_.y;
+    return rect;
+}
+
 bool grow_or_fit(const Sizing &sizing) {
     auto overloads = Overloads{
         [](const Grow &) { return true; },

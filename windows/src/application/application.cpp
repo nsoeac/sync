@@ -6,6 +6,34 @@
 
 using Microsoft::WRL::ComPtr;
 
+template <layout::Element_Type T>
+void render(Application &application, T &element) {
+    auto overloads = Overloads{
+        [&](layout::Row &element) {
+            application.renderer.draw_rounded_rect(cast<float>(element.layout.rect()), BLUE, BORDER_THICKNESS, RADIUS);
+        },
+        [&](layout::Column &element) {
+            application.renderer.draw_rounded_rect(cast<float>(element.layout.rect()), BLUE, BORDER_THICKNESS, RADIUS);
+        },
+        [&](layout::Text &element) {
+            application.renderer.draw_rounded_rect(cast<float>(element.layout.rect()), BLUE, BORDER_THICKNESS, RADIUS);
+        },
+        [&](layout::Checkbox &element) {
+            application.renderer.draw_rounded_rect(cast<float>(element.layout.rect()), BLUE, BORDER_THICKNESS, RADIUS);
+        },
+        [&](layout::Video &element) {
+            application.renderer.draw_rounded_rect(cast<float>(element.layout.rect()), BLUE, BORDER_THICKNESS, RADIUS);
+        }
+    };
+
+    if constexpr (layout::has_layout(element)) {
+        overloads(element);
+        if constexpr (layout::has_children(element)) {
+            application.for_each_child(element, [&](auto &element) { render(application, element); });
+        }
+    }
+}
+
 auto get_hash_from_variant = [](auto &element_variant) -> size_t {
     auto get_hash_from_element = [](auto &element) -> size_t {
         return element.hash;
@@ -427,6 +455,8 @@ void Application::loop() {
                 renderer.draw_rounded_rect(cast<float>(outer_rect), BLACK, BORDER_THICKNESS, RADIUS);
                 renderer.draw_text_and_cursor(FONT_NAME, ui.text_field.code_points, FONT_FORMAT.point_size, inner_rect, { Text_Alignment::Left, Paragraph_Alignment::Top }, BLACK, ui.text_field.cursor_code_point_index);
             }
+
+            render(*this, main_row);
 
             renderer.render();
         } else if (result == WAIT_OBJECT_0) {
