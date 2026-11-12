@@ -15,13 +15,12 @@ void reset_layout(Application &application, auto &element) {
 }
 
 Layout create_window_layout(const Vec2U32 &dimensions);
-void do_default_vertical_sizing(const Layout &parent_layout, Layout &layout);
-void do_default_horizontal_sizing(const Layout &parent_layout, Layout &layout);
+void do_generic_vertical_sizing(const Layout &parent_layout, Layout &layout);
+void do_generic_horizontal_sizing(const Layout &parent_layout, Layout &layout);
 void do_default_layout(const Layout &parent_layout, Layout &layout);
 Layout slice_current_layout(Layout &current_layout, size_t &grow_count, bool horizontal);
 
 Layout get_current_layout(Application &application, Children &children, Layout &layout, bool horizontal);
-void do_special_sizing_for_children(Application &application, Children &children, Layout &layout);
 
 void do_layout_for_child(Application &application, auto &element, Vec2I32 &cursor, bool horizontal) {
     if constexpr (has_layout(element)) {

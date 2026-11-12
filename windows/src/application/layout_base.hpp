@@ -83,7 +83,6 @@ struct Checkbox {
     size_t index;
     Layout layout;
     Checkbox(size_t index);
-    void do_sizing(Application &application, const Layout &parent);
 };
 
 struct Text {
@@ -137,6 +136,11 @@ consteval bool has_layout(const T &) {
 }
 
 template <typename T>
+concept Element_Type = requires(Element_Variant &variant) {
+    { std::get<std::decay_t<T>>(variant) } -> std::same_as<T &>;
+};
+
+template <typename T>
 concept Has_Children = requires(T &element) {
     Has_Layout<T>;
     { element.children } -> std::same_as<Children &>;
@@ -147,22 +151,19 @@ consteval bool has_children(const T &) {
     return Has_Children<T>;
 }
 
-void do_generic_sizing(auto &element, const Layout &parent) {
-    if (grow_or_fit(element.layout.sizing.horizontal)) {
-        do_default_horizontal_sizing(parent, element.layout);
-    }
-
-    if (grow_or_fit(element.layout.sizing.vertical)) {
-        do_default_vertical_sizing(parent, element.layout);
+void size_child(Element_Type auto &child, Application &application, const Layout &parent_layout) {
+    if constexpr (has_do_sizing(child)) {
+        child.do_sizing(application, parent_layout);
+    } else if constexpr (has_layout(child)) {
+        do_generic_horizontal_sizing(parent_layout, child.layout);
+        do_generic_vertical_sizing(parent_layout, child.layout);
     }
 }
 
-void do_default_sizing(auto &element, Application &application, const Layout &parent_layout) {
-    if constexpr (has_do_sizing(element)) {
-        element.do_sizing(application, parent_layout);
-    } else if constexpr (has_layout(element)) {
-        do_default_horizontal_sizing(parent_layout, element.layout);
-        do_default_vertical_sizing(parent_layout, element.layout);
+void size_element(Element_Type auto &element, const Layout &parent_layout) {
+    if constexpr (has_layout(element)) {
+        do_generic_horizontal_sizing(parent_layout, element.layout);
+        do_generic_vertical_sizing(parent_layout, element.layout);
     }
 }
 

@@ -9,7 +9,7 @@ Layout create_window_layout(const Vec2U32 &dimensions) {
     return layout;
 }
 
-void do_default_vertical_sizing(const Layout &parent_layout, Layout &layout) {
+void do_generic_vertical_sizing(const Layout &parent_layout, Layout &layout) {
     auto overloads = Overloads{
         [&](const Grow &) {
             layout.set_height(parent_layout.dims().y - layout.margin * 2);
@@ -25,7 +25,7 @@ void do_default_vertical_sizing(const Layout &parent_layout, Layout &layout) {
     }
 }
 
-void do_default_horizontal_sizing(const Layout &parent_layout, Layout &layout) {
+void do_generic_horizontal_sizing(const Layout &parent_layout, Layout &layout) {
     auto overloads = Overloads{
         [&](const Grow &) {
             layout.set_width(parent_layout.dims().x - layout.margin * 2);
@@ -87,13 +87,8 @@ void Column::do_layout(Application &application, const Layout &parent) {
     }
 }
 
-void Checkbox::do_sizing(Application &application, const Layout &parent) {
-    std::ignore = application;
-    do_generic_sizing(*this, parent);
-}
-
-void Text::do_sizing(Application &application, const Layout &parent) {
-    do_default_horizontal_sizing(parent, layout);
+void Text::do_sizing(Application &application, const Layout &parent_layout) {
+    do_generic_horizontal_sizing(parent_layout, layout);
     assert(!layout.dirty_width());
 
     if (layout.dirty_height()) {
@@ -101,86 +96,76 @@ void Text::do_sizing(Application &application, const Layout &parent) {
     }
 }
 
-void Row::do_sizing(Application &application, const Layout &parent) {
+void Row::do_sizing(Application &application, const Layout &parent_layout) {
     while (any_child_has_dirty_dims(application, *this)) {
-        do_generic_sizing(*this, parent);
-        do_special_sizing_for_children(application, children, layout);
+        size_element(*this, parent_layout);
+        application.for_each_child_with_layout(*this, [&](auto &child) { size_child(child, application, parent_layout); });
 
         Layout current_layout = get_current_layout(application, children, layout, true);
         size_t grow_count = application.count_children_with_grow(children, true);
         bool grow_count_started_at_zero = grow_count == 0;
 
-        for (size_t child_index : children) {
-            std::visit(
-                [&](auto &element) {
-                    using T = std::decay_t<decltype(element)>;
-                    if constexpr (Has_Layout<T>) {
-                        if (element.layout.dirty_height()) {
-                            if (std::holds_alternative<Grow>(element.layout.sizing.vertical)) {
-                                element.layout.set_height(current_layout.height());
-                            } else {
-                                throw std::runtime_error("Unimplemented");
-                            }
-                        }
-
-                        if (element.layout.dirty_width()) {
-                            if (grow_count_started_at_zero) {
-                                element.do_sizing(application, current_layout);
-                            } else {
-                                element.do_sizing(application, slice_current_layout(current_layout, grow_count, true));
-                            }
-                        }
+        application.for_each_child_with_layout(
+            *this,
+            [&](auto &child) {
+                if (child.layout.dirty_height()) {
+                    if (std::holds_alternative<Grow>(child.layout.sizing.vertical)) {
+                        child.layout.set_height(current_layout.height());
+                    } else {
+                        throw std::runtime_error("Unimplemented");
                     }
-                },
-                application.get_element_variant(child_index));
-        }
+                }
+
+                if (child.layout.dirty_width()) {
+                    if (grow_count_started_at_zero) {
+                        size_element(child, current_layout);
+                    } else {
+                        size_element(child, slice_current_layout(current_layout, grow_count, true));
+                    }
+                }
+            });
     }
 
     do_fit_sizing(application, *this);
 }
 
-void Column::do_sizing(Application &application, const Layout &parent) {
+void Column::do_sizing(Application &application, const Layout &parent_layout) {
     while (any_child_has_dirty_dims(application, *this)) {
-        do_generic_sizing(*this, parent);
-        do_special_sizing_for_children(application, children, layout);
+        size_element(*this, parent_layout);
+        application.for_each_child_with_layout(*this, [&](auto &child) { size_child(child, application, parent_layout); });
 
         Layout current_layout = get_current_layout(application, children, layout, false);
         size_t grow_count = application.count_children_with_grow(children, false);
         bool grow_count_started_at_zero = grow_count == 0;
 
-        for (size_t child_index : children) {
-            std::visit(
-                [&](auto &element) {
-                    using T = std::decay_t<decltype(element)>;
-                    if constexpr (Has_Layout<T>) {
-                        if (element.layout.dirty_width()) {
-                            if (std::holds_alternative<Grow>(element.layout.sizing.horizontal)) {
-                                element.layout.set_width(current_layout.width());
-                            } else {
-                                throw std::runtime_error("Unimplemented");
-                            }
-                        }
-
-                        if (element.layout.dirty_height()) {
-                            if (grow_count_started_at_zero) {
-                                element.do_sizing(application, current_layout);
-                            } else {
-                                element.do_sizing(application, slice_current_layout(current_layout, grow_count, false));
-                            }
-                        }
+        application.for_each_child_with_layout(
+            *this,
+            [&](auto &child) {
+                if (child.layout.dirty_width()) {
+                    if (std::holds_alternative<Grow>(child.layout.sizing.horizontal)) {
+                        child.layout.set_width(current_layout.width());
+                    } else {
+                        throw std::runtime_error("Unimplemented");
                     }
-                },
-                application.get_element_variant(child_index));
-        }
+                }
+
+                if (child.layout.dirty_height()) {
+                    if (grow_count_started_at_zero) {
+                        size_element(child, current_layout);
+                    } else {
+                        size_element(child, slice_current_layout(current_layout, grow_count, false));
+                    }
+                }
+            });
     }
 
     do_fit_sizing(application, *this);
 }
 
-void Video::do_sizing(Application &application, const Layout &parent) {
+void Video::do_sizing(Application &application, const Layout &parent_layout) {
     std::ignore = application;
 
-    do_default_vertical_sizing(parent, layout);
+    do_generic_vertical_sizing(parent_layout, layout);
 
     if (!layout.dirty_height() && layout.dirty_width()) {
         if (*render_state) {
@@ -214,16 +199,6 @@ Layout get_current_layout(Application &application, Children &children, Layout &
     }
 
     return current_layout;
-}
-
-void do_special_sizing_for_children(Application &application, Children &children, Layout &layout) {
-    for (size_t index : children) {
-        std::visit(
-            [&](auto &element) {
-                do_default_sizing(element, application, layout);
-            },
-            application.get_element_variant(index));
-    }
 }
 
 Layout slice_current_layout(Layout &current_layout, size_t &grow_count, bool horizontal) {
