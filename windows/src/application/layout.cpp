@@ -12,10 +12,10 @@ Layout create_window_layout(const Vec2U32 &dimensions) {
 void do_generic_vertical_sizing(const Layout &parent_layout, Layout &layout) {
     auto overloads = Overloads{
         [&](const Grow &) {
-            layout.set_height(parent_layout.dims().y - layout.margin * 2);
+            layout.set_height(parent_layout.dims().y - (parent_layout.margin + parent_layout.padding) * 2);
         },
         [&](const Fixed &fixed) {
-            layout.set_height(fixed.value + layout.margin * 2);
+            layout.set_height(fixed.value);
         },
         [](const auto &) {}
     };
@@ -28,10 +28,10 @@ void do_generic_vertical_sizing(const Layout &parent_layout, Layout &layout) {
 void do_generic_horizontal_sizing(const Layout &parent_layout, Layout &layout) {
     auto overloads = Overloads{
         [&](const Grow &) {
-            layout.set_width(parent_layout.dims().x - layout.margin * 2);
+            layout.set_width(parent_layout.dims().x - (parent_layout.margin + parent_layout.padding) * 2);
         },
         [&](const Fixed &fixed) {
-            layout.set_width(fixed.value + layout.margin * 2);
+            layout.set_width(fixed.value);
         },
         [](const auto &) {}
     };
@@ -43,7 +43,8 @@ void do_generic_horizontal_sizing(const Layout &parent_layout, Layout &layout) {
 
 void do_default_layout(const Layout &parent_layout, Layout &layout) {
     if (layout.dirty_pos() && !layout.dirty_dims() && !parent_layout.dirty_pos()) {
-        layout.set_pos(parent_layout.pos() + Vec2I32{ static_cast<int32_t>(layout.margin), static_cast<int32_t>(layout.margin) });
+        int32_t offset = static_cast<int32_t>(parent_layout.margin + parent_layout.padding);
+        layout.set_pos(parent_layout.pos() + Vec2I32{ offset, offset });
     }
 }
 
@@ -62,7 +63,8 @@ void Row::do_layout(Application &application, const Layout &parent) {
 
     assert(!layout.dirty_pos());
 
-    Vec2I32 cursor = layout.pos();
+    int32_t offset = static_cast<int32_t>(layout.padding + layout.margin);
+    Vec2I32 cursor = layout.pos() + Vec2I32{ offset, offset };
     for (size_t child_index : children) {
         std::visit(
             [&](auto &element) -> void {

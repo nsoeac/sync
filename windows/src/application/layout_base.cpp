@@ -68,10 +68,10 @@ bool Layout::dirty_height() const {
 
 RectI32 Layout::rect() const {
     RectI32 rect;
-    rect.left = pos_.x;
-    rect.top = pos_.y;
-    rect.right = pos_.x + dims_.x;
-    rect.bottom = pos_.y + dims_.y;
+    rect.left = pos_.x + margin;
+    rect.top = pos_.y + margin;
+    rect.right = pos_.x + dims_.x - margin;
+    rect.bottom = pos_.y + dims_.y - margin;
     return rect;
 }
 
