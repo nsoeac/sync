@@ -4,6 +4,35 @@
 
 namespace layout {
 
+#pragma region New
+
+template <Has_Layout T>
+void size_base_element(Application &app, T &element, const Vec2U32 &dimensions) {
+    if (element.layout.dirty_width()) {
+        if (std::holds_alternative<Grow>(element.layout.sizing.horizontal)) {
+            element.layout.set_width(dimensions.x);
+        } else if (std::holds_alternative<Fixed>(element.layout.sizing.horizontal)) {
+            const Fixed &fixed = std::get<Fixed>(element.layout.sizing.horizontal);
+            element.layout.set_width(fixed.value);
+        } else {
+            throw std::runtime_error("Unexpected");
+        }
+    }
+
+    if (element.layout.dirty_height()) {
+        if (std::holds_alternative<Grow>(element.layout.sizing.vertical)) {
+            element.layout.set_height(dimensions.y);
+        } else if (std::holds_alternative<Fixed>(element.layout.sizing.vertical)) {
+            const Fixed &fixed = std::get<Fixed>(element.layout.sizing.vertical);
+            element.layout.set_height(fixed.value);
+        } else {
+            throw std::runtime_error("Unexpected");
+        }
+    }
+}
+
+#pragma endregion
+
 void reset_layout(Application &application, auto &element) {
     if constexpr (has_layout(element)) {
         element.layout.reset();
