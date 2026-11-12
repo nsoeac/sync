@@ -65,15 +65,39 @@ inline Layout create_window_layout(uint32_t width, uint32_t height) {
 }
 
 inline void do_default_horizontal_sizing(const Layout &parent, Layout &layout) {
-    if (!parent.dirty_width && layout.dirty_width && std::holds_alternative<Grow>(layout.sizing.horizontal)) {
-        layout.dims.x = parent.dims.x - layout.margin * 2;
+    auto overloads = Overloads{
+        [&](const Grow &) {
+            layout.dims.x = parent.dims.x - layout.margin * 2;
+        },
+        [&](const Fixed &fixed) {
+            layout.dims.x = fixed.value + layout.margin * 2;
+        },
+        [](const auto &) {
+            throw std::runtime_error("Invalid default sizing variant");
+        }
+    };
+
+    if (!parent.dirty_width && layout.dirty_width) {
+        std::visit(overloads, layout.sizing.horizontal);
         layout.dirty_width = false;
     }
 }
 
 inline void do_default_vertical_sizing(const Layout &parent, Layout &layout) {
-    if (!parent.dirty_height && layout.dirty_height && std::holds_alternative<Grow>(layout.sizing.vertical)) {
-        layout.dims.y = parent.dims.y - layout.margin * 2;
+    auto overloads = Overloads{
+        [&](const Grow &) {
+            layout.dims.y = parent.dims.y - layout.margin * 2;
+        },
+        [&](const Fixed &fixed) {
+            layout.dims.y = fixed.value + layout.margin * 2;
+        },
+        [](const auto &) {
+            throw std::runtime_error("Invalid default sizing variant");
+        }
+    };
+
+    if (!parent.dirty_height && layout.dirty_height) {
+        std::visit(overloads, layout.sizing.vertical);
         layout.dirty_height = false;
     }
 }
@@ -183,5 +207,4 @@ void do_special_sizing(auto &element, Application &application, const Layout &pa
 }
 
 size_t create_main_row(Application &application);
-
 }
