@@ -106,7 +106,13 @@ using Element_Variant = std::variant<Row, Column, Video, Checkbox, Text>;
 bool grow_or_fit(const Sizing &sizing);
 
 template <typename T>
+concept Element_Type = requires(Element_Variant &variant) {
+    { std::get<std::decay_t<T>>(variant) } -> std::same_as<T &>;
+};
+
+template <typename T>
 concept Has_Do_Sizing = requires(T &element, Application &application, const Layout &parent) {
+    Element_Type<T>;
     { element.do_sizing(application, parent) } -> std::same_as<void>;
 };
 
@@ -117,6 +123,7 @@ consteval bool has_do_sizing(const T &) {
 
 template <typename T>
 concept Has_Do_Layout = requires(T &element, Application &application, const Layout &parent) {
+    Element_Type<T>;
     { element.do_layout(application, parent) } -> std::same_as<void>;
 };
 
@@ -127,6 +134,7 @@ consteval bool has_do_layout(const T &) {
 
 template <typename T>
 concept Has_Layout = requires(T &element) {
+    Element_Type<T>;
     { element.layout } -> std::same_as<Layout &>;
 };
 
@@ -134,11 +142,6 @@ template <typename T>
 consteval bool has_layout(const T &) {
     return Has_Layout<T>;
 }
-
-template <typename T>
-concept Element_Type = requires(Element_Variant &variant) {
-    { std::get<std::decay_t<T>>(variant) } -> std::same_as<T &>;
-};
 
 template <typename T>
 concept Has_Children = requires(T &element) {

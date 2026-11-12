@@ -50,8 +50,8 @@ bool any_child_has_dirty_dims(Application &application, auto &element) {
         });
 }
 
-void do_fit_sizing(Application &application, auto &element) {
-    auto element_sized_in_dimension = [&](auto &child, bool horizontal) -> bool {
+void do_fit_sizing(Application &application, Element_Type auto &element) {
+    auto element_sized_in_dimension = [&](Element_Type auto &child, bool horizontal) -> bool {
         if (has_layout(child)) {
             if (horizontal) {
                 return !child.layout.dirty_width();
@@ -76,7 +76,7 @@ void do_fit_sizing(Application &application, auto &element) {
     };
 
     auto all_children_sized_in_dimension = [&](bool horizontal) -> bool {
-        auto element_not_sized = [&](const auto &child) -> bool {
+        auto element_not_sized = [&](const Element_Type auto &child) -> bool {
             return horizontal ? child.layout.dirty_width() : child.layout.dirty_height();
         };
 

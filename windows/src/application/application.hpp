@@ -95,11 +95,13 @@ struct Application {
     size_t next_index = 0;
 
     template <typename T>
+        requires layout::Element_Type<T>
     T &get_element(const Element_Reference &reference) {
         return std::get<T>(elements[reference.index]);
     }
 
     template <typename T>
+        requires layout::Element_Type<T>
     T &get_element(size_t element_index) {
         return std::get<T>(elements[element_index]);
     }
@@ -111,9 +113,8 @@ struct Application {
         return Element_Reference{ elements.back() };
     }
 
-    template <typename T, typename F>
-        requires layout::Has_Children<T>
-    bool any_child(const T &parent, F functor) {
+    template <typename F>
+    bool any_child(const layout::Has_Children auto &parent, F functor) {
         auto do_f = [&functor](const auto &element) -> bool { return functor(element); };
 
         for (size_t child_index : parent.children) {
@@ -126,9 +127,8 @@ struct Application {
         return false;
     }
 
-    template <typename T, typename F>
-        requires layout::Has_Children<T>
-    bool any_child_with_layout(const T &parent, F functor) {
+    template <typename F>
+    bool any_child_with_layout(const layout::Has_Children auto &parent, F functor) {
         return any_child(
             parent,
             [&functor](const auto &element) -> bool {
@@ -140,22 +140,20 @@ struct Application {
             });
     }
 
-    template <typename T, typename F>
-        requires layout::Has_Children<T>
-    void for_each_child(T &parent, F f) {
+    template <typename F>
+    void for_each_child(layout::Has_Children auto &parent, F f) {
         for (size_t child_index : parent.children) {
             auto &variant = get_element_variant(child_index);
             std::visit([&f](auto &element) { f(element); }, variant);
         }
     }
 
-    template <typename T, typename F>
-        requires layout::Has_Children<T>
-    void for_each_child_with_layout(T &parent, F f) {
+    template <typename F>
+    void for_each_child_with_layout(layout::Has_Children auto &parent, F f) {
         for (size_t child_index : parent.children) {
             auto &variant = get_element_variant(child_index);
             std::visit(
-                [&f](auto &element) {
+                [&f](layout::Element_Type auto &element) {
                     if constexpr (layout::has_layout(element)) {
                         f(element);
                     }
