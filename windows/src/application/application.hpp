@@ -133,35 +133,22 @@ struct Application {
         return elements[index];
     }
 
-    template <typename F>
-    size_t count_children(layout::Children &children, F criterion) {
+    size_t count_children_with_grow(layout::Children &children, bool horizontal) {
+        auto element_has_grow = [&](auto &element) -> bool {
+            if constexpr (has_layout(element)) {
+                if (horizontal) {
+                    return std::holds_alternative<layout::Grow>(element.layout.sizing.horizontal);
+                } else {
+                    return std::holds_alternative<layout::Grow>(element.layout.sizing.vertical);
+                }
+            } else {
+                return false;
+            }
+        };
+
         return std::ranges::count_if(children, [&](size_t element_index) {
-            return std::visit(criterion, get_element_variant(element_index));
+            return std::visit(element_has_grow, get_element_variant(element_index));
         });
-    }
-
-    size_t count_children_with_horizontal_grow(layout::Children &children) {
-        auto element_has_horizontal_grow = [](auto &element) -> bool {
-            if constexpr (has_layout(element)) {
-                return std::holds_alternative<layout::Grow>(element.layout.sizing.horizontal);
-            } else {
-                return false;
-            }
-        };
-
-        return count_children(children, element_has_horizontal_grow);
-    }
-
-    size_t count_children_with_vertical_grow(layout::Children &children) {
-        auto element_has_vertical_grow = [](auto &element) -> bool {
-            if constexpr (has_layout(element)) {
-                return std::holds_alternative<layout::Grow>(element.layout.sizing.vertical);
-            } else {
-                return false;
-            }
-        };
-
-        return count_children(children, element_has_vertical_grow);
     }
 
     struct Click {

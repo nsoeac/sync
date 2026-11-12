@@ -32,58 +32,63 @@ void Text::do_sizing(Application &application, const Layout &parent) {
     }
 }
 
-void Row::do_sizing(Application &application, const Layout &parent) {
-    auto get_current_layout = [&]() -> Layout {
-        Layout current_layout = layout;
+Layout get_current_layout(Application &application, Children &children, Layout &layout, bool horizontal) {
+    Layout current_layout = layout;
 
-        for (size_t child_index : children) {
-            std::visit(
-                [&](auto &element) {
-                    using T = std::decay_t<decltype(element)>;
-                    if constexpr (Has_Layout<T>) {
+    for (size_t child_index : children) {
+        std::visit(
+            [&](auto &element) {
+                using T = std::decay_t<decltype(element)>;
+                if constexpr (Has_Layout<T>) {
+                    if (horizontal) {
                         if (is_special_sizing(element.layout.sizing.horizontal)
                             && !element.layout.dirty_width) {
                             current_layout.dims.x -= element.layout.dims.x;
                         }
-
+                    } else {
                         if (is_special_sizing(element.layout.sizing.vertical)
                             && !element.layout.dirty_height) {
                             current_layout.dims.y -= element.layout.dims.y;
                         }
                     }
+                }
+            },
+            application.get_element_variant(child_index));
+    }
+
+    return current_layout;
+}
+
+void do_special_sizing_for_children(Application &application, Children &children, Layout &layout) {
+    std::ranges::for_each(
+        children,
+        [&](size_t index) {
+            std::visit(
+                [&](auto &element) {
+                    do_special_sizing(element, application, layout);
                 },
-                application.get_element_variant(child_index));
-        }
+                application.get_element_variant(index));
+        });
+}
 
-        return current_layout;
-    };
+Layout slice_current_layout(Layout &current_layout, size_t &horizontal_grow_count) {
+    Layout current_layout_copy = current_layout;
+    current_layout_copy.dims.x = static_cast<uint32_t>(current_layout.dims.x / horizontal_grow_count);
 
+    --horizontal_grow_count;
+    current_layout.dims.x -= current_layout_copy.dims.x;
+    return current_layout_copy;
+}
+
+void Row::do_sizing(Application &application, const Layout &parent) {
     while (!std::ranges::none_of(children, [&](size_t index) {
         return element_has_dirty_dims(index, application);
     })) {
         do_generic_sizing(*this, parent);
+        do_special_sizing_for_children(application, children, layout);
 
-        std::ranges::for_each(
-            children,
-            [&](size_t index) {
-                std::visit(
-                    [&](auto &element) {
-                        do_special_sizing(element, application, layout);
-                    },
-                    application.get_element_variant(index));
-            });
-
-        Layout current_layout = get_current_layout();
-        size_t horizontal_grow_count = application.count_children_with_horizontal_grow(children);
-
-        auto slice_current_layout = [&]() -> Layout {
-            Layout current_layout_copy = current_layout;
-            current_layout_copy.dims.x = static_cast<uint32_t>(current_layout.dims.x / horizontal_grow_count);
-
-            --horizontal_grow_count;
-            current_layout.dims.x -= current_layout_copy.dims.x;
-            return current_layout_copy;
-        };
+        Layout current_layout = get_current_layout(application, children, layout, true);
+        size_t horizontal_grow_count = application.count_children_with_grow(children, true);
 
         for (size_t child_index : children) {
             std::visit(
@@ -100,7 +105,7 @@ void Row::do_sizing(Application &application, const Layout &parent) {
                         }
 
                         if (element.layout.dirty_width) {
-                            element.do_sizing(application, slice_current_layout());
+                            element.do_sizing(application, slice_current_layout(current_layout, horizontal_grow_count));
                         }
                     }
                 },
