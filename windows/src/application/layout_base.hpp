@@ -64,6 +64,16 @@ inline Layout create_window_layout(uint32_t width, uint32_t height) {
     return layout;
 }
 
+inline bool is_generic_sizing(const Sizing &sizing) {
+    auto overloads = Overloads{
+        [&](const Grow &) { return true; },
+        [&](const Fixed &) { return true; },
+        [](const auto &) { return false; }
+    };
+
+    return std::visit(overloads, sizing);
+}
+
 inline void do_default_horizontal_sizing(const Layout &parent, Layout &layout) {
     auto overloads = Overloads{
         [&](const Grow &) {
@@ -174,8 +184,13 @@ consteval bool has_layout(const auto &element) {
 }
 
 void do_generic_sizing(auto &element, const Layout &parent) {
-    do_default_horizontal_sizing(parent, element.layout);
-    do_default_vertical_sizing(parent, element.layout);
+    if (is_generic_sizing(element.layout.sizing.horizontal)) {
+        do_default_horizontal_sizing(parent, element.layout);
+    }
+
+    if (is_generic_sizing(element.layout.sizing.vertical)) {
+        do_default_vertical_sizing(parent, element.layout);
+    }
 }
 
 void do_default_sizing(auto &element, Application &application, const Layout &parent) {
@@ -207,4 +222,5 @@ void do_special_sizing(auto &element, Application &application, const Layout &pa
 }
 
 size_t create_main_row(Application &application);
+
 }
