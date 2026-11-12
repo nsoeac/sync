@@ -83,6 +83,64 @@ Layout slice_current_layout(Layout &current_layout, size_t &grow_count, bool hor
     return current_layout_copy;
 }
 
+void do_fit_sizing(Application &application, auto &element) {
+    auto element_sized_in_dimension = [&](auto &child, bool horizontal) -> bool {
+        if (has_layout(child)) {
+            if (horizontal) {
+                return !child.layout.dirty_width;
+            } else {
+                return !child.layout.dirty_height;
+            }
+        } else {
+            return true;
+        }
+    };
+
+    auto get_largest_child_dimension = [&](bool horizontal) -> uint32_t {
+        return static_cast<uint32_t>(std::ranges::max(element.children, {}, [&](size_t child_index) -> uint32_t {
+            return std::visit(
+                [&](auto &element) -> uint32_t {
+                    if (has_layout(element)) {
+                        if (horizontal) {
+                            return element.layout.dims.x;
+                        } else {
+                            return element.layout.dims.y;
+                        }
+                    } else {
+                        return 0;
+                    }
+                },
+                application.get_element_variant(child_index));
+        }));
+    };
+
+    auto all_children_sized_in_dimension = [&](bool horizontal) -> bool {
+        return std::ranges::all_of(
+            element.children,
+            [&](size_t child_index) {
+                return std::visit(
+                    [&](auto &child) {
+                        return element_sized_in_dimension(child, horizontal);
+                    },
+                    application.get_element_variant(child_index));
+            });
+    };
+
+    if (element.layout.dirty_width && std::holds_alternative<Fit>(element.layout.sizing.horizontal)) {
+        if (all_children_sized_in_dimension(true)) {
+            element.layout.dims.x = get_largest_child_dimension(true);
+            element.layout.dirty_width = false;
+        }
+    }
+
+    if (element.layout.dirty_height && std::holds_alternative<Fit>(element.layout.sizing.vertical)) {
+        if (all_children_sized_in_dimension(false)) {
+            element.layout.dims.y = get_largest_child_dimension(false);
+            element.layout.dirty_height = false;
+        }
+    }
+}
+
 void Row::do_sizing(Application &application, const Layout &parent) {
     while (!std::ranges::none_of(children, [&](size_t index) {
         return element_has_dirty_dims(index, application);
@@ -120,6 +178,8 @@ void Row::do_sizing(Application &application, const Layout &parent) {
                 application.get_element_variant(child_index));
         }
     }
+
+    do_fit_sizing(application, *this);
 }
 
 void Column::do_sizing(Application &application, const Layout &parent) {
@@ -159,6 +219,8 @@ void Column::do_sizing(Application &application, const Layout &parent) {
                 application.get_element_variant(child_index));
         }
     }
+
+    do_fit_sizing(application, *this);
 }
 
 void Video::do_sizing(Application &application, const Layout &parent) {
