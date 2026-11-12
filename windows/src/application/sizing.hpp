@@ -60,15 +60,13 @@ Layout get_current_layout(Application &application, Children &children, Layout &
 }
 
 void do_special_sizing_for_children(Application &application, Children &children, Layout &layout) {
-    std::ranges::for_each(
-        children,
-        [&](size_t index) {
-            std::visit(
-                [&](auto &element) {
-                    do_special_sizing(element, application, layout);
-                },
-                application.get_element_variant(index));
-        });
+    for (size_t index : children) {
+        std::visit(
+            [&](auto &element) {
+                do_special_sizing(element, application, layout);
+            },
+            application.get_element_variant(index));
+    }
 }
 
 Layout slice_current_layout(Layout &current_layout, size_t &grow_count, bool horizontal) {
@@ -94,6 +92,7 @@ void Row::do_sizing(Application &application, const Layout &parent) {
 
         Layout current_layout = get_current_layout(application, children, layout, true);
         size_t grow_count = application.count_children_with_grow(children, true);
+        bool grow_count_started_at_zero = grow_count == 0;
 
         for (size_t child_index : children) {
             std::visit(
@@ -110,7 +109,11 @@ void Row::do_sizing(Application &application, const Layout &parent) {
                         }
 
                         if (element.layout.dirty_width) {
-                            element.do_sizing(application, slice_current_layout(current_layout, grow_count, true));
+                            if (grow_count_started_at_zero) {
+                                element.do_sizing(application, current_layout);
+                            } else {
+                                element.do_sizing(application, slice_current_layout(current_layout, grow_count, true));
+                            }
                         }
                     }
                 },
@@ -128,13 +131,14 @@ void Column::do_sizing(Application &application, const Layout &parent) {
 
         Layout current_layout = get_current_layout(application, children, layout, false);
         size_t grow_count = application.count_children_with_grow(children, false);
+        bool grow_count_started_at_zero = grow_count == 0;
 
         for (size_t child_index : children) {
             std::visit(
                 [&](auto &element) {
                     using T = std::decay_t<decltype(element)>;
                     if constexpr (Has_Layout<T>) {
-                        if (element.layout.dirty_height) {
+                        if (element.layout.dirty_width) {
                             if (std::holds_alternative<Grow>(element.layout.sizing.horizontal)) {
                                 element.layout.dims.x = current_layout.dims.x;
                                 element.layout.dirty_width = false;
@@ -144,7 +148,11 @@ void Column::do_sizing(Application &application, const Layout &parent) {
                         }
 
                         if (element.layout.dirty_height) {
-                            element.do_sizing(application, slice_current_layout(current_layout, grow_count, false));
+                            if (grow_count_started_at_zero) {
+                                element.do_sizing(application, current_layout);
+                            } else {
+                                element.do_sizing(application, slice_current_layout(current_layout, grow_count, false));
+                            }
                         }
                     }
                 },
