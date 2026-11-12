@@ -394,7 +394,7 @@ void Application::loop() {
 
             layout::Row &main_row = get_element<layout::Row>(main_row_element_index);
             layout::reset_layout(*this, main_row);
-            auto window_layout = layout::create_window_layout(renderer.window_dimensions.x, renderer.window_dimensions.y);
+            auto window_layout = layout::create_window_layout(renderer.window_dimensions);
             main_row.do_sizing(*this, window_layout);
             main_row.do_layout(*this, window_layout);
 

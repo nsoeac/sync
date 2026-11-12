@@ -5,14 +5,8 @@ namespace layout {
 void reset_layout(Application &application, auto &element) {
     using T = std::decay_t<decltype(element)>;
 
-    auto reset_layout_inner = [](Layout &layout) {
-        layout.dirty_pos = true;
-        layout.dirty_height = true;
-        layout.dirty_width = true;
-    };
-
     if constexpr (Has_Layout<T>) {
-        reset_layout_inner(element.layout);
+        element.layout.reset();
     }
 
     if constexpr (std::same_as<T, Column> || std::same_as<T, Row>) {
@@ -29,14 +23,15 @@ void reset_layout(Application &application, auto &element) {
 
 void do_layout_for_child(auto &element, Vec2I32 &cursor, bool horizontal) {
     if constexpr (has_layout(element)) {
-        if (!element.layout.dirty_pos) {
-            element.layout.pos = cursor;
+        if (element.layout.dirty_pos()) {
+            element.layout.set_pos(cursor);
             if (horizontal) {
-                cursor.x += element.layout.dims.x;
+                cursor.x += element.layout.width();
+                std::println("Row child laid out: {} at {} (size is {})", element.index, element.layout.pos(), element.layout.dims());
             } else {
-                cursor.y += element.layout.dims.y;
+                cursor.y += element.layout.height();
+                std::println("Column child laid out: {} at {} (size is {})", element.index, element.layout.pos(), element.layout.dims());
             }
-            element.layout.dirty_pos = false;
         }
     }
 }
@@ -44,9 +39,9 @@ void do_layout_for_child(auto &element, Vec2I32 &cursor, bool horizontal) {
 void Row::do_layout(Application &application, const Layout &parent) {
     do_default_layout(parent, layout);
 
-    assert(!layout.dirty_pos);
+    assert(!layout.dirty_pos());
 
-    Vec2I32 cursor = layout.pos;
+    Vec2I32 cursor = layout.pos();
     for (size_t child_index : children) {
         std::visit(
             [&](auto &element) -> void {
@@ -59,9 +54,9 @@ void Row::do_layout(Application &application, const Layout &parent) {
 void Column::do_layout(Application &application, const Layout &parent) {
     do_default_layout(parent, layout);
 
-    assert(!layout.dirty_pos);
+    assert(!layout.dirty_pos());
 
-    Vec2I32 cursor = layout.pos;
+    Vec2I32 cursor = layout.pos();
     for (size_t child_index : children) {
         std::visit(
             [&](auto &element) -> void {

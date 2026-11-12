@@ -38,36 +38,88 @@ struct Sizing_2D {
 
 struct Layout {
     Sizing_2D sizing;
-    Vec2U32 dims{};
-    Vec2I32 pos{};
     uint32_t margin = 0;
     uint32_t padding = 0;
-    bool dirty_width = true;
-    bool dirty_height = true;
-    bool dirty_pos = true;
+
+    void set_pos(const Vec2I32 &pos) {
+        pos_ = pos;
+    }
+
+    void set_dims(const Vec2U32 &dims) {
+        set_width(dims.x);
+        set_height(dims.y);
+    }
+
+    void set_width(uint32_t width) {
+        dims_.x = width;
+        dirty_width_ = false;
+    }
+
+    void set_height(uint32_t height) {
+        dims_.y = height;
+        dirty_height_ = false;
+    }
+
+    Vec2I32 pos() const {
+        return pos_;
+    }
+
+    Vec2U32 dims() const {
+        return dims_;
+    }
+
+    uint32_t width() const {
+        return dims_.x;
+    }
+
+    uint32_t height() const {
+        return dims_.y;
+    }
+
+    void reset() {
+        dirty_width_ = true;
+        dirty_height_ = true;
+        dirty_pos_ = true;
+    }
 
     bool dirty() const {
-        return dirty_dims() || dirty_pos;
+        return dirty_dims() || dirty_pos();
+    }
+
+    bool dirty_pos() const {
+        return dirty_pos_;
     }
 
     bool dirty_dims() const {
-        return dirty_width || dirty_height;
+        return dirty_width() || dirty_height();
     }
+
+    bool dirty_width() const {
+        return dirty_width_;
+    }
+
+    bool dirty_height() const {
+        return dirty_height_;
+    }
+private:
+    Vec2I32 pos_{};
+    Vec2U32 dims_{};
+    bool dirty_width_ = true;
+    bool dirty_height_ = true;
+    bool dirty_pos_ = true;
 };
 
-inline Layout create_window_layout(uint32_t width, uint32_t height) {
+inline Layout create_window_layout(Vec2U32 dimensions) {
     Layout layout;
-    layout.dims = { width, height };
-    layout.dirty_width = false;
-    layout.dirty_height = false;
-    layout.dirty_pos = false;
+    layout.set_dims(dimensions);
+    layout.set_pos({});
     return layout;
 }
 
 inline bool is_generic_sizing(const Sizing &sizing) {
     auto overloads = Overloads{
-        [&](const Grow &) { return true; },
-        [&](const Fixed &) { return true; },
+        [](const Grow &) { return true; },
+        [](const Fixed &) { return true; },
         [](const auto &) { return false; }
     };
 
@@ -77,45 +129,42 @@ inline bool is_generic_sizing(const Sizing &sizing) {
 inline void do_default_horizontal_sizing(const Layout &parent, Layout &layout) {
     auto overloads = Overloads{
         [&](const Grow &) {
-            layout.dims.x = parent.dims.x - layout.margin * 2;
+            layout.set_width(parent.dims().x - layout.margin * 2);
         },
         [&](const Fixed &fixed) {
-            layout.dims.x = fixed.value + layout.margin * 2;
+            layout.set_width(fixed.value + layout.margin * 2);
         },
         [](const auto &) {
             throw std::runtime_error("Invalid default sizing variant");
         }
     };
 
-    if (!parent.dirty_width && layout.dirty_width) {
+    if (!parent.dirty_width() && layout.dirty_width()) {
         std::visit(overloads, layout.sizing.horizontal);
-        layout.dirty_width = false;
     }
 }
 
 inline void do_default_vertical_sizing(const Layout &parent, Layout &layout) {
     auto overloads = Overloads{
         [&](const Grow &) {
-            layout.dims.y = parent.dims.y - layout.margin * 2;
+            layout.set_height(parent.dims().y - layout.margin * 2);
         },
         [&](const Fixed &fixed) {
-            layout.dims.y = fixed.value + layout.margin * 2;
+            layout.set_height(fixed.value + layout.margin * 2);
         },
         [](const auto &) {
             throw std::runtime_error("Invalid default sizing variant");
         }
     };
 
-    if (!parent.dirty_height && layout.dirty_height) {
+    if (!parent.dirty_height() && layout.dirty_height()) {
         std::visit(overloads, layout.sizing.vertical);
-        layout.dirty_height = false;
     }
 }
 
 inline void do_default_layout(const Layout &parent, Layout &layout) {
-    if (!layout.dirty_width && !layout.dirty_height) {
-        layout.pos = parent.pos + Vec2I32{ static_cast<int32_t>(layout.margin), static_cast<int32_t>(layout.margin) };
-        layout.dirty_pos = false;
+    if (!layout.dirty_width() && !layout.dirty_height()) {
+        layout.set_pos(parent.pos() + Vec2I32{ static_cast<int32_t>(layout.margin), static_cast<int32_t>(layout.margin) });
     }
 }
 
