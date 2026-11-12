@@ -89,13 +89,18 @@ void Column::do_layout(Application &application, const Layout &parent) {
     }
 }
 
-void Text::do_sizing(Application &application, const Layout &parent_layout) {
-    do_generic_horizontal_sizing(parent_layout, layout);
-    assert(!layout.dirty_width());
+void Text::do_vertical_sizing(Application &application, const Layout &parent_layout) {
+    std::ignore = parent_layout;
 
     if (layout.dirty_height()) {
         layout.set_height(application.renderer.get_text_height(FONT_NAME, text, FONT_FORMAT.point_size, layout.width()));
     }
+}
+
+void Text::do_sizing(Application &application, const Layout &parent_layout) {
+    do_generic_horizontal_sizing(parent_layout, layout);
+    assert(!layout.dirty_width());
+    do_vertical_sizing(application, parent_layout);
 }
 
 void Row::do_sizing(Application &application, const Layout &parent_layout) {
@@ -164,10 +169,9 @@ void Column::do_sizing(Application &application, const Layout &parent_layout) {
     do_fit_sizing(application, *this);
 }
 
-void Video::do_sizing(Application &application, const Layout &parent_layout) {
+void Video::do_horizontal_sizing(Application &application, const Layout &parent_layout) {
     std::ignore = application;
-
-    do_generic_vertical_sizing(parent_layout, layout);
+    std::ignore = parent_layout;
 
     if (!layout.dirty_height() && layout.dirty_width()) {
         if (*render_state) {
@@ -176,6 +180,11 @@ void Video::do_sizing(Application &application, const Layout &parent_layout) {
             layout.set_width(0);
         }
     }
+}
+
+void Video::do_sizing(Application &application, const Layout &parent_layout) {
+    do_generic_vertical_sizing(parent_layout, layout);
+    do_horizontal_sizing(application, parent_layout);
 }
 
 Layout get_current_layout(Application &application, Children &children, Layout &layout, bool horizontal) {

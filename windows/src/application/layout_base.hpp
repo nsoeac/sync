@@ -93,6 +93,7 @@ struct Text {
     std::string_view text;
     Text(size_t index);
     void do_sizing(Application &application, const Layout &parent);
+    void do_vertical_sizing(Application &application, const Layout &parent);
 };
 
 struct Video {
@@ -101,6 +102,7 @@ struct Video {
     std::optional<NV12_Render_State> *render_state;
     Video(size_t index, std::optional<NV12_Render_State> *render_state);
     void do_sizing(Application &application, const Layout &parent);
+    void do_horizontal_sizing(Application &application, const Layout &parent);
 };
 
 using Element_Variant = std::variant<Row, Column, Video, Checkbox, Text>;
@@ -121,6 +123,28 @@ concept Has_Do_Sizing = requires(T &element, Application &application, const Lay
 template <typename T>
 consteval bool has_do_sizing(const T &) {
     return Has_Do_Sizing<T>;
+}
+
+template <typename T>
+concept Has_Do_Horizontal_Sizing = requires(T &element, Application &application, const Layout &parent) {
+    Element_Type<T>;
+    { element.do_horizontal_sizing(application, parent) } -> std::same_as<void>;
+};
+
+template <typename T>
+consteval bool has_do_horizontal_sizing(const T &) {
+    return Has_Do_Horizontal_Sizing<T>;
+}
+
+template <typename T>
+concept Has_Do_Vertical_Sizing = requires(T &element, Application &application, const Layout &parent) {
+    Element_Type<T>;
+    { element.do_vertical_sizing(application, parent) } -> std::same_as<void>;
+};
+
+template <typename T>
+consteval bool has_do_vertical_sizing(const T &) {
+    return Has_Do_Vertical_Sizing<T>;
 }
 
 template <typename T>
