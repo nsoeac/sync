@@ -205,6 +205,24 @@ struct Application {
         return elements[index];
     }
 
+    size_t count_children_with_unsized_grow(layout::Children &children, bool horizontal) {
+        auto element_has_unsized_grow = [&](auto &element) -> bool {
+            if constexpr (has_layout(element)) {
+                if (horizontal) {
+                    return std::holds_alternative<layout::Grow>(element.layout.sizing.horizontal) && element.layout.dirty_width();
+                } else {
+                    return std::holds_alternative<layout::Grow>(element.layout.sizing.vertical) && element.layout.dirty_height();
+                }
+            } else {
+                return false;
+            }
+        };
+
+        return std::ranges::count_if(children, [&](size_t element_index) {
+            return std::visit(element_has_unsized_grow, get_element_variant(element_index));
+        });
+    }
+
     size_t count_children_with_grow(layout::Children &children, bool horizontal) {
         auto element_has_grow = [&](auto &element) -> bool {
             if constexpr (has_layout(element)) {
