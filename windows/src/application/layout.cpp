@@ -2,13 +2,6 @@
 
 namespace layout {
 
-Layout create_window_layout(const Vec2U32 &dimensions) {
-    Layout layout;
-    layout.set_dims(dimensions);
-    layout.set_pos({});
-    return layout;
-}
-
 template <Has_Children T>
 Layout get_current_layout(Application &app, T &element) {
     Layout current_layout = element.layout;

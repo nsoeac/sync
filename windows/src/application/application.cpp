@@ -421,9 +421,7 @@ void Application::loop() {
 
             layout::Row &main_row = get_element<layout::Row>(main_row_element_index);
             layout::reset_layout(*this, main_row);
-            auto window_layout = layout::create_window_layout(renderer.window_dimensions);
-            main_row.do_sizing(*this, window_layout);
-            main_row.do_layout(*this, window_layout);
+            layout::size_base_element(*this, main_row, renderer.window_dimensions);
 
             RectI32 window_rect{ 0, 0, renderer.window_dimensions.x, renderer.window_dimensions.y };
             RectI32 canvas = shrink(window_rect, OUTER_MARGIN);

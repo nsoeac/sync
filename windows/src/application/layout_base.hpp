@@ -113,7 +113,7 @@ bool grow_or_fit(const Sizing &sizing);
 
 template <typename T>
 concept Element_Type = requires(Element_Variant &variant) {
-    { std::get<std::decay_t<T>>(variant) } -> std::same_as<T &>;
+    { std::get<std::decay_t<T>>(variant) } -> std::same_as<std::decay_t<T> &>;
 };
 
 // TODO: Remove this and use the separate horizontal/vertical functions.
@@ -171,9 +171,8 @@ consteval bool has_children(const T &) {
     return Has_Children<T>;
 }
 
-template <typename T>
-    requires std::same_as<T, Row> || std::same_as<T, Column>
-bool horizontal = std::same_as<T, Row>;
+template <Has_Children T>
+constexpr bool horizontal = std::same_as<T, Row>;
 
 void size_child(Element_Type auto &child, Application &application, const Layout &parent_layout) {
     if constexpr (has_do_sizing(child)) {

@@ -7,7 +7,7 @@ namespace layout {
 #pragma region New
 
 template <Has_Children T>
-uint32_t get_base_grow_dimension_for_children(T &element) {
+uint32_t get_base_grow_dimension_for_children(const T &element) {
     if constexpr (horizontal<T>) {
         return !element.layout.dirty_width();
     } else {
@@ -24,18 +24,18 @@ bool can_get_grow_dimension(T &element) {
     }
 }
 
-template <Has_Children T, Element_Type U>
-bool is_unsized_grow_child(T &parent, U &child) {
-    if constexpr (horizontal<T>) {
+template <Has_Children Parent_Type, Element_Type U>
+bool is_unsized_grow_child(Parent_Type &, U &child) {
+    if constexpr (horizontal<Parent_Type>) {
         return !std::holds_alternative<Grow>(child.layout.sizing.horizontal) && child.layout.dirty_width();
     } else {
         return !std::holds_alternative<Grow>(child.layout.sizing.vertical) && child.layout.dirty_height();
     }
 }
 
-template <Has_Children T, Element_Type U>
-bool child_blocks_grow_sizing(T &parent, U &child) {
-    if constexpr (horizontal<T>) {
+template <Has_Children Parent_Type, Element_Type U>
+bool child_blocks_grow_sizing(Parent_Type &, U &child) {
+    if constexpr (horizontal<Parent_Type>) {
         return !std::holds_alternative<Grow>(child.layout.sizing.horizontal) && child.layout.dirty_width();
     } else {
         return !std::holds_alternative<Grow>(child.layout.sizing.vertical) && child.layout.dirty_height();
@@ -45,26 +45,28 @@ bool child_blocks_grow_sizing(T &parent, U &child) {
 template <Has_Children T>
 bool can_do_dynamic_grow_for_children(Application &app, T &element) {
     return can_get_grow_dimension(element)
-        && app.no_child(element, [&](auto &child) { return child_blocks_grow_sizing(element, child); });
+        && app.no_child(element, [&](auto &child) -> bool { return child_blocks_grow_sizing(element, child); });
 }
 
 template <Has_Children T>
 void size_child_elements(Application &app, T &element) {
+    const uint32_t base_grow_dimension = get_base_grow_dimension_for_children(element);
+
     auto dirty_non_fit_dim = [](auto &child) {
         return child.layout.dirty_dims()
             && !(std::holds_alternative<Fit>(child.layout.sizing.horizontal) || std::holds_alternative<Fit>(child.layout.sizing.vertical));
     };
 
-    auto do_trivial_sizing = [](auto &child) {
+    auto do_trivial_sizing = [&](auto &child) {
         if constexpr (has_do_horizontal_sizing(child)) {
-            child.do_horizontal_sizing(app, element);
+            child.do_horizontal_sizing(app, element.layout);
         } else if (std::same_as<T, Column> && std::holds_alternative<Grow>(child.layout.sizing.horizontal)) {
             child.layout.set_width(element.layout.width());
         } else if (std::holds_alternative<Fixed>(child.layout.sizing.horizontal)) {
             child.layout.set_width(std::get<Fixed>(child.layout.sizing.horizontal).value);
         }
         if constexpr (has_do_vertical_sizing(child)) {
-            child.do_vertical_sizing(app, element);
+            child.do_vertical_sizing(app, element.layout);
         } else if (std::same_as<T, Row> && std::holds_alternative<Grow>(child.layout.sizing.vertical)) {
             child.layout.set_height(element.layout.height());
         } else if (std::holds_alternative<Fixed>(child.layout.sizing.vertical)) {
@@ -73,9 +75,19 @@ void size_child_elements(Application &app, T &element) {
     };
 
     auto get_adjusted_grow_dimension_for_children = [&]() {
-        uint32_t grow_dimension = get_base_grow_dimension_for_children(element);
+        uint32_t grow_dimension = base_grow_dimension;
 
-        app.for_each_child(element, [&](auto &child) { return is_unsized_grow_child(element, child); });
+        app.for_each_child(element, [&](auto &child) {
+            if (!is_unsized_grow_child(element, child)) {
+                if (horizontal<T>) {
+                    assert(!element.layout.dirty_width());
+                    grow_dimension -= element.layout.width();
+                } else {
+                    assert(!element.layout.dirty_height());
+                    grow_dimension -= element.layout.height();
+                }
+            }
+        });
 
         return grow_dimension;
     };
@@ -87,9 +99,9 @@ void size_child_elements(Application &app, T &element) {
         size_t unsized_count = app.count_children(element, [&](auto &child) { return is_unsized_grow_child(element, child); });
         assert(unsized_count > 0);
 
-        app.for_each_child(element, [](auto &child) {
+        app.for_each_child(element, [&](auto &child) {
             if (is_unsized_grow_child(element, child)) {
-                child.layout.set_width(grow_dimension / unsized_count--);
+                child.layout.set_width(static_cast<uint32_t>(grow_dimension / unsized_count--));
                 grow_dimension -= child.layout.width();
             }
         });
@@ -104,9 +116,9 @@ void size_child_elements(Application &app, T &element) {
             do_dynamic_grow();
         }
 
-        app.for_each_child(element, [](auto &child) {
-            if (has_children(child)) {
-                size_child_elements(child);
+        app.for_each_child(element, [&](auto &child) {
+            if constexpr (has_children(child)) {
+                size_child_elements(app, child);
             }
         });
     }
@@ -153,7 +165,6 @@ void reset_layout(Application &application, auto &element) {
     }
 }
 
-Layout create_window_layout(const Vec2U32 &dimensions);
 void do_generic_vertical_sizing(const Layout &parent_layout, Layout &layout);
 void do_generic_horizontal_sizing(const Layout &parent_layout, Layout &layout);
 void do_default_layout(const Layout &parent_layout, Layout &layout);

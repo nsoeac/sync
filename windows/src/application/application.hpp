@@ -184,9 +184,9 @@ struct Application {
     }
 
     template <layout::Has_Children T, typename F>
-    size_t count_children(T &element, F f) {
-        return std::ranges::count_if(element.children, [&f, &element](size_t child_index) {
-            return std::visit([&f, &element](auto &child) { return f(child); }, element.children);
+    size_t count_children(T &element, F functor) {
+        return std::ranges::count_if(element.children, [&](size_t index) {
+            return std::visit([&](auto &child) { return functor(child); }, get_element_variant(index));
         });
     }
 
