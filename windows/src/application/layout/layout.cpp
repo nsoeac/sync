@@ -4,13 +4,6 @@
 
 namespace layout {
 
-void do_default_layout(const Layout &parent_layout, Layout &layout) {
-    if (layout.dirty_pos() && !layout.dirty_dims() && !parent_layout.dirty_pos()) {
-        int32_t offset = static_cast<int32_t>(parent_layout.margin + parent_layout.padding);
-        layout.set_pos(parent_layout.pos() + Vec2I32{ offset, offset });
-    }
-}
-
 Row::Row(size_t index) : index{ index } {}
 
 Column::Column(size_t index) : index{ index } {}
@@ -20,25 +13,6 @@ Checkbox::Checkbox(size_t index) : index{ index } {}
 Text::Text(size_t index) : index{ index } {}
 
 Video::Video(size_t index, std::optional<NV12_Render_State> *render_state) : index{ index }, render_state{ render_state } {}
-
-void Row::do_layout(Manager &manager, const Layout &parent) {
-    do_default_layout(parent, layout);
-
-    assert(!layout.dirty_pos());
-
-    int32_t offset = static_cast<int32_t>(layout.padding + layout.margin);
-    Vec2I32 cursor = layout.pos() + Vec2I32{ offset, offset };
-    manager.for_each_child(*this, [&](auto &element) { do_layout_for_child<Row>(manager, element, cursor); });
-}
-
-void Column::do_layout(Manager &manager, const Layout &parent) {
-    do_default_layout(parent, layout);
-
-    assert(!layout.dirty_pos());
-
-    Vec2I32 cursor = layout.pos();
-    manager.for_each_child(*this, [&](auto &element) { do_layout_for_child<Row>(manager, element, cursor); });
-}
 
 void Text::do_vertical_sizing(Manager &manager, const Layout &parent_layout) {
     std::ignore = parent_layout;

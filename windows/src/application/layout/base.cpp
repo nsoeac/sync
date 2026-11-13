@@ -105,13 +105,17 @@ Variant &Manager::get_variant(const Element_Reference &element_reference) {
 }
 
 void Manager::size_elements(const Vec2U32 &dimensions, const Element_Reference &base_element) {
+    std::println("SIZING START");
+
     std::visit(
         [this, &dimensions](auto &element) {
             if (element.layout.dirty_width()) {
                 if (std::holds_alternative<Grow>(element.layout.sizing.horizontal)) {
                     element.layout.set_width(dimensions.x);
+                    std::println("Base: Grow horizontal sizing: {}", element.layout.width());
                 } else if (std::holds_alternative<Fixed>(element.layout.sizing.horizontal)) {
                     element.layout.set_width(std::get<Fixed>(element.layout.sizing.horizontal).value);
+                    std::println("Base: Fixed horizontal sizing: {}", element.layout.width());
                 } else {
                     throw std::runtime_error("Unexpected");
                 }
@@ -120,8 +124,10 @@ void Manager::size_elements(const Vec2U32 &dimensions, const Element_Reference &
             if (element.layout.dirty_height()) {
                 if (std::holds_alternative<Grow>(element.layout.sizing.vertical)) {
                     element.layout.set_height(dimensions.y);
+                    std::println("Base: Grow vertical sizing: {}", element.layout.height());
                 } else if (std::holds_alternative<Fixed>(element.layout.sizing.vertical)) {
                     element.layout.set_height(std::get<Fixed>(element.layout.sizing.vertical).value);
+                    std::println("Base: Fixed vertical sizing: {}", element.layout.height());
                 } else {
                     throw std::runtime_error("Unexpected");
                 }
@@ -134,6 +140,42 @@ void Manager::size_elements(const Vec2U32 &dimensions, const Element_Reference &
             }
         },
         get_variant(base_element));
+}
+
+void Manager::layout_elements(const Element_Reference &base_element) {
+    std::println("LAYOUT START");
+
+    std::visit(
+        [this](auto &element) {
+            assert(!element.layout.dirty_dims());
+            element.layout.set_pos({});
+            if constexpr (row_or_column(element)) {
+                layout_children(element);
+            }
+        },
+        get_variant(base_element));
+
+    std::println("LAYOUT END");
+}
+
+template <Row_Or_Column T>
+void Manager::layout_children(T &element) {
+    int32_t offset = static_cast<int32_t>(element.layout.margin + element.layout.padding);
+    Vec2I32 cursor = element.layout.pos() + Vec2I32{ offset, offset };
+    for_each_child(element, [&](auto &child) {
+        child.layout.set_pos(cursor);
+        if constexpr (std::same_as<T, Row>) {
+            cursor.x += child.layout.width();
+            std::println("Row child laid out: {} at {} (size is {})", child, child.layout.pos(), child.layout.dims());
+        } else {
+            cursor.y += child.layout.height();
+            std::println("Column child laid out: {} at {} (size is {})", child, child.layout.pos(), child.layout.dims());
+        }
+
+        if constexpr (row_or_column(child)) {
+            layout_children(child);
+        }
+    });
 }
 
 }

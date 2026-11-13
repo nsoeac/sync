@@ -407,6 +407,7 @@ void Application::loop() {
 
             layout_manager.reset_layout(main_row);
             layout_manager.size_elements(renderer.window_dimensions, main_row);
+            layout_manager.layout_elements(main_row);
 
             RectI32 window_rect{ 0, 0, renderer.window_dimensions.x, renderer.window_dimensions.y };
             RectI32 canvas = shrink(window_rect, OUTER_MARGIN);

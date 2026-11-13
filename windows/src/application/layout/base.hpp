@@ -74,7 +74,6 @@ struct Row {
     Layout layout;
     Children children; // TODO: Move children to an array at the Application-level.
     Row(size_t index);
-    void do_layout(Manager &manager, const Layout &parent);
 };
 
 struct Column {
@@ -83,7 +82,6 @@ struct Column {
     Layout layout;
     Children children;
     Column(size_t index);
-    void do_layout(Manager &manager, const Layout &parent);
 };
 
 struct Checkbox {
@@ -226,6 +224,7 @@ struct Manager {
     void add_child_impl(const Element_Reference &parent, const Element_Reference &child);
     Variant &get_variant(const Element_Reference &element_reference);
     void size_elements(const Vec2U32 &dimensions, const Element_Reference &base_element);
+    void layout_elements(const Element_Reference &base_element);
 private:
     std::vector<Variant> elements;
     size_t next_index = 0;
@@ -253,6 +252,9 @@ private:
 
     template <Element T>
     void reset_layout(T &element);
+
+    template <Row_Or_Column T>
+    void layout_children(T &element);
 };
 
 }
