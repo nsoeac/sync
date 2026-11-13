@@ -145,7 +145,7 @@ void Manager::size_elements(const Vec2U32 &dimensions, const Element_Reference &
             assert(!element.layout.dirty_dims());
 
             if constexpr (row_or_column(element)) {
-                size_child_elements(element);
+                while (size_child_elements(element)) {}
             }
         },
         get_variant(base_element));

@@ -68,85 +68,183 @@ size_t Manager::count_children(T &element, F functor) {
 }
 
 template <Row_Or_Column T>
-void Manager::do_dynamic_grow(T &element) {
-    assert(can_do_dynamic_grow_for_children(element));
+[[nodiscard]] bool Manager::size_fit_element(T &element) {
+    bool anything_changed = false;
+    if (element.layout.dirty_width()) {
+        if (std::holds_alternative<Fit>(element.layout.sizing.horizontal)) {
+            if (no_child(element, [&](auto &child) {
+                    bool result = child.layout.dirty_width() && !std::holds_alternative<Grow>(child.layout.sizing.horizontal);
+                    if (result) std::println("{} blocks horizontal Fit sizing for {}", child, element);
+                    return result;
+                })) {
+                uint32_t size = 0;
+                for_each_child(element, [&](auto &child) { size += child.layout.width(); });
+                element.layout.set_width(size);
+                anything_changed = true;
+                std::println("\tDid horizontal Fit sizing for {}", element);
+            }
+        }
+    }
 
-    uint32_t grow_dimension = get_base_grow_dimension_for_children(element);
-    size_t unsized_count = 0;
+    if (element.layout.dirty_height()) {
+        if (std::holds_alternative<Fit>(element.layout.sizing.vertical)) {
+            if (no_child(element, [&](auto &child) {
+                    bool result = child.layout.dirty_height() && !std::holds_alternative<Grow>(child.layout.sizing.vertical);
+                    if (result) std::println("{} blocks vertical Fit sizing for {}", child, element);
+                    return result;
+                })) {
+                uint32_t size = 0;
+                for_each_child(element, [&](auto &child) { size += child.layout.height(); });
+                element.layout.set_height(size);
+                anything_changed = true;
+                std::println("\tDid vertical Fit sizing for {}", element);
+            }
+        }
+    }
 
-    for_each_child(element, [&](auto &child) {
-        if (is_unsized_grow_child(element, child)) {
-            ++unsized_count;
-            if (std::same_as<T, Row>) {
-                assert(!element.layout.dirty_width());
-                grow_dimension -= child.layout.width();
+    return anything_changed;
+}
+
+template <Row_Or_Column T>
+[[nodiscard]] bool Manager::size_grow_child_elements(T &element) {
+    // Check whether any child blocks Grow sizing.
+
+    if (any_child(element, [](const auto &child) {
+            if constexpr (std::same_as<T, Row>) {
+                bool blocks = child.layout.dirty_width() && !std::holds_alternative<Grow>(child.layout.sizing.horizontal);
+                if (blocks) {
+                    std::println("Child {} blocks horizontal Grow sizing", child);
+                }
+                return blocks;
             } else {
-                assert(!element.layout.dirty_height());
-                grow_dimension -= child.layout.height();
+                bool blocks = child.layout.dirty_height() && !std::holds_alternative<Grow>(child.layout.sizing.vertical);
+                if (blocks) {
+                    std::println("Child {} blocks vertical Grow sizing", child);
+                }
+                return blocks;
+            }
+        })) {
+        return false;
+    }
+
+    // Do Grow sizing.
+
+    uint32_t size;
+    if constexpr (std::same_as<T, Row>) {
+        if (!element.layout.dirty_width()) {
+            size = element.layout.inner_width();
+        } else {
+            std::println("Element {} itself blocks horizontal Grow sizing", element);
+            return false;
+        }
+    } else {
+        if (!element.layout.dirty_height()) {
+            size = element.layout.inner_height();
+        } else {
+            std::println("Element {} itself blocks vertical Grow sizing", element);
+            return false;
+        }
+    }
+
+    size_t count = 0;
+    for_each_child(element, [&size, &count](auto &child) {
+        if constexpr (std::same_as<T, Row>) {
+            if (child.layout.dirty_width() && std::holds_alternative<Grow>(child.layout.sizing.horizontal)) {
+                ++count;
+            }
+            if (!child.layout.dirty_width()) {
+                size -= child.layout.width();
+            }
+        } else {
+            if (child.layout.dirty_height() && std::holds_alternative<Grow>(child.layout.sizing.vertical)) {
+                ++count;
+            }
+            if (!child.layout.dirty_height()) {
+                size -= child.layout.height();
             }
         }
     });
 
-    assert(unsized_count > 0);
+    if (count != 0) {
+        std::println("Element {} has {} children for grow sizing", element, count);
+    } else {
+        return false;
+    }
+
+    std::println("{} children demand Grow sizing in {}", count, element);
 
     for_each_child(element, [&](auto &child) {
-        if (is_unsized_grow_child(element, child)) {
-            child.layout.set_width(static_cast<uint32_t>(grow_dimension / unsized_count--));
-            grow_dimension -= child.layout.width();
+        if constexpr (std::same_as<T, Row>) {
+            if (child.layout.dirty_width() && std::holds_alternative<Grow>(child.layout.sizing.horizontal)) {
+                std::println("\tChild {} demands Grow sizing", child);
+                child.layout.set_width(static_cast<uint32_t>(size / count--));
+                size -= child.layout.width();
+            }
+        } else {
+            if (child.layout.dirty_height() && std::holds_alternative<Grow>(child.layout.sizing.vertical)) {
+                std::println("\tChild {} demands Grow sizing", child);
+                child.layout.set_height(static_cast<uint32_t>(size / count--));
+                size -= child.layout.height();
+            }
         }
     });
 
-    assert(unsized_count == 0);
+    assert(count == 0);
+    return true;
 }
 
 template <Row_Or_Column T>
-void Manager::size_child_elements(T &element) {
-    std::println("Sizing child elements for {}", element);
+[[nodiscard]] bool Manager::size_child_elements(T &element) {
+    bool anything_changed_overall = false;
+    bool anything_changed;
+    do {
+        anything_changed = false;
 
-    auto dirty_non_fit_dim = [](const auto &child) -> bool {
-        return child.layout.dirty_dims()
-            && !(std::holds_alternative<Fit>(child.layout.sizing.horizontal) || std::holds_alternative<Fit>(child.layout.sizing.vertical));
-    };
+        for_each_child(element, [&](auto &child) {
+            if (do_trivial_sizing(element, child)) {
+                anything_changed = true;
+            }
+        });
 
-    // Do non-Fit sizing.
-
-    while (any_child(element, dirty_non_fit_dim) || any_child(element, [](const auto &child) { return child.layout.dirty_child(); })) {
-        for_each_child(element, [&](auto &child) { do_trivial_sizing(element, child); });
-
-        if (can_do_dynamic_grow_for_children(element)) {
-            do_dynamic_grow(element);
+        if (size_grow_child_elements(element)) {
+            anything_changed = true;
         }
 
         for_each_child(element, [&](auto &child) {
             if constexpr (row_or_column(child)) {
-                size_child_elements(child);
+                if (element.layout.dirty_child()) {
+                    if (size_child_elements(child)) {
+                        anything_changed = true;
+                    }
+                }
             }
         });
-    }
 
-    // Do Fit sizing.
+        if (size_fit_element(element)) {
+            anything_changed = true;
+        }
 
-    if (std::same_as<T, Row> && std::holds_alternative<Fit>(element.layout.sizing.horizontal)) {
-        assert(all_children(element, [](auto &child) { return !child.layout.dirty_width(); }));
+        if (all_children(element, [](auto &child) { return !(child.layout.dirty_dims() || child.layout.dirty_child()); })) {
+            std::println("All children of {} are clean", element);
+            element.layout.mark_children_clean();
+        }
 
-        uint32_t width = 0;
-        for_each_child(element, [&](auto &child) { width += child.layout.width(); });
-        element.layout.set_width(width);
-    }
+        if (anything_changed) {
+            anything_changed_overall = true;
+        }
+    } while (anything_changed);
 
-    if (!std::same_as<T, Row> && std::holds_alternative<Fit>(element.layout.sizing.vertical)) {
-        assert(all_children(element, [](auto &child) { return !child.layout.dirty_height(); }));
-
-        uint32_t height = 0;
-        for_each_child(element, [&](auto &child) { height += child.layout.height(); });
-        element.layout.set_height(height);
-    }
+    return anything_changed_overall;
 }
 
 template <Row_Or_Column T, Element U>
-void Manager::do_trivial_sizing(T &element, U &child) {
+[[nodiscard]] bool Manager::do_trivial_sizing(T &element, U &child) {
     std::string width_string;
     std::string height_string;
+
+    if (!child.layout.dirty_dims()) {
+        return false;
+    }
 
     if constexpr (!row_or_column(child)) {
         child.layout.mark_children_clean();
@@ -156,7 +254,7 @@ void Manager::do_trivial_sizing(T &element, U &child) {
         if constexpr (has_do_horizontal_sizing(child)) {
             child.do_horizontal_sizing(*this, element.layout);
             width_string = std::format("Special horizontal sizing: {}", child.layout.width());
-        } else if (!std::same_as<T, Row> && std::holds_alternative<Grow>(child.layout.sizing.horizontal)) {
+        } else if (std::same_as<T, Column> && std::holds_alternative<Grow>(child.layout.sizing.horizontal) && !element.layout.dirty_width()) {
             child.layout.set_width(element.layout.width());
             width_string = std::format("Grow horizontal sizing: {}", child.layout.width());
         } else if (std::holds_alternative<Fixed>(child.layout.sizing.horizontal)) {
@@ -169,7 +267,7 @@ void Manager::do_trivial_sizing(T &element, U &child) {
         if constexpr (has_do_vertical_sizing(child)) {
             child.do_vertical_sizing(*this, element.layout);
             height_string = std::format("Special vertical sizing: {}", child.layout.height());
-        } else if (std::same_as<T, Row> && std::holds_alternative<Grow>(child.layout.sizing.vertical)) {
+        } else if (std::same_as<T, Row> && std::holds_alternative<Grow>(child.layout.sizing.vertical) && !element.layout.dirty_height()) {
             child.layout.set_height(element.layout.height());
             height_string = std::format("Grow vertical sizing: {}", child.layout.height());
         } else if (std::holds_alternative<Fixed>(child.layout.sizing.vertical)) {
@@ -184,23 +282,11 @@ void Manager::do_trivial_sizing(T &element, U &child) {
         std::println("Trivial sizing for {} whose parent is {} {}{}", child, element, parent_width, parent_height);
         if (!width_string.empty()) std::println("\t{}", width_string);
         if (!height_string.empty()) std::println("\t{}", height_string);
+        return true;
     } else {
-        std::println("Trivial sizing for {} whose parent is {} {}{} (no change)", child, element, parent_width, parent_height);
+        std::println("No trivial sizing for {} whose parent is {} {}{}", child, element, parent_width, parent_height);
+        return false;
     }
-}
-
-template <Row_Or_Column T>
-bool Manager::can_do_dynamic_grow_for_children(T &element) {
-    bool any_child_blocks = any_child(element, [&](auto &child) -> bool {
-        bool blocks = child_blocks_grow_sizing(element, child);
-
-        if (blocks) {
-            std::println("Child {} blocks grow sizing for {}", child, element);
-        }
-
-        return blocks;
-    });
-    return !any_child_blocks;
 }
 
 template <Element T>

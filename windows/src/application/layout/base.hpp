@@ -176,35 +176,6 @@ consteval bool row_or_column(const T &) {
     return Row_Or_Column<T>;
 }
 
-template <Row_Or_Column T>
-uint32_t get_base_grow_dimension_for_children(const T &element) {
-    if constexpr (std::same_as<T, Row>) {
-        assert(!element.layout.dirty_width());
-        return element.layout.inner_width();
-    } else {
-        assert(!element.layout.dirty_height());
-        return element.layout.inner_height();
-    }
-}
-
-template <Row_Or_Column T, Element U>
-bool is_unsized_grow_child(T &, U &child) {
-    if constexpr (std::same_as<T, Row>) {
-        return std::holds_alternative<Grow>(child.layout.sizing.horizontal) && child.layout.dirty_width();
-    } else {
-        return std::holds_alternative<Grow>(child.layout.sizing.vertical) && child.layout.dirty_height();
-    }
-}
-
-template <Row_Or_Column T, Element U>
-bool child_blocks_grow_sizing(T &, U &child) {
-    if constexpr (std::same_as<T, Row>) {
-        return !std::holds_alternative<Grow>(child.layout.sizing.horizontal) && child.layout.dirty_width();
-    } else {
-        return !std::holds_alternative<Grow>(child.layout.sizing.vertical) && child.layout.dirty_height();
-    }
-}
-
 using Element_Reference = size_t;
 
 struct Manager {
@@ -244,15 +215,6 @@ private:
     template <Row_Or_Column T, typename F>
     size_t count_children(T &element, F functor);
 
-    template <Row_Or_Column T>
-    void size_child_elements(T &element);
-
-    template <Row_Or_Column T, Element U>
-    void do_trivial_sizing(T &element, U &child);
-
-    template <Row_Or_Column T>
-    bool can_do_dynamic_grow_for_children(T &element);
-
     template <Element T>
     void reset_layout(T &element);
 
@@ -260,7 +222,16 @@ private:
     void layout_children(T &element);
 
     template <Row_Or_Column T>
-    void do_dynamic_grow(T &element);
+    [[nodiscard]] bool size_child_elements(T &element);
+
+    template <Row_Or_Column T, Element U>
+    [[nodiscard]] bool do_trivial_sizing(T &element, U &child);
+
+    template <Row_Or_Column T>
+    [[nodiscard]] bool size_grow_child_elements(T &element);
+
+    template <Row_Or_Column T>
+    [[nodiscard]] bool size_fit_element(T &element);
 };
 
 }
