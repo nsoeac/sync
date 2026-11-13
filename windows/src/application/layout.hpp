@@ -41,7 +41,7 @@ void size_base_element(Application &app, T &element, const Vec2U32 &dimensions) 
         if (std::holds_alternative<Grow>(element.layout.sizing.horizontal)) {
             element.layout.set_width(dimensions.x);
         } else if (std::holds_alternative<Fixed>(element.layout.sizing.horizontal)) {
-            child.layout.set_width(std::get<Fixed>(child.layout.sizing.horizontal).value);
+            element.layout.set_width(std::get<Fixed>(element.layout.sizing.horizontal).value);
         } else {
             throw std::runtime_error("Unexpected");
         }
@@ -51,7 +51,7 @@ void size_base_element(Application &app, T &element, const Vec2U32 &dimensions) 
         if (std::holds_alternative<Grow>(element.layout.sizing.vertical)) {
             element.layout.set_height(dimensions.y);
         } else if (std::holds_alternative<Fixed>(element.layout.sizing.vertical)) {
-            child.layout.set_height(std::get<Fixed>(child.layout.sizing.vertical).value);
+            element.layout.set_height(std::get<Fixed>(element.layout.sizing.vertical).value);
         } else {
             throw std::runtime_error("Unexpected");
         }
