@@ -69,24 +69,22 @@ size_t Manager::count_children(T &element, F functor) {
 
 template <Row_Or_Column T>
 void Manager::size_child_elements(T &element) {
-    const uint32_t base_grow_dimension = get_base_grow_dimension_for_children(element);
-
     auto dirty_non_fit_dim = [](auto &child) {
         return child.layout.dirty_dims()
             && !(std::holds_alternative<Fit>(child.layout.sizing.horizontal) || std::holds_alternative<Fit>(child.layout.sizing.vertical));
     };
 
     auto get_adjusted_grow_dimension_for_children = [&]() {
-        uint32_t grow_dimension = base_grow_dimension;
+        uint32_t grow_dimension = get_base_grow_dimension_for_children(element);
 
         for_each_child(element, [&](auto &child) {
             if (is_unsized_grow_child(element, child)) {
                 if (std::same_as<T, Row>) {
                     assert(!element.layout.dirty_width());
-                    grow_dimension -= element.layout.width();
+                    grow_dimension -= child.layout.width();
                 } else {
                     assert(!element.layout.dirty_height());
-                    grow_dimension -= element.layout.height();
+                    grow_dimension -= child.layout.height();
                 }
             }
         });

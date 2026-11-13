@@ -163,6 +163,7 @@ void Manager::layout_children(T &element) {
     int32_t offset = static_cast<int32_t>(element.layout.margin + element.layout.padding);
     Vec2I32 cursor = element.layout.pos() + Vec2I32{ offset, offset };
     for_each_child(element, [&](auto &child) {
+        assert(!child.layout.dirty_dims());
         child.layout.set_pos(cursor);
         if constexpr (std::same_as<T, Row>) {
             cursor.x += child.layout.width();
