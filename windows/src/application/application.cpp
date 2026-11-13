@@ -8,13 +8,17 @@ using Microsoft::WRL::ComPtr;
 
 Element_Reference::Element_Reference(size_t index) : index{ index } {}
 
-template <layout::Element T>
-void render(Application &application, T &element) {
-    application.renderer.draw_rounded_rect(cast<float>(element.layout.rect()), BLUE, BORDER_THICKNESS, RADIUS);
+void render(Application &application, const layout::Element_Reference &element_reference) {
+    auto &variant = application.layout_manager.get_variant(element_reference);
+    std::visit(
+        [&](auto &element) {
+            application.renderer.draw_rounded_rect(cast<float>(element.layout.rect()), BLUE, BORDER_THICKNESS, RADIUS);
 
-    if constexpr (layout::row_or_column(element)) {
-        application.for_each_child(element, [&](auto &element) { render(application, element); });
-    }
+            if constexpr (layout::row_or_column(element)) {
+                application.layout_manager.for_each_child(element, [&](auto &element) { render(application, element.index); });
+            }
+        },
+        variant);
 }
 
 auto get_hash_from_variant = [](auto &element_variant) -> size_t {
@@ -403,9 +407,8 @@ void Application::loop() {
             decoder.process_messages();
             Frame_State frame_state = handle_window_events();
 
-            layout::Row &main_row = get_element<layout::Row>(main_row_element_index);
-            layout::reset_layout(*this, main_row);
-            layout::size_base_element(*this, main_row, renderer.window_dimensions);
+            layout_manager.reset_layout(main_row);
+            layout_manager.size_elements(renderer.window_dimensions, main_row);
 
             RectI32 window_rect{ 0, 0, renderer.window_dimensions.x, renderer.window_dimensions.y };
             RectI32 canvas = shrink(window_rect, OUTER_MARGIN);

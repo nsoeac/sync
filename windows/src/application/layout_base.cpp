@@ -83,4 +83,57 @@ uint32_t Layout::inner_height() const {
     return height() - (margin + padding) * 2;
 }
 
+Manager::Manager(Application *application) : application{ application } {}
+
+void Manager::reset_layout(const Element_Reference &element_reference) {
+    std::visit([this](auto &element) { reset_layout(element); }, get_variant(element_reference));
+}
+
+void Manager::add_child_impl(const Element_Reference &parent, const Element_Reference &child) {
+    auto add = [&child](auto &element) {
+        if constexpr (row_or_column(element)) {
+            element.children.push_back(child);
+        } else {
+            throw std::runtime_error("Can't add child to this element type");
+        }
+    };
+    std::visit(add, elements[parent]);
+}
+
+Variant &Manager::get_variant(const Element_Reference &element_reference) {
+    return elements[element_reference];
+}
+
+void Manager::size_elements(const Vec2U32 &dimensions, const Element_Reference &base_element) {
+    std::visit(
+        [this, &dimensions](auto &element) {
+            if (element.layout.dirty_width()) {
+                if (std::holds_alternative<Grow>(element.layout.sizing.horizontal)) {
+                    element.layout.set_width(dimensions.x);
+                } else if (std::holds_alternative<Fixed>(element.layout.sizing.horizontal)) {
+                    element.layout.set_width(std::get<Fixed>(element.layout.sizing.horizontal).value);
+                } else {
+                    throw std::runtime_error("Unexpected");
+                }
+            }
+
+            if (element.layout.dirty_height()) {
+                if (std::holds_alternative<Grow>(element.layout.sizing.vertical)) {
+                    element.layout.set_height(dimensions.y);
+                } else if (std::holds_alternative<Fixed>(element.layout.sizing.vertical)) {
+                    element.layout.set_height(std::get<Fixed>(element.layout.sizing.vertical).value);
+                } else {
+                    throw std::runtime_error("Unexpected");
+                }
+            }
+
+            assert(!element.layout.dirty_dims());
+
+            if constexpr (row_or_column(element)) {
+                size_child_elements(element);
+            }
+        },
+        get_variant(base_element));
+}
+
 }
