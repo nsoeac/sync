@@ -255,8 +255,6 @@ private:
     void reset_layout(T &element);
 };
 
-size_t create_main_row(Application &application);
-
 }
 
 template <layout::Element T>

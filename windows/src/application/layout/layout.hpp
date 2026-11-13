@@ -4,6 +4,8 @@
 
 namespace layout {
 
+Element_Reference create_main_row(Application &application);
+
 void do_default_layout(const Layout &parent_layout, Layout &layout);
 
 template <Row_Or_Column Parent_Type>

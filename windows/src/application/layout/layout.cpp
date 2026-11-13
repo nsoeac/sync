@@ -61,7 +61,7 @@ void Video::do_horizontal_sizing(Manager &manager, const Layout &parent_layout) 
     }
 }
 
-size_t create_main_row(Application &application) {
+Element_Reference create_main_row(Application &application) {
     auto main_row_ref = application.layout_manager.create_element<Row>();
     {
         Row &main_row = application.layout_manager.get<Row>(main_row_ref);
