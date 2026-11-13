@@ -1,5 +1,7 @@
 #include "layout.hpp"
 
+#include "../application.hpp"
+
 namespace layout {
 
 void do_default_layout(const Layout &parent_layout, Layout &layout) {

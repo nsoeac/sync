@@ -5,7 +5,7 @@
 #include "../renderer/renderer.hpp"
 #include "../connection.hpp"
 #include "../decoder.hpp"
-#include "layout_base.hpp"
+#include "layout/layout.hpp"
 #include "text_field.hpp"
 
 static constexpr otf::Format FONT_FORMAT{ 12, 96 };

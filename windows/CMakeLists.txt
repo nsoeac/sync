@@ -13,8 +13,8 @@ add_executable(${CMAKE_PROJECT_NAME}
   "src/renderer/text.cpp"
   "src/application/application.cpp"
   "src/application/text_field.cpp"
-  "src/application/layout.cpp"
-  "src/application/layout_base.cpp"
+  "src/application/layout/base.cpp"
+  "src/application/layout/layout.cpp"
 )
 set_desktop_compile_options()
 add_common_to_project()

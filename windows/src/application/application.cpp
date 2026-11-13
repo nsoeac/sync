@@ -1,7 +1,5 @@
 #include "application.hpp"
 
-#include "layout.hpp"
-
 #include "../lib/lib.hpp"
 
 using Microsoft::WRL::ComPtr;
