@@ -109,6 +109,8 @@ void size_child_elements(Application &app, T &element) {
         assert(unsized_count == 0);
     };
 
+    // Do non-Fit sizing.
+
     while (app.any_child(element, dirty_non_fit_dim)) {
         app.for_each_child(element, do_trivial_sizing);
 
@@ -123,7 +125,23 @@ void size_child_elements(Application &app, T &element) {
         });
     }
 
-    throw std::runtime_error("TODO: Fit");
+    // Do Fit sizing.
+
+    if (horizontal<T> && std::holds_alternative<Fit>(element.layout.sizing.horizontal)) {
+        assert(app.all_children(element, [](auto &child) { return !child.layout.dirty_width(); }));
+
+        uint32_t width = 0;
+        app.for_each_child(element, [&](auto &child) { width += child.layout.width(); });
+        element.layout.set_width(width);
+    }
+
+    if (!horizontal<T> && std::holds_alternative<Fit>(element.layout.sizing.vertical)) {
+        assert(app.all_children(element, [](auto &child) { return !child.layout.dirty_height(); }));
+
+        uint32_t height = 0;
+        app.for_each_child(element, [&](auto &child) { height += child.layout.height(); });
+        element.layout.set_height(height);
+    }
 }
 
 template <Element_Type T>
