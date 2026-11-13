@@ -191,27 +191,6 @@ struct Application {
     }
 
     template <layout::Has_Children T>
-    bool can_do_dynamic_grow_pass(T &element) {
-        return count_children(element, [](auto &child) {
-        });
-    }
-
-    template <layout::Has_Children T>
-    size_t count_children_with_unsized_grow(T &element) {
-        auto element_has_unsized_grow = [&](auto &child) -> bool {
-            if constexpr (layout::horizontal<T>) {
-                return std::holds_alternative<layout::Grow>(child.layout.sizing.horizontal) && child.layout.dirty_width();
-            } else {
-                return std::holds_alternative<layout::Grow>(child.layout.sizing.vertical) && child.layout.dirty_height();
-            }
-        };
-
-        return std::ranges::count_if(element.children, [&](size_t element_index) {
-            return std::visit(element_has_unsized_grow, get_element_variant(element_index));
-        });
-    }
-
-    template <layout::Has_Children T>
     size_t count_children_with_grow(T &element) {
         auto element_has_grow = [&](auto &element) -> bool {
             if (layout::horizontal<T>) {

@@ -7,6 +7,48 @@ namespace layout {
 #pragma region New
 
 template <Has_Children T>
+uint32_t get_base_grow_dimension_for_children(T &element) {
+    if constexpr (horizontal<T>) {
+        return !element.layout.dirty_width();
+    } else {
+        return !element.layout.dirty_height();
+    }
+}
+
+template <Has_Children T>
+bool can_get_grow_dimension(T &element) {
+    if constexpr (horizontal<T>) {
+        return element.layout.inner_width();
+    } else {
+        return element.layout.inner_height();
+    }
+}
+
+template <Has_Children T, Element_Type U>
+bool is_unsized_grow_child(T &parent, U &child) {
+    if constexpr (horizontal<T>) {
+        return !std::holds_alternative<Grow>(child.layout.sizing.horizontal) && child.layout.dirty_width();
+    } else {
+        return !std::holds_alternative<Grow>(child.layout.sizing.vertical) && child.layout.dirty_height();
+    }
+}
+
+template <Has_Children T, Element_Type U>
+bool child_blocks_grow_sizing(T &parent, U &child) {
+    if constexpr (horizontal<T>) {
+        return !std::holds_alternative<Grow>(child.layout.sizing.horizontal) && child.layout.dirty_width();
+    } else {
+        return !std::holds_alternative<Grow>(child.layout.sizing.vertical) && child.layout.dirty_height();
+    }
+}
+
+template <Has_Children T>
+bool can_do_dynamic_grow_for_children(Application &app, T &element) {
+    return can_get_grow_dimension(element)
+        && app.no_child(element, [&](auto &child) { return child_blocks_grow_sizing(element, child); });
+}
+
+template <Has_Children T>
 void size_child_elements(Application &app, T &element) {
     auto dirty_non_fit_dim = [](auto &child) {
         return child.layout.dirty_dims()
@@ -30,9 +72,46 @@ void size_child_elements(Application &app, T &element) {
         }
     };
 
+    auto get_adjusted_grow_dimension_for_children = [&]() {
+        uint32_t grow_dimension = get_base_grow_dimension_for_children(element);
+
+        app.for_each_child(element, [&](auto &child) { return is_unsized_grow_child(element, child); });
+
+        return grow_dimension;
+    };
+
+    auto do_dynamic_grow = [&]() {
+        assert(can_do_dynamic_grow_for_children(app, element));
+
+        uint32_t grow_dimension = get_adjusted_grow_dimension_for_children();
+        size_t unsized_count = app.count_children(element, [&](auto &child) { return is_unsized_grow_child(element, child); });
+        assert(unsized_count > 0);
+
+        app.for_each_child(element, [](auto &child) {
+            if (is_unsized_grow_child(element, child)) {
+                child.layout.set_width(grow_dimension / unsized_count--);
+                grow_dimension -= child.layout.width();
+            }
+        });
+
+        assert(unsized_count == 0);
+    };
+
     while (app.any_child(element, dirty_non_fit_dim)) {
         app.for_each_child(element, do_trivial_sizing);
+
+        if (can_do_dynamic_grow_for_children(app, element)) {
+            do_dynamic_grow();
+        }
+
+        app.for_each_child(element, [](auto &child) {
+            if (has_children(child)) {
+                size_child_elements(child);
+            }
+        });
     }
+
+    throw std::runtime_error("TODO: Fit");
 }
 
 template <Element_Type T>
@@ -58,7 +137,10 @@ void size_base_element(Application &app, T &element, const Vec2U32 &dimensions) 
     }
 
     assert(!element.layout.dirty_dims());
-    size_child_elements(app, element);
+
+    if constexpr (has_children(element)) {
+        size_child_elements(app, element);
+    }
 }
 
 #pragma endregion
