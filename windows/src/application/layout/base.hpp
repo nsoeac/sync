@@ -47,6 +47,8 @@ struct Layout {
     void set_dims(const Vec2U32 &dims);
     void set_width(uint32_t width);
     void set_height(uint32_t height);
+    void mark_children_clean();
+    bool dirty_child() const;
     Vec2I32 pos() const;
     Vec2U32 dims() const;
     uint32_t width() const;
@@ -66,6 +68,7 @@ private:
     bool dirty_width_ = true;
     bool dirty_height_ = true;
     bool dirty_pos_ = true;
+    bool dirty_child_ = true; // Sizing only.
 };
 
 struct Row {
@@ -255,6 +258,9 @@ private:
 
     template <Row_Or_Column T>
     void layout_children(T &element);
+
+    template <Row_Or_Column T>
+    void do_dynamic_grow(T &element);
 };
 
 }

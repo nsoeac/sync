@@ -68,54 +68,53 @@ size_t Manager::count_children(T &element, F functor) {
 }
 
 template <Row_Or_Column T>
+void Manager::do_dynamic_grow(T &element) {
+    assert(can_do_dynamic_grow_for_children(element));
+
+    uint32_t grow_dimension = get_base_grow_dimension_for_children(element);
+    size_t unsized_count = 0;
+
+    for_each_child(element, [&](auto &child) {
+        if (is_unsized_grow_child(element, child)) {
+            ++unsized_count;
+            if (std::same_as<T, Row>) {
+                assert(!element.layout.dirty_width());
+                grow_dimension -= child.layout.width();
+            } else {
+                assert(!element.layout.dirty_height());
+                grow_dimension -= child.layout.height();
+            }
+        }
+    });
+
+    assert(unsized_count > 0);
+
+    for_each_child(element, [&](auto &child) {
+        if (is_unsized_grow_child(element, child)) {
+            child.layout.set_width(static_cast<uint32_t>(grow_dimension / unsized_count--));
+            grow_dimension -= child.layout.width();
+        }
+    });
+
+    assert(unsized_count == 0);
+}
+
+template <Row_Or_Column T>
 void Manager::size_child_elements(T &element) {
-    auto dirty_non_fit_dim = [](auto &child) {
+    std::println("Sizing child elements for {}", element);
+
+    auto dirty_non_fit_dim = [](const auto &child) -> bool {
         return child.layout.dirty_dims()
             && !(std::holds_alternative<Fit>(child.layout.sizing.horizontal) || std::holds_alternative<Fit>(child.layout.sizing.vertical));
     };
 
-    auto get_adjusted_grow_dimension_for_children = [&]() {
-        uint32_t grow_dimension = get_base_grow_dimension_for_children(element);
-
-        for_each_child(element, [&](auto &child) {
-            if (is_unsized_grow_child(element, child)) {
-                if (std::same_as<T, Row>) {
-                    assert(!element.layout.dirty_width());
-                    grow_dimension -= child.layout.width();
-                } else {
-                    assert(!element.layout.dirty_height());
-                    grow_dimension -= child.layout.height();
-                }
-            }
-        });
-
-        return grow_dimension;
-    };
-
-    auto do_dynamic_grow = [&]() {
-        assert(can_do_dynamic_grow_for_children(element));
-
-        uint32_t grow_dimension = get_adjusted_grow_dimension_for_children();
-        size_t unsized_count = count_children(element, [&](auto &child) { return is_unsized_grow_child(element, child); });
-        assert(unsized_count > 0);
-
-        for_each_child(element, [&](auto &child) {
-            if (is_unsized_grow_child(element, child)) {
-                child.layout.set_width(static_cast<uint32_t>(grow_dimension / unsized_count--));
-                grow_dimension -= child.layout.width();
-            }
-        });
-
-        assert(unsized_count == 0);
-    };
-
     // Do non-Fit sizing.
 
-    while (any_child(element, dirty_non_fit_dim)) {
+    while (any_child(element, dirty_non_fit_dim) || any_child(element, [](const auto &child) { return child.layout.dirty_child(); })) {
         for_each_child(element, [&](auto &child) { do_trivial_sizing(element, child); });
 
         if (can_do_dynamic_grow_for_children(element)) {
-            do_dynamic_grow();
+            do_dynamic_grow(element);
         }
 
         for_each_child(element, [&](auto &child) {
@@ -148,6 +147,10 @@ template <Row_Or_Column T, Element U>
 void Manager::do_trivial_sizing(T &element, U &child) {
     std::string width_string;
     std::string height_string;
+
+    if constexpr (!row_or_column(child)) {
+        child.layout.mark_children_clean();
+    }
 
     if (child.layout.dirty_width()) {
         if constexpr (has_do_horizontal_sizing(child)) {
@@ -192,7 +195,7 @@ bool Manager::can_do_dynamic_grow_for_children(T &element) {
         bool blocks = child_blocks_grow_sizing(element, child);
 
         if (blocks) {
-            std::println("Child {} blocks grow sizing for {}", child.index, element.index);
+            std::println("Child {} blocks grow sizing for {}", child, element);
         }
 
         return blocks;

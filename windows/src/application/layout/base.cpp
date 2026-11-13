@@ -24,6 +24,14 @@ void Layout::set_height(uint32_t height) {
     dirty_height_ = false;
 }
 
+void Layout::mark_children_clean() {
+    dirty_child_ = false;
+}
+
+bool Layout::dirty_child() const {
+    return dirty_child_;
+}
+
 Vec2I32 Layout::pos() const {
     return pos_;
 }
@@ -44,10 +52,11 @@ void Layout::reset() {
     dirty_width_ = true;
     dirty_height_ = true;
     dirty_pos_ = true;
+    dirty_child_ = true;
 }
 
 bool Layout::dirty() const {
-    return dirty_dims() || dirty_pos();
+    return dirty_dims() || dirty_pos() || dirty_child();
 }
 
 bool Layout::dirty_pos() const {
