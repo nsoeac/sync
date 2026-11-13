@@ -86,23 +86,23 @@ struct Actual_Application {
 
 struct Element_Reference {
     size_t index;
-    Element_Reference(auto &element_variant) : index{ std::visit([](auto &element) { return element.index; }, element_variant) } {}
+    Element_Reference(size_t index);
 };
 
 struct Application {
-    std::vector<layout::Element_Variant> elements;
+    std::vector<layout::Variant> elements;
     size_t next_index = 0;
 
 #pragma region Element management
 
     template <typename T>
-        requires layout::Element_Type<T>
+        requires layout::Element<T>
     T &get_element(const Element_Reference &reference) {
         return std::get<T>(elements[reference.index]);
     }
 
     template <typename T>
-        requires layout::Element_Type<T>
+        requires layout::Element<T>
     T &get_element(size_t element_index) {
         return std::get<T>(elements[element_index]);
     }
@@ -111,20 +111,18 @@ struct Application {
     Element_Reference create_element(Ts &&...args) {
         size_t index = next_index++;
         elements.push_back(T{ index, std::forward<Ts>(args)... });
-        return Element_Reference{ elements.back() };
+        return Element_Reference{ index };
     }
 
     void add_child_impl(const Element_Reference &parent, const Element_Reference &child) {
-        std::visit(
-            [&child](auto &element) {
-                using T = std::decay_t<decltype(element)>;
-                if constexpr (std::same_as<T, layout::Row> || std::same_as<T, layout::Column>) {
-                    element.children.push_back(child.index);
-                } else {
-                    throw std::runtime_error("Can't add child to this element type");
-                }
-            },
-            elements[parent.index]);
+        auto add = [&child](auto &element) {
+            if constexpr (layout::row_or_column(element)) {
+                element.children.push_back(child.index);
+            } else {
+                throw std::runtime_error("Can't add child to this element type");
+            }
+        };
+        std::visit(add, elements[parent.index]);
     }
 
     template <typename T, typename... Ts>
@@ -134,7 +132,7 @@ struct Application {
         return child;
     }
 
-    layout::Element_Variant &get_element_variant(size_t index) {
+    layout::Variant &get_element_variant(size_t index) {
         return elements[index];
     }
 
@@ -143,7 +141,7 @@ struct Application {
 #pragma region Element state
 
     template <typename F>
-    bool any_child(const layout::Has_Children auto &parent, F functor) {
+    bool any_child(const layout::Row_Or_Column auto &parent, F functor) {
         auto do_f = [&functor](const auto &element) -> bool { return functor(element); };
 
         for (size_t child_index : parent.children) {
@@ -157,12 +155,12 @@ struct Application {
     }
 
     template <typename F>
-    bool no_child(const layout::Has_Children auto &parent, F functor) {
+    bool no_child(const layout::Row_Or_Column auto &parent, F functor) {
         return !any_child(parent, functor);
     }
 
     template <typename F>
-    bool all_children(const layout::Has_Children auto &parent, F functor) {
+    bool all_children(const layout::Row_Or_Column auto &parent, F functor) {
         auto do_f = [&functor](const auto &element) -> bool { return functor(element); };
 
         for (size_t child_index : parent.children) {
@@ -176,32 +174,17 @@ struct Application {
     }
 
     template <typename F>
-    void for_each_child(layout::Has_Children auto &parent, F functor) {
+    void for_each_child(layout::Row_Or_Column auto &parent, F functor) {
         for (size_t child_index : parent.children) {
             auto &variant = get_element_variant(child_index);
             std::visit([&functor](auto &element) { functor(element); }, variant);
         }
     }
 
-    template <layout::Has_Children T, typename F>
+    template <layout::Row_Or_Column T, typename F>
     size_t count_children(T &element, F functor) {
         return std::ranges::count_if(element.children, [&](size_t index) {
             return std::visit([&](auto &child) { return functor(child); }, get_element_variant(index));
-        });
-    }
-
-    template <layout::Has_Children T>
-    size_t count_children_with_grow(T &element) {
-        auto element_has_grow = [&](auto &element) -> bool {
-            if (layout::horizontal<T>) {
-                return std::holds_alternative<layout::Grow>(element.layout.sizing.horizontal);
-            } else {
-                return std::holds_alternative<layout::Grow>(element.layout.sizing.vertical);
-            }
-        };
-
-        return std::ranges::count_if(element.children, [&](size_t element_index) {
-            return std::visit(element_has_grow, get_element_variant(element_index));
         });
     }
 

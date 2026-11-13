@@ -37,6 +37,7 @@ struct Sizing_2D {
 };
 
 struct Layout {
+    static constexpr std::string_view type_name = "Layout"sv;
     Sizing_2D sizing;
     uint32_t margin = 0;
     uint32_t padding = 0;
@@ -66,71 +67,74 @@ private:
 };
 
 struct Row {
+    static constexpr std::string_view type_name = "Row"sv;
     size_t index;
     Layout layout;
     Children children; // TODO: Move children to an array at the Application-level.
     Row(size_t index);
-    void do_sizing(Application &application, const Layout &parent);
     void do_layout(Application &application, const Layout &parent);
 };
 
 struct Column {
+    static constexpr std::string_view type_name = "Column"sv;
     size_t index;
     Layout layout;
     Children children;
     Column(size_t index);
-    void do_sizing(Application &application, const Layout &parent);
     void do_layout(Application &application, const Layout &parent);
 };
 
 struct Checkbox {
+    static constexpr std::string_view type_name = "Checkbox"sv;
     size_t index;
     Layout layout;
     Checkbox(size_t index);
 };
 
 struct Text {
+    static constexpr std::string_view type_name = "Text"sv;
     size_t index;
     Layout layout;
     std::string_view text;
     Text(size_t index);
-    void do_sizing(Application &application, const Layout &parent);
     void do_vertical_sizing(Application &application, const Layout &parent);
 };
 
 struct Video {
+    static constexpr std::string_view type_name = "Video"sv;
     size_t index;
     Layout layout;
     std::optional<NV12_Render_State> *render_state;
     Video(size_t index, std::optional<NV12_Render_State> *render_state);
-    void do_sizing(Application &application, const Layout &parent);
     void do_horizontal_sizing(Application &application, const Layout &parent);
 };
 
-using Element_Variant = std::variant<Row, Column, Video, Checkbox, Text>;
+template <typename... Ts>
+struct type_list {};
 
-bool grow_or_fit(const Sizing &sizing);
+using Elements = type_list<Row, Column, Video, Checkbox, Text>;
 
-template <typename T>
-concept Element_Type = requires(Element_Variant &variant) {
-    { std::get<std::decay_t<T>>(variant) } -> std::same_as<std::decay_t<T> &>;
+template <typename Type_List>
+struct variant_helper;
+
+template <typename... Ts>
+struct variant_helper<type_list<Ts...>> {
+    using type = std::variant<Ts...>;
+
+    template <typename T>
+    static consteval bool contains_type() {
+        return (std::is_same_v<std::remove_cvref_t<T>, Ts> || ...);
+    }
 };
 
-// TODO: Remove this and use the separate horizontal/vertical functions.
-template <typename T>
-concept Has_Do_Sizing = requires(T &element, Application &application, const Layout &parent) {
-    Element_Type<T>;
-    { element.do_sizing(application, parent) } -> std::same_as<void>;
-};
+using Variant = variant_helper<Elements>::type;
 
 template <typename T>
-consteval bool has_do_sizing(const T &) {
-    return Has_Do_Sizing<T>;
-}
+concept Element = variant_helper<Elements>::contains_type<T>();
 
 template <typename T>
 concept Has_Do_Horizontal_Sizing = requires(T &element, Application &application, const Layout &parent) {
-    Element_Type<T>;
+    Element<T>;
     { element.do_horizontal_sizing(application, parent) } -> std::same_as<void>;
 };
 
@@ -141,7 +145,7 @@ consteval bool has_do_horizontal_sizing(const T &) {
 
 template <typename T>
 concept Has_Do_Vertical_Sizing = requires(T &element, Application &application, const Layout &parent) {
-    Element_Type<T>;
+    Element<T>;
     { element.do_vertical_sizing(application, parent) } -> std::same_as<void>;
 };
 
@@ -152,7 +156,7 @@ consteval bool has_do_vertical_sizing(const T &) {
 
 template <typename T>
 concept Has_Do_Layout = requires(T &element, Application &application, const Layout &parent) {
-    Element_Type<T>;
+    Element<T>;
     { element.do_layout(application, parent) } -> std::same_as<void>;
 };
 
@@ -162,32 +166,24 @@ consteval bool has_do_layout(const T &) {
 }
 
 template <typename T>
-concept Has_Children = requires(T &element) {
-    { element.children } -> std::same_as<Children &>;
-};
+concept Row_Or_Column = std::same_as<T, Row> || std::same_as<T, Column>;
 
-template <typename T>
-consteval bool has_children(const T &) {
-    return Has_Children<T>;
-}
-
-template <Has_Children T>
-constexpr bool horizontal = std::same_as<T, Row>;
-
-void size_child(Element_Type auto &child, Application &application, const Layout &parent_layout) {
-    if constexpr (has_do_sizing(child)) {
-        child.do_sizing(application, parent_layout);
-    } else {
-        do_generic_horizontal_sizing(parent_layout, child.layout);
-        do_generic_vertical_sizing(parent_layout, child.layout);
-    }
-}
-
-void size_element(Element_Type auto &element, const Layout &parent_layout) {
-    do_generic_horizontal_sizing(parent_layout, element.layout);
-    do_generic_vertical_sizing(parent_layout, element.layout);
+template <Element T>
+consteval bool row_or_column(const T &) {
+    return Row_Or_Column<T>;
 }
 
 size_t create_main_row(Application &application);
 
 }
+
+template <layout::Element T>
+struct std::formatter<T> {
+    constexpr auto parse(auto &context) {
+        return context.begin();
+    }
+
+    constexpr auto format(const T &element, auto &context) const {
+        return std::format_to(context.out(), "{{ type: {}, index: {} }}", T::type_name, element.index);
+    }
+};

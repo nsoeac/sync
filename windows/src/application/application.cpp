@@ -6,29 +6,13 @@
 
 using Microsoft::WRL::ComPtr;
 
-template <layout::Element_Type T>
+Element_Reference::Element_Reference(size_t index) : index{ index } {}
+
+template <layout::Element T>
 void render(Application &application, T &element) {
-    auto overloads = Overloads{
-        [&](layout::Row &element) {
-            application.renderer.draw_rounded_rect(cast<float>(element.layout.rect()), BLUE, BORDER_THICKNESS, RADIUS);
-        },
-        [&](layout::Column &element) {
-            application.renderer.draw_rounded_rect(cast<float>(element.layout.rect()), BLUE, BORDER_THICKNESS, RADIUS);
-        },
-        [&](layout::Text &element) {
-            application.renderer.draw_rounded_rect(cast<float>(element.layout.rect()), BLUE, BORDER_THICKNESS, RADIUS);
-        },
-        [&](layout::Checkbox &element) {
-            application.renderer.draw_rounded_rect(cast<float>(element.layout.rect()), BLUE, BORDER_THICKNESS, RADIUS);
-        },
-        [&](layout::Video &element) {
-            application.renderer.draw_rounded_rect(cast<float>(element.layout.rect()), BLUE, BORDER_THICKNESS, RADIUS);
-        }
-    };
+    application.renderer.draw_rounded_rect(cast<float>(element.layout.rect()), BLUE, BORDER_THICKNESS, RADIUS);
 
-    overloads(element);
-
-    if constexpr (layout::has_children(element)) {
+    if constexpr (layout::row_or_column(element)) {
         application.for_each_child(element, [&](auto &element) { render(application, element); });
     }
 }

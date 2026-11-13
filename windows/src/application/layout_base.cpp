@@ -83,13 +83,4 @@ uint32_t Layout::inner_height() const {
     return height() - (margin + padding) * 2;
 }
 
-bool grow_or_fit(const Sizing &sizing) {
-    auto overloads = Overloads{
-        [](const Grow &) { return true; },
-        [](const Fixed &) { return true; },
-        [](const auto &) { return false; }
-    };
-    return std::visit(overloads, sizing);
-}
-
 }
