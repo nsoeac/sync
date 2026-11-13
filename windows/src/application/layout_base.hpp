@@ -114,6 +114,7 @@ concept Element_Type = requires(Element_Variant &variant) {
     { std::get<std::decay_t<T>>(variant) } -> std::same_as<T &>;
 };
 
+// TODO: Remove this and use the separate horizontal/vertical functions.
 template <typename T>
 concept Has_Do_Sizing = requires(T &element, Application &application, const Layout &parent) {
     Element_Type<T>;
@@ -159,19 +160,7 @@ consteval bool has_do_layout(const T &) {
 }
 
 template <typename T>
-concept Has_Layout = requires(T &element) {
-    Element_Type<T>;
-    { element.layout } -> std::same_as<Layout &>;
-};
-
-template <typename T>
-consteval bool has_layout(const T &) {
-    return Has_Layout<T>;
-}
-
-template <typename T>
 concept Has_Children = requires(T &element) {
-    Has_Layout<T>;
     { element.children } -> std::same_as<Children &>;
 };
 
@@ -180,20 +169,22 @@ consteval bool has_children(const T &) {
     return Has_Children<T>;
 }
 
+template <typename T>
+    requires std::same_as<T, Row> || std::same_as<T, Column>
+bool horizontal = std::same_as<T, Row>;
+
 void size_child(Element_Type auto &child, Application &application, const Layout &parent_layout) {
     if constexpr (has_do_sizing(child)) {
         child.do_sizing(application, parent_layout);
-    } else if constexpr (has_layout(child)) {
+    } else {
         do_generic_horizontal_sizing(parent_layout, child.layout);
         do_generic_vertical_sizing(parent_layout, child.layout);
     }
 }
 
 void size_element(Element_Type auto &element, const Layout &parent_layout) {
-    if constexpr (has_layout(element)) {
-        do_generic_horizontal_sizing(parent_layout, element.layout);
-        do_generic_vertical_sizing(parent_layout, element.layout);
-    }
+    do_generic_horizontal_sizing(parent_layout, element.layout);
+    do_generic_vertical_sizing(parent_layout, element.layout);
 }
 
 size_t create_main_row(Application &application);

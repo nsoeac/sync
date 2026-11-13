@@ -6,36 +6,36 @@ namespace layout {
 
 #pragma region New
 
-template <Has_Layout T>
+template <Has_Children T>
 void size_child_elements(Application &app, T &element) {
     auto dirty_non_fit_dim = [](auto &child) {
         return child.layout.dirty_dims()
             && !(std::holds_alternative<Fit>(child.layout.sizing.horizontal) || std::holds_alternative<Fit>(child.layout.sizing.vertical));
     };
 
-    // Process all non-Fit.
+    auto do_trivial_sizing = [](auto &child) {
+        if constexpr (has_do_horizontal_sizing(child)) {
+            child.do_horizontal_sizing(app, element);
+        } else if (std::same_as<T, Column> && std::holds_alternative<Grow>(child.layout.sizing.horizontal)) {
+            child.layout.set_width(element.layout.width());
+        } else if (std::holds_alternative<Fixed>(child.layout.sizing.horizontal)) {
+            child.layout.set_width(std::get<Fixed>(child.layout.sizing.horizontal).value);
+        }
+        if constexpr (has_do_vertical_sizing(child)) {
+            child.do_vertical_sizing(app, element);
+        } else if (std::same_as<T, Row> && std::holds_alternative<Grow>(child.layout.sizing.vertical)) {
+            child.layout.set_height(element.layout.height());
+        } else if (std::holds_alternative<Fixed>(child.layout.sizing.vertical)) {
+            child.layout.set_height(std::get<Fixed>(child.layout.sizing.vertical).value);
+        }
+    };
 
-    while (app.any_child_with_layout(element, dirty_non_fit_dim)) {
-        app.for_each_child_with_layout(element, [](auto &child) {
-            if constexpr (has_do_horizontal_sizing(child)) {
-                child.do_horizontal_sizing(app, element);
-            } else if (std::same_as<T, Column> && std::holds_alternative<Grow>(child.layout.sizing.horizontal)) {
-                child.layout.set_width(element.layout.width());
-            } else if (std::holds_alternative<Fixed>(child.layout.sizing.horizontal)) {
-                child.layout.set_width(std::get<Fixed>(child.layout.sizing.horizontal).value);
-            }
-            if constexpr (has_do_vertical_sizing(child)) {
-                child.do_vertical_sizing(app, element);
-            } else if (std::same_as<T, Row> && std::holds_alternative<Grow>(child.layout.sizing.vertical)) {
-                child.layout.set_height(element.layout.height());
-            } else if (std::holds_alternative<Fixed>(child.layout.sizing.vertical)) {
-                child.layout.set_height(std::get<Fixed>(child.layout.sizing.vertical).value);
-            }
-        });
+    while (app.any_child(element, dirty_non_fit_dim)) {
+        app.for_each_child(element, do_trivial_sizing);
     }
 }
 
-template <Has_Layout T>
+template <Element_Type T>
 void size_base_element(Application &app, T &element, const Vec2U32 &dimensions) {
     if (element.layout.dirty_width()) {
         if (std::holds_alternative<Grow>(element.layout.sizing.horizontal)) {
@@ -64,9 +64,7 @@ void size_base_element(Application &app, T &element, const Vec2U32 &dimensions) 
 #pragma endregion
 
 void reset_layout(Application &application, auto &element) {
-    if constexpr (has_layout(element)) {
-        element.layout.reset();
-    }
+    element.layout.reset();
 
     if constexpr (has_children(element)) {
         application.for_each_child(element, [&application](auto &child) { reset_layout(application, child); });
@@ -79,34 +77,28 @@ void do_generic_horizontal_sizing(const Layout &parent_layout, Layout &layout);
 void do_default_layout(const Layout &parent_layout, Layout &layout);
 Layout slice_current_layout(Layout &current_layout, size_t &grow_count, bool horizontal);
 
-Layout get_current_layout(Application &application, Children &children, Layout &layout, bool horizontal);
-
 void do_layout_for_child(Application &application, auto &element, Vec2I32 &cursor, bool horizontal) {
-    if constexpr (has_layout(element)) {
-        assert(!element.layout.dirty_dims());
-        if (element.layout.dirty_pos()) {
-            element.layout.set_pos(cursor);
-            if (horizontal) {
-                cursor.x += element.layout.width();
-                // std::println("Row child laid out: {} at {} (size is {})", element.index, element.layout.pos(), element.layout.dims());
-            } else {
-                cursor.y += element.layout.height();
-                // std::println("Column child laid out: {} at {} (size is {})", element.index, element.layout.pos(), element.layout.dims());
-            }
+    assert(!element.layout.dirty_dims());
+    if (element.layout.dirty_pos()) {
+        element.layout.set_pos(cursor);
+        if (horizontal) {
+            cursor.x += element.layout.width();
+            // std::println("Row child laid out: {} at {} (size is {})", element.index, element.layout.pos(), element.layout.dims());
+        } else {
+            cursor.y += element.layout.height();
+            // std::println("Column child laid out: {} at {} (size is {})", element.index, element.layout.pos(), element.layout.dims());
         }
+    }
 
-        if constexpr (has_do_layout(element)) {
-            element.do_layout(application, element.layout);
-        }
+    if constexpr (has_do_layout(element)) {
+        element.do_layout(application, element.layout);
     }
 }
 
 bool any_child_has_dirty_dims(Application &application, auto &element) {
-    return application.any_child_with_layout(
-        element,
-        [](const auto &child) -> bool {
-            return child.layout.dirty_dims();
-        });
+    return application.any_child(element, [](const auto &child) -> bool {
+        return child.layout.dirty_dims();
+    });
 }
 
 void do_fit_sizing(Application &application, Element_Type auto &element) {
@@ -130,7 +122,7 @@ void do_fit_sizing(Application &application, Element_Type auto &element) {
             max = std::max(dimension, max);
         };
 
-        application.for_each_child_with_layout(element, check_dimension);
+        application.for_each_child(element, check_dimension);
         return max;
     };
 
@@ -139,7 +131,7 @@ void do_fit_sizing(Application &application, Element_Type auto &element) {
             return horizontal ? child.layout.dirty_width() : child.layout.dirty_height();
         };
 
-        return !application.any_child_with_layout(element, element_not_sized);
+        return !application.any_child(element, element_not_sized);
     };
 
     if (element.layout.dirty_width() && std::holds_alternative<Fit>(element.layout.sizing.horizontal)) {

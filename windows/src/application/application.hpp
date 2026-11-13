@@ -91,8 +91,9 @@ struct Element_Reference {
 
 struct Application {
     std::vector<layout::Element_Variant> elements;
-
     size_t next_index = 0;
+
+#pragma region Element management
 
     template <typename T>
         requires layout::Element_Type<T>
@@ -111,74 +112,6 @@ struct Application {
         size_t index = next_index++;
         elements.push_back(T{ index, std::forward<Ts>(args)... });
         return Element_Reference{ elements.back() };
-    }
-
-    template <typename F>
-    bool any_child(const layout::Has_Children auto &parent, F functor) {
-        auto do_f = [&functor](const auto &element) -> bool { return functor(element); };
-
-        for (size_t child_index : parent.children) {
-            const auto &variant = get_element_variant(child_index);
-            if (std::visit(do_f, variant)) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    template <typename F>
-    bool any_child_with_layout(const layout::Has_Children auto &parent, F functor) {
-        return any_child(
-            parent,
-            [&functor](const auto &element) -> bool {
-                if constexpr (has_layout(element)) {
-                    return functor(element);
-                } else {
-                    return false;
-                }
-            });
-    }
-
-    template <typename F>
-    bool no_child_with_layout(const layout::Has_Children auto &parent, F functor) {
-        return !any_child_with_layout(parent, functor);
-    }
-
-    template <typename F>
-    bool all_children_with_layout(const layout::Has_Children auto &parent, F functor) {
-        auto do_f = [&functor](const auto &element) -> bool { return functor(element); };
-
-        for (size_t child_index : parent.children) {
-            const auto &variant = get_element_variant(child_index);
-            if (!std::visit(do_f, variant)) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    template <typename F>
-    void for_each_child(layout::Has_Children auto &parent, F f) {
-        for (size_t child_index : parent.children) {
-            auto &variant = get_element_variant(child_index);
-            std::visit([&f](auto &element) { f(element); }, variant);
-        }
-    }
-
-    template <typename F>
-    void for_each_child_with_layout(layout::Has_Children auto &parent, F f) {
-        for (size_t child_index : parent.children) {
-            auto &variant = get_element_variant(child_index);
-            std::visit(
-                [&f](layout::Element_Type auto &element) {
-                    if constexpr (layout::has_layout(element)) {
-                        f(element);
-                    }
-                },
-                variant);
-        }
     }
 
     void add_child_impl(const Element_Reference &parent, const Element_Reference &child) {
@@ -205,41 +138,97 @@ struct Application {
         return elements[index];
     }
 
-    size_t count_children_with_unsized_grow(layout::Children &children, bool horizontal) {
-        auto element_has_unsized_grow = [&](auto &element) -> bool {
-            if constexpr (has_layout(element)) {
-                if (horizontal) {
-                    return std::holds_alternative<layout::Grow>(element.layout.sizing.horizontal) && element.layout.dirty_width();
-                } else {
-                    return std::holds_alternative<layout::Grow>(element.layout.sizing.vertical) && element.layout.dirty_height();
-                }
-            } else {
+#pragma endregion
+
+#pragma region Element state
+
+    template <typename F>
+    bool any_child(const layout::Has_Children auto &parent, F functor) {
+        auto do_f = [&functor](const auto &element) -> bool { return functor(element); };
+
+        for (size_t child_index : parent.children) {
+            const auto &variant = get_element_variant(child_index);
+            if (std::visit(do_f, variant)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    template <typename F>
+    bool no_child(const layout::Has_Children auto &parent, F functor) {
+        return !any_child(parent, functor);
+    }
+
+    template <typename F>
+    bool all_children(const layout::Has_Children auto &parent, F functor) {
+        auto do_f = [&functor](const auto &element) -> bool { return functor(element); };
+
+        for (size_t child_index : parent.children) {
+            const auto &variant = get_element_variant(child_index);
+            if (!std::visit(do_f, variant)) {
                 return false;
+            }
+        }
+
+        return true;
+    }
+
+    template <typename F>
+    void for_each_child(layout::Has_Children auto &parent, F functor) {
+        for (size_t child_index : parent.children) {
+            auto &variant = get_element_variant(child_index);
+            std::visit([&functor](auto &element) { functor(element); }, variant);
+        }
+    }
+
+    template <layout::Has_Children T, typename F>
+    size_t count_children(T &element, F f) {
+        return std::ranges::count_if(element.children, [&f, &element](size_t child_index) {
+            return std::visit([&f, &element](auto &child) { return f(child); }, element.children);
+        });
+    }
+
+    template <layout::Has_Children T>
+    bool can_do_dynamic_grow_pass(T &element) {
+        return count_children(element, [](auto &child) {
+        });
+    }
+
+    template <layout::Has_Children T>
+    size_t count_children_with_unsized_grow(T &element) {
+        auto element_has_unsized_grow = [&](auto &child) -> bool {
+            if constexpr (layout::horizontal<T>) {
+                return std::holds_alternative<layout::Grow>(child.layout.sizing.horizontal) && child.layout.dirty_width();
+            } else {
+                return std::holds_alternative<layout::Grow>(child.layout.sizing.vertical) && child.layout.dirty_height();
             }
         };
 
-        return std::ranges::count_if(children, [&](size_t element_index) {
+        return std::ranges::count_if(element.children, [&](size_t element_index) {
             return std::visit(element_has_unsized_grow, get_element_variant(element_index));
         });
     }
 
-    size_t count_children_with_grow(layout::Children &children, bool horizontal) {
+    template <layout::Has_Children T>
+    size_t count_children_with_grow(T &element) {
         auto element_has_grow = [&](auto &element) -> bool {
-            if constexpr (has_layout(element)) {
-                if (horizontal) {
-                    return std::holds_alternative<layout::Grow>(element.layout.sizing.horizontal);
-                } else {
-                    return std::holds_alternative<layout::Grow>(element.layout.sizing.vertical);
-                }
+            if (layout::horizontal<T>) {
+                return std::holds_alternative<layout::Grow>(element.layout.sizing.horizontal);
             } else {
-                return false;
+                return std::holds_alternative<layout::Grow>(element.layout.sizing.vertical);
             }
         };
 
-        return std::ranges::count_if(children, [&](size_t element_index) {
+        return std::ranges::count_if(element.children, [&](size_t element_index) {
             return std::visit(element_has_grow, get_element_variant(element_index));
         });
     }
+
+#pragma endregion
+
+#pragma region Application
 
     struct Click {
         size_t hash;
@@ -269,6 +258,8 @@ private:
     void draw_file_list(Frame_State &frame_state, RectI32 canvas);
     void draw_left_side(Frame_State &frame_state, RectI32 canvas);
     void handle_connection_events();
+
+#pragma endregion
 };
 
 struct Wrapper {

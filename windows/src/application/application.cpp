@@ -26,11 +26,10 @@ void render(Application &application, T &element) {
         }
     };
 
-    if constexpr (layout::has_layout(element)) {
-        overloads(element);
-        if constexpr (layout::has_children(element)) {
-            application.for_each_child(element, [&](auto &element) { render(application, element); });
-        }
+    overloads(element);
+
+    if constexpr (layout::has_children(element)) {
+        application.for_each_child(element, [&](auto &element) { render(application, element); });
     }
 }
 
