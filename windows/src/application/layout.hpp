@@ -15,15 +15,6 @@ uint32_t get_base_grow_dimension_for_children(const T &element) {
     }
 }
 
-template <Has_Children T>
-bool can_get_grow_dimension(T &element) {
-    if constexpr (horizontal<T>) {
-        return element.layout.inner_width();
-    } else {
-        return element.layout.inner_height();
-    }
-}
-
 template <Has_Children Parent_Type, Element_Type U>
 bool is_unsized_grow_child(Parent_Type &, U &child) {
     if constexpr (horizontal<Parent_Type>) {
@@ -44,8 +35,16 @@ bool child_blocks_grow_sizing(Parent_Type &, U &child) {
 
 template <Has_Children T>
 bool can_do_dynamic_grow_for_children(Application &app, T &element) {
-    return can_get_grow_dimension(element)
-        && app.no_child(element, [&](auto &child) -> bool { return child_blocks_grow_sizing(element, child); });
+    bool any_child_blocks = app.no_child(element, [&](auto &child) -> bool {
+        bool blocks = child_blocks_grow_sizing(element, child);
+
+        if (blocks) {
+            std::println("Child {} blocks grow sizing for {}", child.index, element.index);
+        }
+
+        return blocks;
+    });
+    return !any_child_blocks;
 }
 
 template <Has_Children T, Element_Type U>
