@@ -48,6 +48,39 @@ bool can_do_dynamic_grow_for_children(Application &app, T &element) {
         && app.no_child(element, [&](auto &child) -> bool { return child_blocks_grow_sizing(element, child); });
 }
 
+template <Has_Children T, Element_Type U>
+void do_trivial_sizing(Application &app, T &element, U &child) {
+    std::println("Doing trivial sizing for element index {}", child.index);
+
+    std::println("{}", std::format("\tParent is {}", element.index) + (element.layout.dirty_width() ? " (has dirty width)" : std::format(" (width: {})", element.layout.width())) + (element.layout.dirty_height() ? " (dirty height)" : std::format(" (height: {})", element.layout.height())));
+
+    if (child.layout.dirty_width()) {
+        if constexpr (has_do_horizontal_sizing(child)) {
+            child.do_horizontal_sizing(app, element.layout);
+            std::println("\tSpecial horizontal sizing: {}", child.layout.width());
+        } else if (!horizontal<T> && std::holds_alternative<Grow>(child.layout.sizing.horizontal)) {
+            child.layout.set_width(element.layout.width());
+            std::println("\tGrow horizontal sizing: {}", child.layout.width());
+        } else if (std::holds_alternative<Fixed>(child.layout.sizing.horizontal)) {
+            child.layout.set_width(std::get<Fixed>(child.layout.sizing.horizontal).value);
+            std::println("\tFixed horizontal sizing: {}", child.layout.width());
+        }
+    }
+
+    if (child.layout.dirty_height()) {
+        if constexpr (has_do_vertical_sizing(child)) {
+            child.do_vertical_sizing(app, element.layout);
+            std::println("\tSpecial vertical sizing: {}", child.layout.height());
+        } else if (horizontal<T> && std::holds_alternative<Grow>(child.layout.sizing.vertical)) {
+            child.layout.set_height(element.layout.height());
+            std::println("\tGrow vertical sizing: {}", child.layout.height());
+        } else if (std::holds_alternative<Fixed>(child.layout.sizing.vertical)) {
+            child.layout.set_height(std::get<Fixed>(child.layout.sizing.vertical).value);
+            std::println("\tFixed vertical sizing: {}", child.layout.height());
+        }
+    }
+}
+
 template <Has_Children T>
 void size_child_elements(Application &app, T &element) {
     const uint32_t base_grow_dimension = get_base_grow_dimension_for_children(element);
@@ -55,23 +88,6 @@ void size_child_elements(Application &app, T &element) {
     auto dirty_non_fit_dim = [](auto &child) {
         return child.layout.dirty_dims()
             && !(std::holds_alternative<Fit>(child.layout.sizing.horizontal) || std::holds_alternative<Fit>(child.layout.sizing.vertical));
-    };
-
-    auto do_trivial_sizing = [&](auto &child) {
-        if constexpr (has_do_horizontal_sizing(child)) {
-            child.do_horizontal_sizing(app, element.layout);
-        } else if (std::same_as<T, Column> && std::holds_alternative<Grow>(child.layout.sizing.horizontal)) {
-            child.layout.set_width(element.layout.width());
-        } else if (std::holds_alternative<Fixed>(child.layout.sizing.horizontal)) {
-            child.layout.set_width(std::get<Fixed>(child.layout.sizing.horizontal).value);
-        }
-        if constexpr (has_do_vertical_sizing(child)) {
-            child.do_vertical_sizing(app, element.layout);
-        } else if (std::same_as<T, Row> && std::holds_alternative<Grow>(child.layout.sizing.vertical)) {
-            child.layout.set_height(element.layout.height());
-        } else if (std::holds_alternative<Fixed>(child.layout.sizing.vertical)) {
-            child.layout.set_height(std::get<Fixed>(child.layout.sizing.vertical).value);
-        }
     };
 
     auto get_adjusted_grow_dimension_for_children = [&]() {
@@ -112,7 +128,7 @@ void size_child_elements(Application &app, T &element) {
     // Do non-Fit sizing.
 
     while (app.any_child(element, dirty_non_fit_dim)) {
-        app.for_each_child(element, do_trivial_sizing);
+        app.for_each_child(element, [&](auto &child) { do_trivial_sizing(app, element, child); });
 
         if (can_do_dynamic_grow_for_children(app, element)) {
             do_dynamic_grow();
@@ -257,5 +273,4 @@ void do_fit_sizing(Application &application, Element_Type auto &element) {
         }
     }
 }
-
 }
