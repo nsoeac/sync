@@ -9,19 +9,30 @@ namespace layout {
 template <Has_Children T>
 uint32_t get_base_grow_dimension_for_children(const T &element) {
     if constexpr (horizontal<T>) {
-        return !element.layout.dirty_width();
+        assert(!element.layout.dirty_width());
+        return element.layout.inner_width();
     } else {
-        return !element.layout.dirty_height();
+        assert(!element.layout.dirty_height());
+        return element.layout.inner_height();
     }
 }
 
 template <Has_Children Parent_Type, Element_Type U>
-bool is_unsized_grow_child(Parent_Type &, U &child) {
+bool is_unsized_grow_child(Parent_Type &element, U &child) {
+    bool result;
     if constexpr (horizontal<Parent_Type>) {
-        return !std::holds_alternative<Grow>(child.layout.sizing.horizontal) && child.layout.dirty_width();
+        result = std::holds_alternative<Grow>(child.layout.sizing.horizontal) && child.layout.dirty_width();
     } else {
-        return !std::holds_alternative<Grow>(child.layout.sizing.vertical) && child.layout.dirty_height();
+        result = std::holds_alternative<Grow>(child.layout.sizing.vertical) && child.layout.dirty_height();
     }
+
+    if (result) {
+        std::println("{} is an unsized Grow child of {}", child.index, element.index);
+    } else {
+        std::println("{} is NOT an unsized Grow child of {}", child.index, element.index);
+    }
+
+    return result;
 }
 
 template <Has_Children Parent_Type, Element_Type U>
@@ -35,7 +46,7 @@ bool child_blocks_grow_sizing(Parent_Type &, U &child) {
 
 template <Has_Children T>
 bool can_do_dynamic_grow_for_children(Application &app, T &element) {
-    bool any_child_blocks = app.no_child(element, [&](auto &child) -> bool {
+    bool any_child_blocks = app.any_child(element, [&](auto &child) -> bool {
         bool blocks = child_blocks_grow_sizing(element, child);
 
         if (blocks) {
@@ -93,7 +104,7 @@ void size_child_elements(Application &app, T &element) {
         uint32_t grow_dimension = base_grow_dimension;
 
         app.for_each_child(element, [&](auto &child) {
-            if (!is_unsized_grow_child(element, child)) {
+            if (is_unsized_grow_child(element, child)) {
                 if (horizontal<T>) {
                     assert(!element.layout.dirty_width());
                     grow_dimension -= element.layout.width();
