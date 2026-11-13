@@ -55,6 +55,8 @@ struct Layout {
     bool dirty_width() const;
     bool dirty_height() const;
     RectI32 rect() const;
+    uint32_t inner_width() const;
+    uint32_t inner_height() const;
 private:
     Vec2I32 pos_{};
     Vec2U32 dims_{};
