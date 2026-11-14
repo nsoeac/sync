@@ -122,29 +122,8 @@ void Manager::size_elements(const Vec2U32 &dimensions, const Element_Reference &
 
     std::visit(
         [this, &dimensions]<typename T>(T &element) {
-            if (element.layout.dirty_width()) {
-                if (std::holds_alternative<Grow>(element.layout.sizing.horizontal)) {
-                    element.layout.set_width(dimensions.x);
-                    std::println("Base: Grow horizontal sizing: {}", element.layout.width());
-                } else if (std::holds_alternative<Fixed>(element.layout.sizing.horizontal)) {
-                    element.layout.set_width(std::get<Fixed>(element.layout.sizing.horizontal).value);
-                    std::println("Base: Fixed horizontal sizing: {}", element.layout.width());
-                } else {
-                    throw std::runtime_error("Unexpected");
-                }
-            }
-
-            if (element.layout.dirty_height()) {
-                if (std::holds_alternative<Grow>(element.layout.sizing.vertical)) {
-                    element.layout.set_height(dimensions.y);
-                    std::println("Base: Grow vertical sizing: {}", element.layout.height());
-                } else if (std::holds_alternative<Fixed>(element.layout.sizing.vertical)) {
-                    element.layout.set_height(std::get<Fixed>(element.layout.sizing.vertical).value);
-                    std::println("Base: Fixed vertical sizing: {}", element.layout.height());
-                } else {
-                    throw std::runtime_error("Unexpected");
-                }
-            }
+            do_base_sizing<true>(element, dimensions);
+            do_base_sizing<false>(element, dimensions);
 
             assert(!element.layout.dirty_dims());
 

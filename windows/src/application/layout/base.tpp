@@ -89,17 +89,6 @@ template <Row_Or_Column T>
     return anything_changed;
 }
 
-template <bool Horizontal>
-void account_for_child_while_grow_sizing(const Element auto &element, uint32_t &size, size_t &count) {
-    if (dirty_size<Horizontal>(element)) {
-        if (has_sizing<Horizontal, Grow>(element)) {
-            ++count;
-        }
-    } else {
-        size -= get_size<Horizontal>(element);
-    }
-}
-
 template <Row_Or_Column T>
 [[nodiscard]] bool Manager::size_grow_child_elements(T &element) {
     static constexpr bool horizontal = std::same_as<T, Row>;
@@ -149,28 +138,20 @@ template <Row_Or_Column T>
         anything_changed = false;
 
         for_each_child(element, [&](auto &child) {
-            if (do_trivial_sizing(element, child)) {
-                anything_changed = true;
-            }
+            anything_changed |= do_trivial_sizing(element, child);
         });
 
-        if (size_grow_child_elements(element)) {
-            anything_changed = true;
-        }
+        anything_changed |= size_grow_child_elements(element);
 
         for_each_child(element, [&]<typename T>(T &child) {
             if constexpr (Row_Or_Column<T>) {
                 if (element.layout.dirty_child()) {
-                    if (size_child_elements(child)) {
-                        anything_changed = true;
-                    }
+                    anything_changed |= size_child_elements(child);
                 }
             }
         });
 
-        if (size_fit_element(element)) {
-            anything_changed = true;
-        }
+        anything_changed |= size_fit_element(element);
 
         if (!element.layout.dirty_child()) {
             if (all_children(element, [](auto &child) { return !(child.layout.dirty_dims() || child.layout.dirty_child()); })) {
@@ -179,9 +160,7 @@ template <Row_Or_Column T>
             }
         }
 
-        if (anything_changed) {
-            anything_changed_overall = true;
-        }
+        anything_changed_overall |= anything_changed;
     } while (anything_changed);
 
     return anything_changed_overall;
@@ -189,22 +168,21 @@ template <Row_Or_Column T>
 
 template <bool Horizontal, Row_Or_Column T, Element U>
 [[nodiscard]] std::string do_trivial_sizing_inner(Manager &manager, T &element, U &child) {
-    std::string string;
     if (dirty_size<Horizontal>(child)) {
         if constexpr (Has_Do_Sizing<Horizontal, U>) {
             do_sizing<Horizontal>(element, manager, child);
             if (!dirty_size<Horizontal>(child)) {
-                string = std::format("Special {} sizing: {}", Alignment_String<Horizontal>, get_size<Horizontal>(child));
+                return std::format("Special {} sizing: {}", Alignment_String<Horizontal>, get_size<Horizontal>(child));
             }
         } else if ((Horizontal ? std::same_as<T, Column> : std::same_as<T, Row>) && has_sizing<Horizontal, Grow>(child) && !dirty_size<Horizontal>(element)) {
             set_size<Horizontal>(child, element.layout.width());
-            string = std::format("Grow {} sizing: {}", Alignment_String<Horizontal>, get_size<Horizontal>(child));
+            return std::format("Grow {} sizing: {}", Alignment_String<Horizontal>, get_size<Horizontal>(child));
         } else if (has_sizing<Horizontal, Fixed>(child)) {
             set_size<Horizontal>(child, get_sizing<Horizontal, Fixed>(child).value);
-            string = std::format("Fixed {} sizing: {}", Alignment_String<Horizontal>, get_size<Horizontal>(child));
+            return std::format("Fixed {} sizing: {}", Alignment_String<Horizontal>, get_size<Horizontal>(child));
         }
     }
-    return string;
+    return {};
 }
 
 template <Row_Or_Column T, Element U>

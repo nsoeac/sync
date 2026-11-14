@@ -257,6 +257,32 @@ template <bool Horizontal>
     return blocks;
 }
 
+template <bool Horizontal>
+void account_for_child_while_grow_sizing(const Element auto &element, uint32_t &size, size_t &count) {
+    if (dirty_size<Horizontal>(element)) {
+        if (has_sizing<Horizontal, Grow>(element)) {
+            ++count;
+        }
+    } else {
+        size -= get_size<Horizontal>(element);
+    }
+}
+
+template <bool Horizontal, typename T>
+void do_base_sizing(T &element, const Vec2U32 &dimensions) {
+    if (dirty_size<Horizontal>(element)) {
+        if (has_sizing<Horizontal, Grow>(element)) {
+            set_size<Horizontal>(element, Horizontal ? dimensions.x : dimensions.y);
+            std::println("Base: Grow {} sizing: {}", Alignment_String<Horizontal>, get_size<Horizontal>(element));
+        } else if (has_sizing<Horizontal, Fixed>(element)) {
+            set_size<Horizontal>(element, get_sizing<Horizontal, Fixed>(element).value);
+            std::println("Base: Fixed {} sizing: {}", Alignment_String<Horizontal>, get_size<Horizontal>(element));
+        } else {
+            throw std::runtime_error("Unexpected");
+        }
+    }
+}
+
 using Element_Reference = size_t;
 
 struct Manager {
