@@ -10,6 +10,8 @@ void render(Application &application, const layout::Element_Reference &element_r
     auto &variant = application.layout_manager.get_variant(element_reference);
     std::visit(
         [&]<typename T>(T &element) {
+            assert(!element.layout.dirty());
+
             application.renderer.draw_rounded_rect(cast<float>(element.layout.rect()), BLUE, BORDER_THICKNESS, RADIUS);
 
             if constexpr (layout::Row_Or_Column<T>) {

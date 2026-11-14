@@ -118,8 +118,6 @@ Variant &Manager::get_variant(const Element_Reference &element_reference) {
 }
 
 void Manager::size_elements(const Vec2U32 &dimensions, const Element_Reference &base_element) {
-    std::println("SIZING START");
-
     std::visit(
         [this, &dimensions]<typename T>(T &element) {
             do_base_sizing<true>(element, dimensions);
@@ -128,15 +126,13 @@ void Manager::size_elements(const Vec2U32 &dimensions, const Element_Reference &
             assert(!element.layout.dirty_dims());
 
             if constexpr (Row_Or_Column<T>) {
-                while (size_child_elements(element)) {}
+                std::ignore = size_child_elements(element);
             }
         },
         get_variant(base_element));
 }
 
 void Manager::layout_elements(const Element_Reference &base_element) {
-    std::println("LAYOUT START");
-
     std::visit(
         [this]<typename T>(T &element) {
             assert(!element.layout.dirty_dims());
@@ -146,8 +142,6 @@ void Manager::layout_elements(const Element_Reference &base_element) {
             }
         },
         get_variant(base_element));
-
-    std::println("LAYOUT END");
 }
 
 template <Row_Or_Column T>

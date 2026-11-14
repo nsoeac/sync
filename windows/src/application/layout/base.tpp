@@ -131,10 +131,10 @@ template <Row_Or_Column T>
 }
 
 template <Row_Or_Column T>
-[[nodiscard]] bool Manager::size_child_elements(T &element) {
+[[nodiscard]] bool Manager::size_child_elements(T &element, bool base_case) {
     bool anything_changed_overall = false;
-    bool anything_changed;
-    do {
+    bool anything_changed = true;
+    while ((base_case && any_child(element, [](auto &child) { return child.layout.dirty_dims() || child.layout.dirty_child(); })) || (!base_case && anything_changed)) {
         anything_changed = false;
 
         for_each_child(element, [&](auto &child) {
@@ -143,25 +143,30 @@ template <Row_Or_Column T>
 
         anything_changed |= size_grow_child_elements(element);
 
-        for_each_child(element, [&]<typename T>(T &child) {
-            if constexpr (Row_Or_Column<T>) {
-                if (element.layout.dirty_child()) {
-                    anything_changed |= size_child_elements(child);
+        if (element.layout.dirty_child()) {
+            for_each_child(element, [&]<typename T>(T &child) {
+                if constexpr (Row_Or_Column<T>) {
+                    anything_changed |= size_child_elements(child, false);
                 }
-            }
-        });
+            });
+        }
 
         anything_changed |= size_fit_element(element);
 
-        if (!element.layout.dirty_child()) {
+        if (element.layout.dirty_child()) {
             if (all_children(element, [](auto &child) { return !(child.layout.dirty_dims() || child.layout.dirty_child()); })) {
                 std::println("All children of {} are clean", element);
                 element.layout.mark_children_clean();
+                anything_changed = true;
             }
         }
 
         anything_changed_overall |= anything_changed;
-    } while (anything_changed);
+
+        if (base_case && !anything_changed) {
+            throw std::logic_error("Sizing stalled");
+        }
+    }
 
     return anything_changed_overall;
 }

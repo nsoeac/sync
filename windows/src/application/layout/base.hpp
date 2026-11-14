@@ -329,7 +329,7 @@ private:
     void layout_children(T &element);
 
     template <Row_Or_Column T>
-    [[nodiscard]] bool size_child_elements(T &element);
+    [[nodiscard]] bool size_child_elements(T &element, bool base_case = true);
 
     template <Row_Or_Column T, Element U>
     [[nodiscard]] bool do_trivial_sizing(T &element, U &child);
