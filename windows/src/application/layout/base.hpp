@@ -111,6 +111,10 @@ struct Checkbox {
     static constexpr std::string_view type_name = "Checkbox"sv;
     size_t index;
     Layout layout;
+    void (*on_click)(struct Application *, void *) = nullptr;
+    void *user_data = nullptr;
+    std::chrono::steady_clock::time_point hover_start{};
+    bool checked = false;
     RectI32 get_rect() const;
     Checkbox(size_t index);
 };

@@ -74,6 +74,11 @@ Element_Reference create_main_row(Application &application) {
             checkbox.layout.sizing.horizontal = Fixed{ LINE_HEIGHT };
             checkbox.layout.sizing.vertical = Grow{};
             checkbox.layout.padding = TEXT_PAD;
+            checkbox.on_click = [](Application *application, void *) {
+                application->actual_application.connect_automatically = !application->actual_application.connect_automatically;
+                application->wrapper->connection_manager.events.push(Connection_Settings_Changed{ application->actual_application.connect_automatically });
+            },
+            checkbox.checked = application.actual_application.connect_automatically;
             label.layout.sizing.horizontal = Grow{};
             label.layout.sizing.vertical = Special{};
             label.layout.padding = TEXT_PAD;

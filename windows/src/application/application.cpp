@@ -6,27 +6,108 @@ using Microsoft::WRL::ComPtr;
 
 Element_Reference::Element_Reference(size_t index) : index{ index } {}
 
-void render(Application &application, const layout::Element_Reference &element_reference) {
-    auto &variant = application.layout_manager.get_variant(element_reference);
+Vec4F get_checkbox_hover_colour(const Frame_State &frame_state, std::chrono::steady_clock::time_point hover_start) {
+    if (hover_start != std::chrono::steady_clock::time_point{}) {
+        static constexpr auto GRANULARITY = 1'024;
+        float ratio = std::min(1.0f, static_cast<float>((std::chrono::duration_cast<std::chrono::microseconds>(frame_state.now - hover_start) * GRANULARITY) / ANIMATION_DURATION) / GRANULARITY);
+        auto colour = LIGHT_GREY;
+        colour.w *= ratio;
+        return colour;
+    } else {
+        return {};
+    }
+}
+
+void Application::NEW_UI_render(const Frame_State &frame_state, const layout::Element_Reference &element_reference) {
+    auto &variant = layout_manager.get_variant(element_reference);
     std::visit(
-        [&]<typename T>(T &element) {
+        [this, &frame_state]<typename T>(T &element) {
             assert(!element.layout.dirty());
 
             if constexpr (std::same_as<T, layout::Text>) {
                 RectI32 rect = element.layout.rect();
                 rect.left += element.layout.offset();
-                application.renderer.draw_text(FONT_NAME, element.text, FONT_FORMAT.point_size, rect, { Text_Alignment::Left, Paragraph_Alignment::Middle }, RED);
+                renderer.draw_text(FONT_NAME, element.text, FONT_FORMAT.point_size, rect, { Text_Alignment::Left, Paragraph_Alignment::Middle }, RED);
             } else if constexpr (std::same_as<T, layout::Checkbox>) {
-                application.renderer.draw_rounded_rect(cast<float>(element.get_rect()), RED, BORDER_THICKNESS, RADIUS);
+                RectI32 outline = element.get_rect();
+                renderer.draw_rounded_rect(cast<float>(outline), RED, BORDER_THICKNESS, RADIUS);
+                RectI32 fill = shrink(outline, 2);
+                renderer.fill_rounded_rect(cast<float>(fill), get_checkbox_hover_colour(frame_state, element.hover_start), RADIUS);
             } else {
-                application.renderer.draw_rounded_rect(cast<float>(element.layout.rect()), BLUE, BORDER_THICKNESS, RADIUS);
+                renderer.draw_rounded_rect(cast<float>(element.layout.rect()), BLUE, BORDER_THICKNESS, RADIUS);
             }
 
             if constexpr (layout::Row_Or_Column<T>) {
-                application.layout_manager.for_each_child(element, [&](auto &element) { render(application, element.index); });
+                layout_manager.for_each_child(element, [this, &frame_state](auto &element) { NEW_UI_render(frame_state, element.index); });
             }
         },
         variant);
+}
+
+template <typename T>
+void Application::set_hover_state(Frame_State &frame_state, T &element) {
+    std::println("Doing set hover state for {} whose rect is {}", element, element.layout.rect());
+
+    if constexpr (std::same_as<T, layout::Checkbox>) {
+        std::println("CHECKBOX RECT {}", element.get_rect());
+        if (contains(element.get_rect(), frame_state.mouse_position)) {
+            if (element.hover_start == std::chrono::steady_clock::time_point{}) {
+                element.hover_start = frame_state.now;
+            }
+        }
+    }
+
+    if constexpr (layout::Row_Or_Column<T>) {
+        layout_manager.for_each_child(element, [&]<typename T>(const T &child) {
+            set_hover_state(frame_state, child);
+        });
+    }
+}
+
+void Application::NEW_UI_handle_mouse_movement(Frame_State &frame_state, const layout::Element_Reference &element_reference, Vec2I32 mouse_position) {
+    std::visit([&]<typename T>(T &element) { set_hover_state(frame_state, element); }, layout_manager.get_variant(element_reference));
+}
+
+template <typename T>
+void reset_hover_state(layout::Manager &manager, T &element) {
+    std::println("Resetting hover state for {} whose rect is {}", element, element.layout.rect());
+
+    if constexpr (std::same_as<T, layout::Checkbox>) {
+        element.hover_start = {};
+    }
+
+    if constexpr (layout::Row_Or_Column<T>) {
+        manager.for_each_child(element, [&]<typename T>(T &child) {
+            std::println("{} is a child of {}", child, element);
+            reset_hover_state(manager, child);
+        });
+    }
+}
+
+void Application::NEW_UI_handle_ui_events(Frame_State &frame_state, const layout::Element_Reference &element_reference) {
+    bool has_mouse_position = false;
+    Vec2I32 mouse_position{};
+
+    auto overloads = Overloads{
+        [this](const Window::Dimensions_Update &) {},
+        [this](const Window::Character_Input &) {},
+        [&](const Window::Mouse_Movement &event) {
+            has_mouse_position = true;
+            mouse_position = event.position;
+        },
+        [this](const Window::Left_Button_Down &) {},
+        [this](const Window::Left_Button_Up &) {},
+    };
+
+    for (const Window::Event &variant : ui.events_copy) {
+        std::visit(overloads, variant);
+    }
+
+    if (has_mouse_position) {
+        NEW_UI_handle_mouse_movement(frame_state, element_reference, mouse_position);
+    } else {
+        std::visit([&](auto &element) { reset_hover_state(layout_manager, element); }, layout_manager.get_variant(element_reference));
+    }
 }
 
 auto get_hash_from_variant = [](auto &element_variant) -> size_t {
@@ -37,17 +118,17 @@ auto get_hash_from_variant = [](auto &element_variant) -> size_t {
 };
 
 void Checkbox::render(Frame_State &frame_state, Renderer &renderer) const {
-    renderer.draw_rounded_rect(cast<float>(rect), BLACK, BORDER_THICKNESS, RADIUS);
+    // renderer.draw_rounded_rect(cast<float>(rect), BLACK, BORDER_THICKNESS, RADIUS);
 
     if (checked) {
-        renderer.fill_rounded_rect(cast<float>(shrink(rect, 2)), RED, RADIUS);
+        // renderer.fill_rounded_rect(cast<float>(shrink(rect, 2)), RED, RADIUS);
     } else if (hover_start.time_since_epoch().count() != 0) {
         std::println("Non-zero hover start");
         static constexpr auto GRANULARITY = 1'024;
         float ratio = std::min(1.0f, static_cast<float>((std::chrono::duration_cast<std::chrono::microseconds>(frame_state.now - hover_start) * GRANULARITY) / ANIMATION_DURATION) / GRANULARITY);
         auto colour = LIGHT_GREY;
         colour.w *= ratio;
-        renderer.fill_rounded_rect(cast<float>(shrink(rect, 2)), colour, RADIUS);
+        // renderer.fill_rounded_rect(cast<float>(shrink(rect, 2)), colour, RADIUS);
     }
 }
 
@@ -236,7 +317,9 @@ void Application::send(Application_Header header, std::span<const std::byte> pay
         }
     };
 
-    auto window_events = window.events.pull(); // TODO: Maybe copy here so that the batch object can go out of scope and the queue can be used again?
+    auto window_events = window.events.pull();
+    ui.events_copy.clear();
+    ui.events_copy.append_range(window_events);
     std::ranges::for_each(window_events, [&overloads](auto &&event) { std::visit(overloads, std::forward<decltype(event)>(event)); });
 
     if (!was_mouse_position_updated) {
@@ -442,7 +525,8 @@ void Application::loop() {
                 renderer.draw_text_and_cursor(FONT_NAME, ui.text_field.code_points, FONT_FORMAT.point_size, inner_rect, { Text_Alignment::Left, Paragraph_Alignment::Top }, BLACK, ui.text_field.cursor_code_point_index);
             }
 
-            render(*this, main_row);
+            NEW_UI_render(frame_state, main_row);
+            NEW_UI_handle_ui_events(frame_state, main_row);
 
             renderer.render();
         } else if (result == WAIT_OBJECT_0) {

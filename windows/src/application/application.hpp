@@ -70,6 +70,7 @@ struct UI {
     std::vector<Element> previous_elements;
     std::vector<Element> elements;
     void handle_text_input(uint32_t code_point);
+    std::vector<Window::Event> events_copy; // TODO: This duplicates the old UI state for the new UI state.
 
     uint32_t list_scroll_offset = 0;
 };
@@ -116,9 +117,15 @@ struct Application {
     [[nodiscard]] Frame_State handle_window_events();
     void loop();
 private:
+    void NEW_UI_render(const Frame_State &frame_state, const layout::Element_Reference &element_reference);
+    void NEW_UI_handle_ui_events(Frame_State &frame_state, const layout::Element_Reference &element_reference);
+    void NEW_UI_handle_mouse_movement(Frame_State &frame_state, const layout::Element_Reference &element_reference, Vec2I32 mouse_position);
     void draw_file_list(Frame_State &frame_state, RectI32 canvas);
     void draw_left_side(Frame_State &frame_state, RectI32 canvas);
     void handle_connection_events();
+
+    template <typename T>
+    void set_hover_state(Frame_State &frame_state, T &element);
 };
 
 struct Wrapper {
