@@ -1,8 +1,13 @@
 namespace layout {
 
 template <Element T>
+Manager::Child_View Manager::child_view(const T &parent) {
+    return Child_View{ parent_child_references, Element_Reference{ parent.index } };
+}
+
+template <Element T>
 T &Manager::get(const Element_Reference &reference) {
-    return std::get<T>(elements[reference]);
+    return std::get<T>(get_variant(reference));
 }
 
 template <Element T, typename... Ts>
@@ -23,8 +28,9 @@ template <typename F>
 bool Manager::any_child(const Row_Or_Column auto &parent, F functor) {
     auto do_f = [&functor](const auto &element) -> bool { return functor(element); };
 
-    for (size_t child_index : parent.children) {
+    for (size_t child_index : child_view(parent)) {
         const auto &variant = get_variant(child_index);
+        std::println("Got child {} for {}", child_index, parent.index);
         if (std::visit(do_f, variant)) {
             return true;
         }
@@ -42,8 +48,9 @@ template <typename F>
 bool Manager::all_children(const Row_Or_Column auto &parent, F functor) {
     auto do_f = [&functor](const auto &element) -> bool { return functor(element); };
 
-    for (size_t child_index : parent.children) {
+    for (size_t child_index : child_view(parent)) {
         const auto &variant = get_variant(child_index);
+        std::println("Got child {} for {}", child_index, parent.index);
         if (!std::visit(do_f, variant)) {
             return false;
         }
@@ -54,8 +61,9 @@ bool Manager::all_children(const Row_Or_Column auto &parent, F functor) {
 
 template <typename F>
 void Manager::for_each_child(Row_Or_Column auto &parent, F functor) {
-    for (size_t child_index : parent.children) {
+    for (size_t child_index : child_view(parent)) {
         auto &variant = get_variant(child_index);
+        std::println("Got child {} for {}", child_index, parent.index);
         std::visit([&functor](auto &element) { functor(element); }, variant);
     }
 }

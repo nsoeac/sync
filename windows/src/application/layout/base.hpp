@@ -52,8 +52,6 @@ using Sizing = variant_helper<Sizings>::type;
 template <typename T>
 concept Sizing_Type = variant_helper<Sizings>::contains_type<T>();
 
-using Children = std::vector<size_t>; // Indices.
-
 struct Sizing_2D {
     Sizing horizontal;
     Sizing vertical;
@@ -98,7 +96,6 @@ struct Row {
     static constexpr std::string_view type_name = "Row"sv;
     size_t index;
     Layout layout;
-    Children children; // TODO: Move children to an array at the Application-level.
     Row(size_t index);
 };
 
@@ -106,7 +103,6 @@ struct Column {
     static constexpr std::string_view type_name = "Column"sv;
     size_t index;
     Layout layout;
-    Children children;
     Column(size_t index);
 };
 
@@ -305,12 +301,46 @@ struct Manager {
     Manager(Application *application);
     void reset_layout(const Element_Reference &element_reference);
     void add_child_impl(const Element_Reference &parent, const Element_Reference &child);
-    Variant &get_variant(const Element_Reference &element_reference);
     void size_elements(const Vec2U32 &dimensions, const Element_Reference &base_element);
     void layout_elements(const Element_Reference &base_element);
+    Variant &get_variant(const Element_Reference &reference);
 private:
+    struct Parent_Child_Reference {
+        Element_Reference parent;
+        Element_Reference child;
+        Parent_Child_Reference(Element_Reference parent, Element_Reference child);
+        std::strong_ordering operator<=>(const Parent_Child_Reference &right) const;
+        bool operator==(const Parent_Child_Reference &right) const;
+    };
+
+    struct Child_View : std::ranges::view_interface<Child_View> {
+        Child_View() = default;
+        Child_View(const std::vector<Parent_Child_Reference> &vector, const Element_Reference &parent);
+    private:
+        struct Iterator {
+            Iterator(std::span<const Parent_Child_Reference>::const_iterator begin, std::span<const Parent_Child_Reference>::const_iterator end, const Element_Reference &parent);
+            Element_Reference operator*() const;
+            Iterator &operator++();
+            bool operator==(const Iterator &other) const;
+            std::span<const Parent_Child_Reference>::iterator current_;
+            const std::span<const Parent_Child_Reference>::iterator end_;
+            const Element_Reference parent;
+        private:
+            void to_next_valid();
+        };
+        const std::span<const Parent_Child_Reference> span;
+        const Element_Reference parent;
+    public:
+        Iterator begin() const;
+        Iterator end() const;
+    };
+
+    std::vector<Parent_Child_Reference> parent_child_references;
     std::vector<Variant> elements;
-    size_t next_index = 0;
+    size_t next_index = 1; // Reserve 0 for invalid values.
+
+    template <Element T>
+    Child_View child_view(const T &parent);
 
     template <typename F>
     bool any_child(const Row_Or_Column auto &parent, F functor);

@@ -106,23 +106,66 @@ uint32_t Layout::inner_height() const {
 
 Manager::Manager(Application *application) : application{ application } {}
 
+Manager::Parent_Child_Reference::Parent_Child_Reference(Element_Reference parent, Element_Reference child) : parent{ parent }, child{ child } {}
+
+std::strong_ordering Manager::Parent_Child_Reference::operator<=>(const Parent_Child_Reference &right) const {
+    auto parent_comp = parent <=> right.parent;
+    if (parent_comp != std::strong_ordering::equal) {
+        return parent_comp;
+    } else {
+        return child <=> right.child;
+    }
+}
+
+bool Manager::Parent_Child_Reference::operator==(const Parent_Child_Reference &right) const {
+    return (parent == right.parent) && (child == right.child);
+}
+
+Manager::Child_View::Child_View(const std::vector<Parent_Child_Reference> &vector, const Element_Reference &parent) : span{ vector }, parent{ parent } {}
+
+Manager::Child_View::Iterator::Iterator(std::span<const Parent_Child_Reference>::const_iterator begin, std::span<const Parent_Child_Reference>::const_iterator end, const Element_Reference &parent) :
+    current_{ begin },
+    end_{ end },
+    parent{ parent } {
+    to_next_valid();
+}
+
+Element_Reference Manager::Child_View::Iterator::operator*() const {
+    return (*current_).child;
+}
+
+Manager::Child_View::Iterator &Manager::Child_View::Iterator::operator++() {
+    ++current_;
+    to_next_valid();
+    return *this;
+}
+
+bool Manager::Child_View::Iterator::operator==(const Iterator &other) const { return current_ == other.current_; }
+
+void Manager::Child_View::Iterator::to_next_valid() {
+    while ((current_ != end_) && ((*current_).parent != parent)) {
+        ++current_;
+    }
+}
+
+Manager::Child_View::Iterator Manager::Child_View::begin() const { return Iterator{ span.cbegin(), span.cend(), parent }; };
+Manager::Child_View::Iterator Manager::Child_View::end() const { return Iterator{ span.cend(), span.cend(), parent }; };
+
 void Manager::reset_layout(const Element_Reference &element_reference) {
     std::visit([this](auto &element) { reset_layout(element); }, get_variant(element_reference));
 }
 
 void Manager::add_child_impl(const Element_Reference &parent, const Element_Reference &child) {
-    auto add = [&child]<typename T>(T &element) {
+    auto add = [this, &parent, &child]<typename T>(const T &) {
         if constexpr (Row_Or_Column<T>) {
-            element.children.push_back(child);
+            Parent_Child_Reference reference{ parent, child };
+            auto insert_it = std::ranges::lower_bound(parent_child_references, reference);
+            parent_child_references.insert(insert_it, reference);
         } else {
             throw std::runtime_error("Can't add child to this element type");
         }
     };
-    std::visit(add, elements[parent]);
-}
-
-Variant &Manager::get_variant(const Element_Reference &element_reference) {
-    return elements[element_reference];
+    std::visit(add, get_variant(parent));
 }
 
 void Manager::size_elements(const Vec2U32 &dimensions, const Element_Reference &base_element) {
@@ -150,6 +193,19 @@ void Manager::layout_elements(const Element_Reference &base_element) {
             }
         },
         get_variant(base_element));
+}
+
+Variant &Manager::get_variant(const Element_Reference &reference) {
+    auto lower_bound = std::ranges::lower_bound(elements, reference, {}, [&reference](const auto &variant) {
+        return std::visit([&reference](const auto &element) { return element.index; }, variant);
+    });
+
+    if (lower_bound != elements.end()) {
+        assert(std::visit([](const auto &element) { return element.index; }, *lower_bound) == reference);
+        return *lower_bound;
+    } else {
+        throw std::runtime_error("Element not found");
+    }
 }
 
 template <Row_Or_Column T>
