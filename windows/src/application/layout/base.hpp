@@ -1,5 +1,21 @@
 #pragma once
 
+template <typename... Ts>
+struct type_list {};
+
+template <typename Type_List>
+struct variant_helper;
+
+template <typename... Ts>
+struct variant_helper<type_list<Ts...>> {
+    using type = std::variant<Ts...>;
+
+    template <typename T>
+    static consteval bool contains_type() {
+        return (std::is_same_v<std::remove_cvref_t<T>, Ts> || ...);
+    }
+};
+
 static constexpr Vec4F BLACK{ 0.0f, 0.0f, 0.0f, 1.0f };
 static constexpr Vec4F LIGHT_GREY{ 0.8f, 0.8f, 0.8f, 1.0f };
 static constexpr Vec4F WHITE{ 1.0f, 1.0f, 1.0f, 1.0f };
@@ -30,7 +46,12 @@ struct Fixed {
     Fixed(uint32_t value);
 };
 
-using Sizing = std::variant<Grow, Special, Fixed, Fit>;
+using Sizings = type_list<Grow, Special, Fixed, Fit>;
+using Sizing = variant_helper<Sizings>::type;
+
+template <typename T>
+concept Sizing_Type = variant_helper<Sizings>::contains_type<T>();
+
 using Children = std::vector<size_t>; // Indices.
 
 struct Sizing_2D {
@@ -112,24 +133,7 @@ struct Video {
     void do_horizontal_sizing(Manager &manager, const Layout &parent);
 };
 
-template <typename... Ts>
-struct type_list {};
-
 using Elements = type_list<Row, Column, Video, Checkbox, Text>;
-
-template <typename Type_List>
-struct variant_helper;
-
-template <typename... Ts>
-struct variant_helper<type_list<Ts...>> {
-    using type = std::variant<Ts...>;
-
-    template <typename T>
-    static consteval bool contains_type() {
-        return (std::is_same_v<std::remove_cvref_t<T>, Ts> || ...);
-    }
-};
-
 using Variant = variant_helper<Elements>::type;
 
 template <typename T>
@@ -232,6 +236,9 @@ private:
 
     template <Row_Or_Column T>
     [[nodiscard]] bool size_fit_element(T &element);
+
+    template <bool Horizontal>
+    [[nodiscard]] bool size_fit_element_inner(Element auto &element);
 };
 
 }

@@ -67,34 +67,85 @@ size_t Manager::count_children(T &element, F functor) {
     });
 }
 
+template <bool Horizontal>
+[[nodiscard]] bool blocks_fit_sizing(const Element auto &element) {
+    if constexpr (Horizontal) {
+        return element.layout.dirty_width() && !std::holds_alternative<Grow>(element.layout.sizing.horizontal);
+    } else {
+        return element.layout.dirty_height() && !std::holds_alternative<Grow>(element.layout.sizing.vertical);
+    }
+}
+
+template <bool Horizontal>
+[[nodiscard]] bool part_of_fit_size(const Element auto &element) {
+    if constexpr (Horizontal) {
+        return !element.layout.dirty_width() && !std::holds_alternative<Grow>(element.layout.sizing.horizontal); // Second condition is implicit.
+    } else {
+        return !element.layout.dirty_height() && !std::holds_alternative<Grow>(element.layout.sizing.vertical);
+    }
+}
+
+template <bool Horizontal>
+void set_size(Element auto &element, uint32_t size) {
+    if constexpr (Horizontal) {
+        element.layout.set_width(size);
+    } else {
+        element.layout.set_height(size);
+    }
+}
+
+template <bool Horizontal>
+[[nodiscard]] uint32_t get_size(const Element auto &element) {
+    if constexpr (Horizontal) {
+        return element.layout.width();
+    } else {
+        return element.layout.height();
+    }
+}
+
+template <bool Horizontal>
+std::string_view Alignment_String = Horizontal ? "Horizontal"sv : "Vertical"sv;
+
+template <bool Horizontal>
+std::string_view Dimension_String = Horizontal ? "Width"sv : "Height"sv;
+
+template <bool Horizontal>
+[[nodiscard]] bool dirty_dimension(const Element auto &element) {
+    if constexpr (Horizontal) {
+        return element.layout.dirty_width();
+    } else {
+        return element.layout.dirty_height();
+    }
+}
+
+template <bool Horizontal, Sizing_Type U>
+[[nodiscard]] bool has_sizing(const Element auto &element) {
+    if constexpr (Horizontal) {
+        return std::holds_alternative<U>(element.layout.sizing.horizontal);
+    } else {
+        return std::holds_alternative<U>(element.layout.sizing.vertical);
+    }
+}
+
+template <bool Horizontal>
+[[nodiscard]] bool Manager::size_fit_element_inner(Element auto &element) {
+    if (dirty_dimension<Horizontal>(element) && has_sizing<Horizontal, Fit>(element)) {
+        if (no_child(element, [](auto &child) { return blocks_fit_sizing<Horizontal>(child); })) {
+            uint32_t size = 0;
+            for_each_child(element, [&size](auto &child) { if (part_of_fit_size<Horizontal>(child)) size += get_size<Horizontal>(child); });
+            set_size<Horizontal>(element, size);
+            std::println("\tDid {} Fit sizing for {} ({} is now {})", Alignment_String<Horizontal>, element, Dimension_String<Horizontal>, get_size<Horizontal>(element));
+            return true;
+        }
+    }
+    return false;
+}
+
 template <Row_Or_Column T>
 [[nodiscard]] bool Manager::size_fit_element(T &element) {
     bool anything_changed = false;
-    uint32_t size = 0;
-    if (element.layout.dirty_width() && std::holds_alternative<Fit>(element.layout.sizing.horizontal)) {
-        auto blocker = [&](const auto &child) { return child.layout.dirty_width() && !std::holds_alternative<Grow>(child.layout.sizing.horizontal); };
-        auto part = [&](const auto &child) { return !child.layout.dirty_width() && !std::holds_alternative<Grow>(child.layout.sizing.horizontal); }; // Second condition is implicit.
-        auto add_part = [&](auto &child) { if (part(child)) size += child.layout.width(); };
-        if (no_child(element, blocker)) {
-            for_each_child(element, add_part);
-            element.layout.set_width(size);
-            anything_changed = true;
-            std::println("\tDid horizontal Fit sizing for {} (width is now {})", element, element.layout.width());
-        }
-    }
-
-    if (element.layout.dirty_height() && std::holds_alternative<Fit>(element.layout.sizing.vertical)) {
-        auto blocker = [&](const auto &child) { return child.layout.dirty_height() && !std::holds_alternative<Grow>(child.layout.sizing.vertical); };
-        auto part = [&](const auto &child) { return !child.layout.dirty_height() && !std::holds_alternative<Grow>(child.layout.sizing.vertical); }; // Second condition is implicit.
-        auto add_part = [&](auto &child) { if (part(child)) size += child.layout.height(); };
-        if (no_child(element, blocker)) {
-            for_each_child(element, add_part);
-            element.layout.set_height(size);
-            anything_changed = true;
-            std::println("\tDid vertical Fit sizing for {} (height is now {})", element, element.layout.height());
-        }
-    }
-
+    anything_changed |= size_fit_element_inner<true>(element);
+    anything_changed |= size_fit_element_inner<false>(element);
     return anything_changed;
 }
 
