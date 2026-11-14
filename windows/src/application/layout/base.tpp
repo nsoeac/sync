@@ -180,7 +180,7 @@ template <bool Horizontal, Row_Or_Column T, Element U>
                 return std::format("{}: Special {} sizing: {}", child, Alignment_String<Horizontal>, get_size<Horizontal>(child));
             }
         } else if ((Horizontal ? std::same_as<T, Column> : std::same_as<T, Row>) && has_sizing<Horizontal, Grow>(child) && !dirty_size<Horizontal>(element)) {
-            set_size<Horizontal>(child, get_size<Horizontal>(element));
+            set_size<Horizontal>(child, get_inner_size<Horizontal>(element));
             return std::format("{}: Grow {} sizing: {}", child, Alignment_String<Horizontal>, get_size<Horizontal>(child));
         } else if (has_sizing<Horizontal, Fixed>(child)) {
             set_size<Horizontal>(child, get_sizing<Horizontal, Fixed>(child).value);
