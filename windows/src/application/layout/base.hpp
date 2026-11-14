@@ -66,6 +66,8 @@ struct Layout {
     uint32_t padding = 0;
     void set_pos(const Vec2I32 &pos);
     void set_dims(const Vec2U32 &dims);
+    void set_inner_width(uint32_t width);
+    void set_inner_height(uint32_t width);
     void set_width(uint32_t width);
     void set_height(uint32_t height);
     void mark_children_clean();

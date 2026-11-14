@@ -18,7 +18,7 @@ void Text::do_vertical_sizing(Manager &manager, const Layout &parent_layout) {
     std::ignore = parent_layout;
 
     if (layout.dirty_height() && !layout.dirty_width()) {
-        layout.set_height(manager.application->renderer.get_text_height(FONT_NAME, text, FONT_FORMAT.point_size, layout.width()));
+        layout.set_inner_height(manager.application->renderer.get_text_height(FONT_NAME, text, FONT_FORMAT.point_size, layout.width()));
     }
 }
 
@@ -28,9 +28,9 @@ void Video::do_horizontal_sizing(Manager &manager, const Layout &parent_layout) 
 
     if (layout.dirty_width() && !layout.dirty_height()) {
         if (*render_state) {
-            layout.set_width((*render_state)->get_width(layout.height()));
+            layout.set_inner_width((*render_state)->get_width(layout.height()));
         } else {
-            layout.set_width(0);
+            layout.set_inner_width(0);
         }
     }
 }
@@ -65,6 +65,7 @@ Element_Reference create_main_row(Application &application) {
             checkbox.layout.sizing.vertical = Grow{};
             label.layout.sizing.horizontal = Grow{};
             label.layout.sizing.vertical = Special{};
+            label.layout.padding = TEXT_PAD;
             label.text = "Connect automatically";
         }
 

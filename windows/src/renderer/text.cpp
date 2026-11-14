@@ -175,7 +175,7 @@ uint32_t Renderer::get_text_height(std::string_view font_name, std::string_view 
         cursor.x += glyph.advance;
     }
 
-    return static_cast<uint32_t>((line_count - 1) * font_format.metrics.line_height + font_format.metrics.ascender);
+    return static_cast<uint32_t>((line_count - 1) * font_format.metrics.line_height + font_format.metrics.ascender - font_format.metrics.descender + 1);
 }
 
 void Renderer::draw_text_and_cursor(std::string_view font_name, std::span<const uint32_t> code_points, uint32_t text_size, RectI32 container, Alignment alignment, Vec4F colour, size_t text_cursor_character_index) {

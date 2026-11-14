@@ -14,6 +14,14 @@ void Layout::set_dims(const Vec2U32 &dims) {
     set_height(dims.y);
 }
 
+void Layout::set_inner_width(uint32_t width) {
+    set_width(width + (padding + margin) * 2);
+}
+
+void Layout::set_inner_height(uint32_t height) {
+    set_height(height + (padding + margin) * 2);
+}
+
 void Layout::set_width(uint32_t width) {
     dims_.x = width;
     dirty_width_ = false;
