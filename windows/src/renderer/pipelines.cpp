@@ -2,13 +2,29 @@
 
 #include "../lib/lib.hpp"
 
-static constexpr D3D12_BLEND_DESC ADDITIVE_BLEND_DESC = {
+static constexpr D3D12_BLEND_DESC STANDARD_BLEND_DESC = {
     .AlphaToCoverageEnable = FALSE,
     .IndependentBlendEnable = FALSE,
     .RenderTarget = { {
         .BlendEnable = TRUE,
         .LogicOpEnable = FALSE,
         .SrcBlend = D3D12_BLEND_SRC_ALPHA,
+        .DestBlend = D3D12_BLEND_INV_SRC_ALPHA,
+        .BlendOp = D3D12_BLEND_OP_ADD,
+        .SrcBlendAlpha = D3D12_BLEND_ONE,
+        .DestBlendAlpha = D3D12_BLEND_INV_SRC_ALPHA,
+        .BlendOpAlpha = D3D12_BLEND_OP_ADD,
+        .RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL,
+    } },
+};
+
+static constexpr D3D12_BLEND_DESC PREMULTIPLIED_ALPHA_BLEND_DESC = {
+    .AlphaToCoverageEnable = FALSE,
+    .IndependentBlendEnable = FALSE,
+    .RenderTarget = { {
+        .BlendEnable = TRUE,
+        .LogicOpEnable = FALSE,
+        .SrcBlend = D3D12_BLEND_ONE,
         .DestBlend = D3D12_BLEND_INV_SRC_ALPHA,
         .BlendOp = D3D12_BLEND_OP_ADD,
         .SrcBlendAlpha = D3D12_BLEND_ONE,
@@ -46,7 +62,7 @@ void Renderer::init_pipelines() {
         pso_desc.VS = CD3DX12_SHADER_BYTECODE(vs.Get());
         pso_desc.PS = CD3DX12_SHADER_BYTECODE(ps.Get());
         pso_desc.RasterizerState = CD3DX12_RASTERIZER_DESC(D3D12_DEFAULT);
-        pso_desc.BlendState = ADDITIVE_BLEND_DESC;
+        pso_desc.BlendState = STANDARD_BLEND_DESC;
         pso_desc.SampleMask = UINT_MAX;
         pso_desc.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
         pso_desc.NumRenderTargets = 1;
@@ -91,7 +107,7 @@ void Renderer::init_pipelines() {
             pso_desc.VS = CD3DX12_SHADER_BYTECODE(vs.Get());
             pso_desc.PS = CD3DX12_SHADER_BYTECODE(ps.Get());
             pso_desc.RasterizerState = CD3DX12_RASTERIZER_DESC(D3D12_DEFAULT);
-            pso_desc.BlendState = ADDITIVE_BLEND_DESC;
+            pso_desc.BlendState = STANDARD_BLEND_DESC;
             pso_desc.SampleMask = UINT_MAX;
             pso_desc.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
             pso_desc.NumRenderTargets = 1;
@@ -122,7 +138,7 @@ void Renderer::init_pipelines() {
             pso_desc.VS = CD3DX12_SHADER_BYTECODE(vs.Get());
             pso_desc.PS = CD3DX12_SHADER_BYTECODE(ps.Get());
             pso_desc.RasterizerState = CD3DX12_RASTERIZER_DESC(D3D12_DEFAULT);
-            pso_desc.BlendState = ADDITIVE_BLEND_DESC;
+            pso_desc.BlendState = STANDARD_BLEND_DESC;
             pso_desc.SampleMask = UINT_MAX;
             pso_desc.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
             pso_desc.NumRenderTargets = 1;
@@ -164,7 +180,7 @@ void Renderer::init_pipelines() {
         pso_desc.VS = CD3DX12_SHADER_BYTECODE(vs.Get());
         pso_desc.PS = CD3DX12_SHADER_BYTECODE(ps.Get());
         pso_desc.RasterizerState = CD3DX12_RASTERIZER_DESC(D3D12_DEFAULT);
-        pso_desc.BlendState = ADDITIVE_BLEND_DESC;
+        pso_desc.BlendState = STANDARD_BLEND_DESC;
         pso_desc.SampleMask = UINT_MAX;
         pso_desc.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
         pso_desc.NumRenderTargets = 1;
@@ -208,7 +224,7 @@ void Renderer::init_pipelines() {
             pso_desc.VS = CD3DX12_SHADER_BYTECODE(vs.Get());
             pso_desc.PS = CD3DX12_SHADER_BYTECODE(ps.Get());
             pso_desc.RasterizerState = CD3DX12_RASTERIZER_DESC(D3D12_DEFAULT);
-            pso_desc.BlendState = ADDITIVE_BLEND_DESC;
+            pso_desc.BlendState = STANDARD_BLEND_DESC;
             pso_desc.SampleMask = UINT_MAX;
             pso_desc.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
             pso_desc.NumRenderTargets = 1;
@@ -245,7 +261,7 @@ void Renderer::init_pipelines() {
             pso_desc.VS = CD3DX12_SHADER_BYTECODE(vs.Get());
             pso_desc.PS = CD3DX12_SHADER_BYTECODE(ps.Get());
             pso_desc.RasterizerState = CD3DX12_RASTERIZER_DESC(D3D12_DEFAULT);
-            pso_desc.BlendState = ADDITIVE_BLEND_DESC;
+            pso_desc.BlendState = PREMULTIPLIED_ALPHA_BLEND_DESC;
             pso_desc.SampleMask = UINT_MAX;
             pso_desc.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
             pso_desc.NumRenderTargets = 1;
