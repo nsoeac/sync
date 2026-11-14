@@ -70,35 +70,28 @@ size_t Manager::count_children(T &element, F functor) {
 template <Row_Or_Column T>
 [[nodiscard]] bool Manager::size_fit_element(T &element) {
     bool anything_changed = false;
-    if (element.layout.dirty_width()) {
-        if (std::holds_alternative<Fit>(element.layout.sizing.horizontal)) {
-            if (no_child(element, [&](auto &child) {
-                    bool result = child.layout.dirty_width() && !std::holds_alternative<Grow>(child.layout.sizing.horizontal);
-                    if (result) std::println("{} blocks horizontal Fit sizing for {}", child, element);
-                    return result;
-                })) {
-                uint32_t size = 0;
-                for_each_child(element, [&](auto &child) { size += child.layout.width(); });
-                element.layout.set_width(size);
-                anything_changed = true;
-                std::println("\tDid horizontal Fit sizing for {}", element);
-            }
+    uint32_t size = 0;
+    if (element.layout.dirty_width() && std::holds_alternative<Fit>(element.layout.sizing.horizontal)) {
+        auto blocker = [&](const auto &child) { return child.layout.dirty_width() && !std::holds_alternative<Grow>(child.layout.sizing.horizontal); };
+        auto part = [&](const auto &child) { return !child.layout.dirty_width() && !std::holds_alternative<Grow>(child.layout.sizing.horizontal); }; // Second condition is implicit.
+        auto add_part = [&](auto &child) { if (part(child)) size += child.layout.width(); };
+        if (no_child(element, blocker)) {
+            for_each_child(element, add_part);
+            element.layout.set_width(size);
+            anything_changed = true;
+            std::println("\tDid horizontal Fit sizing for {} (width is now {})", element, element.layout.width());
         }
     }
 
-    if (element.layout.dirty_height()) {
-        if (std::holds_alternative<Fit>(element.layout.sizing.vertical)) {
-            if (no_child(element, [&](auto &child) {
-                    bool result = child.layout.dirty_height() && !std::holds_alternative<Grow>(child.layout.sizing.vertical);
-                    if (result) std::println("{} blocks vertical Fit sizing for {}", child, element);
-                    return result;
-                })) {
-                uint32_t size = 0;
-                for_each_child(element, [&](auto &child) { size += child.layout.height(); });
-                element.layout.set_height(size);
-                anything_changed = true;
-                std::println("\tDid vertical Fit sizing for {}", element);
-            }
+    if (element.layout.dirty_height() && std::holds_alternative<Fit>(element.layout.sizing.vertical)) {
+        auto blocker = [&](const auto &child) { return child.layout.dirty_height() && !std::holds_alternative<Grow>(child.layout.sizing.vertical); };
+        auto part = [&](const auto &child) { return !child.layout.dirty_height() && !std::holds_alternative<Grow>(child.layout.sizing.vertical); }; // Second condition is implicit.
+        auto add_part = [&](auto &child) { if (part(child)) size += child.layout.height(); };
+        if (no_child(element, blocker)) {
+            for_each_child(element, add_part);
+            element.layout.set_height(size);
+            anything_changed = true;
+            std::println("\tDid vertical Fit sizing for {} (height is now {})", element, element.layout.height());
         }
     }
 
@@ -253,7 +246,9 @@ template <Row_Or_Column T, Element U>
     if (child.layout.dirty_width()) {
         if constexpr (has_do_horizontal_sizing(child)) {
             child.do_horizontal_sizing(*this, element.layout);
-            width_string = std::format("Special horizontal sizing: {}", child.layout.width());
+            if (!child.layout.dirty_width()) {
+                width_string = std::format("Special horizontal sizing: {}", child.layout.width());
+            }
         } else if (std::same_as<T, Column> && std::holds_alternative<Grow>(child.layout.sizing.horizontal) && !element.layout.dirty_width()) {
             child.layout.set_width(element.layout.width());
             width_string = std::format("Grow horizontal sizing: {}", child.layout.width());
@@ -266,7 +261,9 @@ template <Row_Or_Column T, Element U>
     if (child.layout.dirty_height()) {
         if constexpr (has_do_vertical_sizing(child)) {
             child.do_vertical_sizing(*this, element.layout);
-            height_string = std::format("Special vertical sizing: {}", child.layout.height());
+            if (!child.layout.dirty_height()) {
+                height_string = std::format("Special vertical sizing: {}", child.layout.height());
+            }
         } else if (std::same_as<T, Row> && std::holds_alternative<Grow>(child.layout.sizing.vertical) && !element.layout.dirty_height()) {
             child.layout.set_height(element.layout.height());
             height_string = std::format("Grow vertical sizing: {}", child.layout.height());

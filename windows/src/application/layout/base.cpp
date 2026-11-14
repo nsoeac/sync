@@ -33,18 +33,22 @@ bool Layout::dirty_child() const {
 }
 
 Vec2I32 Layout::pos() const {
+    assert(!dirty_pos());
     return pos_;
 }
 
 Vec2U32 Layout::dims() const {
+    assert(!dirty_dims());
     return dims_;
 }
 
 uint32_t Layout::width() const {
+    assert(!dirty_width());
     return dims_.x;
 }
 
 uint32_t Layout::height() const {
+    assert(!dirty_height());
     return dims_.y;
 }
 

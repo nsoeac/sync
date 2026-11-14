@@ -17,7 +17,7 @@ Video::Video(size_t index, std::optional<NV12_Render_State> *render_state) : ind
 void Text::do_vertical_sizing(Manager &manager, const Layout &parent_layout) {
     std::ignore = parent_layout;
 
-    if (layout.dirty_height()) {
+    if (layout.dirty_height() && !layout.dirty_width()) {
         layout.set_height(manager.application->renderer.get_text_height(FONT_NAME, text, FONT_FORMAT.point_size, layout.width()));
     }
 }
@@ -26,7 +26,7 @@ void Video::do_horizontal_sizing(Manager &manager, const Layout &parent_layout) 
     std::ignore = manager;
     std::ignore = parent_layout;
 
-    if (!layout.dirty_height() && layout.dirty_width()) {
+    if (layout.dirty_width() && !layout.dirty_height()) {
         if (*render_state) {
             layout.set_width((*render_state)->get_width(layout.height()));
         } else {
