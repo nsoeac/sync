@@ -145,23 +145,11 @@ concept Has_Do_Horizontal_Sizing = requires(T &element, Manager &manager, const 
     { element.do_horizontal_sizing(manager, parent) } -> std::same_as<void>;
 };
 
-// TODO: Remove.
-template <typename T>
-consteval bool has_do_horizontal_sizing(const T &) {
-    return Has_Do_Horizontal_Sizing<T>;
-}
-
 template <typename T>
 concept Has_Do_Vertical_Sizing = requires(T &element, Manager &manager, const Layout &parent) {
     Element<T>;
     { element.do_vertical_sizing(manager, parent) } -> std::same_as<void>;
 };
-
-// TODO: Remove.
-template <typename T>
-consteval bool has_do_vertical_sizing(const T &) {
-    return Has_Do_Vertical_Sizing<T>;
-}
 
 template <bool Horizontal, typename T>
 concept Has_Do_Sizing = (Horizontal && Has_Do_Horizontal_Sizing<T>) || (!Horizontal && Has_Do_Vertical_Sizing<T>);
@@ -173,16 +161,100 @@ concept Has_Do_Layout = requires(T &element, Manager &manager, const Layout &par
 };
 
 template <typename T>
-consteval bool has_do_layout(const T &) {
-    return Has_Do_Layout<T>;
-}
-
-template <typename T>
 concept Row_Or_Column = std::same_as<T, Row> || std::same_as<T, Column>;
 
-template <Element T>
-consteval bool row_or_column(const T &) {
-    return Row_Or_Column<T>;
+template <bool Horizontal>
+[[nodiscard]] bool blocks_fit_sizing(const Element auto &element) {
+    if constexpr (Horizontal) {
+        return element.layout.dirty_width() && !std::holds_alternative<Grow>(element.layout.sizing.horizontal);
+    } else {
+        return element.layout.dirty_height() && !std::holds_alternative<Grow>(element.layout.sizing.vertical);
+    }
+}
+
+template <bool Horizontal>
+[[nodiscard]] bool part_of_fit_size(const Element auto &element) {
+    if constexpr (Horizontal) {
+        return !element.layout.dirty_width() && !std::holds_alternative<Grow>(element.layout.sizing.horizontal); // Second condition is implicit.
+    } else {
+        return !element.layout.dirty_height() && !std::holds_alternative<Grow>(element.layout.sizing.vertical);
+    }
+}
+
+template <bool Horizontal>
+void set_size(Element auto &element, uint32_t size) {
+    if constexpr (Horizontal) {
+        element.layout.set_width(size);
+    } else {
+        element.layout.set_height(size);
+    }
+}
+
+template <bool Horizontal>
+[[nodiscard]] uint32_t get_size(const Element auto &element) {
+    if constexpr (Horizontal) {
+        return element.layout.width();
+    } else {
+        return element.layout.height();
+    }
+}
+
+template <bool Horizontal>
+[[nodiscard]] uint32_t get_inner_size(const Element auto &element) {
+    if constexpr (Horizontal) {
+        return element.layout.inner_width();
+    } else {
+        return element.layout.inner_height();
+    }
+}
+
+template <bool Horizontal>
+[[nodiscard]] void do_sizing(const Row_Or_Column auto &parent, Manager &manager, Element auto &element) {
+    if constexpr (Horizontal) {
+        return element.do_horizontal_sizing(manager, parent.layout);
+    } else {
+        return element.do_vertical_sizing(manager, parent.layout);
+    }
+}
+
+template <bool Horizontal>
+std::string_view Alignment_String = Horizontal ? "Horizontal"sv : "Vertical"sv;
+
+template <bool Horizontal>
+std::string_view Dimension_String = Horizontal ? "Width"sv : "Height"sv;
+
+template <bool Horizontal>
+[[nodiscard]] bool dirty_size(const Element auto &element) {
+    if constexpr (Horizontal) {
+        return element.layout.dirty_width();
+    } else {
+        return element.layout.dirty_height();
+    }
+}
+
+template <bool Horizontal, Sizing_Type U>
+[[nodiscard]] bool has_sizing(const Element auto &element) {
+    if constexpr (Horizontal) {
+        return std::holds_alternative<U>(element.layout.sizing.horizontal);
+    } else {
+        return std::holds_alternative<U>(element.layout.sizing.vertical);
+    }
+}
+
+template <bool Horizontal, Sizing_Type U>
+[[nodiscard]] const U &get_sizing(const Element auto &element) {
+    if constexpr (Horizontal) {
+        return std::get<U>(element.layout.sizing.horizontal);
+    } else {
+        return std::get<U>(element.layout.sizing.vertical);
+    }
+}
+
+template <bool Horizontal>
+[[nodiscard]] bool blocks_grow_sizing(const Element auto &element) {
+    bool blocks = dirty_size<Horizontal>(element) && !has_sizing<Horizontal, Grow>(element);
+    if (blocks) std::println("Child {} blocks {} Grow sizing", element, Alignment_String<Horizontal>);
+    return blocks;
 }
 
 using Element_Reference = size_t;

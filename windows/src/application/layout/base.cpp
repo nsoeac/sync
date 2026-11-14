@@ -103,8 +103,8 @@ void Manager::reset_layout(const Element_Reference &element_reference) {
 }
 
 void Manager::add_child_impl(const Element_Reference &parent, const Element_Reference &child) {
-    auto add = [&child](auto &element) {
-        if constexpr (row_or_column(element)) {
+    auto add = [&child]<typename T>(T &element) {
+        if constexpr (Row_Or_Column<T>) {
             element.children.push_back(child);
         } else {
             throw std::runtime_error("Can't add child to this element type");
@@ -121,7 +121,7 @@ void Manager::size_elements(const Vec2U32 &dimensions, const Element_Reference &
     std::println("SIZING START");
 
     std::visit(
-        [this, &dimensions](auto &element) {
+        [this, &dimensions]<typename T>(T &element) {
             if (element.layout.dirty_width()) {
                 if (std::holds_alternative<Grow>(element.layout.sizing.horizontal)) {
                     element.layout.set_width(dimensions.x);
@@ -148,7 +148,7 @@ void Manager::size_elements(const Vec2U32 &dimensions, const Element_Reference &
 
             assert(!element.layout.dirty_dims());
 
-            if constexpr (row_or_column(element)) {
+            if constexpr (Row_Or_Column<T>) {
                 while (size_child_elements(element)) {}
             }
         },
@@ -159,10 +159,10 @@ void Manager::layout_elements(const Element_Reference &base_element) {
     std::println("LAYOUT START");
 
     std::visit(
-        [this](auto &element) {
+        [this]<typename T>(T &element) {
             assert(!element.layout.dirty_dims());
             element.layout.set_pos({});
-            if constexpr (row_or_column(element)) {
+            if constexpr (Row_Or_Column<T>) {
                 layout_children(element);
             }
         },
@@ -175,7 +175,7 @@ template <Row_Or_Column T>
 void Manager::layout_children(T &element) {
     int32_t offset = static_cast<int32_t>(element.layout.margin + element.layout.padding);
     Vec2I32 cursor = element.layout.pos() + Vec2I32{ offset, offset };
-    for_each_child(element, [&](auto &child) {
+    for_each_child(element, [&]<typename U>(U &child) {
         assert(!child.layout.dirty_dims());
         child.layout.set_pos(cursor);
         if constexpr (std::same_as<T, Row>) {
@@ -186,7 +186,7 @@ void Manager::layout_children(T &element) {
             std::println("Column child laid out: {} at {} (size is {})", child, child.layout.pos(), child.layout.dims());
         }
 
-        if constexpr (row_or_column(child)) {
+        if constexpr (Row_Or_Column<U>) {
             layout_children(child);
         }
     });

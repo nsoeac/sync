@@ -9,10 +9,10 @@ Element_Reference::Element_Reference(size_t index) : index{ index } {}
 void render(Application &application, const layout::Element_Reference &element_reference) {
     auto &variant = application.layout_manager.get_variant(element_reference);
     std::visit(
-        [&](auto &element) {
+        [&]<typename T>(T &element) {
             application.renderer.draw_rounded_rect(cast<float>(element.layout.rect()), BLUE, BORDER_THICKNESS, RADIUS);
 
-            if constexpr (layout::row_or_column(element)) {
+            if constexpr (layout::Row_Or_Column<T>) {
                 application.layout_manager.for_each_child(element, [&](auto &element) { render(application, element.index); });
             }
         },
