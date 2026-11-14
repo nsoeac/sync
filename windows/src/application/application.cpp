@@ -17,7 +17,7 @@ void render(Application &application, const layout::Element_Reference &element_r
                 rect.left += element.layout.offset();
                 application.renderer.draw_text(FONT_NAME, element.text, FONT_FORMAT.point_size, rect, { Text_Alignment::Left, Paragraph_Alignment::Middle }, RED);
             } else if constexpr (std::same_as<T, layout::Checkbox>) {
-                application.renderer.draw_rounded_rect(cast<float>(element.layout.rect()), RED, BORDER_THICKNESS, RADIUS);
+                application.renderer.draw_rounded_rect(cast<float>(element.get_rect()), RED, BORDER_THICKNESS, RADIUS);
             } else {
                 application.renderer.draw_rounded_rect(cast<float>(element.layout.rect()), BLUE, BORDER_THICKNESS, RADIUS);
             }

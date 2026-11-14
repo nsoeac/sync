@@ -10,6 +10,16 @@ Column::Column(size_t index) : index{ index } {}
 
 Checkbox::Checkbox(size_t index) : index{ index } {}
 
+RectI32 Checkbox::get_rect() const {
+    RectI32 rect = layout.rect();
+    rect.left += layout.offset();
+    rect.right -= layout.offset();
+    int32_t height = rect.width();
+    rect.top += (rect.height() - rect.width()) / 2;
+    rect.bottom = rect.top + height;
+    return rect;
+}
+
 Text::Text(size_t index) : index{ index } {}
 
 Video::Video(size_t index, std::optional<NV12_Render_State> *render_state) : index{ index }, render_state{ render_state } {}
@@ -63,6 +73,7 @@ Element_Reference create_main_row(Application &application) {
             checkbox_and_label_row.layout.sizing.horizontal = Grow{};
             checkbox.layout.sizing.horizontal = Fixed{ LINE_HEIGHT };
             checkbox.layout.sizing.vertical = Grow{};
+            checkbox.layout.padding = TEXT_PAD;
             label.layout.sizing.horizontal = Grow{};
             label.layout.sizing.vertical = Special{};
             label.layout.padding = TEXT_PAD;

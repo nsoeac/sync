@@ -111,6 +111,7 @@ struct Checkbox {
     static constexpr std::string_view type_name = "Checkbox"sv;
     size_t index;
     Layout layout;
+    RectI32 get_rect() const;
     Checkbox(size_t index);
 };
 
