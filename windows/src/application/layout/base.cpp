@@ -97,11 +97,15 @@ RectI32 Layout::rect() const {
 }
 
 uint32_t Layout::inner_width() const {
-    return width() - (margin + padding) * 2;
+    return width() - offset() * 2;
 }
 
 uint32_t Layout::inner_height() const {
-    return height() - (margin + padding) * 2;
+    return height() - offset() * 2;
+}
+
+uint32_t Layout::offset() const {
+    return margin + padding;
 }
 
 Manager::Manager(Application *application) : application{ application } {}

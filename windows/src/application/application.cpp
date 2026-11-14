@@ -14,7 +14,7 @@ void render(Application &application, const layout::Element_Reference &element_r
 
             if constexpr (std::same_as<T, layout::Text>) {
                 RectI32 rect = element.layout.rect();
-                rect.left += element.layout.margin + element.layout.padding;
+                rect.left += element.layout.offset();
                 application.renderer.draw_text(FONT_NAME, element.text, FONT_FORMAT.point_size, rect, { Text_Alignment::Left, Paragraph_Alignment::Middle }, RED);
             } else if constexpr (std::same_as<T, layout::Checkbox>) {
                 application.renderer.draw_rounded_rect(cast<float>(element.layout.rect()), RED, BORDER_THICKNESS, RADIUS);
@@ -381,13 +381,6 @@ void Application::draw_left_side(Frame_State &frame_state, RectI32 canvas) {
         };
         checkbox_2.render(frame_state, renderer);
         ui.elements.push_back(checkbox_2);
-    }
-
-    RectI32 checkbox_label{ cursor.x, cursor.y, canvas.right, cursor.y + LINE_HEIGHT };
-    {
-        RectI32 text_rect = shrink(checkbox_label, TEXT_PAD);
-        // renderer.draw_text(FONT_NAME, Actual_Application::CONNECT_AUTOMATICALLY_TEXT, FONT_FORMAT.point_size, text_rect, { Text_Alignment::Left, Paragraph_Alignment::Middle }, BLACK);
-        renderer.draw_rounded_rect(cast<float>(checkbox_label), RED, BORDER_THICKNESS, RADIUS);
     }
 
     cursor = { canvas.left, cursor.y + static_cast<int32_t>(LINE_HEIGHT) };
