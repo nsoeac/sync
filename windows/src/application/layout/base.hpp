@@ -145,6 +145,7 @@ concept Has_Do_Horizontal_Sizing = requires(T &element, Manager &manager, const 
     { element.do_horizontal_sizing(manager, parent) } -> std::same_as<void>;
 };
 
+// TODO: Remove.
 template <typename T>
 consteval bool has_do_horizontal_sizing(const T &) {
     return Has_Do_Horizontal_Sizing<T>;
@@ -156,10 +157,14 @@ concept Has_Do_Vertical_Sizing = requires(T &element, Manager &manager, const La
     { element.do_vertical_sizing(manager, parent) } -> std::same_as<void>;
 };
 
+// TODO: Remove.
 template <typename T>
 consteval bool has_do_vertical_sizing(const T &) {
     return Has_Do_Vertical_Sizing<T>;
 }
+
+template <bool Horizontal, typename T>
+concept Has_Do_Sizing = (Horizontal && Has_Do_Horizontal_Sizing<T>) || (!Horizontal && Has_Do_Vertical_Sizing<T>);
 
 template <typename T>
 concept Has_Do_Layout = requires(T &element, Manager &manager, const Layout &parent) {
