@@ -12,7 +12,15 @@ void render(Application &application, const layout::Element_Reference &element_r
         [&]<typename T>(T &element) {
             assert(!element.layout.dirty());
 
-            application.renderer.draw_rounded_rect(cast<float>(element.layout.rect()), BLUE, BORDER_THICKNESS, RADIUS);
+            if constexpr (std::same_as<T, layout::Text>) {
+                RectI32 rect = element.layout.rect();
+                rect.left += element.layout.margin + element.layout.padding;
+                application.renderer.draw_text(FONT_NAME, element.text, FONT_FORMAT.point_size, rect, { Text_Alignment::Left, Paragraph_Alignment::Middle }, RED);
+            } else if constexpr (std::same_as<T, layout::Checkbox>) {
+                application.renderer.draw_rounded_rect(cast<float>(element.layout.rect()), RED, BORDER_THICKNESS, RADIUS);
+            } else {
+                application.renderer.draw_rounded_rect(cast<float>(element.layout.rect()), BLUE, BORDER_THICKNESS, RADIUS);
+            }
 
             if constexpr (layout::Row_Or_Column<T>) {
                 application.layout_manager.for_each_child(element, [&](auto &element) { render(application, element.index); });
@@ -378,7 +386,7 @@ void Application::draw_left_side(Frame_State &frame_state, RectI32 canvas) {
     RectI32 checkbox_label{ cursor.x, cursor.y, canvas.right, cursor.y + LINE_HEIGHT };
     {
         RectI32 text_rect = shrink(checkbox_label, TEXT_PAD);
-        renderer.draw_text(FONT_NAME, Actual_Application::CONNECT_AUTOMATICALLY_TEXT, FONT_FORMAT.point_size, text_rect, { Text_Alignment::Left, Paragraph_Alignment::Middle }, BLACK);
+        // renderer.draw_text(FONT_NAME, Actual_Application::CONNECT_AUTOMATICALLY_TEXT, FONT_FORMAT.point_size, text_rect, { Text_Alignment::Left, Paragraph_Alignment::Middle }, BLACK);
         renderer.draw_rounded_rect(cast<float>(checkbox_label), RED, BORDER_THICKNESS, RADIUS);
     }
 

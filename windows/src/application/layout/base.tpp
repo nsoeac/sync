@@ -30,7 +30,6 @@ bool Manager::any_child(const Row_Or_Column auto &parent, F functor) {
 
     for (size_t child_index : child_view(parent)) {
         const auto &variant = get_variant(child_index);
-        std::println("Got child {} for {}", child_index, parent.index);
         if (std::visit(do_f, variant)) {
             return true;
         }
@@ -50,7 +49,6 @@ bool Manager::all_children(const Row_Or_Column auto &parent, F functor) {
 
     for (size_t child_index : child_view(parent)) {
         const auto &variant = get_variant(child_index);
-        std::println("Got child {} for {}", child_index, parent.index);
         if (!std::visit(do_f, variant)) {
             return false;
         }
@@ -63,7 +61,6 @@ template <typename F>
 void Manager::for_each_child(Row_Or_Column auto &parent, F functor) {
     for (size_t child_index : child_view(parent)) {
         auto &variant = get_variant(child_index);
-        std::println("Got child {} for {}", child_index, parent.index);
         std::visit([&functor](auto &element) { functor(element); }, variant);
     }
 }
