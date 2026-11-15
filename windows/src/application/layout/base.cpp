@@ -116,22 +116,22 @@ Manager::Manager(Application *application) : application{ application } {}
 
 Manager::Parent_Child_Reference::Parent_Child_Reference(Reference parent, Reference child) : parent{ parent }, child{ child } {}
 
-Reference::Reference(size_t index) : index{ index } {
-    assert(valid_reference(index));
+Reference::Reference(size_t id) : id{ id } {
+    assert(valid_reference(id));
 }
 
 std::strong_ordering Reference::operator<=>(const Reference &other) const {
-    assert(valid_reference(index));
-    assert(valid_reference(other.index));
-    return index <=> other.index;
+    assert(valid_reference(id));
+    assert(valid_reference(other.id));
+    return id <=> other.id;
 }
 
 bool Reference::operator==(const Reference &other) const {
-    return index == other.index;
+    return id == other.id;
 }
 
-bool Reference::valid_reference(size_t index) {
-    return index != 0;
+bool Reference::valid_reference(size_t id) {
+    return id != 0;
 }
 
 std::strong_ordering Manager::Parent_Child_Reference::operator<=>(const Parent_Child_Reference &right) const {

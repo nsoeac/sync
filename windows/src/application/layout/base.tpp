@@ -2,11 +2,11 @@ namespace layout {
 
 template <Element T>
 Manager::Child_View Manager::child_view(const T &parent) {
-    return Child_View{ parent_child_references, Reference{ parent.index } };
+    return Child_View{ parent_child_references, Reference{ parent.id } };
 }
 
 template <Element T>
-Reference::Reference(const T &element) : Reference{ element.index } {}
+Reference::Reference(const T &element) : Reference{ element.id } {}
 
 template <Element T>
 T &Manager::get(Reference reference) {
@@ -16,9 +16,9 @@ T &Manager::get(Reference reference) {
 
 template <Element T, typename... Ts>
 Reference Manager::create_element(Ts &&...args) {
-    size_t index = next_index++;
-    elements.push_back(T{ index, std::forward<Ts>(args)... });
-    return Reference{ index };
+    size_t id = next_id++;
+    elements.push_back(T{ id, std::forward<Ts>(args)... });
+    return Reference{ id };
 }
 
 template <Element T, typename... Ts>
@@ -71,8 +71,8 @@ void Manager::for_each_child(Row_Or_Column auto &parent, F functor) {
 
 template <Row_Or_Column T, typename F>
 size_t Manager::count_children(T &element, F functor) {
-    return std::ranges::count_if(element.children, [&](size_t index) {
-        return std::visit([&](auto &child) { return functor(child); }, get_variant(index));
+    return std::ranges::count_if(element.children, [&](size_t id) {
+        return std::visit([&](auto &child) { return functor(child); }, get_variant(id));
     });
 }
 

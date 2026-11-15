@@ -96,45 +96,45 @@ private:
 
 struct Row {
     static constexpr std::string_view type_name = "Row"sv;
-    size_t index;
+    size_t id;
     Layout layout;
-    Row(size_t index);
+    Row(size_t id);
 };
 
 struct Column {
     static constexpr std::string_view type_name = "Column"sv;
-    size_t index;
+    size_t id;
     Layout layout;
-    Column(size_t index);
+    Column(size_t id);
 };
 
 struct Checkbox {
     static constexpr std::string_view type_name = "Checkbox"sv;
-    size_t index;
+    size_t id;
     Layout layout;
     void (*on_click)(struct Application *, void *) = nullptr;
     void *user_data = nullptr;
     std::chrono::steady_clock::time_point hover_start{};
     bool checked = false;
     RectI32 get_rect() const;
-    Checkbox(size_t index);
+    Checkbox(size_t id);
 };
 
 struct Text {
     static constexpr std::string_view type_name = "Text"sv;
-    size_t index;
+    size_t id;
     Layout layout;
     std::string_view text;
-    Text(size_t index);
+    Text(size_t id);
     void do_vertical_sizing(Manager &manager, const Layout &parent);
 };
 
 struct Video {
     static constexpr std::string_view type_name = "Video"sv;
-    size_t index;
+    size_t id;
     Layout layout;
     std::optional<NV12_Render_State> *render_state;
-    Video(size_t index, std::optional<NV12_Render_State> *render_state);
+    Video(size_t id, std::optional<NV12_Render_State> *render_state);
     void do_horizontal_sizing(Manager &manager, const Layout &parent);
 };
 
@@ -276,16 +276,16 @@ constexpr Log_Level LOG_LEVEL = Log_Level::Debug;
 }
 
 struct Reference {
-    size_t index = 0;
+    size_t id = 0;
     Reference() = default;
-    explicit Reference(size_t index);
+    explicit Reference(size_t id);
     std::strong_ordering operator<=>(const Reference &other) const;
     bool operator==(const Reference &other) const;
 
     template <Element T>
     Reference(const T &element);
 private:
-    static bool valid_reference(size_t index);
+    static bool valid_reference(size_t id);
 };
 
 struct Manager : public Module_Logger<detail::LAYOUT_MANAGER_MODULE_NAME, detail::LOG_LEVEL> {
@@ -341,8 +341,8 @@ private:
     };
 
     std::vector<Parent_Child_Reference> parent_child_references;
-    std::vector<Variant> elements;
-    size_t next_index = 1; // Reserve 0 for invalid values.
+    std::vector<Variant> elements; // TODO: Map.
+    size_t next_id = 1; // Reserve 0 for invalid values.
 
     template <Element T>
     Child_View child_view(const T &parent);
@@ -398,7 +398,7 @@ struct std::formatter<T> {
     }
 
     constexpr auto format(const T &element, auto &context) const {
-        return std::format_to(context.out(), "{}{{ index: {} }}", T::type_name, element.index);
+        return std::format_to(context.out(), "{}{{ index: {} }}", T::type_name, element.id);
     }
 };
 
@@ -409,7 +409,7 @@ struct std::formatter<layout::Reference> {
     }
 
     constexpr auto format(const layout::Reference &reference, auto &context) const {
-        return std::format_to(context.out(), "Reference{{ index: {} }}", reference.index);
+        return std::format_to(context.out(), "Reference{{ id: {} }}", reference.id);
     }
 };
 

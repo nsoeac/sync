@@ -4,11 +4,11 @@
 
 namespace layout {
 
-Row::Row(size_t index) : index{ index } {}
+Row::Row(size_t id) : id{ id } {}
 
-Column::Column(size_t index) : index{ index } {}
+Column::Column(size_t id) : id{ id } {}
 
-Checkbox::Checkbox(size_t index) : index{ index } {}
+Checkbox::Checkbox(size_t id) : id{ id } {}
 
 RectI32 Checkbox::get_rect() const {
     RectI32 rect = layout.rect();
@@ -20,9 +20,9 @@ RectI32 Checkbox::get_rect() const {
     return rect;
 }
 
-Text::Text(size_t index) : index{ index } {}
+Text::Text(size_t id) : id{ id } {}
 
-Video::Video(size_t index, std::optional<NV12_Render_State> *render_state) : index{ index }, render_state{ render_state } {}
+Video::Video(size_t id, std::optional<NV12_Render_State> *render_state) : id{ id }, render_state{ render_state } {}
 
 void Text::do_vertical_sizing(Manager &manager, const Layout &parent_layout) {
     std::ignore = parent_layout;
