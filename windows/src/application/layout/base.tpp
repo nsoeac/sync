@@ -2,24 +2,24 @@ namespace layout {
 
 template <Element T>
 Manager::Child_View Manager::child_view(const T &parent) {
-    return Child_View{ parent_child_references, Element_Reference{ parent.index } };
+    return Child_View{ parent_child_references, Reference{ parent.index } };
 }
 
 template <Element T>
-T &Manager::get(const Element_Reference &reference) {
+T &Manager::get(Reference reference) {
     return std::get<T>(get_variant(reference));
 }
 
 template <Element T, typename... Ts>
-Element_Reference Manager::create_element(Ts &&...args) {
+Reference Manager::create_element(Ts &&...args) {
     size_t index = next_index++;
     elements.push_back(T{ index, std::forward<Ts>(args)... });
-    return Element_Reference{ index };
+    return Reference{ index };
 }
 
 template <Element T, typename... Ts>
-Element_Reference Manager::add_child(const Element_Reference &parent, Ts &&...args) {
-    Element_Reference child = create_element<T>(std::forward<Ts>(args)...);
+Reference Manager::add_child(Reference parent, Ts &&...args) {
+    Reference child = create_element<T>(std::forward<Ts>(args)...);
     add_child_impl(parent, child);
     return child;
 }

@@ -4,6 +4,6 @@
 
 namespace layout {
 
-Element_Reference create_main_row(Application &application);
+Reference create_main_row(Application &application);
 
 }

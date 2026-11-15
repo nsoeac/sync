@@ -85,11 +85,6 @@ struct Actual_Application {
     std::vector<Directory_Entry> directory_entries;
 };
 
-struct Element_Reference {
-    size_t index;
-    Element_Reference(size_t index);
-};
-
 struct Application {
     struct Click {
         size_t hash;
@@ -111,14 +106,14 @@ struct Application {
     Decoder decoder{ wrapper };
     UI ui;
     layout::Manager layout_manager{ this };
-    layout::Element_Reference main_row = layout::create_main_row(*this);
+    layout::Reference main_row = layout::create_main_row(*this);
     Application(Wrapper *wrapper);
     void send(Application_Header header, std::span<const std::byte> payload);
     [[nodiscard]] Frame_State handle_window_events();
     void loop();
 private:
-    void NEW_UI_render(const Frame_State &frame_state, const layout::Element_Reference &element_reference);
-    void NEW_UI_handle_ui_events(Frame_State &frame_state, const layout::Element_Reference &element_reference);
+    void NEW_UI_render(const Frame_State &frame_state, const layout::Reference &element_reference);
+    void NEW_UI_handle_ui_events(Frame_State &frame_state, const layout::Reference &element_reference);
     void draw_file_list(Frame_State &frame_state, RectI32 canvas);
     void draw_left_side(Frame_State &frame_state, RectI32 canvas);
     void handle_connection_events();

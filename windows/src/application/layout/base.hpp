@@ -271,55 +271,55 @@ constexpr char LAYOUT_MANAGER_MODULE_NAME[] = "Layout Manager";
 
 }
 
-using Element_Reference = size_t;
+using Reference = size_t;
 
 struct Manager : public Module_Logger<detail::LAYOUT_MANAGER_MODULE_NAME, Log_Level::Debug> {
     Application *application;
 
     template <Element T>
-    T &get(const Element_Reference &reference);
+    T &get(Reference reference);
 
     template <Element T, typename... Ts>
-    Element_Reference create_element(Ts &&...args);
+    Reference create_element(Ts &&...args);
 
     template <Element T, typename... Ts>
-    Element_Reference add_child(const Element_Reference &parent, Ts &&...args);
+    Reference add_child(Reference parent, Ts &&...args);
 
     template <typename F>
     void for_each_child(Row_Or_Column auto &parent, F functor);
 
     Manager(Application *application);
-    void reset_layout(const Element_Reference &element_reference);
-    void add_child_impl(const Element_Reference &parent, const Element_Reference &child);
-    void size_elements(const Vec2U32 &dimensions, const Element_Reference &base_element);
-    void layout_elements(const Element_Reference &base_element);
-    Variant &get_variant(const Element_Reference &reference);
+    void reset_layout(Reference element_reference);
+    void add_child_impl(Reference parent, Reference child);
+    void size_elements(const Vec2U32 &dimensions, Reference base_element);
+    void layout_elements(Reference base_element);
+    Variant &get_variant(Reference reference);
 private:
     struct Parent_Child_Reference {
-        Element_Reference parent;
-        Element_Reference child;
-        Parent_Child_Reference(Element_Reference parent, Element_Reference child);
+        Reference parent;
+        Reference child;
+        Parent_Child_Reference(Reference parent, Reference child);
         std::strong_ordering operator<=>(const Parent_Child_Reference &right) const;
         bool operator==(const Parent_Child_Reference &right) const;
     };
 
     struct Child_View : std::ranges::view_interface<Child_View> {
         Child_View() = default;
-        Child_View(const std::vector<Parent_Child_Reference> &vector, const Element_Reference &parent);
+        Child_View(const std::vector<Parent_Child_Reference> &vector, Reference parent);
     private:
         struct Iterator {
-            Iterator(std::span<const Parent_Child_Reference>::const_iterator begin, std::span<const Parent_Child_Reference>::const_iterator end, const Element_Reference &parent);
-            Element_Reference operator*() const;
+            Iterator(std::span<const Parent_Child_Reference>::const_iterator begin, std::span<const Parent_Child_Reference>::const_iterator end, Reference parent);
+            Reference operator*() const;
             Iterator &operator++();
             bool operator==(const Iterator &other) const;
             std::span<const Parent_Child_Reference>::iterator current_;
             const std::span<const Parent_Child_Reference>::iterator end_;
-            const Element_Reference parent;
+            const Reference parent;
         private:
             void to_next_valid();
         };
         const std::span<const Parent_Child_Reference> span;
-        const Element_Reference parent;
+        const Reference parent;
     public:
         Iterator begin() const;
         Iterator end() const;
