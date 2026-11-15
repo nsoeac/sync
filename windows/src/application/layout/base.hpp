@@ -148,6 +148,7 @@ struct Button {
     std::chrono::steady_clock::time_point hover_start{};
     bool pressed = false;
     Button(size_t id);
+    void do_horizontal_sizing(Manager &manager, const Layout &parent_layout);
     void do_vertical_sizing(Manager &manager, const Layout &parent_layout);
 };
 

@@ -178,6 +178,21 @@ uint32_t Renderer::get_text_height(std::string_view font_name, std::string_view 
     return static_cast<uint32_t>((line_count - 1) * font_format.metrics.line_height + font_format.metrics.ascender - font_format.metrics.descender + 1);
 }
 
+uint32_t Renderer::get_text_width(std::string_view font_name, std::string_view text, uint32_t text_size) {
+    otf::Format format{ text_size, dpi };
+    Font_State &font_state = get_font_state(font_name);
+    Font_Format &font_format = get_font_format(font_state, format);
+
+    uint32_t width = 0;
+    for (std::string_view::iterator text_it = text.begin(); text_it != text.end();) {
+        uint32_t code_point = utf::code_point(text, text_it);
+        const Glyph_Descriptor &glyph = get_glyph_descriptor(font_state, font_format, code_point);
+        width += glyph.advance;
+    }
+
+    return width;
+}
+
 void Renderer::draw_text_and_cursor(std::string_view font_name, std::span<const uint32_t> code_points, uint32_t text_size, RectI32 container, Alignment alignment, Vec4F colour, size_t text_cursor_character_index) {
     otf::Format format{ text_size, dpi };
     Font_State &font_state = get_font_state(font_name);

@@ -168,6 +168,23 @@ void UI::handle_text_input(uint32_t code_point) {
 void Application::update_file_list() {
     assert(actual_application.directory_entries_received);
 
+    size_t index = 0;
+    for (const auto &segment : actual_application.directory_path | std::views::split('/')) {
+        if (segment.empty()) {
+            continue;
+        }
+
+        layout::Reference button_ref = layout_manager.add_child<layout::Button>(layout.path);
+        layout::Button &button = layout_manager.get<layout::Button>(button_ref);
+        button.text = { segment.cbegin(), segment.cend() };
+        button.user_data = reinterpret_cast<void *>(index);
+        button.layout.sizing.horizontal = layout::Special{};
+        button.layout.sizing.vertical = layout::Special{};
+        button.layout.padding = TEXT_PAD;
+
+        ++index;
+    }
+
     for (size_t i : std::views::iota(0llu, std::ranges::size(actual_application.directory_entries))) {
         const Directory_Entry &entry = actual_application.directory_entries[i];
         layout::Reference button_ref = layout_manager.add_child<layout::Button>(layout.file_list);

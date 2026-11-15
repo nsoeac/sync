@@ -34,6 +34,14 @@ void Button::do_vertical_sizing(Manager &manager, const Layout &parent_layout) {
     }
 }
 
+void Button::do_horizontal_sizing(Manager &manager, const Layout &parent_layout) {
+    std::ignore = parent_layout;
+
+    if (layout.dirty_width()) {
+        layout.set_inner_width(manager.application->renderer.get_text_width(FONT_NAME, text, FONT_FORMAT.point_size));
+    }
+}
+
 void Text::do_vertical_sizing(Manager &manager, const Layout &parent_layout) {
     std::ignore = parent_layout;
 
@@ -105,10 +113,17 @@ References create_main_row(Application &app) {
         }
 
         {
+            references.path = add_child<Row>(app, left_column_ref);
+            Row &path = get<Row>(app, references.path);
+            path.layout.sizing.horizontal = Grow{};
+            path.layout.sizing.vertical = Fit{};
+        }
+
+        {
             references.file_list = add_child<Column>(app, left_column_ref);
-            Column &file_list_column = get<Column>(app, references.file_list);
-            file_list_column.layout.sizing.horizontal = Grow{};
-            file_list_column.layout.sizing.vertical = Grow{};
+            Column &file_list = get<Column>(app, references.file_list);
+            file_list.layout.sizing.horizontal = Grow{};
+            file_list.layout.sizing.vertical = Grow{};
         }
     }
 
