@@ -27,10 +27,10 @@ void Application::NEW_UI_render(const Frame_State &frame_state, layout::Referenc
             if constexpr (std::same_as<T, layout::Text>) {
                 RectI32 rect = element.layout.rect();
                 rect.left += element.layout.offset();
-                renderer.draw_text(FONT_NAME, element.text, FONT_FORMAT.point_size, rect, { Text_Alignment::Left, Paragraph_Alignment::Middle }, RED);
+                renderer.draw_text(FONT_NAME, element.text, FONT_FORMAT.point_size, rect, { Text_Alignment::Left, Paragraph_Alignment::Middle }, BLACK);
             } else if constexpr (std::same_as<T, layout::Checkbox>) {
                 RectI32 outline = element.get_rect();
-                renderer.draw_rounded_rect(cast<float>(outline), RED, BORDER_THICKNESS, RADIUS);
+                renderer.draw_rounded_rect(cast<float>(outline), BLACK, BORDER_THICKNESS, RADIUS);
                 RectI32 fill = shrink(outline, 2);
                 Vec4F base_colour = element.checked ? RED : (layout::hovered(element) ? LIGHT_GREY : Vec4F{});
                 Vec4F colour = get_darkened_colour(frame_state, element.hover_start, base_colour);
@@ -40,6 +40,10 @@ void Application::NEW_UI_render(const Frame_State &frame_state, layout::Referenc
                 Vec4F base_colour = (file_type == FILE_TYPE_DIRECTORY) ? LIGHT_GREY : WHITE;
                 Vec4F colour = get_darkened_colour(frame_state, element.hover_start, base_colour);
                 renderer.fill_rounded_rect(cast<float>(element.layout.rect()), colour, RADIUS);
+
+                RectI32 rect = element.layout.rect();
+                rect.left += element.layout.offset();
+                renderer.draw_text(FONT_NAME, element.text, FONT_FORMAT.point_size, rect, { Text_Alignment::Left, Paragraph_Alignment::Middle }, BLACK);
             } else {
                 renderer.draw_rounded_rect(cast<float>(element.layout.rect()), BLUE, BORDER_THICKNESS, RADIUS);
             }
@@ -105,7 +109,7 @@ void Application::handle_mouse_movement(const Frame_State &frame_state, const Ve
 
     if constexpr (layout::Hoverable<T>) {
         RectI32 element_rect;
-        if constexpr (std::same_as<T, Checkbox>) {
+        if constexpr (std::same_as<T, layout::Checkbox>) {
             element_rect = element.get_rect();
         } else {
             element_rect = element.layout.rect();
