@@ -134,8 +134,6 @@ void Message_Manager<C>::acknowledge(uint64_t message_index) {
         connection->send(packet);
     };
 
-    print_info("Message index {} is complete", message_index);
-
     uint64_t start_index = inbound.indices.lowest_unhandled;
     inbound.indices.handle(message_index);
     uint64_t end_index = inbound.indices.lowest_unhandled;
@@ -145,7 +143,7 @@ void Message_Manager<C>::acknowledge(uint64_t message_index) {
         return;
     }
 
-    print_info("Acknowledging messages {} through {}", start_index, end_index);
+    print_verbose("Acknowledging messages {} through {}", start_index, end_index);
 
     Packet_Writer writer(get_payload_buffer());
 
@@ -246,7 +244,7 @@ void Message_Manager<C>::handle_application_data(const Packet_Header &header, st
         Inbound_Message message = create_inbound(header);
         put_packet(message, header, payload);
         if (message.complete()) {
-            print_info("Inplace completion of message index {}", message.info.index);
+            print_verbose("Inplace completion of message index {}", message.info.index);
             acknowledge(message.info.index);
             connection->handle_completed_message(std::move(message.payload));
         } else {
@@ -257,12 +255,12 @@ void Message_Manager<C>::handle_application_data(const Packet_Header &header, st
         Inbound_Message &message = *it;
         put_packet(message, header, payload);
         if (message.complete()) {
-            print_info("Completion of message index {}", message.info.index);
+            print_verbose("Completion of message index {}", message.info.index);
             acknowledge(message.info.index);
             connection->handle_completed_message(std::move(message.payload));
             inbound.messages.erase(it);
         } else {
-            print_info("{} packets remain for message index {}", message.remaining(), message.info.index);
+            print_verbose("{} packets remain for message index {}", message.remaining(), message.info.index);
         }
     }
 }
@@ -334,7 +332,7 @@ void Message_Manager<C>::put_packet(Inbound_Message &message, const Packet_Heade
     size_t write_start = header.packet.index * PAYLOAD_SIZE;
     size_t write_end = is_last_packet ? (write_start + payload.size()) : (write_start + PAYLOAD_SIZE);
     if (is_last_packet) {
-        print_info("Got last packet for {}; size is {}", message.info, write_end);
+        print_verbose("Got last packet for {}; size is {}", message.info, write_end);
         message.payload.resize(write_end);
     }
 

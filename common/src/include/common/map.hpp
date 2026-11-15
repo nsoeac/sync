@@ -133,7 +133,7 @@ struct Map {
     }
 
     constexpr types::iterator find(const K &key) {
-        typename std::vector<types::key>::const_iterator key_it = get_key_iterator(key);
+        typename std::vector<typename types::key>::const_iterator key_it = get_key_iterator(key);
         auto value_it = std::next(values.begin(), std::distance(keys.cbegin(), key_it));
         return { key_it, value_it };
     }
@@ -150,8 +150,8 @@ struct Map {
         return get_key_iterator(key) != keys.end();
     }
 private:
-    friend Map_Index;
-    friend Map_Iterator;
+    friend Map_Index<K, V, Map, K>;
+    friend Map_Iterator<K, V>;
 
     constexpr std::vector<typename types::key>::const_iterator get_key_iterator(const K &key) const {
         if constexpr (types::use_key_as_hash) {

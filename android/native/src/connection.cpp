@@ -135,7 +135,7 @@ void Connection::handle_completed_message(std::vector<std::byte> &&buffer) {
 }
 
 void Connection::send(std::span<const std::byte> buffer) {
-    print_debug("Sending {}-byte message to other client", buffer.size());
+    print_verbose("Sending {}-byte message to other client", buffer.size());
     std::scoped_lock lock{ send_mutex };
     socket.send(buffer);
 }
@@ -173,7 +173,7 @@ void Connection::loop() {
         Wait_Object wait_index = sync.wait();
         switch (wait_index) {
         case Receive_Event:
-            print_debug("Received on Connection object");
+            print_verbose("Received on Connection object");
             prime();
             break;
         case Stop_Event:
@@ -186,7 +186,7 @@ void Connection::loop() {
             break;
         case Heartbeat_Repeater:
             heartbeat_repeater.reset();
-            print_debug("Heartbeat repeater triggered");
+            print_verbose("Heartbeat repeater triggered");
             send_heartbeat();
             break;
         case Peer_Heartbeat_Timer:
@@ -196,7 +196,7 @@ void Connection::loop() {
             goto FINISHED;
         case Request_Missing_Packets_Repeater:
             request_missing_packets_repeater.reset();
-            print_debug("Request missing packets repeater triggered");
+            print_verbose("Request missing packets repeater triggered");
             connection_wrapper->message_manager.request_missing_packets();
             break;
         default:
@@ -210,7 +210,7 @@ FINISHED:;
 #pragma region Connection_Manager
 void Connection_Manager::handle(const sockaddr_in &address, std::span<const std::byte> buffer) {
     if (address == local_address) {
-        print_warn("Ignoring broadcast from this address");
+        print_verbose("Ignoring broadcast from this address");
         return;
     }
 
@@ -288,11 +288,11 @@ void Connection_Manager::loop() {
         Wait_Object wait_index = sync.wait();
         switch (wait_index) {
         case Receive_Event:
-            print_debug("Connection Manager event triggered");
+            print_verbose("Connection Manager event triggered");
             prime();
             break;
         case Broadcast_Timer:
-            print_debug("Broadcast timer triggered");
+            print_verbose("Broadcast timer triggered");
             broadcast_repeater.reset();
             do_broadcast();
             break;
@@ -401,7 +401,7 @@ lib::threads::return_type Connection_Manager::thread_entry_point(lib::threads::a
 void Connection_Manager::send(std::span<const std::byte> buffer) {
     std::scoped_lock lock{ send_mutex };
     socket.send_to(buffer, broadcast_address);
-    print_debug("Sent {} bytes to {}", buffer.size(), broadcast_address);
+    print_verbose("Sent {} bytes to {}", buffer.size(), broadcast_address);
 }
 
 void Connection_Manager::on_connected() {

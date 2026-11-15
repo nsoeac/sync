@@ -27,12 +27,14 @@ inline constexpr char CONNECTION_MODULE_NAME[] = "conn";
 inline constexpr char CONNECTION_MANAGER_MODULE_NAME[] = "conn_mgr";
 #endif
 
+constexpr Log_Level LOG_LEVEL = Log_Level::Debug;
+
 };
 
 static constexpr auto HEARTBEAT_PERIOD = 100ms;
 static constexpr auto TIMEOUT_DURATION = 1s;
 
-struct Connection : Module_Logger<detail::CONNECTION_MODULE_NAME> {
+struct Connection : Module_Logger<detail::CONNECTION_MODULE_NAME, detail::LOG_LEVEL> {
     Connection(Wrapper *wrapper, struct Connection_Wrapper *connection_wrapper, const sockaddr_in &local_address);
     ~Connection();
     void connect(sockaddr_in peer_address);
@@ -40,7 +42,7 @@ struct Connection : Module_Logger<detail::CONNECTION_MODULE_NAME> {
     static lib::threads::return_type thread_entry(lib::threads::argument_type);
 
     void send(std::span<const std::byte> buffer);
-    void handle_completed_message(std::vector<std::byte>&& buffer);
+    void handle_completed_message(std::vector<std::byte> &&buffer);
 private:
     friend struct Connection_Manager;
     Wrapper *wrapper;
@@ -90,7 +92,7 @@ struct Connection_Wrapper {
     Connection_Wrapper(Wrapper *wrapper, const sockaddr_in &local_address);
 };
 
-struct Connection_Manager : Module_Logger<detail::CONNECTION_MANAGER_MODULE_NAME> {
+struct Connection_Manager : Module_Logger<detail::CONNECTION_MANAGER_MODULE_NAME, detail::LOG_LEVEL> {
     struct Init_State {
         Wrapper *wrapper;
         uint16_t service_port;

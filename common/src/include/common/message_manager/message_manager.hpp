@@ -98,10 +98,12 @@ inline constexpr char MESSAGE_MANAGER_MODULE_NAME[] = "Message Manager";
 inline constexpr char MESSAGE_MANAGER_MODULE_NAME[] = "msg_mgr";
 #endif
 
+inline constexpr Log_Level LOG_LEVEL = Log_Level::Debug;
+
 }
 
 template <Connection_Type Connection>
-struct Message_Manager : Module_Logger<detail::MESSAGE_MANAGER_MODULE_NAME> {
+struct Message_Manager : Module_Logger<detail::MESSAGE_MANAGER_MODULE_NAME, detail::LOG_LEVEL> {
     std::vector<std::byte> send_buffer = std::vector<std::byte>(PACKET_SIZE);
     Message_Manager(Connection *connection);
     void send_application_data(std::span<const std::byte> buffer);
@@ -131,28 +133,57 @@ private:
 
 template <>
 struct std::formatter<lib::mm::MESSAGE_TYPE> {
-    constexpr auto parse(auto &context);
-    constexpr auto format(lib::mm::MESSAGE_TYPE message_type, auto &context) const;
-    static constexpr std::string_view stringify(lib::mm::MESSAGE_TYPE message_type);
+    constexpr auto parse(auto &context) {
+        return context.begin();
+    }
+
+    constexpr auto format(lib::mm::MESSAGE_TYPE message_type, auto &context) const {
+        return std::format_to(context.out(), "{}", stringify(message_type));
+    }
+private:
+    static constexpr std::string_view stringify(lib::mm::MESSAGE_TYPE message_type) {
+        using enum lib::mm::MESSAGE_TYPE;
+        switch (message_type) {
+        case MESSAGE_TYPE_APPLICATION_DATA: return "Application Data";
+        case MESSAGE_TYPE_REQUEST_MISSING_PACKETS: return "Request Missing Packets";
+        case MESSAGE_TYPE_ACKNOWLEDGEMENT: return "Acknowledgement";
+        default:
+            throw std::runtime_error(std::format("Attempting to stringify unexpected message type {}", static_cast<std::underlying_type_t<lib::mm::MESSAGE_TYPE>>(message_type)));
+        }
+    }
 };
 
 template <>
 struct std::formatter<lib::mm::Message_Info> {
-    constexpr auto parse(auto &context);
-    constexpr auto format(const lib::mm::Message_Info &message_info, auto &context) const;
+    constexpr auto parse(auto &context) {
+        return context.begin();
+    }
+
+    constexpr auto format(const lib::mm::Message_Info &message_info, auto &context) const {
+        return std::format_to(context.out(), "{{ message_index: {}, message_type: {} }}", message_info.index, message_info.type);
+    }
 };
 
 template <>
 struct std::formatter<lib::mm::Packet_Info> {
-    constexpr auto parse(auto &context);
-    constexpr auto format(const lib::mm::Packet_Info &packet_info, auto &context) const;
+    constexpr auto parse(auto &context) {
+        return context.begin();
+    }
+
+    constexpr auto format(const lib::mm::Packet_Info &packet_info, auto &context) const {
+        return std::format_to(context.out(), "{{ packet_index: {}, packet_count: {} }}", packet_info.index, packet_info.count);
+    }
 };
 
 template <>
 struct std::formatter<lib::mm::Packet_Header> {
-    constexpr auto parse(auto &context);
-    constexpr auto format(const lib::mm::Packet_Header &h, auto &context) const;
+    constexpr auto parse(auto &context) {
+        return context.begin();
+    }
+
+    constexpr auto format(const lib::mm::Packet_Header &h, auto &context) const {
+        return std::format_to(context.out(), "{{ message: {}, packet: {} }}", h.message, h.packet);
+    }
 };
 
-#include "formatters.tpp"
 #include "message_manager.tpp"
