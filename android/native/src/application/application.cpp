@@ -83,6 +83,52 @@ Application::~Application() {
     print_debug("Sync destructor completed");
 }
 
+void Application::on_message_received(Message_Received &event) {
+    std::vector<std::byte> &buffer = event.buffer;
+
+    print_info("Application received payload of {} bytes", buffer.size());
+    Reader reader(buffer);
+    Application_Header header;
+    reader.read(&header);
+    switch (header.service) {
+    case SERVICE_VIDEO:
+        throw std::logic_error("Unimplemented: receiving video frames on Android");
+    case SERVICE_FILES: {
+        print_info("Received files service message");
+        if (header.message_type & MESSAGE_TYPE_REQUEST) {
+            if (header.message_type & FILES_FLAG_HOME_DIRECTORY) {
+                Directory_Serialiser external_storage_path_serialiser{ external_storage_path };
+                constexpr size_t BUFFER_SIZE_INCREMENT = 4'096;
+                std::vector<std::byte> buffer{ BUFFER_SIZE_INCREMENT };
+                size_t bytes_written = 0;
+                while (!external_storage_path_serialiser.complete) {
+                    if (bytes_written == buffer.size()) {
+                        buffer.resize(buffer.size() + BUFFER_SIZE_INCREMENT);
+                    }
+                    Serialisation_State state{ { buffer.begin() + bytes_written, buffer.end() } };
+                    external_storage_path_serialiser.write(state);
+                    bytes_written += state.bytes_written;
+                }
+                buffer.resize(bytes_written);
+                Application_Header response_header;
+                response_header.service = SERVICE_FILES;
+                response_header.message_type = static_cast<Message_Type>(MESSAGE_TYPE_RESPONSE | FILES_FLAG_HOME_DIRECTORY);
+                send(response_header, buffer);
+            } else if (header.message_type & FILES_FLAG_CHANGE_WORKING_DIRECTORY) {
+                // TODO
+            } else {
+                throw std::logic_error("Unimplemented");
+            }
+        } else {
+            throw std::logic_error("Unimplemented");
+        }
+        break;
+    }
+    default:
+        throw std::logic_error("Unrecognised service type");
+    }
+}
+
 void Application::thread_function() {
     print_debug("Thread created");
 
@@ -124,54 +170,10 @@ void Application::thread_function() {
                 print_debug("JVM thread returned from onDisconnected");
             };
 
-            auto on_message_received = [this](Message_Received &event) {
-                std::vector<std::byte> &buffer = event.buffer;
-
-                print_info("Application received payload of {} bytes", buffer.size());
-                Reader reader(buffer);
-                Application_Header header;
-                reader.read(&header);
-                switch (header.service) {
-                case SERVICE_VIDEO:
-                    throw std::logic_error("Unimplemented: receiving video frames on Android");
-                case SERVICE_FILES: {
-                    print_info("Received files service message");
-                    if (header.message_type & MESSAGE_TYPE_REQUEST) {
-                        if (header.message_type & FILES_FLAG_HOME_DIRECTORY) {
-                            Directory_Serialiser external_storage_path_serialiser{ external_storage_path };
-                            constexpr size_t BUFFER_SIZE_INCREMENT = 4'096;
-                            std::vector<std::byte> buffer{ BUFFER_SIZE_INCREMENT };
-                            size_t bytes_written = 0;
-                            while (!external_storage_path_serialiser.complete) {
-                                if (bytes_written == buffer.size()) {
-                                    buffer.resize(buffer.size() + BUFFER_SIZE_INCREMENT);
-                                }
-                                Serialisation_State state{ { buffer.begin() + bytes_written, buffer.end() } };
-                                external_storage_path_serialiser.write(state);
-                                bytes_written += state.bytes_written;
-                            }
-                            buffer.resize(bytes_written);
-                            Application_Header response_header;
-                            response_header.service = SERVICE_FILES;
-                            response_header.message_type = static_cast<Message_Type>(MESSAGE_TYPE_RESPONSE | FILES_FLAG_HOME_DIRECTORY);
-                            send(response_header, buffer);
-                        } else {
-                            throw std::logic_error("Unimplemented");
-                        }
-                    } else {
-                        throw std::logic_error("Unimplemented");
-                    }
-                    break;
-                }
-                default:
-                    throw std::logic_error("Unrecognised service type");
-                }
-            };
-
             auto overloads = Overloads{
                 on_connected,
                 on_disconnected,
-                on_message_received,
+                [this](Message_Received &event) { on_message_received(event); },
             };
 
             auto batch = connection_events.pull();

@@ -22,6 +22,7 @@ enum Message_Type : uint8_t {
     MESSAGE_TYPE_REQUEST = 0x1,
     MESSAGE_TYPE_RESPONSE = 0x2,
     FILES_FLAG_HOME_DIRECTORY = 0x4,
+    FILES_FLAG_CHANGE_WORKING_DIRECTORY = 0x8,
 };
 
 struct Application_Header {
@@ -54,6 +55,8 @@ struct Application {
 
     void on_initial_video_frames();
 private:
+    void on_message_received(Message_Received &event);
+
     enum class Event {
         Shutdown,
         Connection,
