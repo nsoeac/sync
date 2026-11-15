@@ -124,10 +124,7 @@ private:
     void handle_connection_events();
 
     template <layout::Element T>
-    void set_hover_state(Frame_State &frame_state, T &element);
-
-    template <layout::Element T>
-    void reset_hover_state(Frame_State &frame_state, T &element);
+    void handle_mouse_movement(const Frame_State &frame_state, const Vec2I32 &mouse_position, T &element);
 };
 
 struct Wrapper {

@@ -45,53 +45,32 @@ void Application::NEW_UI_render(const Frame_State &frame_state, const layout::El
 }
 
 template <layout::Element T>
-void Application::set_hover_state(Frame_State &frame_state, T &element) {
-    std::println("Doing set hover state for {} whose rect is {}", element, element.layout.rect());
+void Application::handle_mouse_movement(const Frame_State &frame_state, const Vec2I32 &mouse_position, T &element) {
+    // TODO: This gets the rect for every element recursively rather than ignoring all elements belonging to parents that fail hit testing.
 
     if constexpr (std::same_as<T, layout::Checkbox>) {
-        std::println("CHECKBOX RECT {}", element.get_rect());
-        if (contains(element.get_rect(), frame_state.mouse_position)) {
+        if (contains(element.get_rect(), mouse_position)) {
             if (element.hover_start == std::chrono::steady_clock::time_point{}) {
                 element.hover_start = frame_state.now;
             }
-        }
-    }
-
-    if constexpr (layout::Row_Or_Column<T>) {
-        layout_manager.for_each_child(element, [&](auto &child) {
-            set_hover_state(frame_state, child);
-        });
-    }
-}
-
-template <layout::Element T>
-void Application::reset_hover_state(Frame_State &frame_state, T &element) {
-    std::println("Resetting hover state for {} whose rect is {}", element, element.layout.rect());
-
-    if constexpr (std::same_as<T, layout::Checkbox>) {
-        if (!contains(element.get_rect(), frame_state.mouse_position)) {
+        } else {
             element.hover_start = {};
         }
     }
 
     if constexpr (layout::Row_Or_Column<T>) {
-        layout_manager.for_each_child(element, [&]<typename T>(T &child) {
-            std::println("{} is a child of {}", child, element);
-            reset_hover_state(frame_state, child);
+        layout_manager.for_each_child(element, [&](auto &child) {
+            handle_mouse_movement(frame_state, mouse_position, child);
         });
     }
 }
 
 void Application::NEW_UI_handle_ui_events(Frame_State &frame_state, const layout::Element_Reference &element_reference) {
-    bool has_mouse_position = false;
-    Vec2I32 mouse_position{};
-
     auto overloads = Overloads{
         [this](const Window::Dimensions_Update &) {},
         [this](const Window::Character_Input &) {},
         [&](const Window::Mouse_Movement &event) {
-            has_mouse_position = true;
-            mouse_position = event.position;
+            std::visit([&](auto &element) { handle_mouse_movement(frame_state, event.position, element); }, layout_manager.get_variant(element_reference));
         },
         [this](const Window::Left_Button_Down &) {},
         [this](const Window::Left_Button_Up &) {},
@@ -99,12 +78,6 @@ void Application::NEW_UI_handle_ui_events(Frame_State &frame_state, const layout
 
     for (const Window::Event &variant : ui.events_copy) {
         std::visit(overloads, variant);
-    }
-
-    if (has_mouse_position) {
-        std::visit([&](auto &element) { set_hover_state(frame_state, element); }, layout_manager.get_variant(element_reference));
-    } else {
-        std::visit([&](auto &element) { reset_hover_state(frame_state, element); }, layout_manager.get_variant(element_reference));
     }
 }
 
