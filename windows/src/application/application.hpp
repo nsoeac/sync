@@ -107,7 +107,7 @@ struct Application {
     Decoder decoder{ wrapper };
     UI ui;
     layout::Manager layout_manager{ this };
-    layout::Reference main_row = layout::create_main_row(*this);
+    layout::References layout = layout::create_main_row(*this);
     Application(Wrapper *wrapper);
     void send(Application_Header header, std::span<const std::byte> payload);
     [[nodiscard]] Frame_State handle_window_events();

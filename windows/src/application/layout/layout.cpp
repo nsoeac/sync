@@ -57,17 +57,18 @@ static T &get(Application &app, Reference reference) {
     return app.layout_manager.get<T>(reference);
 }
 
-Reference create_main_row(Application &app) {
-    Reference main_row_ref = app.layout_manager.create_element<Row>();
+References create_main_row(Application &app) {
+    References references;
+    references.main_row = app.layout_manager.create_element<Row>();
     {
-        Row &main_row = get<Row>(app, main_row_ref);
+        Row &main_row = get<Row>(app, references.main_row);
         main_row.layout.margin = OUTER_MARGIN;
         main_row.layout.sizing.horizontal = Grow{};
         main_row.layout.sizing.vertical = Grow{};
     }
 
     {
-        Reference left_column_ref = add_child<Column>(app, main_row_ref);
+        Reference left_column_ref = add_child<Column>(app, references.main_row);
         Column &left_column = get<Column>(app, left_column_ref);
         left_column.layout.sizing.horizontal = Grow{};
         left_column.layout.sizing.vertical = Grow{};
@@ -94,16 +95,23 @@ Reference create_main_row(Application &app) {
             label.layout.padding = TEXT_PAD;
             label.text = "Connect automatically";
         }
+
+        {
+            Reference file_list_column_ref = add_child<Column>(app, left_column_ref);
+            Column &file_list_column = get<Column>(app, file_list_column_ref);
+            file_list_column.layout.sizing.horizontal = Grow{};
+            file_list_column.layout.sizing.vertical = Grow{};
+        }
     }
 
     {
-        Reference video_ref = add_child<Video>(app, main_row_ref, &app.decoder.render_state);
+        Reference video_ref = add_child<Video>(app, references.main_row, &app.decoder.render_state);
         Video &video = get<Video>(app, video_ref);
         video.layout.sizing.horizontal = Special{};
         video.layout.sizing.vertical = Grow{};
     }
 
-    return main_row_ref;
+    return references;
 }
 
 }

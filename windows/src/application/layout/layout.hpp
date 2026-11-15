@@ -4,6 +4,11 @@
 
 namespace layout {
 
-Reference create_main_row(Application &application);
+struct References {
+    Reference main_row;
+    Reference file_list;
+};
+
+References create_main_row(Application &application);
 
 }

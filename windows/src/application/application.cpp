@@ -517,9 +517,9 @@ void Application::loop() {
             decoder.process_messages();
             Frame_State frame_state = handle_window_events();
 
-            layout_manager.reset_layout(main_row);
-            layout_manager.size_elements(renderer.window_dimensions, main_row);
-            layout_manager.layout_elements(main_row);
+            layout_manager.reset_layout(layout.main_row);
+            layout_manager.size_elements(renderer.window_dimensions, layout.main_row);
+            layout_manager.layout_elements(layout.main_row);
 
             RectI32 window_rect{ 0, 0, renderer.window_dimensions.x, renderer.window_dimensions.y };
             RectI32 canvas = shrink(window_rect, OUTER_MARGIN);
@@ -551,8 +551,8 @@ void Application::loop() {
                 renderer.draw_text_and_cursor(FONT_NAME, ui.text_field.code_points, FONT_FORMAT.point_size, inner_rect, { Text_Alignment::Left, Paragraph_Alignment::Top }, BLACK, ui.text_field.cursor_code_point_index);
             }
 
-            NEW_UI_render(frame_state, main_row);
-            NEW_UI_handle_ui_events(frame_state, main_row);
+            NEW_UI_render(frame_state, layout.main_row);
+            NEW_UI_handle_ui_events(frame_state, layout.main_row);
 
             renderer.render();
         } else if (result == WAIT_OBJECT_0) {
