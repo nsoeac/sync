@@ -213,6 +213,9 @@ void UI::handle_text_input(uint32_t code_point) {
 void Application::update_file_list() {
     assert(actual_application.directory_entries_received);
 
+    layout_manager.remove_children(layout.file_list);
+    layout_manager.remove_children(layout.path);
+
     {
         size_t index = 0;
 
@@ -243,6 +246,18 @@ void Application::update_file_list() {
     }
 }
 
+void Application::handle_change_working_directory_response(std::span<const std::byte> payload) {
+    Directory_Deserialiser deserialiser;
+    Deserialisation_State state{ payload };
+    deserialiser.read(state);
+    Deserialised_Directory directory = get_deserialised_directory(std::move(deserialiser));
+    actual_application.directory_entries = std::move(directory.entries);
+    actual_application.directory_path = std::move(directory.path);
+    actual_application.directory_entries_received = true;
+
+    update_file_list();
+}
+
 void Application::handle_connection_events() {
     auto on_message_received = [this](Message_Received &event) {
         std::vector<std::byte> &buffer = event.buffer;
@@ -256,16 +271,8 @@ void Application::handle_connection_events() {
             break;
         case SERVICE_FILES:
             if (header.message_type & MESSAGE_TYPE_RESPONSE) {
-                if (header.message_type & FILES_FLAG_HOME_DIRECTORY) {
-                    Directory_Deserialiser deserialiser;
-                    Deserialisation_State state{ reader.remaining_span() };
-                    deserialiser.read(state);
-                    Deserialised_Directory directory = get_deserialised_directory(std::move(deserialiser));
-                    actual_application.directory_entries = std::move(directory.entries);
-                    actual_application.directory_path = std::move(directory.path);
-                    actual_application.directory_entries_received = true;
-
-                    update_file_list();
+                if (header.message_type & (FILES_FLAG_HOME_DIRECTORY | FILES_FLAG_CHANGE_WORKING_DIRECTORY)) {
+                    handle_change_working_directory_response(reader.remaining_span());
                 } else {
                     throw std::runtime_error("Unexpected flag");
                 }

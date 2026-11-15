@@ -299,4 +299,42 @@ void Manager::layout_children(T &element) {
     });
 }
 
+void Manager::remove_element(Reference reference) {
+    print_debug("Removing element {}", reference);
+
+    std::erase_if(elements, [&reference](Variant &variant) {
+        return std::visit(
+            [&reference]<typename T>(T &element) {
+                if constexpr (Row_Or_Column<T>) {
+                    throw std::runtime_error("Recursive deletion not yet implemented");
+                }
+
+                return Reference{ element } == reference;
+            },
+            variant);
+    });
+}
+
+void Manager::remove_children(Reference reference) {
+    auto &variant = get_variant(reference);
+    std::visit(
+        [&]<typename T>(T &element) {
+            if constexpr (!Row_Or_Column<T>) {
+                throw std::runtime_error("Can't remove children for an element that's not a row or column");
+            }
+
+            auto child_references = std::views::filter(parent_child_references, [&reference](const Parent_Child_Reference &pcr) { return pcr.parent == reference; });
+
+            size_t count = 0;
+
+            for (const Parent_Child_Reference &pcr : child_references) {
+                remove_element(pcr.child);
+                ++count;
+            }
+
+            print_debug("Removed {} children from {}", count, element);
+        },
+        variant);
+}
+
 }

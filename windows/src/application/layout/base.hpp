@@ -342,6 +342,7 @@ struct Manager : public Module_Logger<detail::LAYOUT_MANAGER_MODULE_NAME, detail
     void size_elements(const Vec2U32 &dimensions, Reference base_element);
     void layout_elements(Reference base_element);
     Variant &get_variant(Reference reference);
+    void remove_children(Reference reference);
 
     struct Parent_Child_Reference {
         Reference parent;
@@ -373,6 +374,7 @@ private:
         Iterator end() const;
     };
 
+    void remove_element(Reference reference);
     void add_child_impl(Reference parent, Reference child);
     std::vector<Parent_Child_Reference> parent_child_references;
     std::vector<Variant> elements; // TODO: Map.
