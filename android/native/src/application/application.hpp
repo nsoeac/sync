@@ -56,6 +56,7 @@ struct Application {
     void on_initial_video_frames();
 private:
     void on_message_received(Message_Received &event);
+    void send_directory_contents(std::string_view path, Message_Type message_type);
 
     enum class Event {
         Shutdown,

@@ -83,6 +83,29 @@ Application::~Application() {
     print_debug("Sync destructor completed");
 }
 
+void Application::send_directory_contents(std::string_view path, Message_Type message_type) {
+    static constexpr size_t BUFFER_SIZE_INCREMENT = 4'096;
+
+    print_info("Sending contents of directory: {}", path);
+
+    Directory_Serialiser path_serialiser{ path };
+    std::vector<std::byte> buffer{ BUFFER_SIZE_INCREMENT };
+    size_t bytes_written = 0;
+    while (!path_serialiser.complete) {
+        if (bytes_written == buffer.size()) {
+            buffer.resize(buffer.size() + BUFFER_SIZE_INCREMENT);
+        }
+        Serialisation_State state{ { buffer.begin() + bytes_written, buffer.end() } };
+        path_serialiser.write(state);
+        bytes_written += state.bytes_written;
+    }
+    std::span<std::byte> payload{ buffer.begin(), bytes_written };
+    Application_Header header;
+    header.service = SERVICE_FILES;
+    header.message_type = static_cast<Message_Type>(MESSAGE_TYPE_RESPONSE | message_type);
+    send(header, payload);
+}
+
 void Application::on_message_received(Message_Received &event) {
     std::vector<std::byte> &buffer = event.buffer;
 
@@ -97,25 +120,18 @@ void Application::on_message_received(Message_Received &event) {
         print_info("Received files service message");
         if (header.message_type & MESSAGE_TYPE_REQUEST) {
             if (header.message_type & FILES_FLAG_HOME_DIRECTORY) {
-                Directory_Serialiser external_storage_path_serialiser{ external_storage_path };
-                constexpr size_t BUFFER_SIZE_INCREMENT = 4'096;
-                std::vector<std::byte> buffer{ BUFFER_SIZE_INCREMENT };
-                size_t bytes_written = 0;
-                while (!external_storage_path_serialiser.complete) {
-                    if (bytes_written == buffer.size()) {
-                        buffer.resize(buffer.size() + BUFFER_SIZE_INCREMENT);
-                    }
-                    Serialisation_State state{ { buffer.begin() + bytes_written, buffer.end() } };
-                    external_storage_path_serialiser.write(state);
-                    bytes_written += state.bytes_written;
-                }
-                buffer.resize(bytes_written);
-                Application_Header response_header;
-                response_header.service = SERVICE_FILES;
-                response_header.message_type = static_cast<Message_Type>(MESSAGE_TYPE_RESPONSE | FILES_FLAG_HOME_DIRECTORY);
-                send(response_header, buffer);
+                send_directory_contents(external_storage_path, FILES_FLAG_HOME_DIRECTORY);
             } else if (header.message_type & FILES_FLAG_CHANGE_WORKING_DIRECTORY) {
-                // TODO
+                String_Deserialiser deserialiser;
+                Deserialisation_State deserialisation_state{ reader.remaining_span() };
+                deserialiser.read(deserialisation_state);
+                if (!deserialiser.complete()) {
+                    throw std::runtime_error("Path was too long");
+                }
+
+                print_info("Received request to change working directory to {}", deserialiser.string);
+
+                send_directory_contents(deserialiser.string, FILES_FLAG_CHANGE_WORKING_DIRECTORY);
             } else {
                 throw std::logic_error("Unimplemented");
             }
