@@ -119,13 +119,15 @@ struct Application {
 private:
     void NEW_UI_render(const Frame_State &frame_state, const layout::Element_Reference &element_reference);
     void NEW_UI_handle_ui_events(Frame_State &frame_state, const layout::Element_Reference &element_reference);
-    void NEW_UI_handle_mouse_movement(Frame_State &frame_state, const layout::Element_Reference &element_reference, Vec2I32 mouse_position);
     void draw_file_list(Frame_State &frame_state, RectI32 canvas);
     void draw_left_side(Frame_State &frame_state, RectI32 canvas);
     void handle_connection_events();
 
-    template <typename T>
+    template <layout::Element T>
     void set_hover_state(Frame_State &frame_state, T &element);
+
+    template <layout::Element T>
+    void reset_hover_state(Frame_State &frame_state, T &element);
 };
 
 struct Wrapper {

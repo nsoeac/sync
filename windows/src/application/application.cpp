@@ -44,7 +44,7 @@ void Application::NEW_UI_render(const Frame_State &frame_state, const layout::El
         variant);
 }
 
-template <typename T>
+template <layout::Element T>
 void Application::set_hover_state(Frame_State &frame_state, T &element) {
     std::println("Doing set hover state for {} whose rect is {}", element, element.layout.rect());
 
@@ -58,28 +58,26 @@ void Application::set_hover_state(Frame_State &frame_state, T &element) {
     }
 
     if constexpr (layout::Row_Or_Column<T>) {
-        layout_manager.for_each_child(element, [&]<typename T>(const T &child) {
+        layout_manager.for_each_child(element, [&](auto &child) {
             set_hover_state(frame_state, child);
         });
     }
 }
 
-void Application::NEW_UI_handle_mouse_movement(Frame_State &frame_state, const layout::Element_Reference &element_reference, Vec2I32 mouse_position) {
-    std::visit([&]<typename T>(T &element) { set_hover_state(frame_state, element); }, layout_manager.get_variant(element_reference));
-}
-
-template <typename T>
-void reset_hover_state(layout::Manager &manager, T &element) {
+template <layout::Element T>
+void Application::reset_hover_state(Frame_State &frame_state, T &element) {
     std::println("Resetting hover state for {} whose rect is {}", element, element.layout.rect());
 
     if constexpr (std::same_as<T, layout::Checkbox>) {
-        element.hover_start = {};
+        if (!contains(element.get_rect(), frame_state.mouse_position)) {
+            element.hover_start = {};
+        }
     }
 
     if constexpr (layout::Row_Or_Column<T>) {
-        manager.for_each_child(element, [&]<typename T>(T &child) {
+        layout_manager.for_each_child(element, [&]<typename T>(T &child) {
             std::println("{} is a child of {}", child, element);
-            reset_hover_state(manager, child);
+            reset_hover_state(frame_state, child);
         });
     }
 }
@@ -104,9 +102,9 @@ void Application::NEW_UI_handle_ui_events(Frame_State &frame_state, const layout
     }
 
     if (has_mouse_position) {
-        NEW_UI_handle_mouse_movement(frame_state, element_reference, mouse_position);
+        std::visit([&](auto &element) { set_hover_state(frame_state, element); }, layout_manager.get_variant(element_reference));
     } else {
-        std::visit([&](auto &element) { reset_hover_state(layout_manager, element); }, layout_manager.get_variant(element_reference));
+        std::visit([&](auto &element) { reset_hover_state(frame_state, element); }, layout_manager.get_variant(element_reference));
     }
 }
 
