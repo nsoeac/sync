@@ -97,6 +97,7 @@ struct Application {
     Pool pool;
     Vec2I32 last_mouse_position{ INT32_MIN, INT32_MIN };
     size_t mouse_down_hash = 0;
+    layout::Reference mouse_down_element;
     Actual_Application actual_application;
 
     // Initialised in order.
@@ -119,7 +120,13 @@ private:
     void handle_connection_events();
 
     template <layout::Element T>
-    void handle_mouse_movement(const Frame_State &frame_state, const Vec2I32 &mouse_position, T &element, bool hit_absorbed = false);
+    void handle_mouse_movement(const Frame_State &frame_state, const Vec2I32 &mouse_position, T &element, bool &hit_absorbed);
+
+    template <layout::Element T>
+    void handle_mouse_down(const Frame_State &frame_state, const Vec2I32 &mouse_position, T &element, bool &hit_absorbed);
+
+    template <layout::Element T>
+    void handle_mouse_up(const Frame_State &frame_state, const Vec2I32 &mouse_position, T &element, bool &hit_absorbed);
 };
 
 struct Wrapper {

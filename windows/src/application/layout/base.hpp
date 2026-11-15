@@ -31,6 +31,7 @@ static constexpr uint32_t TEXT_PAD = (LINE_HEIGHT - EXPECTED_TEXT_HEIGHT) / 2;
 static constexpr Vec2U32 TEXT_PADDING{ TEXT_PAD, TEXT_PAD };
 static constexpr auto ANIMATION_DURATION = 100ms;
 static constexpr std::string_view FONT_NAME = "segoeui.ttf";
+static constexpr uint32_t ANIMATION_GRANULARITY = 1'024;
 
 struct Application;
 
@@ -385,6 +386,8 @@ private:
     template <bool Horizontal, typename T>
     static void do_base_sizing(T &element, const Vec2U32 &dimensions);
 };
+
+bool hovered(const layout::Checkbox &checkbox);
 
 }
 

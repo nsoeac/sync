@@ -2,6 +2,10 @@
 
 namespace layout {
 
+bool hovered(const layout::Checkbox &checkbox) {
+    return checkbox.hover_start != std::chrono::steady_clock::time_point{};
+}
+
 Fixed::Fixed(uint32_t value) : value{ value } {}
 
 void Layout::set_pos(const Vec2I32 &pos) {

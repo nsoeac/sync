@@ -4,16 +4,18 @@
 
 using Microsoft::WRL::ComPtr;
 
-Vec4F get_checkbox_hover_colour(const Frame_State &frame_state, std::chrono::steady_clock::time_point hover_start) {
-    if (hover_start != std::chrono::steady_clock::time_point{}) {
-        static constexpr auto GRANULARITY = 1'024;
-        float ratio = std::min(1.0f, static_cast<float>((std::chrono::duration_cast<std::chrono::microseconds>(frame_state.now - hover_start) * GRANULARITY) / ANIMATION_DURATION) / GRANULARITY);
-        auto colour = LIGHT_GREY;
-        colour.w *= ratio;
+static Vec4F get_darkened_colour(const Frame_State &frame_state, std::chrono::steady_clock::time_point animation_start, Vec4F colour) {
+    if (animation_start == std::chrono::steady_clock::time_point{}) {
         return colour;
-    } else {
-        return {};
     }
+
+    float ratio = std::min(1.0f, static_cast<float>((std::chrono::duration_cast<std::chrono::microseconds>(frame_state.now - animation_start) * ANIMATION_GRANULARITY) / ANIMATION_DURATION) / ANIMATION_GRANULARITY);
+    float darken = 0.1f * ratio;
+    Vec4F darkened = colour;
+    darkened.x = std::max(darkened.x - darken, 0.0f);
+    darkened.y = std::max(darkened.y - darken, 0.0f);
+    darkened.z = std::max(darkened.z - darken, 0.0f);
+    return darkened;
 }
 
 void Application::NEW_UI_render(const Frame_State &frame_state, layout::Reference element_reference) {
@@ -30,7 +32,9 @@ void Application::NEW_UI_render(const Frame_State &frame_state, layout::Referenc
                 RectI32 outline = element.get_rect();
                 renderer.draw_rounded_rect(cast<float>(outline), RED, BORDER_THICKNESS, RADIUS);
                 RectI32 fill = shrink(outline, 2);
-                renderer.fill_rounded_rect(cast<float>(fill), get_checkbox_hover_colour(frame_state, element.hover_start), RADIUS);
+                Vec4F base_colour = element.checked ? RED : (layout::hovered(element) ? LIGHT_GREY : Vec4F{});
+                Vec4F colour = get_darkened_colour(frame_state, element.hover_start, base_colour);
+                renderer.fill_rounded_rect(cast<float>(fill), colour, RADIUS);
             } else {
                 renderer.draw_rounded_rect(cast<float>(element.layout.rect()), BLUE, BORDER_THICKNESS, RADIUS);
             }
@@ -43,24 +47,67 @@ void Application::NEW_UI_render(const Frame_State &frame_state, layout::Referenc
 }
 
 template <layout::Element T>
-void Application::handle_mouse_movement(const Frame_State &frame_state, const Vec2I32 &mouse_position, T &element, bool hit_absorbed) {
-    // TODO: This gets the rect for every element recursively rather than ignoring all elements belonging to parents that fail hit testing.
+void Application::handle_mouse_down(const Frame_State &frame_state, const Vec2I32 &mouse_position, T &element, bool &hit_absorbed) {
+    if constexpr (layout::Row_Or_Column<T>) {
+        layout_manager.for_each_child(element, [&](auto &child) {
+            handle_mouse_down(frame_state, mouse_position, child, hit_absorbed);
+        });
+    }
 
     if constexpr (std::same_as<T, layout::Checkbox>) {
         if (contains(element.get_rect(), mouse_position) && !hit_absorbed) {
-            if (element.hover_start == std::chrono::steady_clock::time_point{}) {
-                element.hover_start = frame_state.now;
-                hit_absorbed = true;
-            }
-        } else {
-            element.hover_start = {};
+            mouse_down_element = layout::Reference{ element };
+            hit_absorbed = true;
         }
     }
+}
+
+template <layout::Element T>
+void Application::handle_mouse_up(const Frame_State &frame_state, const Vec2I32 &mouse_position, T &element, bool &hit_absorbed) {
+    if constexpr (layout::Row_Or_Column<T>) {
+        layout_manager.for_each_child(element, [&](auto &child) {
+            handle_mouse_up(frame_state, mouse_position, child, hit_absorbed);
+        });
+    }
+
+    if constexpr (std::same_as<T, layout::Checkbox>) {
+        if (contains(element.get_rect(), mouse_position) && !hit_absorbed) {
+            if (layout::Reference{ element } == mouse_down_element) {
+                if (element.on_click == nullptr) {
+                    throw std::runtime_error("Clicked on checkbox with no click handler");
+                }
+
+                element.on_click(this, element.user_data);
+                element.checked = !element.checked;
+
+                hit_absorbed = true;
+            }
+
+            mouse_down_element = {};
+        }
+    }
+}
+
+template <layout::Element T>
+void Application::handle_mouse_movement(const Frame_State &frame_state, const Vec2I32 &mouse_position, T &element, bool &hit_absorbed) {
+    // TODO: This gets the rect for every element recursively rather than ignoring all elements belonging to parents that fail hit testing.
 
     if constexpr (layout::Row_Or_Column<T>) {
         layout_manager.for_each_child(element, [&](auto &child) {
             handle_mouse_movement(frame_state, mouse_position, child, hit_absorbed);
         });
+    }
+
+    if constexpr (std::same_as<T, layout::Checkbox>) {
+        if (contains(element.get_rect(), mouse_position) && !hit_absorbed) {
+            if (element.hover_start == std::chrono::steady_clock::time_point{}) {
+                element.hover_start = frame_state.now;
+            }
+
+            hit_absorbed = true;
+        } else {
+            element.hover_start = {};
+        }
     }
 }
 
@@ -69,10 +116,20 @@ void Application::NEW_UI_handle_ui_events(Frame_State &frame_state, layout::Refe
         [this](const Window::Dimensions_Update &) {},
         [this](const Window::Character_Input &) {},
         [&](const Window::Mouse_Movement &event) {
-            std::visit([&](auto &element) { handle_mouse_movement(frame_state, event.position, element); }, layout_manager.get_variant(element_reference));
+            bool hit_absorbed = false;
+            std::visit([&](auto &element) { handle_mouse_movement(frame_state, event.position, element, hit_absorbed); }, layout_manager.get_variant(element_reference));
         },
-        [this](const Window::Left_Button_Down &) {},
-        [this](const Window::Left_Button_Up &) {},
+        [&](const Window::Left_Button_Down &event) {
+            bool hit_absorbed = false;
+            std::visit([&](auto &element) { handle_mouse_down(frame_state, event.position, element, hit_absorbed); }, layout_manager.get_variant(element_reference));
+            if (!hit_absorbed) {
+                mouse_down_element = {};
+            }
+        },
+        [&](const Window::Left_Button_Up &event) {
+            bool hit_absorbed = false;
+            std::visit([&](auto &element) { handle_mouse_up(frame_state, event.position, element, hit_absorbed); }, layout_manager.get_variant(element_reference));
+        },
     };
 
     for (const Window::Event &variant : ui.events_copy) {
@@ -94,9 +151,7 @@ void Checkbox::render(Frame_State &frame_state, Renderer &renderer) const {
     if (checked) {
         // renderer.fill_rounded_rect(cast<float>(shrink(rect, 2)), RED, RADIUS);
     } else if (hover_start.time_since_epoch().count() != 0) {
-        std::println("Non-zero hover start");
-        static constexpr auto GRANULARITY = 1'024;
-        float ratio = std::min(1.0f, static_cast<float>((std::chrono::duration_cast<std::chrono::microseconds>(frame_state.now - hover_start) * GRANULARITY) / ANIMATION_DURATION) / GRANULARITY);
+        float ratio = std::min(1.0f, static_cast<float>((std::chrono::duration_cast<std::chrono::microseconds>(frame_state.now - hover_start) * ANIMATION_GRANULARITY) / ANIMATION_DURATION) / ANIMATION_GRANULARITY);
         auto colour = LIGHT_GREY;
         colour.w *= ratio;
         // renderer.fill_rounded_rect(cast<float>(shrink(rect, 2)), colour, RADIUS);
@@ -128,8 +183,8 @@ Button::Button(Frame_State &frame_state, std::string_view name, RectI32 rect, vo
 
 void Button::render(Frame_State &frame_state, Renderer &renderer) const {
     if (hover_start.time_since_epoch().count() != 0) {
-        static constexpr uint32_t GRANULARITY = 1'024;
-        float ratio = std::min(1.0f, static_cast<float>((std::chrono::duration_cast<std::chrono::microseconds>(frame_state.now - hover_start) * GRANULARITY) / ANIMATION_DURATION) / GRANULARITY);
+
+        float ratio = std::min(1.0f, static_cast<float>((std::chrono::duration_cast<std::chrono::microseconds>(frame_state.now - hover_start) * ANIMATION_GRANULARITY) / ANIMATION_DURATION) / ANIMATION_GRANULARITY);
         float darken = 0.1f * ratio;
         Vec4F render_colour = colour;
         render_colour.x = std::max(render_colour.x - darken, 0.0f);
@@ -314,7 +369,7 @@ void Application::send(Application_Header header, std::span<const std::byte> pay
             std::visit(
                 [&](auto &element) {
                     assert(element.on_click != nullptr);
-                    element.on_click(this, &element);
+                    // element.on_click(this, &element);
                 },
                 element);
         },
