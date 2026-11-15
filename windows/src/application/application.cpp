@@ -63,8 +63,8 @@ void Application::handle_mouse_down(const Frame_State &frame_state, const Vec2I3
         });
     }
 
-    if constexpr (std::same_as<T, layout::Checkbox>) {
-        if (contains(element.get_rect(), mouse_position) && !hit_absorbed) {
+    if constexpr (layout::Clickable<T>) {
+        if (contains(layout::get_hit_test_rect(element), mouse_position) && !hit_absorbed) {
             mouse_down_element = layout::Reference{ element };
             hit_absorbed = true;
         }
@@ -79,15 +79,18 @@ void Application::handle_mouse_up(const Frame_State &frame_state, const Vec2I32 
         });
     }
 
-    if constexpr (std::same_as<T, layout::Checkbox>) {
-        if (contains(element.get_rect(), mouse_position) && !hit_absorbed) {
+    if constexpr (layout::Clickable<T>) {
+        if (contains(layout::get_hit_test_rect(element), mouse_position) && !hit_absorbed) {
             if (layout::Reference{ element } == mouse_down_element) {
                 if (element.on_click == nullptr) {
-                    throw std::runtime_error("Clicked on checkbox with no click handler");
+                    throw std::runtime_error("Clicked on element with no click handler");
                 }
 
                 element.on_click(this, element.user_data);
-                element.checked = !element.checked;
+
+                if constexpr (std::same_as<T, layout::Checkbox>) {
+                    element.checked = !element.checked;
+                }
 
                 hit_absorbed = true;
             }
@@ -108,13 +111,7 @@ void Application::handle_mouse_movement(const Frame_State &frame_state, const Ve
     }
 
     if constexpr (layout::Hoverable<T>) {
-        RectI32 element_rect;
-        if constexpr (std::same_as<T, layout::Checkbox>) {
-            element_rect = element.get_rect();
-        } else {
-            element_rect = element.layout.rect();
-        }
-        if (contains(element_rect, mouse_position) && !hit_absorbed) {
+        if (contains(layout::get_hit_test_rect(element), mouse_position) && !hit_absorbed) {
             if (element.hover_start == std::chrono::steady_clock::time_point{}) {
                 element.hover_start = frame_state.now;
             }

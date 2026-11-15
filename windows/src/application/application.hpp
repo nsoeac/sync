@@ -8,7 +8,7 @@
 #include "layout/layout.hpp"
 #include "text_field.hpp"
 
-static constexpr otf::Format FONT_FORMAT{ 12, 96 };
+inline constexpr otf::Format FONT_FORMAT{ 12, 96 };
 
 enum Service : uint8_t {
     SERVICE_VIDEO = 1,

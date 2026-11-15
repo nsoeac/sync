@@ -175,6 +175,21 @@ concept Has_Do_Vertical_Sizing = requires(T &element, Manager &manager, const La
     { element.do_vertical_sizing(manager, parent) } -> std::same_as<void>;
 };
 
+template <typename T>
+concept Clickable = requires(T &element) {
+    Element<T>;
+    { element.on_click } -> std::same_as<void (*&)(struct Application *, void *)>;
+};
+
+template <Clickable T>
+RectI32 get_hit_test_rect(const T &element) {
+    if constexpr (std::same_as<T, Checkbox>) {
+        return element.get_rect();
+    } else {
+        return element.layout.rect();
+    }
+}
+
 template <bool Horizontal, typename T>
 concept Has_Do_Sizing = (Horizontal && Has_Do_Horizontal_Sizing<T>) || (!Horizontal && Has_Do_Vertical_Sizing<T>);
 
