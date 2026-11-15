@@ -31,13 +31,21 @@ struct UI_User_Data {
     uint32_t data;
 
     UI_User_Data(Type type, uint32_t data) : type{ type }, data{ data } {}
+
+    UI_User_Data(void *user_data) {
+        std::memcpy(reinterpret_cast<std::byte *>(this) + offsetof(UI_User_Data, type), reinterpret_cast<std::byte *>(&user_data) + offsetof(UI_User_Data, type), sizeof(type));
+        std::memcpy(reinterpret_cast<std::byte *>(this) + offsetof(UI_User_Data, data), reinterpret_cast<std::byte *>(&user_data) + offsetof(UI_User_Data, data), sizeof(data));
+    }
+
+    template <layout::Clickable T>
+    UI_User_Data(T &element) : UI_User_Data{ element.user_data } {}
 };
 
 template <layout::Clickable T>
 void add_user_data(T &element, UI_User_Data::Type type, uint32_t data) {
     UI_User_Data user_data{ type, data };
     static_assert(sizeof(element.user_data) == sizeof(user_data));
-    std::memcpy(&element.user_data, &user_data, sizeof(UI_User_data));
+    std::memcpy(&element.user_data, &user_data, sizeof(UI_User_Data));
 }
 
 struct Application_Header {
@@ -85,6 +93,7 @@ struct Application {
     layout::References layout = layout::create_main_row(*this);
     Application(Wrapper *wrapper);
     void send(Application_Header header, std::span<const std::byte> payload);
+    void handle_click(void *user_data);
 private:
     [[nodiscard]] Frame_State handle_window_events();
     void render(const Frame_State &frame_state, layout::Reference element_reference);

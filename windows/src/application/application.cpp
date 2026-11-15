@@ -4,6 +4,8 @@
 
 using Microsoft::WRL::ComPtr;
 
+static constexpr auto PATH_SPLITTER = std::views::split('/') | std::views::filter([](const auto &section) { return !section.empty(); });
+
 static Vec4F get_darkened_colour(const Frame_State &frame_state, std::chrono::steady_clock::time_point animation_start, Vec4F colour) {
     if (animation_start == std::chrono::steady_clock::time_point{}) {
         return colour;
@@ -16,6 +18,30 @@ static Vec4F get_darkened_colour(const Frame_State &frame_state, std::chrono::st
     darkened.y = std::max(darkened.y - darken, 0.0f);
     darkened.z = std::max(darkened.z - darken, 0.0f);
     return darkened;
+}
+
+static void forward_click_to_application(Application *app, void *user_data) {
+    app->handle_click(user_data);
+}
+
+void Application::handle_click(void *raw_user_data) {
+    UI_User_Data user_data{ raw_user_data };
+
+    switch (user_data.type) {
+    case UI_User_Data::Type::File_List: {
+        std::println("Clicked on {} in the file list", actual_application.directory_entries[user_data.data].name);
+        break;
+    }
+    case UI_User_Data::Type::Path: {
+        auto view = actual_application.directory_path | PATH_SPLITTER | std::views::drop(user_data.data);
+        std::string_view path_section{ *view.begin() };
+        std::println("Clicked on {} in the path", path_section);
+        break;
+    }
+    default: {
+        throw std::runtime_error("Unrecognised user data type");
+    }
+    }
 }
 
 void Application::render(const Frame_State &frame_state, layout::Reference element_reference) {
@@ -36,7 +62,7 @@ void Application::render(const Frame_State &frame_state, layout::Reference eleme
                 Vec4F colour = get_darkened_colour(frame_state, element.hover_start, base_colour);
                 renderer.fill_rounded_rect(cast<float>(fill), colour, RADIUS);
             } else if constexpr (std::same_as<T, layout::Button>) {
-                File_Type file_type = actual_application.directory_entries[reinterpret_cast<size_t>(element.user_data)].file_type;
+                File_Type file_type = actual_application.directory_entries[UI_User_Data{ element }.data].file_type;
                 Vec4F base_colour = (file_type == FILE_TYPE_DIRECTORY) ? LIGHT_GREY : WHITE;
                 Vec4F colour = get_darkened_colour(frame_state, element.hover_start, base_colour);
                 renderer.fill_rounded_rect(cast<float>(element.layout.rect()), colour, RADIUS);
@@ -168,18 +194,15 @@ void Application::update_file_list() {
     {
         size_t index = 0;
 
-        for (const auto &segment : actual_application.directory_path | std::views::split('/')) {
-            if (segment.empty()) {
-                continue;
-            }
-
+        for (const auto &segment : actual_application.directory_path | PATH_SPLITTER) {
             layout::Reference button_ref = layout_manager.add_child<layout::Button>(layout.path);
             layout::Button &button = layout_manager.get<layout::Button>(button_ref);
             button.text = { segment.cbegin(), segment.cend() };
             button.layout.sizing.horizontal = layout::Special{};
             button.layout.sizing.vertical = layout::Special{};
             button.layout.padding = TEXT_PAD;
-            add_user_data(button, UI_User_Data::Type::Path, index);
+            add_user_data(button, UI_User_Data::Type::Path, static_cast<uint32_t>(index));
+            button.on_click = forward_click_to_application;
 
             ++index;
         }
@@ -193,7 +216,8 @@ void Application::update_file_list() {
         button.layout.sizing.horizontal = layout::Grow{};
         button.layout.sizing.vertical = layout::Special{};
         button.layout.padding = TEXT_PAD;
-        add_user_data(button, UI_User_Data::Type::File_List, i);
+        add_user_data(button, UI_User_Data::Type::File_List, static_cast<uint32_t>(i));
+        button.on_click = forward_click_to_application;
     }
 }
 
