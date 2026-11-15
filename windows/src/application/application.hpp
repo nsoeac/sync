@@ -26,53 +26,16 @@ struct Application_Header {
     Message_Type message_type;
 };
 
-struct Frame_State;
-
-template <typename T>
-concept Has_Hover_Start = requires(T &t) {
-    { t.hover_start } -> std::same_as<std::chrono::steady_clock::time_point &>;
-};
-
-struct Checkbox {
-    size_t hash;
-    RectI32 rect;
-    void (*on_click)(struct Application *, void *);
-    std::chrono::steady_clock::time_point hover_start{};
-    bool checked = false;
-    Checkbox(Frame_State &frame_state, std::string_view name, RectI32 rect, void (*on_click)(struct Application *, void *), bool checked);
-    void render(Frame_State &frame_state, Renderer &renderer) const;
-};
-
-struct Button {
-    size_t hash;
-    RectI32 rect;
-    Vec4F colour;
-    void (*on_click)(struct Application *, void *);
-    std::chrono::steady_clock::time_point hover_start{};
-    void *user_data;
-    Button(Frame_State &frame_state, std::string_view name, RectI32 rect, void (*on_click)(struct Application *, void *), Vec4F colour, void *user_data);
-    void render(Frame_State &frame_state, Renderer &renderer) const;
-};
-
-using Element = std::variant<Checkbox, Button>;
-
 struct Frame_State {
-    const std::vector<Element> &previous_elements;
     Vec2I32 mouse_position;
-    size_t hovered_hash = 0;
     std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
-    Frame_State(Vec2I32 mouse_position, const std::vector<Element> &previous_elements);
-    [[nodiscard]] bool hovered(size_t hash);
+    Frame_State(Vec2I32 mouse_position);
 };
 
 struct UI {
     Text_Field text_field;
-    std::vector<Element> previous_elements;
-    std::vector<Element> elements;
     void handle_text_input(uint32_t code_point);
-    std::vector<Window::Event> events_copy; // TODO: This duplicates the old UI state for the new UI state.
-
-    uint32_t list_scroll_offset = 0;
+    std::vector<Window::Event> events; // TODO: This duplicates the old UI state for the new UI state.
 };
 
 struct Actual_Application {
@@ -86,13 +49,6 @@ struct Actual_Application {
 };
 
 struct Application {
-    struct Click {
-        size_t hash;
-        Click(size_t hash);
-    };
-
-    using UI_Event = std::variant<Click>;
-
     Atomic_Queue<Connection_Event, 64> connection_events;
     Pool pool;
     Vec2I32 last_mouse_position{ INT32_MIN, INT32_MIN };
@@ -110,15 +66,14 @@ struct Application {
     layout::References layout = layout::create_main_row(*this);
     Application(Wrapper *wrapper);
     void send(Application_Header header, std::span<const std::byte> payload);
-    [[nodiscard]] Frame_State handle_window_events();
-    void loop();
 private:
-    void NEW_UI_render(const Frame_State &frame_state, layout::Reference element_reference);
-    void NEW_UI_handle_ui_events(Frame_State &frame_state, layout::Reference element_reference);
-    void draw_file_list(Frame_State &frame_state, RectI32 canvas);
-    void draw_left_side(Frame_State &frame_state, RectI32 canvas);
+    [[nodiscard]] Frame_State handle_window_events();
+    void render(const Frame_State &frame_state, layout::Reference element_reference);
     void handle_connection_events();
-    void NEW_UI_update_file_list();
+    void process_frame();
+    void loop();
+    void update_ui(Frame_State &frame_state, layout::Reference element_reference);
+    void update_file_list();
 
     template <layout::Element T>
     void handle_mouse_movement(const Frame_State &frame_state, const Vec2I32 &mouse_position, T &element, bool &hit_absorbed);
