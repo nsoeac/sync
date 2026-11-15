@@ -268,12 +268,26 @@ void account_for_child_while_grow_sizing(const Element auto &element, uint32_t &
 namespace detail {
 
 constexpr char LAYOUT_MANAGER_MODULE_NAME[] = "Layout Manager";
+constexpr char CHILD_VIEW_MODULE_NAME[] = "Child View";
+constexpr char CHILD_VIEW_ITERATOR_MODULE_NAME[] = "Child View Iterator";
+constexpr Log_Level LOG_LEVEL = Log_Level::Debug;
 
 }
 
-using Reference = size_t;
+struct Reference {
+    size_t index = 0;
+    Reference() = default;
+    explicit Reference(size_t index);
+    std::strong_ordering operator<=>(const Reference &other) const;
+    bool operator==(const Reference &other) const;
 
-struct Manager : public Module_Logger<detail::LAYOUT_MANAGER_MODULE_NAME, Log_Level::Debug> {
+    template <Element T>
+    Reference(const T &element);
+private:
+    static bool valid_reference(size_t index);
+};
+
+struct Manager : public Module_Logger<detail::LAYOUT_MANAGER_MODULE_NAME, detail::LOG_LEVEL> {
     Application *application;
 
     template <Element T>
@@ -294,7 +308,7 @@ struct Manager : public Module_Logger<detail::LAYOUT_MANAGER_MODULE_NAME, Log_Le
     void size_elements(const Vec2U32 &dimensions, Reference base_element);
     void layout_elements(Reference base_element);
     Variant &get_variant(Reference reference);
-private:
+
     struct Parent_Child_Reference {
         Reference parent;
         Reference child;
@@ -302,12 +316,12 @@ private:
         std::strong_ordering operator<=>(const Parent_Child_Reference &right) const;
         bool operator==(const Parent_Child_Reference &right) const;
     };
-
-    struct Child_View : std::ranges::view_interface<Child_View> {
+private:
+    struct Child_View : std::ranges::view_interface<Child_View>, public Module_Logger<detail::CHILD_VIEW_MODULE_NAME, detail::LOG_LEVEL> {
         Child_View() = default;
         Child_View(const std::vector<Parent_Child_Reference> &vector, Reference parent);
     private:
-        struct Iterator {
+        struct Iterator : public Module_Logger<detail::CHILD_VIEW_ITERATOR_MODULE_NAME, detail::LOG_LEVEL> {
             Iterator(std::span<const Parent_Child_Reference>::const_iterator begin, std::span<const Parent_Child_Reference>::const_iterator end, Reference parent);
             Reference operator*() const;
             Iterator &operator++();
@@ -381,7 +395,29 @@ struct std::formatter<T> {
     }
 
     constexpr auto format(const T &element, auto &context) const {
-        return std::format_to(context.out(), "{{ type: {}, index: {} }}", T::type_name, element.index);
+        return std::format_to(context.out(), "{}{{ index: {} }}", T::type_name, element.index);
+    }
+};
+
+template <>
+struct std::formatter<layout::Reference> {
+    constexpr auto parse(auto &context) {
+        return context.begin();
+    }
+
+    constexpr auto format(const layout::Reference &reference, auto &context) const {
+        return std::format_to(context.out(), "Reference{{ index: {} }}", reference.index);
+    }
+};
+
+template <>
+struct std::formatter<layout::Manager::Parent_Child_Reference> {
+    constexpr auto parse(auto &context) {
+        return context.begin();
+    }
+
+    constexpr auto format(const layout::Manager::Parent_Child_Reference &reference, auto &context) const {
+        return std::format_to(context.out(), "Parent_Child_Reference{{ parent: {}, child: {} }}", reference.parent, reference.child);
     }
 };
 

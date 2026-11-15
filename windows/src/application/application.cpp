@@ -36,7 +36,7 @@ void Application::NEW_UI_render(const Frame_State &frame_state, layout::Referenc
             }
 
             if constexpr (layout::Row_Or_Column<T>) {
-                layout_manager.for_each_child(element, [this, &frame_state](auto &element) { NEW_UI_render(frame_state, element.index); });
+                layout_manager.for_each_child(element, [this, &frame_state](auto &element) { NEW_UI_render(frame_state, element); });
             }
         },
         variant);

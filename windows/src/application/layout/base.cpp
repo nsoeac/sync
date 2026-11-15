@@ -112,6 +112,24 @@ Manager::Manager(Application *application) : application{ application } {}
 
 Manager::Parent_Child_Reference::Parent_Child_Reference(Reference parent, Reference child) : parent{ parent }, child{ child } {}
 
+Reference::Reference(size_t index) : index{ index } {
+    assert(valid_reference(index));
+}
+
+std::strong_ordering Reference::operator<=>(const Reference &other) const {
+    assert(valid_reference(index));
+    assert(valid_reference(other.index));
+    return index <=> other.index;
+}
+
+bool Reference::operator==(const Reference &other) const {
+    return index == other.index;
+}
+
+bool Reference::valid_reference(size_t index) {
+    return index != 0;
+}
+
 std::strong_ordering Manager::Parent_Child_Reference::operator<=>(const Parent_Child_Reference &right) const {
     auto parent_comp = parent <=> right.parent;
     if (parent_comp != std::strong_ordering::equal) {
@@ -125,30 +143,60 @@ bool Manager::Parent_Child_Reference::operator==(const Parent_Child_Reference &r
     return (parent == right.parent) && (child == right.child);
 }
 
-Manager::Child_View::Child_View(const std::vector<Parent_Child_Reference> &vector, Reference parent) : span{ vector }, parent{ parent } {}
+Manager::Child_View::Child_View(const std::vector<Parent_Child_Reference> &vector, Reference parent) : span{ vector }, parent{ parent } {
+    print_verbose("Constructed for {}", parent);
+}
 
 Manager::Child_View::Iterator::Iterator(std::span<const Parent_Child_Reference>::const_iterator begin, std::span<const Parent_Child_Reference>::const_iterator end, Reference parent) :
     current_{ begin },
     end_{ end },
     parent{ parent } {
     to_next_valid();
+    if (current_ != end_) {
+        print_verbose("Constructed for {}; looking at valid reference {}", parent, *current_);
+    } else {
+        print_verbose("Constructed for {}; looking at invalid reference", parent);
+    }
 }
 
 Reference Manager::Child_View::Iterator::operator*() const {
+    if (current_ != end_) {
+        print_verbose("Dereferencing child {} for {}", (*current_).child, parent);
+    } else {
+        print_error("Invalid dereference for {}", parent);
+    }
     return (*current_).child;
 }
 
 Manager::Child_View::Iterator &Manager::Child_View::Iterator::operator++() {
     ++current_;
     to_next_valid();
+    if (current_ != end_) {
+        print_verbose("Advanced to {} looking for {}", *current_, parent);
+    } else {
+        print_verbose("Advanced to end looking for {}", parent);
+    }
     return *this;
 }
 
 bool Manager::Child_View::Iterator::operator==(const Iterator &other) const { return current_ == other.current_; }
 
 void Manager::Child_View::Iterator::to_next_valid() {
+    if (current_ != end_) {
+        print_verbose("Currently looking at {}; advancing to next valid for {}", *current_, parent);
+    } else {
+        print_verbose("Currently looking at invalid; advancing for {}", parent);
+    }
+
     while ((current_ != end_) && ((*current_).parent != parent)) {
+        print_verbose("Skipping {} while looking for children of {}", *current_, parent);
         ++current_;
+    }
+
+    if (current_ != end_) {
+        print_verbose("Advanced to {} for {}", *current_, parent);
+    } else {
+        print_verbose("Advanced to end for {}", parent);
     }
 }
 
@@ -200,14 +248,28 @@ void Manager::layout_elements(Reference base_element) {
 }
 
 Variant &Manager::get_variant(Reference reference) {
-    auto lower_bound = std::ranges::lower_bound(elements, reference, {}, [&reference](const auto &variant) {
-        return std::visit([&reference](const auto &element) { return element.index; }, variant);
+    print_verbose("Getting variant for {}", reference);
+
+    auto lower_bound = std::ranges::lower_bound(elements, reference, {}, [](const Variant &variant) {
+        return std::visit([](const Element auto &element) -> Reference { return element; }, variant);
     });
 
     if (lower_bound != elements.end()) {
-        assert(std::visit([](const auto &element) { return element.index; }, *lower_bound) == reference);
+        print_verbose("Got a valid iterator for {}", reference);
+        Variant &variant = *lower_bound;
+        std::visit(
+            [this, &reference](auto &element) {
+                Reference element_reference{ element };
+                print_verbose("The iterator refers to {} whose reference is {}", element, element_reference);
+                if (element_reference != reference) {
+                    print_error("The references don't match");
+                    throw std::runtime_error("References don't match");
+                }
+            },
+            variant);
         return *lower_bound;
     } else {
+        print_error("Could not get variant for {}", reference);
         throw std::runtime_error("Element not found");
     }
 }
