@@ -45,13 +45,14 @@ void Application::NEW_UI_render(const Frame_State &frame_state, const layout::El
 }
 
 template <layout::Element T>
-void Application::handle_mouse_movement(const Frame_State &frame_state, const Vec2I32 &mouse_position, T &element) {
+void Application::handle_mouse_movement(const Frame_State &frame_state, const Vec2I32 &mouse_position, T &element, bool hit_absorbed) {
     // TODO: This gets the rect for every element recursively rather than ignoring all elements belonging to parents that fail hit testing.
 
     if constexpr (std::same_as<T, layout::Checkbox>) {
-        if (contains(element.get_rect(), mouse_position)) {
+        if (contains(element.get_rect(), mouse_position) && !hit_absorbed) {
             if (element.hover_start == std::chrono::steady_clock::time_point{}) {
                 element.hover_start = frame_state.now;
+                hit_absorbed = true;
             }
         } else {
             element.hover_start = {};
@@ -60,7 +61,7 @@ void Application::handle_mouse_movement(const Frame_State &frame_state, const Ve
 
     if constexpr (layout::Row_Or_Column<T>) {
         layout_manager.for_each_child(element, [&](auto &child) {
-            handle_mouse_movement(frame_state, mouse_position, child);
+            handle_mouse_movement(frame_state, mouse_position, child, hit_absorbed);
         });
     }
 }
@@ -89,6 +90,7 @@ auto get_hash_from_variant = [](auto &element_variant) -> size_t {
 };
 
 void Checkbox::render(Frame_State &frame_state, Renderer &renderer) const {
+    std::ignore = renderer;
     // renderer.draw_rounded_rect(cast<float>(rect), BLACK, BORDER_THICKNESS, RADIUS);
 
     if (checked) {
