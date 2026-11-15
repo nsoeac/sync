@@ -204,11 +204,17 @@ template <Row_Or_Column T>
 
 template <bool Horizontal, Row_Or_Column T, Element U>
 [[nodiscard]] std::string do_trivial_sizing_inner(Manager &manager, T &element, U &child) {
+    // TODO: Get rid of these strings because we surely don't need them anymore?
+
     if (dirty_size<Horizontal>(child)) {
-        if constexpr (Has_Do_Sizing<Horizontal, U>) {
-            do_sizing<Horizontal>(element, manager, child);
-            if (!dirty_size<Horizontal>(child)) {
-                return std::format("{}: Special {} sizing: {}", child, Alignment_String<Horizontal>, get_size<Horizontal>(child));
+        if (has_sizing<Horizontal, Special>(child)) {
+            if constexpr (Has_Do_Sizing<Horizontal, U>) {
+                do_sizing<Horizontal>(element, manager, child);
+                if (!dirty_size<Horizontal>(child)) {
+                    return std::format("{}: Special {} sizing: {}", child, Alignment_String<Horizontal>, get_size<Horizontal>(child));
+                }
+            } else {
+                throw std::invalid_argument(std::format("{}: Requested special sizing but type doesn't support it", child));
             }
         } else if ((Horizontal ? std::same_as<T, Column> : std::same_as<T, Row>) && has_sizing<Horizontal, Grow>(child) && !dirty_size<Horizontal>(element)) {
             set_size<Horizontal>(child, get_inner_size<Horizontal>(element));
