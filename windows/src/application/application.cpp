@@ -29,7 +29,29 @@ void Application::handle_click(void *raw_user_data) {
 
     switch (user_data.type) {
     case UI_User_Data::Type::File_List: {
-        std::println("Clicked on {} in the file list", actual_application.directory_entries[user_data.data].name);
+        // TODO: Allocations.
+
+        std::string_view filename = actual_application.directory_entries[user_data.data].name;
+        std::println("Clicked on {} in the file list", filename);
+        std::string new_path{ std::format("{}/{}", actual_application.directory_path, filename) };
+
+        std::vector<std::byte> buffer(lib::mm::PAYLOAD_SIZE); // TODO: Details.
+        Serialisation_State serialisation_state{ buffer };
+        String_Serialiser serialiser{ new_path };
+        serialiser.write(serialisation_state);
+
+        if (!serialiser.complete()) {
+            throw std::runtime_error("Path is longer than supported maximum");
+        }
+
+        Application_Header header;
+        header.service = SERVICE_FILES;
+        header.message_type = static_cast<Message_Type>(MESSAGE_TYPE_REQUEST | FILES_FLAG_CHANGE_WORKING_DIRECTORY);
+        std::span<std::byte> payload{ buffer.begin(), serialisation_state.bytes_written };
+
+        std::println("Sending {}-byte payload to peer to change working directory to {}", payload.size(), new_path);
+
+        send(header, payload);
         break;
     }
     case UI_User_Data::Type::Path: {

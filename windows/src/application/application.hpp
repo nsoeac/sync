@@ -19,6 +19,7 @@ enum Message_Type : uint8_t {
     MESSAGE_TYPE_REQUEST = 0x1,
     MESSAGE_TYPE_RESPONSE = 0x2,
     FILES_FLAG_HOME_DIRECTORY = 0x4,
+    FILES_FLAG_CHANGE_WORKING_DIRECTORY = 0x8,
 };
 
 struct UI_User_Data {
