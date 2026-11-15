@@ -21,6 +21,25 @@ enum Message_Type : uint8_t {
     FILES_FLAG_HOME_DIRECTORY = 0x4,
 };
 
+struct UI_User_Data {
+    enum class Type : uint32_t {
+        Path,
+        File_List,
+    };
+
+    Type type;
+    uint32_t data;
+
+    UI_User_Data(Type type, uint32_t data) : type{ type }, data{ data } {}
+};
+
+template <layout::Clickable T>
+void add_user_data(T &element, UI_User_Data::Type type, uint32_t data) {
+    UI_User_Data user_data{ type, data };
+    static_assert(sizeof(element.user_data) == sizeof(user_data));
+    std::memcpy(&element.user_data, &user_data, sizeof(UI_User_data));
+}
+
 struct Application_Header {
     Service service;
     Message_Type message_type;
