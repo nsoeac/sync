@@ -112,8 +112,8 @@ struct Application {
     [[nodiscard]] Frame_State handle_window_events();
     void loop();
 private:
-    void NEW_UI_render(const Frame_State &frame_state, const layout::Reference &element_reference);
-    void NEW_UI_handle_ui_events(Frame_State &frame_state, const layout::Reference &element_reference);
+    void NEW_UI_render(const Frame_State &frame_state, layout::Reference element_reference);
+    void NEW_UI_handle_ui_events(Frame_State &frame_state, layout::Reference element_reference);
     void draw_file_list(Frame_State &frame_state, RectI32 canvas);
     void draw_left_side(Frame_State &frame_state, RectI32 canvas);
     void handle_connection_events();

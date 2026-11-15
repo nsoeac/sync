@@ -16,7 +16,7 @@ Vec4F get_checkbox_hover_colour(const Frame_State &frame_state, std::chrono::ste
     }
 }
 
-void Application::NEW_UI_render(const Frame_State &frame_state, const layout::Reference &element_reference) {
+void Application::NEW_UI_render(const Frame_State &frame_state, layout::Reference element_reference) {
     auto &variant = layout_manager.get_variant(element_reference);
     std::visit(
         [this, &frame_state]<typename T>(T &element) {
@@ -64,7 +64,7 @@ void Application::handle_mouse_movement(const Frame_State &frame_state, const Ve
     }
 }
 
-void Application::NEW_UI_handle_ui_events(Frame_State &frame_state, const layout::Reference &element_reference) {
+void Application::NEW_UI_handle_ui_events(Frame_State &frame_state, layout::Reference element_reference) {
     auto overloads = Overloads{
         [this](const Window::Dimensions_Update &) {},
         [this](const Window::Character_Input &) {},
