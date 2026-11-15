@@ -76,12 +76,20 @@ size_t Manager::count_children(T &element, F functor) {
     });
 }
 
-template <bool Horizontal>
-[[nodiscard]] bool Manager::size_fit_element_inner(Element auto &element) {
+template <bool Horizontal, Row_Or_Column T>
+[[nodiscard]] bool Manager::size_fit_element_inner(T &element) {
     if (dirty_size<Horizontal>(element) && has_sizing<Horizontal, Fit>(element)) {
         if (no_child(element, [](auto &child) { return blocks_fit_sizing<Horizontal>(child); })) {
             uint32_t size = 0;
-            for_each_child(element, [&size](auto &child) { if (part_of_fit_size<Horizontal>(child)) size += get_size<Horizontal>(child); });
+            for_each_child(element, [&size](auto &child) {
+                if (part_of_fit_size<Horizontal>(child)) {
+                    if constexpr (Horizontal ^ std::same_as<T, Column>) {
+                        size += get_size<Horizontal>(child);
+                    } else {
+                        size = std::max(get_size<Horizontal>(child), size);
+                    }
+                }
+            });
             set_size<Horizontal>(element, size);
             print_verbose("\tDid {} Fit sizing for {} ({} is now {})", Alignment_String<Horizontal>, element, Dimension_String<Horizontal>, get_size<Horizontal>(element));
             return true;

@@ -396,8 +396,8 @@ private:
     template <Row_Or_Column T>
     [[nodiscard]] bool size_fit_element(T &element);
 
-    template <bool Horizontal>
-    [[nodiscard]] bool size_fit_element_inner(Element auto &element);
+    template <bool Horizontal, Row_Or_Column T>
+    [[nodiscard]] bool size_fit_element_inner(T &element);
 
     template <bool Horizontal>
     [[nodiscard]] static bool blocks_grow_sizing(const Element auto &element);
