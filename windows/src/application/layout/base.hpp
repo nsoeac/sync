@@ -138,7 +138,18 @@ struct Video {
     void do_horizontal_sizing(Manager &manager, const Layout &parent);
 };
 
-using Elements = type_list<Row, Column, Video, Checkbox, Text>;
+struct Button {
+    static constexpr std::string_view type_name = "Button"sv;
+    size_t id;
+    Layout layout;
+    void (*on_click)(struct Application *, void *) = nullptr;
+    void *user_data = nullptr;
+    std::chrono::steady_clock::time_point hover_start{};
+    bool pressed = false;
+    Button(size_t id);
+};
+
+using Elements = type_list<Row, Column, Video, Checkbox, Text, Button>;
 using Variant = variant_helper<Elements>::type;
 
 template <typename T>

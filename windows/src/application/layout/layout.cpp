@@ -24,6 +24,8 @@ Text::Text(size_t id) : id{ id } {}
 
 Video::Video(size_t id, std::optional<NV12_Render_State> *render_state) : id{ id }, render_state{ render_state } {}
 
+Button::Button(size_t id) : id{ id } {}
+
 void Text::do_vertical_sizing(Manager &manager, const Layout &parent_layout) {
     std::ignore = parent_layout;
 
@@ -45,53 +47,58 @@ void Video::do_horizontal_sizing(Manager &manager, const Layout &parent_layout) 
     }
 }
 
-Reference create_main_row(Application &application) {
-    auto main_row_ref = application.layout_manager.create_element<Row>();
+template <typename T, typename... Ts>
+static Reference add_child(Application &app, Reference parent, Ts &&...args) {
+    return app.layout_manager.add_child<T>(parent, std::forward<Ts>(args)...);
+}
+
+template <typename T>
+static T &get(Application &app, Reference reference) {
+    return app.layout_manager.get<T>(reference);
+}
+
+Reference create_main_row(Application &app) {
+    Reference main_row_ref = app.layout_manager.create_element<Row>();
     {
-        Row &main_row = application.layout_manager.get<Row>(main_row_ref);
+        Row &main_row = get<Row>(app, main_row_ref);
         main_row.layout.margin = OUTER_MARGIN;
         main_row.layout.sizing.horizontal = Grow{};
         main_row.layout.sizing.vertical = Grow{};
     }
 
-    auto left_column_ref = application.layout_manager.add_child<Column>(main_row_ref);
     {
-        Column &left_column = application.layout_manager.get<Column>(left_column_ref);
+        Reference left_column_ref = add_child<Column>(app, main_row_ref);
+        Column &left_column = get<Column>(app, left_column_ref);
         left_column.layout.sizing.horizontal = Grow{};
         left_column.layout.sizing.vertical = Grow{};
-    }
 
-    {
         {
-            auto checkbox_and_label_row_ref = application.layout_manager.add_child<Row>(left_column_ref);
-            auto checkbox_ref = application.layout_manager.add_child<Checkbox>(checkbox_and_label_row_ref);
-            auto checkbox_label_ref = application.layout_manager.add_child<Text>(checkbox_and_label_row_ref);
-            Row &checkbox_and_label_row = application.layout_manager.get<Row>(checkbox_and_label_row_ref);
-            Checkbox &checkbox = application.layout_manager.get<Checkbox>(checkbox_ref);
-            Text &label = application.layout_manager.get<Text>(checkbox_label_ref);
+            Reference checkbox_and_label_row_ref = add_child<Row>(app, left_column_ref);
+            Reference checkbox_ref = add_child<Checkbox>(app, checkbox_and_label_row_ref);
+            Reference checkbox_label_ref = add_child<Text>(app, checkbox_and_label_row_ref);
+            Row &checkbox_and_label_row = get<Row>(app, checkbox_and_label_row_ref);
+            Checkbox &checkbox = get<Checkbox>(app, checkbox_ref);
+            Text &label = get<Text>(app, checkbox_label_ref);
             checkbox_and_label_row.layout.sizing.vertical = Fit{};
             checkbox_and_label_row.layout.sizing.horizontal = Grow{};
             checkbox.layout.sizing.horizontal = Fixed{ LINE_HEIGHT };
             checkbox.layout.sizing.vertical = Grow{};
             checkbox.layout.padding = TEXT_PAD;
-            checkbox.on_click = [](Application *application, void *) {
-                application->actual_application.connect_automatically = !application->actual_application.connect_automatically;
-                application->wrapper->connection_manager.events.push(Connection_Settings_Changed{ application->actual_application.connect_automatically });
+            checkbox.on_click = [](Application *app, void *) {
+                app->actual_application.connect_automatically = !app->actual_application.connect_automatically;
+                app->wrapper->connection_manager.events.push(Connection_Settings_Changed{ app->actual_application.connect_automatically });
             },
-            checkbox.checked = application.actual_application.connect_automatically;
+            checkbox.checked = app.actual_application.connect_automatically;
             label.layout.sizing.horizontal = Grow{};
             label.layout.sizing.vertical = Special{};
             label.layout.padding = TEXT_PAD;
             label.text = "Connect automatically";
         }
-
-        // Row &path = application.layout_manager.add_child<Row>(left_column);
-        // Column &files = application.layout_manager.add_child<Column>(left_column);
     }
 
-    auto video_ref = application.layout_manager.add_child<Video>(main_row_ref, &application.decoder.render_state);
     {
-        Video &video = application.layout_manager.get<Video>(video_ref);
+        Reference video_ref = add_child<Video>(app, main_row_ref, &app.decoder.render_state);
+        Video &video = get<Video>(app, video_ref);
         video.layout.sizing.horizontal = Special{};
         video.layout.sizing.vertical = Grow{};
     }
