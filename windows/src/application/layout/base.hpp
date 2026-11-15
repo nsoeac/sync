@@ -255,13 +255,6 @@ template <bool Horizontal, Sizing_Type U>
 }
 
 template <bool Horizontal>
-[[nodiscard]] bool blocks_grow_sizing(const Element auto &element) {
-    bool blocks = dirty_size<Horizontal>(element) && !has_sizing<Horizontal, Grow>(element);
-    if (blocks) std::println("Child {} blocks {} Grow sizing", element, Alignment_String<Horizontal>);
-    return blocks;
-}
-
-template <bool Horizontal>
 void account_for_child_while_grow_sizing(const Element auto &element, uint32_t &size, size_t &count) {
     if (dirty_size<Horizontal>(element)) {
         if (has_sizing<Horizontal, Grow>(element)) {
@@ -272,24 +265,15 @@ void account_for_child_while_grow_sizing(const Element auto &element, uint32_t &
     }
 }
 
-template <bool Horizontal, typename T>
-void do_base_sizing(T &element, const Vec2U32 &dimensions) {
-    if (dirty_size<Horizontal>(element)) {
-        if (has_sizing<Horizontal, Grow>(element)) {
-            set_size<Horizontal>(element, Horizontal ? dimensions.x : dimensions.y);
-            std::println("Base: Grow {} sizing: {}", Alignment_String<Horizontal>, get_size<Horizontal>(element));
-        } else if (has_sizing<Horizontal, Fixed>(element)) {
-            set_size<Horizontal>(element, get_sizing<Horizontal, Fixed>(element).value);
-            std::println("Base: Fixed {} sizing: {}", Alignment_String<Horizontal>, get_size<Horizontal>(element));
-        } else {
-            throw std::runtime_error("Unexpected");
-        }
-    }
+namespace detail {
+
+constexpr char LAYOUT_MANAGER_MODULE_NAME[] = "Layout Manager";
+
 }
 
 using Element_Reference = size_t;
 
-struct Manager {
+struct Manager : public Module_Logger<detail::LAYOUT_MANAGER_MODULE_NAME, Log_Level::Debug> {
     Application *application;
 
     template <Element T>
@@ -380,6 +364,12 @@ private:
 
     template <bool Horizontal>
     [[nodiscard]] bool size_fit_element_inner(Element auto &element);
+
+    template <bool Horizontal>
+    [[nodiscard]] static bool blocks_grow_sizing(const Element auto &element);
+
+    template <bool Horizontal, typename T>
+    static void do_base_sizing(T &element, const Vec2U32 &dimensions);
 };
 
 }

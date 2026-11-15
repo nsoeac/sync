@@ -221,10 +221,10 @@ void Manager::layout_children(T &element) {
         child.layout.set_pos(cursor);
         if constexpr (std::same_as<T, Row>) {
             cursor.x += child.layout.width();
-            std::println("Row child laid out: {} at {} (size is {})", child, child.layout.pos(), child.layout.dims());
+            print_verbose("Row child laid out: {} at {} (size is {})", child, child.layout.pos(), child.layout.dims());
         } else {
             cursor.y += child.layout.height();
-            std::println("Column child laid out: {} at {} (size is {})", child, child.layout.pos(), child.layout.dims());
+            print_verbose("Column child laid out: {} at {} (size is {})", child, child.layout.pos(), child.layout.dims());
         }
 
         if constexpr (Row_Or_Column<U>) {

@@ -79,11 +79,33 @@ template <bool Horizontal>
             uint32_t size = 0;
             for_each_child(element, [&size](auto &child) { if (part_of_fit_size<Horizontal>(child)) size += get_size<Horizontal>(child); });
             set_size<Horizontal>(element, size);
-            std::println("\tDid {} Fit sizing for {} ({} is now {})", Alignment_String<Horizontal>, element, Dimension_String<Horizontal>, get_size<Horizontal>(element));
+            print_verbose("\tDid {} Fit sizing for {} ({} is now {})", Alignment_String<Horizontal>, element, Dimension_String<Horizontal>, get_size<Horizontal>(element));
             return true;
         }
     }
     return false;
+}
+
+template <bool Horizontal>
+[[nodiscard]] bool Manager::blocks_grow_sizing(const Element auto &element) {
+    bool blocks = dirty_size<Horizontal>(element) && !has_sizing<Horizontal, Grow>(element);
+    if (blocks) print_verbose("Child {} blocks {} Grow sizing", element, Alignment_String<Horizontal>);
+    return blocks;
+}
+
+template <bool Horizontal, typename T>
+void Manager::do_base_sizing(T &element, const Vec2U32 &dimensions) {
+    if (dirty_size<Horizontal>(element)) {
+        if (has_sizing<Horizontal, Grow>(element)) {
+            set_size<Horizontal>(element, Horizontal ? dimensions.x : dimensions.y);
+            print_verbose("Base: Grow {} sizing: {}", Alignment_String<Horizontal>, get_size<Horizontal>(element));
+        } else if (has_sizing<Horizontal, Fixed>(element)) {
+            set_size<Horizontal>(element, get_sizing<Horizontal, Fixed>(element).value);
+            print_verbose("Base: Fixed {} sizing: {}", Alignment_String<Horizontal>, get_size<Horizontal>(element));
+        } else {
+            throw std::runtime_error("Unexpected");
+        }
+    }
 }
 
 template <Row_Or_Column T>
@@ -105,7 +127,7 @@ template <Row_Or_Column T>
     }
 
     if (dirty_size<horizontal>(element)) {
-        std::println("Element {} itself blocks {} Grow sizing", element, Alignment_String<horizontal>);
+        print_verbose("Element {} itself blocks {} Grow sizing", element, Alignment_String<horizontal>);
         return false;
     }
 
@@ -116,16 +138,16 @@ template <Row_Or_Column T>
     for_each_child(element, [&size, &count](auto &child) { account_for_child_while_grow_sizing<horizontal>(child, size, count); });
 
     if (count != 0) {
-        std::println("Element {} has {} children for grow sizing", element, count);
+        print_verbose("Element {} has {} children for grow sizing", element, count);
     } else {
         return false;
     }
 
-    std::println("{} children demand Grow sizing in {}", count, element);
+    print_verbose("{} children demand Grow sizing in {}", count, element);
 
     for_each_child(element, [&](auto &child) {
         if (dirty_size<horizontal>(child) && has_sizing<horizontal, Grow>(child)) {
-            std::println("\tChild {} demands {} Grow sizing", child, Alignment_String<horizontal>);
+            print_verbose("\tChild {} demands {} Grow sizing", child, Alignment_String<horizontal>);
             set_size<horizontal>(child, static_cast<uint32_t>(size / count--));
             size -= get_size<horizontal>(child);
         }
@@ -160,7 +182,7 @@ template <Row_Or_Column T>
 
         if (element.layout.dirty_child()) {
             if (all_children(element, [](auto &child) { return !(child.layout.dirty_dims() || child.layout.dirty_child()); })) {
-                std::println("All children of {} are clean", element);
+                print_verbose("All children of {} are clean", element);
                 element.layout.mark_children_clean();
                 anything_changed = true;
             }
@@ -211,12 +233,12 @@ template <Row_Or_Column T, Element U>
     std::string parent_width = element.layout.dirty_width() ? " (has dirty width)" : std::format(" (width: {})", element.layout.width());
     std::string parent_height = element.layout.dirty_height() ? " (dirty height)" : std::format(" (height: {})", element.layout.height());
     if (!width_string.empty() || !height_string.empty()) {
-        std::println("Trivial sizing for {} whose parent is {} {}{}", child, element, parent_width, parent_height);
-        if (!width_string.empty()) std::println("\t{}", width_string);
-        if (!height_string.empty()) std::println("\t{}", height_string);
+        print_verbose("Trivial sizing for {} whose parent is {} {}{}", child, element, parent_width, parent_height);
+        if (!width_string.empty()) print_verbose("\t{}", width_string);
+        if (!height_string.empty()) print_verbose("\t{}", height_string);
         return true;
     } else {
-        std::println("No trivial sizing for {} whose parent is {} {}{}", child, element, parent_width, parent_height);
+        print_verbose("No trivial sizing for {} whose parent is {} {}{}", child, element, parent_width, parent_height);
         return false;
     }
 }
