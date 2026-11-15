@@ -142,11 +142,13 @@ struct Button {
     static constexpr std::string_view type_name = "Button"sv;
     size_t id;
     Layout layout;
+    std::string_view text;
     void (*on_click)(struct Application *, void *) = nullptr;
     void *user_data = nullptr;
     std::chrono::steady_clock::time_point hover_start{};
     bool pressed = false;
     Button(size_t id);
+    void do_vertical_sizing(Manager &manager, const Layout &parent_layout);
 };
 
 using Elements = type_list<Row, Column, Video, Checkbox, Text, Button>;
@@ -154,6 +156,11 @@ using Variant = variant_helper<Elements>::type;
 
 template <typename T>
 concept Element = variant_helper<Elements>::contains_type<T>();
+
+template <typename T>
+concept Hoverable = requires(T &element) {
+    { element.hover_start } -> std::same_as<std::chrono::steady_clock::time_point &>;
+};
 
 template <typename T>
 concept Has_Do_Horizontal_Sizing = requires(T &element, Manager &manager, const Layout &parent) {
@@ -303,20 +310,19 @@ struct Manager : public Module_Logger<detail::LAYOUT_MANAGER_MODULE_NAME, detail
     Application *application;
 
     template <Element T>
-    T &get(Reference reference);
+    [[nodiscard]] T &get(Reference reference);
 
     template <Element T, typename... Ts>
     Reference create_element(Ts &&...args);
 
     template <Element T, typename... Ts>
-    Reference add_child(Reference parent, Ts &&...args);
+    [[nodiscard]] Reference add_child(Reference parent, Ts &&...args);
 
     template <typename F>
     void for_each_child(Row_Or_Column auto &parent, F functor);
 
     Manager(Application *application);
     void reset_layout(Reference element_reference);
-    void add_child_impl(Reference parent, Reference child);
     void size_elements(const Vec2U32 &dimensions, Reference base_element);
     void layout_elements(Reference base_element);
     Variant &get_variant(Reference reference);
@@ -351,6 +357,7 @@ private:
         Iterator end() const;
     };
 
+    void add_child_impl(Reference parent, Reference child);
     std::vector<Parent_Child_Reference> parent_child_references;
     std::vector<Variant> elements; // TODO: Map.
     size_t next_id = 1; // Reserve 0 for invalid values.

@@ -35,6 +35,11 @@ void Application::NEW_UI_render(const Frame_State &frame_state, layout::Referenc
                 Vec4F base_colour = element.checked ? RED : (layout::hovered(element) ? LIGHT_GREY : Vec4F{});
                 Vec4F colour = get_darkened_colour(frame_state, element.hover_start, base_colour);
                 renderer.fill_rounded_rect(cast<float>(fill), colour, RADIUS);
+            } else if constexpr (std::same_as<T, layout::Button>) {
+                File_Type file_type = actual_application.directory_entries[reinterpret_cast<size_t>(element.user_data)].file_type;
+                Vec4F base_colour = (file_type == FILE_TYPE_DIRECTORY) ? LIGHT_GREY : WHITE;
+                Vec4F colour = get_darkened_colour(frame_state, element.hover_start, base_colour);
+                renderer.fill_rounded_rect(cast<float>(element.layout.rect()), colour, RADIUS);
             } else {
                 renderer.draw_rounded_rect(cast<float>(element.layout.rect()), BLUE, BORDER_THICKNESS, RADIUS);
             }
@@ -98,8 +103,14 @@ void Application::handle_mouse_movement(const Frame_State &frame_state, const Ve
         });
     }
 
-    if constexpr (std::same_as<T, layout::Checkbox>) {
-        if (contains(element.get_rect(), mouse_position) && !hit_absorbed) {
+    if constexpr (layout::Hoverable<T>) {
+        RectI32 element_rect;
+        if constexpr (std::same_as<T, Checkbox>) {
+            element_rect = element.get_rect();
+        } else {
+            element_rect = element.layout.rect();
+        }
+        if (contains(element_rect, mouse_position) && !hit_absorbed) {
             if (element.hover_start == std::chrono::steady_clock::time_point{}) {
                 element.hover_start = frame_state.now;
             }
@@ -214,6 +225,21 @@ void UI::handle_text_input(uint32_t code_point) {
     text_field.add_character(code_point);
 }
 
+void Application::NEW_UI_update_file_list() {
+    assert(actual_application.directory_entries_received);
+
+    for (size_t i : std::views::iota(0llu, std::ranges::size(actual_application.directory_entries))) {
+        const Directory_Entry &entry = actual_application.directory_entries[i];
+        layout::Reference button_ref = layout_manager.add_child<layout::Button>(layout.file_list);
+        layout::Button &button = layout_manager.get<layout::Button>(button_ref);
+        button.text = entry.name;
+        button.user_data = reinterpret_cast<void *>(i);
+        button.layout.sizing.horizontal = layout::Grow{};
+        button.layout.sizing.vertical = layout::Special{};
+        button.layout.padding = TEXT_PAD;
+    }
+}
+
 void Application::handle_connection_events() {
     auto on_message_received = [this](Message_Received &event) {
         std::vector<std::byte> &buffer = event.buffer;
@@ -235,6 +261,8 @@ void Application::handle_connection_events() {
                     actual_application.directory_entries = std::move(directory.entries);
                     actual_application.directory_path = std::move(directory.path);
                     actual_application.directory_entries_received = true;
+
+                    NEW_UI_update_file_list();
                 } else {
                     throw std::runtime_error("Unexpected flag");
                 }

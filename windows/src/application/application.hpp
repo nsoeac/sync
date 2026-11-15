@@ -118,6 +118,7 @@ private:
     void draw_file_list(Frame_State &frame_state, RectI32 canvas);
     void draw_left_side(Frame_State &frame_state, RectI32 canvas);
     void handle_connection_events();
+    void NEW_UI_update_file_list();
 
     template <layout::Element T>
     void handle_mouse_movement(const Frame_State &frame_state, const Vec2I32 &mouse_position, T &element, bool &hit_absorbed);

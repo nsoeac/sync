@@ -9,7 +9,7 @@ template <Element T>
 Reference::Reference(const T &element) : Reference{ element.id } {}
 
 template <Element T>
-T &Manager::get(Reference reference) {
+[[nodiscard]] T &Manager::get(Reference reference) {
     auto &variant = get_variant(reference);
     return std::get<T>(variant);
 }
@@ -22,7 +22,7 @@ Reference Manager::create_element(Ts &&...args) {
 }
 
 template <Element T, typename... Ts>
-Reference Manager::add_child(Reference parent, Ts &&...args) {
+[[nodiscard]] Reference Manager::add_child(Reference parent, Ts &&...args) {
     Reference child = create_element<T>(std::forward<Ts>(args)...);
     add_child_impl(parent, child);
     return child;

@@ -26,6 +26,14 @@ Video::Video(size_t id, std::optional<NV12_Render_State> *render_state) : id{ id
 
 Button::Button(size_t id) : id{ id } {}
 
+void Button::do_vertical_sizing(Manager &manager, const Layout &parent_layout) {
+    std::ignore = parent_layout;
+
+    if (layout.dirty_height() && !layout.dirty_width()) {
+        layout.set_inner_height(manager.application->renderer.get_text_height(FONT_NAME, text, FONT_FORMAT.point_size, layout.width()));
+    }
+}
+
 void Text::do_vertical_sizing(Manager &manager, const Layout &parent_layout) {
     std::ignore = parent_layout;
 
@@ -97,8 +105,8 @@ References create_main_row(Application &app) {
         }
 
         {
-            Reference file_list_column_ref = add_child<Column>(app, left_column_ref);
-            Column &file_list_column = get<Column>(app, file_list_column_ref);
+            references.file_list = add_child<Column>(app, left_column_ref);
+            Column &file_list_column = get<Column>(app, references.file_list);
             file_list_column.layout.sizing.horizontal = Grow{};
             file_list_column.layout.sizing.vertical = Grow{};
         }
