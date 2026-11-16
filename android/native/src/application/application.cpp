@@ -92,14 +92,19 @@ void Application::send_directory_contents(std::string_view path, Message_Type me
     std::vector<std::byte> buffer{ BUFFER_SIZE_INCREMENT };
     size_t bytes_written = 0;
     while (!path_serialiser.complete) {
+        print_debug("Doing iteration in path serialiser");
+
         if (bytes_written == buffer.size()) {
             buffer.resize(buffer.size() + BUFFER_SIZE_INCREMENT);
         }
         Serialisation_State state{ { buffer.begin() + bytes_written, buffer.end() } };
         path_serialiser.write(state);
         bytes_written += state.bytes_written;
+
+        print_debug("Bytes written is now {}", bytes_written);
     }
     std::span<std::byte> payload{ buffer.begin(), bytes_written };
+    print_debug("Payload is {}", payload.size());
     Application_Header header;
     header.service = SERVICE_FILES;
     header.message_type = static_cast<Message_Type>(MESSAGE_TYPE_RESPONSE | message_type);
