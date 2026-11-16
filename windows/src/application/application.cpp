@@ -119,8 +119,23 @@ void Application::render(const Frame_State &frame_state, layout::Reference eleme
                 Vec4F colour = get_darkened_colour(frame_state, element.hover_start, base_colour);
                 renderer.fill_rounded_rect(cast<float>(fill), colour, RADIUS);
             } else if constexpr (std::same_as<T, layout::Button>) {
-                File_Type file_type = actual_application.directory_entries[UI_User_Data{ element }.data].file_type;
-                Vec4F base_colour = (file_type == FILE_TYPE_DIRECTORY) ? LIGHT_GREY : WHITE;
+                UI_User_Data user_data{ element };
+                Vec4F base_colour;
+                switch (user_data.type) {
+                case UI_User_Data::Type::File_List: {
+                    File_Type file_type = actual_application.directory_entries[user_data.data].file_type;
+                    base_colour = (file_type == FILE_TYPE_DIRECTORY) ? LIGHT_GREY : WHITE;
+                    break;
+                }
+                case UI_User_Data::Type::Path: {
+                    base_colour = LIGHT_GREY;
+                    break;
+                }
+                default: {
+                    throw std::runtime_error("Unrecognised enum");
+                }
+                }
+
                 Vec4F colour = get_darkened_colour(frame_state, element.hover_start, base_colour);
                 renderer.fill_rounded_rect(cast<float>(element.layout.rect()), colour, RADIUS);
 
