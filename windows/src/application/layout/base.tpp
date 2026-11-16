@@ -214,6 +214,12 @@ template <Has_Children T>
             element.child_end_offsets.reserve(element.child_inner_heights.size());
             std::inclusive_scan(element.child_inner_heights.begin(), element.child_inner_heights.end(), element.child_end_offsets.begin());
 
+            if (element.child_end_offsets.empty()) {
+                element.scroll_offset = 0;
+            } else {
+                element.scroll_offset = std::min<int32_t>(element.child_end_offsets.back(), element.scroll_offset);
+            }
+
             auto first = std::ranges::lower_bound(element.child_end_offsets, static_cast<uint32_t>(element.scroll_offset));
             auto last = std::ranges::upper_bound(element.child_end_offsets, static_cast<uint32_t>(element.scroll_offset + element.layout.inner_height()));
             element.first_child_index = std::distance(element.child_end_offsets.begin(), first);
