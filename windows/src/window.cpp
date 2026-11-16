@@ -9,7 +9,9 @@ Window::Dimensions_Update::Dimensions_Update(uint32_t width, uint32_t height) : 
 
 Window::Character_Input::Character_Input(wchar_t leading, wchar_t trailing) : leading(leading), trailing(trailing) {}
 
-Window::Mouse_Movement::Mouse_Movement(Vec2I32 position) : position(position) {}
+Window::Mouse_Movement::Mouse_Movement(Vec2I32 position) : position{ position } {}
+
+Window::Scroll::Scroll(Vec2I32 position, int32_t offset) : position{ position }, offset{ offset } {}
 
 Window::Window(Wrapper *wrapper, uint32_t width, uint32_t height, std::string class_name, std::string window_name) :
     width(width),
@@ -92,32 +94,41 @@ LRESULT Window::window_procedure(HWND handle, UINT message, WPARAM w_param, LPAR
     }
 }
 
-void Window::shutdown() {
+static Vec2I32 position_from_l_param(LPARAM l_param) {
+    Vec2I32 position;
+    position.x = GET_X_LPARAM(l_param);
+    position.y = GET_Y_LPARAM(l_param);
+    return position;
 }
 
 LRESULT Window::handle_message(UINT message, WPARAM w_param, LPARAM l_param) {
-    auto mouse_event = [this]<typename T>(LPARAM l_param, std::in_place_type_t<T>) {
-        Vec2I32 position;
-        position.x = GET_X_LPARAM(l_param),
-        position.y = GET_Y_LPARAM(l_param),
-        events.push(T{ position });
-    };
-
     switch (message) {
     case WM_MOUSEMOVE:
-        mouse_event(l_param, std::in_place_type_t<Mouse_Movement>{});
+        events.push(Mouse_Movement{ position_from_l_param(l_param) });
         break;
     case WM_LBUTTONDOWN:
-        mouse_event(l_param, std::in_place_type_t<Left_Button_Down>{});
+        events.push(Left_Button_Down{ position_from_l_param(l_param) });
         break;
     case WM_LBUTTONUP:
-        mouse_event(l_param, std::in_place_type_t<Left_Button_Up>{});
+        events.push(Left_Button_Up{ position_from_l_param(l_param) });
         break;
     case WM_CHAR:
         wchar_t pair[2];
         static_assert(sizeof(pair) <= sizeof(w_param));
         std::memcpy(pair, &w_param, sizeof(pair));
         events.push(Character_Input{ pair[0], pair[1] });
+        break;
+    case WM_MOUSEWHEEL:
+        // We reverse the delta because negative values from GET_WHEEL_DELTA_WPARAM indicate scrolling down.
+        // This makes the offset usable with screen coordinates.
+        POINT point;
+        point.x = GET_X_LPARAM(l_param);
+        point.y = GET_Y_LPARAM(l_param);
+        if (ScreenToClient(handle, &point) == 0) {
+            w32::error("ScreenToClient");
+        }
+
+        events.push(Scroll{ { point.x, point.y }, -GET_WHEEL_DELTA_WPARAM(w_param) });
         break;
     case WM_SIZE:
         width = LOWORD(l_param);

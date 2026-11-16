@@ -22,7 +22,13 @@ struct Window {
 
     struct Left_Button_Up : Mouse_Movement {};
 
-    using Event = std::variant<Dimensions_Update, Character_Input, Mouse_Movement, Left_Button_Down, Left_Button_Up>;
+    struct Scroll {
+        Vec2I32 position;
+        int32_t offset;
+        Scroll(Vec2I32 position, int32_t offset);
+    };
+
+    using Event = std::variant<Dimensions_Update, Character_Input, Mouse_Movement, Left_Button_Down, Left_Button_Up, Scroll>;
 
     Window(Wrapper *wrapper, uint32_t width = 1280, uint32_t height = 720, std::string class_name = "Window Class", std::string window_name = "Main Window");
 
@@ -40,7 +46,6 @@ struct Window {
     bool can_finish_shutting_down = false;
 
     LRESULT handle_message(UINT, WPARAM, LPARAM);
-    void shutdown();
 private:
     static LRESULT window_procedure(HWND, UINT, WPARAM, LPARAM);
     static DWORD thread_entry(LPVOID thread_parameter);

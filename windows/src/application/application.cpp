@@ -175,6 +175,9 @@ void Application::update_ui(Frame_State &frame_state, layout::Reference element_
     auto overloads = Overloads{
         [this](const Window::Dimensions_Update &) {},
         [this](const Window::Character_Input &) {},
+        [](const Window::Scroll &event) {
+            std::println("Scroll detected: {}", event.offset);
+        },
         [&](const Window::Mouse_Movement &event) {
             bool hit_absorbed = false;
             std::visit([&](auto &element) { handle_mouse_movement(frame_state, event.position, element, hit_absorbed); }, layout_manager.get_variant(element_reference));
