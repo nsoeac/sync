@@ -211,7 +211,7 @@ template <Has_Children T>
             // Work out the cumulative offsets for the end of each child Button.
 
             element.child_end_offsets.clear();
-            element.child_end_offsets.reserve(element.child_inner_heights.size());
+            element.child_end_offsets.resize(element.child_inner_heights.size());
             std::inclusive_scan(element.child_inner_heights.begin(), element.child_inner_heights.end(), element.child_end_offsets.begin());
 
             if (element.child_end_offsets.empty()) {
