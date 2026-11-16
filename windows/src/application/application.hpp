@@ -106,13 +106,16 @@ private:
     void handle_change_working_directory_response(std::span<const std::byte> payload);
 
     template <layout::Element T>
-    void handle_mouse_movement(const Frame_State &frame_state, const Vec2I32 &mouse_position, T &element, bool &hit_absorbed);
+    void handle_mouse_movement(const Frame_State &frame_state, Vec2I32 mouse_position, T &element, bool &hit_absorbed);
 
     template <layout::Element T>
-    void handle_mouse_down(const Frame_State &frame_state, const Vec2I32 &mouse_position, T &element, bool &hit_absorbed);
+    void handle_mouse_down(const Frame_State &frame_state, Vec2I32 mouse_position, T &element, bool &hit_absorbed);
 
     template <layout::Element T>
-    void handle_mouse_up(const Frame_State &frame_state, const Vec2I32 &mouse_position, T &element, bool &hit_absorbed);
+    void handle_mouse_up(const Frame_State &frame_state, Vec2I32 mouse_position, T &element, bool &hit_absorbed);
+
+    template <layout::Element T>
+    void handle_scroll(const Frame_State &frame_state, Vec2I32 mouse_position, int32_t offset, T &element, bool &hit_absorbed);
 };
 
 struct Wrapper {

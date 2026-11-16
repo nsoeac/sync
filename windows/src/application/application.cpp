@@ -96,7 +96,7 @@ void Application::render(const Frame_State &frame_state, layout::Reference eleme
                 renderer.draw_rounded_rect(cast<float>(element.layout.rect()), BLUE, BORDER_THICKNESS, RADIUS);
             }
 
-            if constexpr (layout::Row_Or_Column<T>) {
+            if constexpr (layout::Has_Children<T>) {
                 layout_manager.for_each_child(element, [this, &frame_state](auto &element) { render(frame_state, element); });
             }
         },
@@ -104,8 +104,8 @@ void Application::render(const Frame_State &frame_state, layout::Reference eleme
 }
 
 template <layout::Element T>
-void Application::handle_mouse_down(const Frame_State &frame_state, const Vec2I32 &mouse_position, T &element, bool &hit_absorbed) {
-    if constexpr (layout::Row_Or_Column<T>) {
+void Application::handle_mouse_down(const Frame_State &frame_state, Vec2I32 mouse_position, T &element, bool &hit_absorbed) {
+    if constexpr (layout::Has_Children<T>) {
         layout_manager.for_each_child(element, [&](auto &child) {
             handle_mouse_down(frame_state, mouse_position, child, hit_absorbed);
         });
@@ -120,8 +120,24 @@ void Application::handle_mouse_down(const Frame_State &frame_state, const Vec2I3
 }
 
 template <layout::Element T>
-void Application::handle_mouse_up(const Frame_State &frame_state, const Vec2I32 &mouse_position, T &element, bool &hit_absorbed) {
-    if constexpr (layout::Row_Or_Column<T>) {
+void Application::handle_scroll(const Frame_State &frame_state, Vec2I32 mouse_position, int32_t offset, T &element, bool &hit_absorbed) {
+    if constexpr (layout::Has_Children<T>) {
+        layout_manager.for_each_child(element, [&](auto &child) {
+            handle_scroll(frame_state, mouse_position, child, hit_absorbed);
+        });
+    }
+
+    if constexpr (layout::Scrollable<T>) {
+        if (contains(layout::get_hit_test_rect(element), mouse_position) && !hit_absorbed) {
+            element.scroll_offset += offset;
+            hit_absorbed = true;
+        }
+    }
+}
+
+template <layout::Element T>
+void Application::handle_mouse_up(const Frame_State &frame_state, Vec2I32 mouse_position, T &element, bool &hit_absorbed) {
+    if constexpr (layout::Has_Children<T>) {
         layout_manager.for_each_child(element, [&](auto &child) {
             handle_mouse_up(frame_state, mouse_position, child, hit_absorbed);
         });
@@ -149,10 +165,10 @@ void Application::handle_mouse_up(const Frame_State &frame_state, const Vec2I32 
 }
 
 template <layout::Element T>
-void Application::handle_mouse_movement(const Frame_State &frame_state, const Vec2I32 &mouse_position, T &element, bool &hit_absorbed) {
+void Application::handle_mouse_movement(const Frame_State &frame_state, Vec2I32 mouse_position, T &element, bool &hit_absorbed) {
     // TODO: This gets the rect for every element recursively rather than ignoring all elements belonging to parents that fail hit testing.
 
-    if constexpr (layout::Row_Or_Column<T>) {
+    if constexpr (layout::Has_Children<T>) {
         layout_manager.for_each_child(element, [&](auto &child) {
             handle_mouse_movement(frame_state, mouse_position, child, hit_absorbed);
         });
