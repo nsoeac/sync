@@ -351,9 +351,18 @@ void Manager::size_element(Scrollable_List &element) {
     }
 
     if (element.last_scroll_offset != element.scroll_offset) {
-        print_info("Sizing scrollable list because its scroll changed tp {}", element.scroll_offset);
-        element.last_scroll_offset = element.scroll_offset;
-        needs_update = true;
+        if (element.scroll_offset >= 0) {
+            print_info("Sizing scrollable list because its scroll changed tp {}", element.scroll_offset);
+            element.last_scroll_offset = element.scroll_offset;
+            needs_update = true;
+        } else {
+            print_info("Scrollable list scrolled beyond top; clamping scroll");
+            if (element.last_scroll_offset != 0) {
+                needs_update = true;
+            }
+            element.scroll_offset = 0;
+            element.last_scroll_offset = 0;
+        }
     }
 
     // We also need to update if the contents change.
