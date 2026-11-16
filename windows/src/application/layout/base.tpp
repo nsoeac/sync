@@ -201,41 +201,42 @@ template <Has_Children T>
         }
 
         if (needs_update) {
-            remove_children(Reference{ element });
+            Reference scrollable_list_ref{ element };
+            remove_children(scrollable_list_ref);
+            element = get<Scrollable_List>(scrollable_list_ref);
 
             element.populate_child_inner_heights(application, &element, element.user_data);
-            for (uint32_t &child_inner_height : element.child_inner_heights) {
-                child_inner_height += TEXT_PAD * 2; // TODO: Get this from a 'template' of a child Button.
-            }
 
-            // Work out the cumulative offsets for the end of each child Button.
-
-            element.child_end_offsets.clear();
-            element.child_end_offsets.resize(element.child_inner_heights.size());
-            std::inclusive_scan(element.child_inner_heights.begin(), element.child_inner_heights.end(), element.child_end_offsets.begin());
-
-            if (element.child_end_offsets.empty()) {
+            if (element.child_inner_heights.empty()) {
                 element.scroll_offset = 0;
             } else {
+                for (uint32_t &child_inner_height : element.child_inner_heights) {
+                    child_inner_height += TEXT_PAD * 2; // TODO: Get this from a 'template' of a child Button.
+                }
+
+                // Work out the cumulative offsets for the end of each child Button.
+
+                element.child_end_offsets.clear();
+                element.child_end_offsets.resize(element.child_inner_heights.size());
+                std::inclusive_scan(element.child_inner_heights.begin(), element.child_inner_heights.end(), element.child_end_offsets.begin());
+
                 element.scroll_offset = std::min<int32_t>(element.child_end_offsets.back(), element.scroll_offset);
-            }
 
-            auto first = std::ranges::lower_bound(element.child_end_offsets, static_cast<uint32_t>(element.scroll_offset));
-            auto last = std::ranges::upper_bound(element.child_end_offsets, static_cast<uint32_t>(element.scroll_offset + element.layout.inner_height()));
-            element.first_child_index = std::distance(element.child_end_offsets.begin(), first);
-            size_t last_index = std::distance(element.child_end_offsets.begin(), last);
+                auto first = std::ranges::lower_bound(element.child_end_offsets, static_cast<uint32_t>(element.scroll_offset));
+                auto last = std::ranges::upper_bound(element.child_end_offsets, static_cast<uint32_t>(element.scroll_offset + element.layout.inner_height()));
+                element.first_child_index = std::distance(element.child_end_offsets.begin(), first);
+                size_t last_index = std::distance(element.child_end_offsets.begin(), last);
 
-            Reference scrollable_list_ref{ element };
-
-            for (size_t child_index : std::views::iota(element.first_child_index, last_index)) {
-                layout::Reference button_ref = add_child<layout::Button>(scrollable_list_ref);
-                layout::Button &button = get<layout::Button>(button_ref);
-                button.text = element.get_string_view(application, element.user_data, child_index);
-                button.layout.sizing.horizontal = layout::Grow{};
-                button.layout.sizing.vertical = layout::Special{};
-                button.layout.padding = TEXT_PAD;
-                button.user_data = element.define_user_data(application, &element, element.user_data, child_index);
-                button.on_click = forward_click_to_application;
+                for (size_t child_index : std::views::iota(element.first_child_index, last_index)) {
+                    layout::Reference button_ref = add_child<layout::Button>(scrollable_list_ref);
+                    layout::Button &button = get<layout::Button>(button_ref);
+                    button.text = element.get_string_view(application, element.user_data, child_index);
+                    button.layout.sizing.horizontal = layout::Grow{};
+                    button.layout.sizing.vertical = layout::Special{};
+                    button.layout.padding = TEXT_PAD;
+                    button.user_data = element.define_user_data(application, &element, element.user_data, child_index);
+                    button.on_click = forward_click_to_application;
+                }
             }
         }
     }
