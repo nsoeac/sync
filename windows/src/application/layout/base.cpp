@@ -230,46 +230,6 @@ void Manager::size_elements(const Vec2U32 &dimensions, Reference base_element) {
             do_base_sizing<true>(element, dimensions);
             do_base_sizing<false>(element, dimensions);
 
-            // TODO: Move this to the inner sizing functions.
-
-            if constexpr (std::same_as<T, Scrollable_List>) {
-                bool needs_update = false;
-                if (!element.layout.dirty_dims()) {
-                    if ((element.get_string_view == nullptr)
-                        || (element.populate_child_inner_heights == nullptr)
-                        || (element.did_contents_change == nullptr)) {
-                        throw std::runtime_error("Missing callback for scrollable list");
-                    }
-
-                    if (element.last_inner_width != element.layout.inner_width()) {
-                        element.last_inner_width = element.layout.inner_width();
-                        needs_update = true;
-                    }
-
-                    // We also need to update if the contents change.
-
-                    if (element.did_contents_change(application, &element, element.user_data)) {
-                        element.scroll_offset = 0;
-                        needs_update = true;
-                    }
-
-                    if (needs_update) {
-                        element.populate_child_inner_heights(application, &element, element.user_data);
-                        for (uint32_t &child_inner_height : element.child_inner_heights) {
-                            child_inner_height += element.layout.offset();
-                        }
-
-                        // TODO: Move this to the layout stage so we can do offsets etc.
-
-                        element.child_inner_height_prefix_sums.clear();
-                        element.child_inner_height_prefix_sums.reserve(element.child_inner_heights.size());
-                        std::inclusive_scan(element.child_inner_heights.begin(), element.child_inner_heights.end(), element.child_inner_height_prefix_sums.begin());
-                        auto first = std::ranges::lower_bound(element.child_inner_height_prefix_sums, static_cast<uint32_t>(element.scroll_offset));
-                        auto last = std::ranges::lower_bound(element.child_inner_height_prefix_sums, static_cast<uint32_t>(element.scroll_offset + element.layout.inner_height()));
-                    }
-                }
-            }
-
             assert(!element.layout.dirty_dims());
 
             if constexpr (Has_Children<T>) {

@@ -171,6 +171,59 @@ template <Has_Children T>
 
 template <Has_Children T>
 [[nodiscard]] bool Manager::size_child_elements(T &element, bool base_case) {
+    if constexpr (std::same_as<T, Scrollable_List>) {
+        // A scrollable list needs to be sized before sizing its children.
+        // TODO: Support Fit and add Shrink sizing (max size and the element can be smaller if its children are).
+
+        if (element.layout.dirty_dims()) {
+            return false;
+        }
+
+        if ((element.get_string_view == nullptr)
+            || (element.populate_child_inner_heights == nullptr)
+            || (element.did_contents_change == nullptr)
+            || (element.define_user_data == nullptr)) {
+            throw std::runtime_error("Missing callback for scrollable list");
+        }
+
+        bool needs_update = false;
+
+        if (element.last_inner_width != element.layout.inner_width()) {
+            element.last_inner_width = element.layout.inner_width();
+            needs_update = true;
+        }
+
+        // We also need to update if the contents change.
+
+        if (element.did_contents_change(application, &element, element.user_data)) {
+            element.scroll_offset = 0;
+            needs_update = true;
+        }
+
+        if (needs_update) {
+            remove_children(Reference{ element });
+
+            element.populate_child_inner_heights(application, &element, element.user_data);
+            for (uint32_t &child_inner_height : element.child_inner_heights) {
+                child_inner_height += TEXT_PAD * 2; // TODO: Get this from a 'template' of a child Button.
+            }
+
+            // Work out the cumulative offsets for the end of each child Button.
+
+            element.child_end_offsets.clear();
+            element.child_end_offsets.reserve(element.child_inner_heights.size());
+            std::inclusive_scan(element.child_inner_heights.begin(), element.child_inner_heights.end(), element.child_end_offsets.begin());
+
+            auto first = std::ranges::lower_bound(element.child_end_offsets, static_cast<uint32_t>(element.scroll_offset));
+            auto last = std::ranges::upper_bound(element.child_end_offsets, static_cast<uint32_t>(element.scroll_offset + element.layout.inner_height()));
+            size_t first_index = std::distance(element.child_end_offsets, first);
+            size_t last_index = std::distance(element.child_end_offsets, last);
+
+            for (size_t child_index : std::views::iota(first_index, last_index)) {
+            }
+        }
+    }
+
     bool anything_changed_overall = false;
     bool anything_changed = true;
     while ((base_case && any_child(element, [](auto &child) { return child.layout.dirty_dims() || child.layout.dirty_child(); })) || (!base_case && anything_changed)) {

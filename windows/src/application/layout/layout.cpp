@@ -14,6 +14,10 @@ static bool did_scrollable_list_contents_change(Application *app, layout::Scroll
     return app->did_filenames_change(scrollable_list, user_data);
 }
 
+static void *get_scrollable_list_user_data(Application *app, layout::Scrollable_List *scrollable_list, void *user_data, size_t index) {
+    return app->define_user_data(scrollable_list, user_data, index);
+}
+
 namespace layout {
 
 Row::Row(size_t id) : id{ id } {}
@@ -139,6 +143,7 @@ References create_main_row(Application &app) {
             file_list.get_string_view = get_filename_from_application;
             file_list.populate_child_inner_heights = populate_child_inner_heights_from_application;
             file_list.did_contents_change = did_scrollable_list_contents_change;
+            file_list.define_user_data = get_scrollable_list_user_data;
         }
     }
 

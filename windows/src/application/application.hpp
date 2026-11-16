@@ -99,6 +99,7 @@ struct Application {
     std::string_view get_file_name(void *user_data, size_t index);
     void populate_child_inner_heights(layout::Scrollable_List *scrollable_list, void *user_data);
     bool did_filenames_change(layout::Scrollable_List *scrollable_list, void *user_data);
+    void *define_user_data(layout::Scrollable_List *scrollable_list, void *scrollable_list_user_data, size_t index); // For the item at index in scrollable_list.
 private:
     [[nodiscard]] Frame_State handle_window_events();
     void render(const Frame_State &frame_state, layout::Reference element_reference);
