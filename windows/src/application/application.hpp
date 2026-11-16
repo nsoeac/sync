@@ -95,6 +95,8 @@ struct Application {
     Application(Wrapper *wrapper);
     void send(Application_Header header, std::span<const std::byte> payload);
     void handle_click(void *user_data);
+    std::string_view get_file_name(void *user_data, size_t index);
+    void populate_child_inner_heights(layout::Scrollable_List *scrollable_list, void *user_data);
 private:
     [[nodiscard]] Frame_State handle_window_events();
     void render(const Frame_State &frame_state, layout::Reference element_reference);

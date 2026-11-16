@@ -2,6 +2,14 @@
 
 #include "../application.hpp"
 
+static std::string_view get_filename_from_application(Application *app, void *user_data, size_t index) {
+    return app->get_file_name(user_data, index);
+}
+
+static void populate_child_inner_heights_from_application(Application *app, layout::Scrollable_List *scrollable_list, void *user_data) {
+    app->populate_child_inner_heights(scrollable_list, user_data);
+}
+
 namespace layout {
 
 Row::Row(size_t id) : id{ id } {}
@@ -124,6 +132,8 @@ References create_main_row(Application &app) {
             Scrollable_List &file_list = get<Scrollable_List>(app, references.file_list);
             file_list.layout.sizing.horizontal = Grow{};
             file_list.layout.sizing.vertical = Grow{};
+            file_list.get_string_view = get_filename_from_application;
+            file_list.populate_child_inner_heights = populate_child_inner_heights_from_application;
         }
     }
 

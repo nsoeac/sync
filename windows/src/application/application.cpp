@@ -24,6 +24,24 @@ static void forward_click_to_application(Application *app, void *user_data) {
     app->handle_click(user_data);
 }
 
+std::string_view Application::get_file_name(void *user_data, size_t index) {
+    std::ignore = user_data;
+    return actual_application.directory_entries[index].name;
+}
+
+void Application::populate_child_inner_heights(layout::Scrollable_List *scrollable_list, void *user_data) {
+    std::ignore = user_data;
+
+    assert(!scrollable_list->layout.dirty_width());
+
+    scrollable_list->child_inner_heights.clear();
+    scrollable_list->child_inner_heights.reserve(std::ranges::size(actual_application.directory_entries));
+    for (const Directory_Entry &entry : actual_application.directory_entries) {
+        // TODO: Make sure this doesn't go out of sync with how button heights are calculated.
+        scrollable_list->child_inner_heights.push_back(renderer.get_text_height(FONT_NAME, entry.name, FONT_FORMAT.point_size, scrollable_list->layout.width()));
+    }
+}
+
 void Application::handle_click(void *raw_user_data) {
     UI_User_Data user_data{ raw_user_data };
 

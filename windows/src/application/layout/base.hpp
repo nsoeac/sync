@@ -157,6 +157,10 @@ struct Scrollable_List {
     size_t id;
     Layout layout;
     int32_t scroll_offset = 0;
+    std::vector<uint32_t> child_inner_heights;
+    std::string_view (*get_string_view)(struct Application *, void *, size_t) = nullptr;
+    void (*populate_child_inner_heights)(struct Application *, Scrollable_List *, void *) = nullptr;
+    void *user_data = nullptr;
 
     Scrollable_List(size_t id) : id{ id } {}
 };
