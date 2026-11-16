@@ -29,6 +29,12 @@ std::string_view Application::get_file_name(void *user_data, size_t index) {
     return actual_application.directory_entries[index].name;
 }
 
+bool Application::did_filenames_change(layout::Scrollable_List *scrollable_list, void *user_data) {
+    std::ignore = scrollable_list;
+    std::ignore = user_data;
+    return actual_application.file_list_requires_ui_update;
+}
+
 void Application::populate_child_inner_heights(layout::Scrollable_List *scrollable_list, void *user_data) {
     std::ignore = user_data;
 
@@ -281,6 +287,8 @@ void Application::update_file_list() {
         add_user_data(button, UI_User_Data::Type::File_List, static_cast<uint32_t>(i));
         button.on_click = forward_click_to_application;
     }
+
+    actual_application.file_list_requires_ui_update = true;
 }
 
 void Application::handle_change_working_directory_response(std::span<const std::byte> payload) {

@@ -156,11 +156,12 @@ struct Scrollable_List {
     static constexpr std::string_view type_name = "Scrollable List"sv;
     size_t id;
     Layout layout;
-    int32_t scroll_offset = 0;
     std::vector<uint32_t> child_inner_heights;
     std::string_view (*get_string_view)(struct Application *, void *, size_t) = nullptr;
     void (*populate_child_inner_heights)(struct Application *, Scrollable_List *, void *) = nullptr;
+    bool (*did_contents_change)(struct Application *, Scrollable_List *, void *) = nullptr;
     void *user_data = nullptr;
+    int32_t scroll_offset = 0;
 
     Scrollable_List(size_t id) : id{ id } {}
 };

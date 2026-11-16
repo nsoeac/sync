@@ -74,6 +74,7 @@ struct Actual_Application {
     bool directory_entries_received = false;
     std::string directory_path;
     std::vector<Directory_Entry> directory_entries;
+    bool file_list_requires_ui_update = false;
 };
 
 struct Application {
@@ -97,6 +98,7 @@ struct Application {
     void handle_click(void *user_data);
     std::string_view get_file_name(void *user_data, size_t index);
     void populate_child_inner_heights(layout::Scrollable_List *scrollable_list, void *user_data);
+    bool did_filenames_change(layout::Scrollable_List *scrollable_list, void *user_data);
 private:
     [[nodiscard]] Frame_State handle_window_events();
     void render(const Frame_State &frame_state, layout::Reference element_reference);
