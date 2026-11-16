@@ -164,6 +164,7 @@ struct Scrollable_List {
     void *user_data = nullptr;
     int32_t scroll_offset = 0;
     uint32_t last_inner_width = 0;
+    size_t first_child_index = 0;
     std::vector<uint32_t> child_end_offsets;
     Scrollable_List(size_t id) : id{ id } {}
 };

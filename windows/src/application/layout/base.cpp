@@ -279,9 +279,28 @@ Variant &Manager::get_variant(Reference reference) {
 }
 
 template <Has_Children T>
-void Manager::layout_children(T &element) {
+static Vec2I32 get_cursor(T &element) {
     int32_t offset = static_cast<int32_t>(element.layout.margin + element.layout.padding);
-    Vec2I32 cursor = element.layout.pos() + Vec2I32{ offset, offset };
+    if constexpr (!std::same_as<T, Scrollable_List>) {
+        Vec2I32 cursor = element.layout.pos() + Vec2I32{ offset, offset };
+        return cursor;
+    } else {
+        if (element.first_child_index == 0) {
+            Vec2I32 cursor = element.layout.pos() + Vec2I32{ offset, offset };
+            return cursor;
+        } else {
+            int32_t first_start_offset = element.child_end_offsets[element.first_child_index]; // TODO: Account for spacing between children when added.
+            int32_t vertical_offset = first_start_offset - element.scroll_offset;
+            assert(vertical_offset <= 0); // Because the first element will always start either at the top edge or above it.
+            Vec2I32 cursor = element.layout.pos() + Vec2I32{ offset, offset + vertical_offset };
+            return cursor;
+        }
+    }
+}
+
+template <Has_Children T>
+void Manager::layout_children(T &element) {
+    Vec2I32 cursor = get_cursor(element);
     for_each_child(element, [&]<typename U>(U &child) {
         assert(!child.layout.dirty_dims());
         child.layout.set_pos(cursor);

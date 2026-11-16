@@ -216,12 +216,12 @@ template <Has_Children T>
 
             auto first = std::ranges::lower_bound(element.child_end_offsets, static_cast<uint32_t>(element.scroll_offset));
             auto last = std::ranges::upper_bound(element.child_end_offsets, static_cast<uint32_t>(element.scroll_offset + element.layout.inner_height()));
-            size_t first_index = std::distance(element.child_end_offsets.begin(), first);
+            element.first_child_index = std::distance(element.child_end_offsets.begin(), first);
             size_t last_index = std::distance(element.child_end_offsets.begin(), last);
 
             Reference scrollable_list_ref{ element };
 
-            for (size_t child_index : std::views::iota(first_index, last_index)) {
+            for (size_t child_index : std::views::iota(element.first_child_index, last_index)) {
                 layout::Reference button_ref = add_child<layout::Button>(scrollable_list_ref);
                 layout::Button &button = get<layout::Button>(button_ref);
                 button.text = element.get_string_view(application, element.user_data, child_index);
