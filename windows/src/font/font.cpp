@@ -769,7 +769,8 @@ uint32_t Font::get_glyph_index(uint32_t code_point) const {
         }
     }
 
-    throw std::runtime_error("Code point not supported or other format not checked"); // TODO.
+    print_warn("Code point {} not mapped; returning .notdef", code_point); // TODO: Fallback fonts.
+    return 0;
 }
 
 bool is_font_collection(Reader &reader) {
