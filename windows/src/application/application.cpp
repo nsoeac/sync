@@ -267,7 +267,6 @@ void UI::handle_text_input(uint32_t code_point) {
 void Application::update_file_list() {
     assert(actual_application.directory_entries_received);
 
-    layout_manager.remove_children(layout.file_list);
     layout_manager.remove_children(layout.path);
 
     {
@@ -285,18 +284,6 @@ void Application::update_file_list() {
 
             ++index;
         }
-    }
-
-    for (size_t i : std::views::iota(0llu, std::ranges::size(actual_application.directory_entries))) {
-        const Directory_Entry &entry = actual_application.directory_entries[i];
-        layout::Reference button_ref = layout_manager.add_child<layout::Button>(layout.file_list);
-        layout::Button &button = layout_manager.get<layout::Button>(button_ref);
-        button.text = entry.name;
-        button.layout.sizing.horizontal = layout::Grow{};
-        button.layout.sizing.vertical = layout::Special{};
-        button.layout.padding = TEXT_PAD;
-        add_user_data(button, UI_User_Data::Type::File_List, static_cast<uint32_t>(i));
-        button.on_click = layout::forward_click_to_application;
     }
 
     actual_application.file_list_requires_ui_update = true;
