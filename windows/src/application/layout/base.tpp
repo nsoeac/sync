@@ -16,9 +16,9 @@ template <Element T>
 
 template <Element T, typename... Ts>
 Reference Manager::create_element(Ts &&...args) {
-    size_t id = next_id++;
-    elements.push_back(T{ id, std::forward<Ts>(args)... });
-    return Reference{ id };
+    Reference reference{ next_id++ };
+    elements.emplace(reference, Variant{ std::in_place_type<T>, reference.id, std::forward<Ts>(args)... });
+    return reference;
 }
 
 template <Element T, typename... Ts>
@@ -203,8 +203,6 @@ template <Has_Children T>
         if (needs_update) {
             Reference scrollable_list_ref{ element };
             remove_children(scrollable_list_ref);
-            element = get<Scrollable_List>(scrollable_list_ref);
-
             element.populate_child_inner_heights(application, &element, element.user_data);
 
             if (element.child_inner_heights.empty()) {

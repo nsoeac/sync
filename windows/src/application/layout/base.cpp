@@ -252,30 +252,7 @@ void Manager::layout_elements(Reference base_element) {
 }
 
 Variant &Manager::get_variant(Reference reference) {
-    print_verbose("Getting variant for {}", reference);
-
-    auto lower_bound = std::ranges::lower_bound(elements, reference, {}, [](const Variant &variant) {
-        return std::visit([](const Element auto &element) -> Reference { return element; }, variant);
-    });
-
-    if (lower_bound != elements.end()) {
-        print_verbose("Got a valid iterator for {}", reference);
-        Variant &variant = *lower_bound;
-        std::visit(
-            [this, &reference](auto &element) {
-                Reference element_reference{ element };
-                print_verbose("The iterator refers to {} whose reference is {}", element, element_reference);
-                if (element_reference != reference) {
-                    print_error("The references don't match");
-                    throw std::runtime_error("References don't match");
-                }
-            },
-            variant);
-        return *lower_bound;
-    } else {
-        print_error("Could not get variant for {}", reference);
-        throw std::runtime_error("Element not found");
-    }
+    return elements.at(reference);
 }
 
 template <Has_Children T>
@@ -319,24 +296,7 @@ void Manager::layout_children(T &element) {
 }
 
 void Manager::remove_element(Reference reference) {
-    auto overloads = Overloads{
-        [&reference]<Has_Children T>(T &element) {
-            if (Reference{ element } != reference) {
-                return false;
-            } else {
-                throw std::runtime_error("Recursive deletion not yet implemented");
-            }
-        },
-        [&reference](auto &element) {
-            return Reference{ element } == reference;
-        }
-    };
-
-    print_debug("Removing element {}", reference);
-
-    std::erase_if(elements, [&reference, &overloads](Variant &variant) {
-        return std::visit(overloads, variant);
-    });
+    assert(elements.erase(reference) != 0);
 }
 
 void Manager::remove_children(Reference reference) {

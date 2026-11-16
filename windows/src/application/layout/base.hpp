@@ -404,7 +404,7 @@ private:
     void remove_element(Reference reference);
     void add_child_impl(Reference parent, Reference child);
     std::vector<Parent_Child_Reference> parent_child_references;
-    std::vector<Variant> elements; // TODO: Map.
+    std::map<Reference, Variant> elements; // TODO: Faster map.
     size_t next_id = 1; // Reserve 0 for invalid values.
 
     template <Element T>
