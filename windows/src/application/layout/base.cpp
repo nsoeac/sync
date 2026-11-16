@@ -208,7 +208,7 @@ Manager::Child_View::Iterator Manager::Child_View::begin() const { return Iterat
 Manager::Child_View::Iterator Manager::Child_View::end() const { return Iterator{ span.cend(), span.cend(), parent }; };
 
 void Manager::reset_layout(Reference element_reference) {
-    std::visit([this](auto &element) { reset_layout(element); }, get_variant(element_reference));
+    std::visit([this](auto &element) { reset_element(element); }, get_variant(element_reference));
 }
 
 void Manager::add_child_impl(Reference parent, Reference child) {
@@ -308,6 +308,7 @@ void Manager::remove_children(Reference reference) {
             size_t count = 0;
 
             for (const Parent_Child_Reference &pcr : child_references) {
+                print_info("Removing {} which is a child of {}", pcr.child, pcr.parent);
                 remove_element(pcr.child);
                 ++count;
             }
@@ -323,6 +324,85 @@ void Manager::remove_children(Reference reference) {
 
     auto &variant = get_variant(reference);
     std::visit(overloads, variant);
+}
+
+void Manager::size_element(Scrollable_List &element) {
+    // A scrollable list needs to be sized before sizing its children.
+    // TODO: Support Fit and add Shrink sizing (max size and the element can be smaller if its children are).
+
+    if (element.layout.dirty_dims()) {
+        // print_warn("Not sizing scrollable list because its dims are dirty");
+        return;
+    }
+
+    if ((element.get_string_view == nullptr)
+        || (element.populate_child_inner_heights == nullptr)
+        || (element.did_contents_change == nullptr)
+        || (element.define_user_data == nullptr)) {
+        throw std::runtime_error("Missing callback for scrollable list");
+    }
+
+    bool needs_update = false;
+
+    if (element.last_inner_width != element.layout.inner_width()) {
+        print_info("Sizing scrollable list because its width changed");
+        element.last_inner_width = element.layout.inner_width();
+        needs_update = true;
+    }
+
+    if (element.last_scroll_offset != element.scroll_offset) {
+        print_info("Sizing scrollable list because its scroll changed tp {}", element.scroll_offset);
+        element.last_scroll_offset = element.scroll_offset;
+        needs_update = true;
+    }
+
+    // We also need to update if the contents change.
+
+    if (element.did_contents_change(application, &element, element.user_data)) {
+        print_info("Sizing scrollable list because its contents changed");
+        element.scroll_offset = 0;
+        needs_update = true;
+    }
+
+    if (needs_update) {
+        Reference scrollable_list_ref{ element };
+        remove_children(scrollable_list_ref);
+        element.populate_child_inner_heights(application, &element, element.user_data);
+
+        if (element.child_inner_heights.empty()) {
+            element.scroll_offset = 0;
+        } else {
+            for (uint32_t &child_inner_height : element.child_inner_heights) {
+                child_inner_height += TEXT_PAD * 2; // TODO: Get this from a 'template' of a child Button.
+            }
+
+            // Work out the cumulative offsets for the end of each child Button.
+
+            element.child_end_offsets.clear();
+            element.child_end_offsets.resize(element.child_inner_heights.size());
+            std::inclusive_scan(element.child_inner_heights.begin(), element.child_inner_heights.end(), element.child_end_offsets.begin());
+
+            element.scroll_offset = std::min<int32_t>(element.child_end_offsets.back(), element.scroll_offset);
+
+            auto first = std::ranges::lower_bound(element.child_end_offsets, static_cast<uint32_t>(element.scroll_offset));
+            auto last = std::ranges::upper_bound(element.child_end_offsets, static_cast<uint32_t>(element.scroll_offset + element.layout.inner_height()));
+            element.first_child_index = std::distance(element.child_end_offsets.begin(), first);
+            size_t last_index = std::distance(element.child_end_offsets.begin(), last);
+
+            for (size_t child_index : std::views::iota(element.first_child_index, last_index)) {
+                layout::Reference button_ref = add_child<layout::Button>(scrollable_list_ref);
+                layout::Button &button = get<layout::Button>(button_ref);
+                button.text = element.get_string_view(application, element.user_data, child_index);
+                button.layout.sizing.horizontal = layout::Grow{};
+                button.layout.sizing.vertical = layout::Special{};
+                button.layout.padding = TEXT_PAD;
+                button.user_data = element.define_user_data(application, &element, element.user_data, child_index);
+                button.on_click = forward_click_to_application;
+            }
+        }
+    } else {
+        // print_warn("Not sizing scrollable list because there is no need to");
+    }
 }
 
 }

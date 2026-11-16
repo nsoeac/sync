@@ -171,96 +171,43 @@ template <Has_Children T>
 
 template <Has_Children T>
 [[nodiscard]] bool Manager::size_child_elements(T &element, bool base_case) {
-    if constexpr (std::same_as<T, Scrollable_List>) {
-        // A scrollable list needs to be sized before sizing its children.
-        // TODO: Support Fit and add Shrink sizing (max size and the element can be smaller if its children are).
-
-        if (element.layout.dirty_dims()) {
-            return false;
-        }
-
-        if ((element.get_string_view == nullptr)
-            || (element.populate_child_inner_heights == nullptr)
-            || (element.did_contents_change == nullptr)
-            || (element.define_user_data == nullptr)) {
-            throw std::runtime_error("Missing callback for scrollable list");
-        }
-
-        bool needs_update = false;
-
-        if (element.last_inner_width != element.layout.inner_width()) {
-            element.last_inner_width = element.layout.inner_width();
-            needs_update = true;
-        }
-
-        // We also need to update if the contents change.
-
-        if (element.did_contents_change(application, &element, element.user_data)) {
-            element.scroll_offset = 0;
-            needs_update = true;
-        }
-
-        if (needs_update) {
-            Reference scrollable_list_ref{ element };
-            remove_children(scrollable_list_ref);
-            element.populate_child_inner_heights(application, &element, element.user_data);
-
-            if (element.child_inner_heights.empty()) {
-                element.scroll_offset = 0;
-            } else {
-                for (uint32_t &child_inner_height : element.child_inner_heights) {
-                    child_inner_height += TEXT_PAD * 2; // TODO: Get this from a 'template' of a child Button.
-                }
-
-                // Work out the cumulative offsets for the end of each child Button.
-
-                element.child_end_offsets.clear();
-                element.child_end_offsets.resize(element.child_inner_heights.size());
-                std::inclusive_scan(element.child_inner_heights.begin(), element.child_inner_heights.end(), element.child_end_offsets.begin());
-
-                element.scroll_offset = std::min<int32_t>(element.child_end_offsets.back(), element.scroll_offset);
-
-                auto first = std::ranges::lower_bound(element.child_end_offsets, static_cast<uint32_t>(element.scroll_offset));
-                auto last = std::ranges::upper_bound(element.child_end_offsets, static_cast<uint32_t>(element.scroll_offset + element.layout.inner_height()));
-                element.first_child_index = std::distance(element.child_end_offsets.begin(), first);
-                size_t last_index = std::distance(element.child_end_offsets.begin(), last);
-
-                for (size_t child_index : std::views::iota(element.first_child_index, last_index)) {
-                    layout::Reference button_ref = add_child<layout::Button>(scrollable_list_ref);
-                    layout::Button &button = get<layout::Button>(button_ref);
-                    button.text = element.get_string_view(application, element.user_data, child_index);
-                    button.layout.sizing.horizontal = layout::Grow{};
-                    button.layout.sizing.vertical = layout::Special{};
-                    button.layout.padding = TEXT_PAD;
-                    button.user_data = element.define_user_data(application, &element, element.user_data, child_index);
-                    button.on_click = forward_click_to_application;
-                }
-            }
-        }
-    }
-
     bool anything_changed_overall = false;
     bool anything_changed = true;
     while ((base_case && any_child(element, [](auto &child) { return child.layout.dirty_dims() || child.layout.dirty_child(); })) || (!base_case && anything_changed)) {
         anything_changed = false;
 
-        for_each_child(element, [&](auto &child) {
-            anything_changed |= do_trivial_sizing(element, child);
-        });
+        bool skip_child_checks = false; // TODO: This is currently load-bearing (it prevents old strings from stale Scrollable_List children from being read).
 
-        anything_changed |= size_grow_child_elements(element);
+        if constexpr (std::same_as<T, Scrollable_List>) {
+            if (!element.children_can_be_sized) {
+                skip_child_checks = true;
+            }
+        }
 
-        if (element.layout.dirty_child()) {
-            for_each_child(element, [&]<typename T>(T &child) {
-                if constexpr (Has_Children<T>) {
+        if (element.layout.dirty_child() && !skip_child_checks) {
+            for_each_child(element, [&](auto &child) {
+                anything_changed |= do_trivial_sizing(element, child);
+            });
+
+            anything_changed |= size_grow_child_elements(element);
+
+            for_each_child(element, [&]<typename U>(U &child) {
+                if constexpr (Has_Children<U>) {
                     anything_changed |= size_child_elements(child, false);
+
+                    if constexpr (std::same_as<U, Scrollable_List>) {
+                        if (!child.layout.dirty_dims() && !child.children_can_be_sized) {
+                            size_element(child);
+                            child.children_can_be_sized = true;
+                        }
+                    }
                 }
             });
         }
 
         anything_changed |= size_fit_element(element);
 
-        if (element.layout.dirty_child()) {
+        if (element.layout.dirty_child() && !skip_child_checks) {
             if (all_children(element, [](auto &child) { return !(child.layout.dirty_dims() || child.layout.dirty_child()); })) {
                 print_verbose("All children of {} are clean", element);
                 element.layout.mark_children_clean();
@@ -330,11 +277,15 @@ template <Has_Children T, Element U>
 }
 
 template <Element T>
-void Manager::reset_layout(T &element) {
+void Manager::reset_element(T &element) {
     element.layout.reset();
 
+    if constexpr (std::same_as<T, Scrollable_List>) {
+        element.children_can_be_sized = false;
+    }
+
     if constexpr (Has_Children<T>) {
-        for_each_child(element, [this](auto &child) { reset_layout(child); });
+        for_each_child(element, [this](auto &child) { reset_element(child); });
     }
 }
 

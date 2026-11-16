@@ -162,11 +162,15 @@ struct Scrollable_List {
     bool (*did_contents_change)(struct Application *, Scrollable_List *, void *) = nullptr;
     void *(*define_user_data)(struct Application *, Scrollable_List *, void *, size_t) = nullptr;
     void *user_data = nullptr;
-    int32_t scroll_offset = 0;
-    uint32_t last_inner_width = 0;
     size_t first_child_index = 0;
     std::vector<uint32_t> child_end_offsets;
+    int32_t scroll_offset = 0;
     Scrollable_List(size_t id) : id{ id } {}
+private:
+    friend struct Manager;
+    int32_t last_scroll_offset = 0;
+    uint32_t last_inner_width = 0;
+    bool children_can_be_sized = false;
 };
 
 using Elements = type_list<Row, Column, Video, Checkbox, Text, Button, Scrollable_List>;
@@ -403,8 +407,9 @@ private:
 
     void remove_element(Reference reference);
     void add_child_impl(Reference parent, Reference child);
+    void size_element(Scrollable_List &element);
     std::vector<Parent_Child_Reference> parent_child_references;
-    std::map<Reference, Variant> elements; // TODO: Faster map.
+    std::map<Reference, Variant> elements; // TODO: Faster map. Use generational handles because the indices are monotonically increasing so this will just grow.
     size_t next_id = 1; // Reserve 0 for invalid values.
 
     template <Element T>
@@ -423,7 +428,7 @@ private:
     size_t count_children(T &element, F functor);
 
     template <Element T>
-    void reset_layout(T &element);
+    void reset_element(T &element);
 
     template <Has_Children T>
     void layout_children(T &element);
