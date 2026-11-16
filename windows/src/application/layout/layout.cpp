@@ -20,6 +20,10 @@ static void *get_scrollable_list_user_data(Application *app, layout::Scrollable_
 
 namespace layout {
 
+void forward_click_to_application(Application *app, void *user_data) {
+    app->handle_click(user_data);
+}
+
 Row::Row(size_t id) : id{ id } {}
 
 Column::Column(size_t id) : id{ id } {}

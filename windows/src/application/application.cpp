@@ -20,10 +20,6 @@ static Vec4F get_darkened_colour(const Frame_State &frame_state, std::chrono::st
     return darkened;
 }
 
-static void forward_click_to_application(Application *app, void *user_data) {
-    app->handle_click(user_data);
-}
-
 std::string_view Application::get_file_name(void *user_data, size_t index) {
     std::ignore = user_data;
     return actual_application.directory_entries[index].name;
@@ -285,7 +281,7 @@ void Application::update_file_list() {
             button.layout.sizing.vertical = layout::Special{};
             button.layout.padding = TEXT_PAD;
             add_user_data(button, UI_User_Data::Type::Path, static_cast<uint32_t>(index));
-            button.on_click = forward_click_to_application;
+            button.on_click = layout::forward_click_to_application;
 
             ++index;
         }
@@ -300,7 +296,7 @@ void Application::update_file_list() {
         button.layout.sizing.vertical = layout::Special{};
         button.layout.padding = TEXT_PAD;
         add_user_data(button, UI_User_Data::Type::File_List, static_cast<uint32_t>(i));
-        button.on_click = forward_click_to_application;
+        button.on_click = layout::forward_click_to_application;
     }
 
     actual_application.file_list_requires_ui_update = true;

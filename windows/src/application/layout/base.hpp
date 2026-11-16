@@ -450,6 +450,7 @@ private:
 };
 
 bool hovered(const layout::Checkbox &checkbox);
+void forward_click_to_application(struct Application *app, void *user_data);
 
 }
 
