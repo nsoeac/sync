@@ -262,12 +262,16 @@ static Vec2I32 get_cursor(T &element) {
         Vec2I32 cursor = element.layout.pos() + Vec2I32{ offset, offset };
         return cursor;
     } else {
-        if (element.first_child_index == 0) {
+        if (element.child_end_offsets.empty()) {
+            assert(element.scroll_offset == 0);
             Vec2I32 cursor = element.layout.pos() + Vec2I32{ offset, offset };
             return cursor;
+        } else if (element.first_child_index == 0) {
+            Vec2I32 cursor = element.layout.pos() + Vec2I32{ offset, offset - element.scroll_offset };
+            return cursor;
         } else {
-            int32_t first_start_offset = element.child_end_offsets[element.first_child_index]; // TODO: Account for spacing between children when added.
-            int32_t vertical_offset = first_start_offset - element.scroll_offset;
+            int32_t start_offset = element.child_end_offsets[element.first_child_index - 1]; // TODO: Account for spacing between children when added.
+            int32_t vertical_offset = start_offset - element.scroll_offset;
             assert(vertical_offset <= 0); // Because the first element will always start either at the top edge or above it.
             Vec2I32 cursor = element.layout.pos() + Vec2I32{ offset, offset + vertical_offset };
             return cursor;
@@ -331,7 +335,6 @@ void Manager::size_element(Scrollable_List &element) {
     // TODO: Support Fit and add Shrink sizing (max size and the element can be smaller if its children are).
 
     if (element.layout.dirty_dims()) {
-        // print_warn("Not sizing scrollable list because its dims are dirty");
         return;
     }
 
@@ -409,8 +412,6 @@ void Manager::size_element(Scrollable_List &element) {
                 button.on_click = forward_click_to_application;
             }
         }
-    } else {
-        // print_warn("Not sizing scrollable list because there is no need to");
     }
 }
 
