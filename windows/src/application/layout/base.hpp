@@ -162,7 +162,8 @@ struct Scrollable_List {
     bool (*did_contents_change)(struct Application *, Scrollable_List *, void *) = nullptr;
     void *user_data = nullptr;
     int32_t scroll_offset = 0;
-
+    uint32_t last_inner_width = 0;
+    std::vector<uint32_t> child_inner_height_prefix_sums;
     Scrollable_List(size_t id) : id{ id } {}
 };
 

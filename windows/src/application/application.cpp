@@ -32,7 +32,9 @@ std::string_view Application::get_file_name(void *user_data, size_t index) {
 bool Application::did_filenames_change(layout::Scrollable_List *scrollable_list, void *user_data) {
     std::ignore = scrollable_list;
     std::ignore = user_data;
-    return actual_application.file_list_requires_ui_update;
+    bool result = actual_application.file_list_requires_ui_update;
+    actual_application.file_list_requires_ui_update = false;
+    return result;
 }
 
 void Application::populate_child_inner_heights(layout::Scrollable_List *scrollable_list, void *user_data) {
