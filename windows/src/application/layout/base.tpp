@@ -29,7 +29,7 @@ template <Element T, typename... Ts>
 }
 
 template <typename F>
-bool Manager::any_child(const Row_Or_Column auto &parent, F functor) {
+bool Manager::any_child(const Has_Children auto &parent, F functor) {
     auto do_f = [&functor](const auto &element) -> bool { return functor(element); };
 
     for (Reference child : child_view(parent)) {
@@ -43,12 +43,12 @@ bool Manager::any_child(const Row_Or_Column auto &parent, F functor) {
 }
 
 template <typename F>
-bool Manager::no_child(const Row_Or_Column auto &parent, F functor) {
+bool Manager::no_child(const Has_Children auto &parent, F functor) {
     return !any_child(parent, functor);
 }
 
 template <typename F>
-bool Manager::all_children(const Row_Or_Column auto &parent, F functor) {
+bool Manager::all_children(const Has_Children auto &parent, F functor) {
     auto do_f = [&functor](const auto &element) -> bool { return functor(element); };
 
     for (Reference child : child_view(parent)) {
@@ -62,28 +62,28 @@ bool Manager::all_children(const Row_Or_Column auto &parent, F functor) {
 }
 
 template <typename F>
-void Manager::for_each_child(Row_Or_Column auto &parent, F functor) {
+void Manager::for_each_child(Has_Children auto &parent, F functor) {
     for (Reference child : child_view(parent)) {
         auto &variant = get_variant(child);
         std::visit([&functor](auto &element) { functor(element); }, variant);
     }
 }
 
-template <Row_Or_Column T, typename F>
+template <Has_Children T, typename F>
 size_t Manager::count_children(T &element, F functor) {
     return std::ranges::count_if(element.children, [&](size_t id) {
         return std::visit([&](auto &child) { return functor(child); }, get_variant(id));
     });
 }
 
-template <bool Horizontal, Row_Or_Column T>
+template <bool Horizontal, Has_Children T>
 [[nodiscard]] bool Manager::size_fit_element_inner(T &element) {
     if (dirty_size<Horizontal>(element) && has_sizing<Horizontal, Fit>(element)) {
         if (no_child(element, [](auto &child) { return blocks_fit_sizing<Horizontal>(child); })) {
             uint32_t size = 0;
             for_each_child(element, [&size](auto &child) {
                 if (part_of_fit_size<Horizontal>(child)) {
-                    if constexpr (Horizontal ^ std::same_as<T, Column>) {
+                    if constexpr (Horizontal ^ !Row_Like<T>) {
                         size += get_size<Horizontal>(child);
                     } else {
                         size = std::max(get_size<Horizontal>(child), size);
@@ -120,7 +120,7 @@ void Manager::do_base_sizing(T &element, const Vec2U32 &dimensions) {
     }
 }
 
-template <Row_Or_Column T>
+template <Has_Children T>
 [[nodiscard]] bool Manager::size_fit_element(T &element) {
     bool anything_changed = false;
     anything_changed |= size_fit_element_inner<true>(element);
@@ -128,26 +128,26 @@ template <Row_Or_Column T>
     return anything_changed;
 }
 
-template <Row_Or_Column T>
+template <Has_Children T>
 [[nodiscard]] bool Manager::size_grow_child_elements(T &element) {
-    static constexpr bool horizontal = std::same_as<T, Row>;
+    static constexpr bool Horizontal = Row_Like<T>;
 
     // Check whether any child blocks Grow sizing.
 
-    if (any_child(element, [](const auto &child) { return blocks_grow_sizing<horizontal>(child); })) {
+    if (any_child(element, [](const auto &child) { return blocks_grow_sizing<Horizontal>(child); })) {
         return false;
     }
 
-    if (dirty_size<horizontal>(element)) {
-        print_verbose("Element {} itself blocks {} Grow sizing", element, Alignment_String<horizontal>);
+    if (dirty_size<Horizontal>(element)) {
+        print_verbose("Element {} itself blocks {} Grow sizing", element, Alignment_String<Horizontal>);
         return false;
     }
 
     // Do Grow sizing.
 
-    uint32_t size = get_inner_size<horizontal>(element);
+    uint32_t size = get_inner_size<Horizontal>(element);
     size_t count = 0;
-    for_each_child(element, [&size, &count](auto &child) { account_for_child_while_grow_sizing<horizontal>(child, size, count); });
+    for_each_child(element, [&size, &count](auto &child) { account_for_child_while_grow_sizing<Horizontal>(child, size, count); });
 
     if (count != 0) {
         print_verbose("Element {} has {} children for grow sizing", element, count);
@@ -158,10 +158,10 @@ template <Row_Or_Column T>
     print_verbose("{} children demand Grow sizing in {}", count, element);
 
     for_each_child(element, [&](auto &child) {
-        if (dirty_size<horizontal>(child) && has_sizing<horizontal, Grow>(child)) {
-            print_verbose("\tChild {} demands {} Grow sizing", child, Alignment_String<horizontal>);
-            set_size<horizontal>(child, static_cast<uint32_t>(size / count--));
-            size -= get_size<horizontal>(child);
+        if (dirty_size<Horizontal>(child) && has_sizing<Horizontal, Grow>(child)) {
+            print_verbose("\tChild {} demands {} Grow sizing", child, Alignment_String<Horizontal>);
+            set_size<Horizontal>(child, static_cast<uint32_t>(size / count--));
+            size -= get_size<Horizontal>(child);
         }
     });
 
@@ -169,7 +169,7 @@ template <Row_Or_Column T>
     return true;
 }
 
-template <Row_Or_Column T>
+template <Has_Children T>
 [[nodiscard]] bool Manager::size_child_elements(T &element, bool base_case) {
     bool anything_changed_overall = false;
     bool anything_changed = true;
@@ -184,7 +184,7 @@ template <Row_Or_Column T>
 
         if (element.layout.dirty_child()) {
             for_each_child(element, [&]<typename T>(T &child) {
-                if constexpr (Row_Or_Column<T>) {
+                if constexpr (Has_Children<T>) {
                     anything_changed |= size_child_elements(child, false);
                 }
             });
@@ -210,7 +210,7 @@ template <Row_Or_Column T>
     return anything_changed_overall;
 }
 
-template <bool Horizontal, Row_Or_Column T, Element U>
+template <bool Horizontal, Has_Children T, Element U>
 [[nodiscard]] std::string do_trivial_sizing_inner(Manager &manager, T &element, U &child) {
     // TODO: Get rid of these strings because we surely don't need them anymore?
 
@@ -224,7 +224,7 @@ template <bool Horizontal, Row_Or_Column T, Element U>
             } else {
                 throw std::invalid_argument(std::format("{}: Requested special sizing but type doesn't support it", child));
             }
-        } else if ((Horizontal ? std::same_as<T, Column> : std::same_as<T, Row>) && has_sizing<Horizontal, Grow>(child) && !dirty_size<Horizontal>(element)) {
+        } else if ((Horizontal ^ Row_Like<T>) && has_sizing<Horizontal, Grow>(child) && !dirty_size<Horizontal>(element)) {
             set_size<Horizontal>(child, get_inner_size<Horizontal>(element));
             return std::format("{}: Grow {} sizing: {}", child, Alignment_String<Horizontal>, get_size<Horizontal>(child));
         } else if (has_sizing<Horizontal, Fixed>(child)) {
@@ -235,13 +235,13 @@ template <bool Horizontal, Row_Or_Column T, Element U>
     return {};
 }
 
-template <Row_Or_Column T, Element U>
+template <Has_Children T, Element U>
 [[nodiscard]] bool Manager::do_trivial_sizing(T &element, U &child) {
     if (!child.layout.dirty_dims()) {
         return false;
     }
 
-    if constexpr (!Row_Or_Column<U>) {
+    if constexpr (!Has_Children<U>) {
         child.layout.mark_children_clean();
     }
 
@@ -265,7 +265,7 @@ template <Element T>
 void Manager::reset_layout(T &element) {
     element.layout.reset();
 
-    if constexpr (Row_Or_Column<T>) {
+    if constexpr (Has_Children<T>) {
         for_each_child(element, [this](auto &child) { reset_layout(child); });
     }
 }

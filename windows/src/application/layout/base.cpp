@@ -213,7 +213,7 @@ void Manager::reset_layout(Reference element_reference) {
 
 void Manager::add_child_impl(Reference parent, Reference child) {
     auto add = [this, &parent, &child]<typename T>(const T &) {
-        if constexpr (Row_Or_Column<T>) {
+        if constexpr (Has_Children<T>) {
             Parent_Child_Reference reference{ parent, child };
             auto insert_it = std::ranges::lower_bound(parent_child_references, reference);
             parent_child_references.insert(insert_it, reference);
@@ -232,7 +232,7 @@ void Manager::size_elements(const Vec2U32 &dimensions, Reference base_element) {
 
             assert(!element.layout.dirty_dims());
 
-            if constexpr (Row_Or_Column<T>) {
+            if constexpr (Has_Children<T>) {
                 std::ignore = size_child_elements(element);
             }
         },
@@ -244,7 +244,7 @@ void Manager::layout_elements(Reference base_element) {
         [this]<typename T>(T &element) {
             assert(!element.layout.dirty_dims());
             element.layout.set_pos({});
-            if constexpr (Row_Or_Column<T>) {
+            if constexpr (Has_Children<T>) {
                 layout_children(element);
             }
         },
@@ -278,14 +278,14 @@ Variant &Manager::get_variant(Reference reference) {
     }
 }
 
-template <Row_Or_Column T>
+template <Has_Children T>
 void Manager::layout_children(T &element) {
     int32_t offset = static_cast<int32_t>(element.layout.margin + element.layout.padding);
     Vec2I32 cursor = element.layout.pos() + Vec2I32{ offset, offset };
     for_each_child(element, [&]<typename U>(U &child) {
         assert(!child.layout.dirty_dims());
         child.layout.set_pos(cursor);
-        if constexpr (std::same_as<T, Row>) {
+        if constexpr (Row_Like<T>) {
             cursor.x += child.layout.width();
             print_verbose("Row child laid out: {} at {} (size is {})", child, child.layout.pos(), child.layout.dims());
         } else {
@@ -293,7 +293,7 @@ void Manager::layout_children(T &element) {
             print_verbose("Column child laid out: {} at {} (size is {})", child, child.layout.pos(), child.layout.dims());
         }
 
-        if constexpr (Row_Or_Column<U>) {
+        if constexpr (Has_Children<U>) {
             layout_children(child);
         }
     });
@@ -301,7 +301,7 @@ void Manager::layout_children(T &element) {
 
 void Manager::remove_element(Reference reference) {
     auto overloads = Overloads{
-        [&reference]<Row_Or_Column T>(T &element) {
+        [&reference]<Has_Children T>(T &element) {
             if (Reference{ element } != reference) {
                 return false;
             } else {
@@ -322,7 +322,7 @@ void Manager::remove_element(Reference reference) {
 
 void Manager::remove_children(Reference reference) {
     auto overloads = Overloads{
-        [&]<Row_Or_Column T>(T &element) {
+        [&]<Has_Children T>(T &element) {
             auto predicate = [&reference](const Parent_Child_Reference &pcr) { return pcr.parent == reference; };
             auto child_references = std::views::filter(parent_child_references, predicate);
 

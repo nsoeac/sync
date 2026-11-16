@@ -152,11 +152,33 @@ struct Button {
     void do_vertical_sizing(Manager &manager, const Layout &parent_layout);
 };
 
-using Elements = type_list<Row, Column, Video, Checkbox, Text, Button>;
+struct Scrollable_List {
+    static constexpr std::string_view type_name = "Scrollable List"sv;
+    size_t id;
+    Layout layout;
+    int32_t scroll_offset = 0;
+
+    Scrollable_List(size_t id) : id{ id } {}
+};
+
+using Elements = type_list<Row, Column, Video, Checkbox, Text, Button, Scrollable_List>;
 using Variant = variant_helper<Elements>::type;
 
 template <typename T>
 concept Element = variant_helper<Elements>::contains_type<T>();
+
+template <typename T>
+concept Has_Children = Element<T> && (std::same_as<T, Row> || std::same_as<T, Column>);
+
+template <typename T>
+concept Scrollable = requires(T &element) {
+    Element<T>;
+    { element.scroll_offset } -> std::same_as<int32_t &>;
+};
+
+// Used for distinguishing between whether the children of elements like Scrollable_List should be laid out as though the parent was a row or column.
+template <typename T>
+concept Row_Like = Has_Children<T> && std::same_as<T, Row>;
 
 template <typename T>
 concept Hoverable = requires(T &element) {
@@ -181,15 +203,6 @@ concept Clickable = requires(T &element) {
     { element.on_click } -> std::same_as<void (*&)(struct Application *, void *)>;
 };
 
-template <Clickable T>
-RectI32 get_hit_test_rect(const T &element) {
-    if constexpr (std::same_as<T, Checkbox>) {
-        return element.get_rect();
-    } else {
-        return element.layout.rect();
-    }
-}
-
 template <bool Horizontal, typename T>
 concept Has_Do_Sizing = (Horizontal && Has_Do_Horizontal_Sizing<T>) || (!Horizontal && Has_Do_Vertical_Sizing<T>);
 
@@ -199,8 +212,14 @@ concept Has_Do_Layout = requires(T &element, Manager &manager, const Layout &par
     { element.do_layout(manager, parent) } -> std::same_as<void>;
 };
 
-template <typename T>
-concept Row_Or_Column = std::same_as<T, Row> || std::same_as<T, Column>;
+template <Element T>
+RectI32 get_hit_test_rect(const T &element) {
+    if constexpr (std::same_as<T, Checkbox>) {
+        return element.get_rect();
+    } else {
+        return element.layout.rect();
+    }
+}
 
 template <bool Horizontal>
 [[nodiscard]] bool blocks_fit_sizing(const Element auto &element) {
@@ -248,19 +267,13 @@ template <bool Horizontal>
 }
 
 template <bool Horizontal>
-[[nodiscard]] void do_sizing(const Row_Or_Column auto &parent, Manager &manager, Element auto &element) {
+[[nodiscard]] void do_sizing(const Has_Children auto &parent, Manager &manager, Element auto &element) {
     if constexpr (Horizontal) {
         return element.do_horizontal_sizing(manager, parent.layout);
     } else {
         return element.do_vertical_sizing(manager, parent.layout);
     }
 }
-
-template <bool Horizontal>
-std::string_view Alignment_String = Horizontal ? "Horizontal"sv : "Vertical"sv;
-
-template <bool Horizontal>
-std::string_view Dimension_String = Horizontal ? "Width"sv : "Height"sv;
 
 template <bool Horizontal>
 [[nodiscard]] bool dirty_size(const Element auto &element) {
@@ -300,6 +313,12 @@ void account_for_child_while_grow_sizing(const Element auto &element, uint32_t &
     }
 }
 
+template <bool Horizontal>
+std::string_view Alignment_String = Horizontal ? "Horizontal"sv : "Vertical"sv;
+
+template <bool Horizontal>
+std::string_view Dimension_String = Horizontal ? "Width"sv : "Height"sv;
+
 namespace detail {
 
 constexpr char LAYOUT_MANAGER_MODULE_NAME[] = "Layout Manager";
@@ -335,7 +354,7 @@ struct Manager : public Module_Logger<detail::LAYOUT_MANAGER_MODULE_NAME, detail
     [[nodiscard]] Reference add_child(Reference parent, Ts &&...args);
 
     template <typename F>
-    void for_each_child(Row_Or_Column auto &parent, F functor);
+    void for_each_child(Has_Children auto &parent, F functor);
 
     Manager(Application *application);
     void reset_layout(Reference element_reference);
@@ -384,36 +403,36 @@ private:
     Child_View child_view(const T &parent);
 
     template <typename F>
-    bool any_child(const Row_Or_Column auto &parent, F functor);
+    bool any_child(const Has_Children auto &parent, F functor);
 
     template <typename F>
-    bool no_child(const Row_Or_Column auto &parent, F functor);
+    bool no_child(const Has_Children auto &parent, F functor);
 
     template <typename F>
-    bool all_children(const Row_Or_Column auto &parent, F functor);
+    bool all_children(const Has_Children auto &parent, F functor);
 
-    template <Row_Or_Column T, typename F>
+    template <Has_Children T, typename F>
     size_t count_children(T &element, F functor);
 
     template <Element T>
     void reset_layout(T &element);
 
-    template <Row_Or_Column T>
+    template <Has_Children T>
     void layout_children(T &element);
 
-    template <Row_Or_Column T>
+    template <Has_Children T>
     [[nodiscard]] bool size_child_elements(T &element, bool base_case = true);
 
-    template <Row_Or_Column T, Element U>
+    template <Has_Children T, Element U>
     [[nodiscard]] bool do_trivial_sizing(T &element, U &child);
 
-    template <Row_Or_Column T>
+    template <Has_Children T>
     [[nodiscard]] bool size_grow_child_elements(T &element);
 
-    template <Row_Or_Column T>
+    template <Has_Children T>
     [[nodiscard]] bool size_fit_element(T &element);
 
-    template <bool Horizontal, Row_Or_Column T>
+    template <bool Horizontal, Has_Children T>
     [[nodiscard]] bool size_fit_element_inner(T &element);
 
     template <bool Horizontal>
