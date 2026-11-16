@@ -300,30 +300,31 @@ void Manager::layout_children(T &element) {
 }
 
 void Manager::remove_element(Reference reference) {
+    auto overloads = Overloads{
+        [&reference]<Row_Or_Column T>(T &element) {
+            if (Reference{ element } != reference) {
+                return false;
+            } else {
+                throw std::runtime_error("Recursive deletion not yet implemented");
+            }
+        },
+        [&reference](auto &element) {
+            return Reference{ element } == reference;
+        }
+    };
+
     print_debug("Removing element {}", reference);
 
-    std::erase_if(elements, [&reference](Variant &variant) {
-        return std::visit(
-            [&reference]<typename T>(T &element) {
-                if constexpr (Row_Or_Column<T>) {
-                    throw std::runtime_error("Recursive deletion not yet implemented");
-                }
-
-                return Reference{ element } == reference;
-            },
-            variant);
+    std::erase_if(elements, [&reference, &overloads](Variant &variant) {
+        return std::visit(overloads, variant);
     });
 }
 
 void Manager::remove_children(Reference reference) {
-    auto &variant = get_variant(reference);
-    std::visit(
-        [&]<typename T>(T &element) {
-            if constexpr (!Row_Or_Column<T>) {
-                throw std::runtime_error("Can't remove children for an element that's not a row or column");
-            }
-
-            auto child_references = std::views::filter(parent_child_references, [&reference](const Parent_Child_Reference &pcr) { return pcr.parent == reference; });
+    auto overloads = Overloads{
+        [&]<Row_Or_Column T>(T &element) {
+            auto predicate = [&reference](const Parent_Child_Reference &pcr) { return pcr.parent == reference; };
+            auto child_references = std::views::filter(parent_child_references, predicate);
 
             size_t count = 0;
 
@@ -332,9 +333,17 @@ void Manager::remove_children(Reference reference) {
                 ++count;
             }
 
+            std::erase_if(parent_child_references, predicate);
+
             print_debug("Removed {} children from {}", count, element);
         },
-        variant);
+        [](auto &) {
+            throw std::runtime_error("Can't remove children for an element that's not a row or column");
+        }
+    };
+
+    auto &variant = get_variant(reference);
+    std::visit(overloads, variant);
 }
 
 }
