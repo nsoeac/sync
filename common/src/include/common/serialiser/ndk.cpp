@@ -26,7 +26,9 @@ void Directory_Serialiser_Base::next_entry() {
         if (entry == nullptr) {
             if (errno == 0) {
                 close();
-                complete = true;
+                if (path_serialiser.complete()) {
+                    complete = true;
+                }
                 return;
             } else {
                 ndk::error("readdir");

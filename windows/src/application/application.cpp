@@ -311,17 +311,14 @@ void Application::update_file_list() {
 }
 
 void Application::handle_change_working_directory_response(std::span<const std::byte> payload) {
-    if (!payload.empty()) {
-        Directory_Deserialiser deserialiser;
-        Deserialisation_State state{ payload };
-        deserialiser.read(state);
-        Deserialised_Directory directory = get_deserialised_directory(std::move(deserialiser));
-        actual_application.directory_entries = std::move(directory.entries);
-        actual_application.directory_path = std::move(directory.path);
-    } else {
-        actual_application.directory_entries.clear();
-        actual_application.directory_path.clear();
-    }
+    Directory_Deserialiser deserialiser;
+    Deserialisation_State state{ payload };
+    deserialiser.read(state);
+    Deserialised_Directory directory = get_deserialised_directory(std::move(deserialiser));
+    actual_application.directory_entries.clear();
+    actual_application.directory_entries.append_range(directory.entries);
+    actual_application.directory_path.clear();
+    actual_application.directory_path.append_range(directory.path);
 
     actual_application.directory_entries_received = true;
 

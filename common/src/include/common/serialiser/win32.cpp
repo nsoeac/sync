@@ -86,7 +86,9 @@ void Directory_Serialiser_Base::next_entry() {
             DWORD error_code = GetLastError();
             if (error_code == ERROR_NO_MORE_FILES) {
                 close();
-                complete = true;
+                if (path_serialiser.complete()) {
+                    complete = true;
+                }
                 return;
             } else {
                 w32::error_code("FindNextFileW", error_code);

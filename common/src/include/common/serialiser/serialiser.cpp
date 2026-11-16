@@ -15,6 +15,10 @@ void Directory_Serialiser::write(Serialisation_State &state) {
         if (!path_serialiser.complete()) {
             return;
         }
+
+        if (entry_opt == std::nullopt) {
+            complete = true;
+        }
     }
 
     while (!complete) {
