@@ -6,7 +6,7 @@ namespace layout {
 
 struct References {
     Reference main_row;
-    Reference file_list;
+    Reference file_list; // Scrollable_List of buttons.
     Reference path; // Row of buttons.
 };
 

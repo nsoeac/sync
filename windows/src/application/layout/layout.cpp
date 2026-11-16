@@ -120,8 +120,8 @@ References create_main_row(Application &app) {
         }
 
         {
-            references.file_list = add_child<Column>(app, left_column_ref);
-            Column &file_list = get<Column>(app, references.file_list);
+            references.file_list = add_child<Scrollable_List>(app, left_column_ref);
+            Scrollable_List &file_list = get<Scrollable_List>(app, references.file_list);
             file_list.layout.sizing.horizontal = Grow{};
             file_list.layout.sizing.vertical = Grow{};
         }

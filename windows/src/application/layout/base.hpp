@@ -168,7 +168,7 @@ template <typename T>
 concept Element = variant_helper<Elements>::contains_type<T>();
 
 template <typename T>
-concept Has_Children = Element<T> && (std::same_as<T, Row> || std::same_as<T, Column>);
+concept Has_Children = Element<T> && (std::same_as<T, Row> || std::same_as<T, Column> || std::same_as<T, Scrollable_List>);
 
 template <typename T>
 concept Scrollable = requires(T &element) {
