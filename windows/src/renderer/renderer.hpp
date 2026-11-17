@@ -196,6 +196,14 @@ private:
 
     Text_State text_state;
 
+    void render_texture(uint32_t srv_index, uint32_t &start_vertex);
+    void render_text(uint32_t vertex_count, uint32_t &start_vertex);
+    void render_nv12(NV12_Render_State *drawable, uint32_t &start_vertex);
+    void render_triangle(uint32_t vertex_count, uint32_t &start_vertex);
+
+    template <typename T>
+    void render_rounded_rect(Pipeline<T> &pipeline, Rect_Drawable &drawable, uint32_t &start_vertex);
+
     void upload_pending_bitmaps();
     void update();
     void create_backbuffers();
