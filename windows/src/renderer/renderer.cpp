@@ -95,6 +95,63 @@ void NV12_Render_State::check_coordinates(Vector_2D<float> top_left, Vector_2D<f
     }
 }
 
+template <typename T>
+void Vertices<T>::reset() {
+    view = {};
+    resource = nullptr;
+}
+
+template <typename T>
+uint32_t Vertices<T>::view_size() const {
+    if (view.SizeInBytes == 0) {
+        return 0;
+    }
+
+    return view.SizeInBytes / view.StrideInBytes;
+}
+
+template <typename T>
+uint32_t Vertices<T>::buffer_size() const {
+    return static_cast<uint32_t>(buffer.size() * sizeof(T));
+}
+
+template <typename T, typename Vertex_State>
+uint32_t Pipeline<T, Vertex_State>::vertex_size() const {
+    static_assert(!std::same_as<T, std::monostate>);
+    return sizeof(T);
+}
+
+Renderer::Font_State::Font_State(otf::Font &&font) : font{ std::move(font) } {}
+
+Renderer::Draw_Text_State::Draw_Text_State(Font_State &font_state, Font_Format &font_format) : font_state{ font_state }, font_format{ font_format } {}
+
+template <typename T>
+void Renderer::upload_vertices(Pipeline<T> &pipeline) {
+    if (pipeline.vertices.buffer.size() > 0) {
+        UINT8 *buffer = nullptr;
+
+        if (pipeline.vertices.buffer.size() > pipeline.vertices.view_size()) {
+            if (pipeline.vertices.resource) {
+                pipeline.vertices.resource = nullptr;
+            }
+
+            D3D12_RESOURCE_DESC desc = CD3DX12_RESOURCE_DESC::Buffer(pipeline.vertices.buffer_size());
+            w32::hresult(device->CreateCommittedResource(&UPLOAD_HEAP_PROPERTIES, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr, IID_PPV_ARGS(&pipeline.vertices.resource)));
+
+            pipeline.vertices.view.BufferLocation = pipeline.vertices.resource->GetGPUVirtualAddress();
+            pipeline.vertices.view.StrideInBytes = pipeline.vertex_size();
+            pipeline.vertices.view.SizeInBytes = pipeline.vertices.buffer_size();
+        }
+
+        CD3DX12_RANGE read_range(0, 0);
+        w32::hresult(pipeline.vertices.resource->Map(0, &read_range, reinterpret_cast<void **>(&buffer)));
+        std::memcpy(buffer, pipeline.vertices.buffer.data(), pipeline.vertices.buffer_size());
+        pipeline.vertices.resource->Unmap(0, nullptr);
+    } else {
+        pipeline.vertices.reset();
+    }
+}
+
 Renderer::Renderer(Wrapper *wrapper) {
     std::println("Initialising factory and adapter");
 
@@ -181,7 +238,17 @@ Renderer::Renderer(Wrapper *wrapper) {
             set_name(cbv_srv_uav_heap, L"RTV Descriptor Heap");
         }
 
+        {
+            D3D12_DESCRIPTOR_HEAP_DESC desc = {};
+            desc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_DSV;
+            desc.NumDescriptors = 1;
+            device->CreateDescriptorHeap(&desc, IID_PPV_ARGS(&dsv_heap));
+
+            set_name(dsv_heap, L"DSV Descriptor Heap");
+        }
+
         create_backbuffers();
+        create_depth_stencil_buffer();
     }
 
     w32::hresult(device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&fence)));
@@ -502,13 +569,25 @@ void Renderer::create_backbuffers() {
     }
 }
 
+void Renderer::create_depth_stencil_buffer() {
+    static constexpr DXGI_FORMAT FORMAT = DXGI_FORMAT_D24_UNORM_S8_UINT;
+    D3D12_RESOURCE_DESC desc = CD3DX12_RESOURCE_DESC::Tex2D(FORMAT, window_dimensions.x, window_dimensions.y);
+    desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL;
+    w32::hresult(device->CreateCommittedResource(&DEFAULT_HEAP_PROPERTIES, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_DEPTH_WRITE, nullptr, IID_PPV_ARGS(&depth_stencil_buffer)));
+
+    D3D12_DEPTH_STENCIL_VIEW_DESC view_desc{};
+    view_desc.Format = FORMAT;
+    view_desc.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2D;
+    device->CreateDepthStencilView(depth_stencil_buffer.Get(), &view_desc, CD3DX12_CPU_DESCRIPTOR_HANDLE(dsv_heap->GetCPUDescriptorHandleForHeapStart()));
+}
+
 uint32_t Renderer::allocate_cbv_srv_uav_heap_index() {
     std::scoped_lock lock(cbv_srv_uav_heap_index_mutex);
 
     uint32_t index = 0;
     for (auto it = cbv_srv_uav_heap_references.begin();
-         it != cbv_srv_uav_heap_references.end();
-         ++it, index++) {
+        it != cbv_srv_uav_heap_references.end();
+        ++it, index++) {
         auto &reference = *it;
         if (reference.index != index) {
             cbv_srv_uav_heap_references.emplace_back(index);

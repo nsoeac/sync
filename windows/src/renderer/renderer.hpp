@@ -7,23 +7,9 @@ struct Vertices {
     std::vector<T> buffer;
     D3D12_VERTEX_BUFFER_VIEW view = {};
     Microsoft::WRL::ComPtr<ID3D12Resource> resource;
-
-    void reset() {
-        view = {};
-        resource = nullptr;
-    }
-
-    uint32_t view_size() const {
-        if (view.SizeInBytes == 0) {
-            return 0;
-        }
-
-        return view.SizeInBytes / view.StrideInBytes;
-    }
-
-    uint32_t buffer_size() const {
-        return static_cast<uint32_t>(buffer.size() * sizeof(T));
-    }
+    void reset();
+    uint32_t view_size() const;
+    uint32_t buffer_size() const;
 };
 
 template <typename T, typename Vertex_State = typename std::conditional<std::same_as<T, std::monostate>, std::monostate, Vertices<T>>::type>
@@ -31,11 +17,7 @@ struct Pipeline {
     Microsoft::WRL::ComPtr<ID3D12PipelineState> state;
     Microsoft::WRL::ComPtr<ID3D12RootSignature> root_signature;
     Vertex_State vertices;
-
-    template <typename = std::enable_if_t<!std::same_as<T, std::monostate>>>
-    uint32_t vertex_size() const {
-        return sizeof(T);
-    }
+    uint32_t vertex_size() const;
 };
 
 using Compute_Pipeline = Pipeline<std::monostate>;
@@ -104,6 +86,8 @@ struct Renderer {
     std::mutex cbv_srv_uav_heap_index_mutex;
     std::vector<CBV_SRV_UAV_Heap_Reference> cbv_srv_uav_heap_references;
     std::vector<Resource> resources;
+    Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> dsv_heap;
+    Microsoft::WRL::ComPtr<ID3D12Resource> depth_stencil_buffer;
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> cbv_srv_uav_heap;
     uint32_t cbv_srv_uav_descriptor_size = 0;
     uint32_t allocate_cbv_srv_uav_heap_index();
@@ -165,8 +149,7 @@ private:
         otf::Font font;
         Ordered_Map<uint32_t, uint32_t> glyph_indices; // Indexed by code point.
         Ordered_Map<otf::Format, Font_Format> formats;
-
-        Font_State(otf::Font &&font) : font{ std::move(font) } {}
+        Font_State(otf::Font &&font);
     };
 
     struct Text_State {
@@ -176,8 +159,7 @@ private:
     struct Draw_Text_State {
         Font_State &font_state;
         Font_Format &font_format;
-
-        Draw_Text_State(Font_State &font_state, Font_Format &font_format) : font_state{ font_state }, font_format{ font_format } {}
+        Draw_Text_State(Font_State &font_state, Font_Format &font_format);
     };
 
     Font_State &get_font_state(std::string_view font_name);
@@ -196,31 +178,8 @@ private:
     void create_backbuffers();
     void wait_for_previous_frame();
     void init_pipelines();
+    void create_depth_stencil_buffer();
 
     template <typename T>
-    void upload_vertices(Pipeline<T> &pipeline) {
-        if (pipeline.vertices.buffer.size() > 0) {
-            UINT8 *buffer = nullptr;
-
-            if (pipeline.vertices.buffer.size() > pipeline.vertices.view_size()) {
-                if (pipeline.vertices.resource) {
-                    pipeline.vertices.resource = nullptr;
-                }
-
-                D3D12_RESOURCE_DESC desc = CD3DX12_RESOURCE_DESC::Buffer(pipeline.vertices.buffer_size());
-                w32::hresult(device->CreateCommittedResource(&UPLOAD_HEAP_PROPERTIES, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr, IID_PPV_ARGS(&pipeline.vertices.resource)));
-
-                pipeline.vertices.view.BufferLocation = pipeline.vertices.resource->GetGPUVirtualAddress();
-                pipeline.vertices.view.StrideInBytes = pipeline.vertex_size();
-                pipeline.vertices.view.SizeInBytes = pipeline.vertices.buffer_size();
-            }
-
-            CD3DX12_RANGE read_range(0, 0);
-            w32::hresult(pipeline.vertices.resource->Map(0, &read_range, reinterpret_cast<void **>(&buffer)));
-            std::memcpy(buffer, pipeline.vertices.buffer.data(), pipeline.vertices.buffer_size());
-            pipeline.vertices.resource->Unmap(0, nullptr);
-        } else {
-            pipeline.vertices.reset();
-        }
-    }
+    void upload_vertices(Pipeline<T> &pipeline);
 };
