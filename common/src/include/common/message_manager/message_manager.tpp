@@ -97,8 +97,9 @@ void Message_Manager<C>::request_missing_packets() {
         static constexpr size_t SIZE_REQUIRED = sizeof(uint64_t) + sizeof(uint64_t) + sizeof(uint64_t); // Message index and packet index count of at least 1 and packet indices.
         uint64_t indices_remaining = std::ranges::count(message.packet_statuses, false);
         uint64_t indices_remaining_this_packet = 0;
-        auto missing_packet_indices = std::ranges::iota_view(message.packet_count) | std::views::filter([&message](uint64_t packet_index) { return !message.packet_statuses[packet_index]; });
+        auto missing_packet_indices = std::ranges::iota_view(0llu, message.packet_count) | std::views::filter([&message](uint64_t packet_index) { return !message.packet_statuses[packet_index]; });
         for (uint64_t packet_index : missing_packet_indices) {
+            print_debug("Requesting packet {} from message {}", packet_index, message.info.index);
             if (indices_remaining_this_packet == 0) {
                 writer.ensure_can_put(SIZE_REQUIRED, drain_func);
                 writer.put(message.info.index);
