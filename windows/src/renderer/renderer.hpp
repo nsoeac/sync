@@ -86,7 +86,9 @@ struct Pending_Bitmap {
 
 struct Renderer {
     using Drawable = std::variant<NV12_Render_State *, Texture_Drawable, Triangle_Drawable, Rect_Drawable, Filled_Rect_Drawable>;
-    static constexpr unsigned FRAME_COUNT = 2;
+    static constexpr uint32_t FRAME_COUNT = 2;
+    static constexpr uint32_t MASK_RTV_INDEX = FRAME_COUNT;
+    static constexpr uint32_t MASK_PLACEHOLDER_RTV_INDEX = FRAME_COUNT + 1;
     static constexpr uint32_t NUM_THREADS_X = 8;
     static constexpr uint32_t NUM_THREADS_Y = 8;
     static const DXGI_FORMAT SWAP_CHAIN_FORMAT = DXGI_FORMAT_R8G8B8A8_UNORM;

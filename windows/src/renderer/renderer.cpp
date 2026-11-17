@@ -349,8 +349,8 @@ Mask_Resource Renderer::create_mask_resource(uint32_t previous_srv_index, uint32
 }
 
 void Renderer::create_mask_resources() {
-    mask_resource = create_mask_resource(mask_resource.srv_index, FRAME_COUNT);
-    mask_placeholder_resource = create_mask_resource(mask_placeholder_resource.srv_index, FRAME_COUNT + 1);
+    mask_resource = create_mask_resource(mask_resource.srv_index, MASK_RTV_INDEX);
+    mask_placeholder_resource = create_mask_resource(mask_placeholder_resource.srv_index, MASK_PLACEHOLDER_RTV_INDEX);
 }
 
 uint32_t Renderer::allocate_cbv_srv_uav_heap_index() {

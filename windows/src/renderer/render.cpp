@@ -67,17 +67,24 @@ void Renderer::render_rounded_rect(Pipeline<T> &pipeline, Rect_Drawable &drawabl
 }
 
 void Renderer::render() {
+    static constexpr FLOAT WHITE_CLEAR_COLOUR[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+
     uint32_t texture_start_vertex = 0;
     uint32_t triangle_start_vertex = 0;
     uint32_t text_start_vertex = 0;
     uint32_t rect_start_vertex = 0;
     uint32_t filled_rect_start_vertex = 0;
+
     auto draw_overloads = Overloads{
         [&](NV12_Render_State *drawable) { render_nv12(drawable, texture_start_vertex); },
         [&](Texture_Drawable drawable) { render_text(drawable.vertex_count, text_start_vertex); },
         [&](Triangle_Drawable drawable) { render_triangle(drawable.vertex_count, triangle_start_vertex); },
         [&](Rect_Drawable drawable) { render_rounded_rect(rect_pipeline, drawable, rect_start_vertex); },
         [&](Filled_Rect_Drawable drawable) { render_rounded_rect(filled_rect_pipeline, drawable, filled_rect_start_vertex); },
+    };
+
+    auto clear_rtv = [this](D3D12_CPU_DESCRIPTOR_HANDLE handle, const FLOAT(clear_colour)[4]) {
+        graphics_command_list->ClearRenderTargetView(handle, clear_colour, 0, nullptr);
     };
 
     update();
@@ -90,21 +97,32 @@ void Renderer::render() {
     {
         std::vector<D3D12_RESOURCE_BARRIER> barriers;
         barriers.push_back(CD3DX12_RESOURCE_BARRIER::Transition(backbuffers[frame_index].Get(), D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_RENDER_TARGET));
+        barriers.push_back(CD3DX12_RESOURCE_BARRIER::Transition(mask_resource.resource.Get(), D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET));
+        barriers.push_back(CD3DX12_RESOURCE_BARRIER::Transition(mask_placeholder_resource.resource.Get(), D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET));
+
         for (auto &drawable : drawables) {
             if (std::holds_alternative<NV12_Render_State *>(drawable)) {
                 NV12_Render_State *rs = std::get<NV12_Render_State *>(drawable);
                 barriers.push_back(CD3DX12_RESOURCE_BARRIER::Transition(rs->texture.Get(), D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS));
             }
         }
+
         graphics_command_list->ResourceBarrier((UINT)barriers.size(), barriers.data());
     }
 
     graphics_command_list->RSSetViewports(1, &viewport);
     graphics_command_list->RSSetScissorRects(1, &scissor);
-    auto backbuffer_handle = CD3DX12_CPU_DESCRIPTOR_HANDLE(rtv_heap->GetCPUDescriptorHandleForHeapStart(), frame_index, rtv_descriptor_size);
-    graphics_command_list->OMSetRenderTargets(1, &backbuffer_handle, FALSE, nullptr);
-    FLOAT clear_colour[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
-    graphics_command_list->ClearRenderTargetView(backbuffer_handle, clear_colour, 0, nullptr);
+
+    {
+        auto backbuffer_handle = CD3DX12_CPU_DESCRIPTOR_HANDLE(rtv_heap->GetCPUDescriptorHandleForHeapStart(), frame_index, rtv_descriptor_size);
+        auto mask_handle = CD3DX12_CPU_DESCRIPTOR_HANDLE(rtv_heap->GetCPUDescriptorHandleForHeapStart(), MASK_RTV_INDEX, rtv_descriptor_size);
+        auto mask_placeholder_handle = CD3DX12_CPU_DESCRIPTOR_HANDLE(rtv_heap->GetCPUDescriptorHandleForHeapStart(), MASK_PLACEHOLDER_RTV_INDEX, rtv_descriptor_size);
+        clear_rtv(backbuffer_handle, WHITE_CLEAR_COLOUR);
+        clear_rtv(mask_handle, WHITE_CLEAR_COLOUR);
+        clear_rtv(mask_placeholder_handle, WHITE_CLEAR_COLOUR);
+
+        graphics_command_list->OMSetRenderTargets(1, &backbuffer_handle, FALSE, nullptr);
+    }
 
     ID3D12DescriptorHeap *heaps[] = { cbv_srv_uav_heap.Get() };
     graphics_command_list->SetDescriptorHeaps(_countof(heaps), heaps);
