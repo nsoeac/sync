@@ -6,19 +6,7 @@
 
 using Microsoft::WRL::ComPtr;
 
-CBV_SRV_UAV_Heap_Reference::CBV_SRV_UAV_Heap_Reference(uint32_t index) : index(index) {}
-
-Texture_Reference::Texture_Reference(uint32_t srv_index) noexcept : srv_index{ srv_index } {}
-
-Texture_Reference::Texture_Reference() noexcept : srv_index{ UINT32_MAX } {}
-
-Texture_Reference::operator bool() const {
-    return srv_index != UINT32_MAX;
-}
-
-Resource::Resource(Microsoft::WRL::ComPtr<ID3D12Resource> &&resource) : resource(std::move(resource)) {}
-
-Pending_Bitmap::Pending_Bitmap(std::vector<std::byte> &&buffer, Microsoft::WRL::ComPtr<ID3D12Resource> upload_buffer, ID3D12Resource *resource, uint32_t width, uint32_t height) : buffer(std::move(buffer)), upload_buffer(upload_buffer), resource(resource), width(width), height(height) {}
+namespace renderer {
 
 static constexpr float x_ndc(uint32_t width, float x) {
     float ndc = (x / width) * 2.0f - 1.0f;
@@ -71,6 +59,65 @@ constexpr RectF offset_rect_for_border(RectF rect, float thickness) {
     return result;
 }
 
+NV12_Render_State::NV12_Render_State(
+    ComPtr<ID3D12Resource> buffer,
+    ComPtr<ID3D12Resource> texture,
+    uint32_t uav_index,
+    uint32_t srv_index,
+    uint32_t width,
+    uint32_t height,
+    Renderer *renderer) :
+    buffer{ buffer },
+    texture{ texture },
+    uav_index{ uav_index },
+    srv_index{ srv_index },
+    width{ width },
+    height{ height },
+    renderer{ renderer } {
+    renderer->increment_cbv_srv_uav_heap_reference(srv_index);
+    renderer->increment_cbv_srv_uav_heap_reference(uav_index);
+}
+
+NV12_Render_State::NV12_Render_State(const NV12_Render_State &other) {
+    copy(other);
+}
+
+void NV12_Render_State::copy(const NV12_Render_State &other) {
+    buffer = other.buffer;
+    texture = other.texture;
+    uav_index = other.uav_index;
+    srv_index = other.srv_index;
+    width = other.width;
+    height = other.height;
+    renderer = other.renderer;
+}
+
+NV12_Render_State::NV12_Render_State(NV12_Render_State &&other) {
+    copy(other);
+}
+
+NV12_Render_State &NV12_Render_State::operator=(NV12_Render_State &&other) {
+    if (srv_index != other.srv_index) {
+        assert(uav_index != other.uav_index);
+        renderer->decrement_cbv_srv_uav_heap_reference(srv_index);
+        renderer->decrement_cbv_srv_uav_heap_reference(uav_index);
+    }
+
+    copy(other);
+    renderer->increment_cbv_srv_uav_heap_reference(srv_index);
+    renderer->increment_cbv_srv_uav_heap_reference(uav_index);
+    return *this;
+}
+
+NV12_Render_State::~NV12_Render_State() {
+    renderer->decrement_cbv_srv_uav_heap_reference(srv_index);
+    renderer->decrement_cbv_srv_uav_heap_reference(uav_index);
+}
+
+NV12_Render_State::operator bool() const {
+    return texture != nullptr;
+}
+
 uint32_t NV12_Render_State::get_width(uint32_t available_height) const {
     return (available_height * width) / height;
 }
@@ -94,6 +141,20 @@ void NV12_Render_State::check_coordinates(Vector_2D<float> top_left, Vector_2D<f
         throw std::runtime_error("Invalid position (flipped or zero)");
     }
 }
+
+CBV_SRV_UAV_Heap_Reference::CBV_SRV_UAV_Heap_Reference(uint32_t index) : index(index) {}
+
+Texture_Reference::Texture_Reference(uint32_t srv_index) noexcept : srv_index{ srv_index } {}
+
+Texture_Reference::Texture_Reference() noexcept : srv_index{ UINT32_MAX } {}
+
+Texture_Reference::operator bool() const {
+    return srv_index != UINT32_MAX;
+}
+
+Resource::Resource(Microsoft::WRL::ComPtr<ID3D12Resource> &&resource) : resource(std::move(resource)) {}
+
+Pending_Bitmap::Pending_Bitmap(std::vector<std::byte> &&buffer, Microsoft::WRL::ComPtr<ID3D12Resource> upload_buffer, ID3D12Resource *resource, uint32_t width, uint32_t height) : buffer(std::move(buffer)), upload_buffer(upload_buffer), resource(resource), width(width), height(height) {}
 
 template <typename T>
 void Vertices<T>::reset() {
@@ -676,65 +737,6 @@ void Renderer::decrement_cbv_srv_uav_heap_reference(uint32_t index) {
     }
 }
 
-NV12_Render_State::NV12_Render_State(
-    ComPtr<ID3D12Resource> buffer,
-    ComPtr<ID3D12Resource> texture,
-    uint32_t uav_index,
-    uint32_t srv_index,
-    uint32_t width,
-    uint32_t height,
-    Renderer *renderer) :
-    buffer{ buffer },
-    texture{ texture },
-    uav_index{ uav_index },
-    srv_index{ srv_index },
-    width{ width },
-    height{ height },
-    renderer{ renderer } {
-    renderer->increment_cbv_srv_uav_heap_reference(srv_index);
-    renderer->increment_cbv_srv_uav_heap_reference(uav_index);
-}
-
-NV12_Render_State::NV12_Render_State(const NV12_Render_State &other) {
-    copy(other);
-}
-
-void NV12_Render_State::copy(const NV12_Render_State &other) {
-    buffer = other.buffer;
-    texture = other.texture;
-    uav_index = other.uav_index;
-    srv_index = other.srv_index;
-    width = other.width;
-    height = other.height;
-    renderer = other.renderer;
-}
-
-NV12_Render_State::NV12_Render_State(NV12_Render_State &&other) {
-    copy(other);
-}
-
-NV12_Render_State &NV12_Render_State::operator=(NV12_Render_State &&other) {
-    if (srv_index != other.srv_index) {
-        assert(uav_index != other.uav_index);
-        renderer->decrement_cbv_srv_uav_heap_reference(srv_index);
-        renderer->decrement_cbv_srv_uav_heap_reference(uav_index);
-    }
-
-    copy(other);
-    renderer->increment_cbv_srv_uav_heap_reference(srv_index);
-    renderer->increment_cbv_srv_uav_heap_reference(uav_index);
-    return *this;
-}
-
-NV12_Render_State::~NV12_Render_State() {
-    renderer->decrement_cbv_srv_uav_heap_reference(srv_index);
-    renderer->decrement_cbv_srv_uav_heap_reference(uav_index);
-}
-
-NV12_Render_State::operator bool() const {
-    return texture != nullptr;
-}
-
 void Renderer::upload_pending_bitmaps() {
     for (Pending_Bitmap &bitmap : pending_bitmaps) {
         D3D12_SUBRESOURCE_DATA subresource_data = {};
@@ -787,4 +789,6 @@ void Renderer::draw_rect(RectF rect, Vec4F colour) {
     Vec2F p5{ static_cast<float>(rect.right), static_cast<float>(rect.bottom) };
     draw_triangle(p0, p1, p2, colour);
     draw_triangle(p3, p4, p5, colour);
+}
+
 }

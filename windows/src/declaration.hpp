@@ -1,8 +1,20 @@
 #pragma once
 
 namespace fp {
+
 struct Fixed_Point;
+
 }
+
+namespace renderer {
+
+struct Renderer;
+struct NV12_Render_State;
+
+}
+
+using Renderer = renderer::Renderer;
+using NV12_Render_State = renderer::NV12_Render_State;
 
 using RectF = Rect<float>;
 using RectI32 = Rect<int32_t>;
@@ -15,7 +27,8 @@ using Vec2FP = Vector_2D<FP>;
 
 struct Wrapper;
 struct Window;
-struct Renderer;
+
+namespace renderer {
 
 struct Vertex {
     float x;
@@ -82,6 +95,8 @@ private:
     void copy(const NV12_Render_State &other);
     static void check_coordinates(Vector_2D<float> top_left, Vector_2D<float> bottom_right);
 };
+
+}
 
 template <typename T>
 struct Thread_Initialisation_Lock {

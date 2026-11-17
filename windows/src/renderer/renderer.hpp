@@ -2,6 +2,8 @@
 
 #include "../font/font.hpp"
 
+namespace renderer {
+
 template <typename T>
 struct Vertices {
     std::vector<T> buffer;
@@ -197,3 +199,5 @@ private:
     template <typename T>
     void upload_vertices(Pipeline<T> &pipeline);
 };
+
+}
