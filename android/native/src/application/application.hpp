@@ -1,5 +1,9 @@
 #pragma once
 
+#include <common/wrapper.hpp>
+#include <common/application/config.hpp>
+#include <common/queue.hpp>
+
 #include "../connection.hpp"
 #include "../frame_manager.hpp"
 #include "../declaration.hpp"
@@ -51,7 +55,6 @@ struct Application {
 
     ndk::epoll epoll{ 0 };
     lib::event stop_event;
-    Signal_Queue<Connection_Event, 64> connection_events;
 
     void on_initial_video_frames();
 private:
@@ -64,9 +67,7 @@ private:
     };
 };
 
-struct Wrapper {
-    lib::event stop_event;
-
+struct Wrapper : Wrapper_Base {
     Connection_Manager connection_manager;
     Application application;
     Frame_Manager frame_manager;

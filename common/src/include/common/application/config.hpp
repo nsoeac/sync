@@ -9,13 +9,3 @@ struct Config {
 };
 
 Config parse_config(std::span<const char> buffer);
-
-struct Connection_Manager_Base {
-};
-
-template <typename Application_Type, typename Connection_Manager_Type, typename Connection_Type>
-struct Wrapper_Base {
-    lib::event event;
-    Connection_Manager_Type connection_manager;
-    
-};

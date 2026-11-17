@@ -2,6 +2,12 @@
 
 #include "declaration.hpp"
 
+#include <common/connection.hpp>
+#include <common/log/log.hpp>
+#include <common/thread.hpp>
+#include <common/socket.hpp>
+#include <common/message_manager/message_manager.hpp>
+
 #if defined(_MSC_VER)
 #include "application/event.hpp"
 #endif

@@ -1,5 +1,7 @@
 #include "application.hpp"
 
+#include <common/serialiser/serialiser.hpp>
+
 #include "../connection.hpp"
 #include "../frame_manager.hpp"
 
@@ -63,7 +65,7 @@ Application::Application(Wrapper *wrapper, JNIEnv *env, jobject sync_application
     parameters(parameters_),
     external_storage_path(external_storage_path_) {
     epoll.add(stop_event.base(), EPOLLIN, { .u32 = static_cast<std::underlying_type_t<Event>>(Event::Shutdown) });
-    epoll.add(connection_events.synchronisation_handle(), EPOLLIN, { .u32 = static_cast<std::underlying_type_t<Event>>(Event::Connection) });
+    epoll.add(wrapper->connection_events.synchronisation_handle(), EPOLLIN, { .u32 = static_cast<std::underlying_type_t<Event>>(Event::Connection) });
 
     java_vm = ndk::get_java_vm(env);
     sync_application = env->NewGlobalRef(sync_application_);
@@ -197,7 +199,7 @@ void Application::thread_function() {
                 [this](Message_Received &event) { on_message_received(event); },
             };
 
-            auto batch = connection_events.pull();
+            auto batch = wrapper->connection_events.pull();
             std::ranges::for_each(batch, [&overloads](auto &&event) { std::visit(overloads, std::forward<decltype(event)>(event)); });
             break;
         }

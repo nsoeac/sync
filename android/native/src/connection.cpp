@@ -131,7 +131,7 @@ void Connection::send_heartbeat() {
 }
 
 void Connection::handle_completed_message(std::vector<std::byte> &&buffer) {
-    wrapper->application.connection_events.push(Message_Received{ std::move(buffer) });
+    wrapper->connection_events.push(Message_Received{ std::move(buffer) });
 }
 
 void Connection::send(std::span<const std::byte> buffer) {
@@ -408,7 +408,7 @@ void Connection_Manager::on_connected() {
     awaiting_connection_confirmation = false;
     broadcast_repeater.disarm();
 
-    wrapper->application.connection_events.push(Connected{ connection_wrapper.connection.socket.remote_address() });
+    wrapper->connection_events.push(Connected{ connection_wrapper.connection.socket.remote_address() });
 }
 
 void Connection_Manager::on_disconnected() {
@@ -416,6 +416,6 @@ void Connection_Manager::on_disconnected() {
     awaiting_connection_confirmation = false;
     broadcast_repeater.arm(HEARTBEAT_PERIOD);
 
-    wrapper->application.connection_events.push(Disconnected{});
+    wrapper->connection_events.push(Disconnected{});
 }
 #pragma endregion

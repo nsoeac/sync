@@ -116,12 +116,6 @@ struct Batch_Iterator {
 
     constexpr Batch_Iterator(batch_type *batch, size_t index) noexcept : batch{ batch }, index{ index } {}
 
-    constexpr Batch_Iterator &operator=(const Batch_Iterator &other) {
-        batch = other.batch;
-        index = other.index;
-        return *this;
-    }
-
     constexpr difference_type operator-(const Batch_Iterator &other) const {
         check_compatible(other);
         return static_cast<difference_type>(index) - static_cast<difference_type>(other.index);
