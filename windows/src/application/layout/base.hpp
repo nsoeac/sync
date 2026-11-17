@@ -1,5 +1,7 @@
 #pragma once
 
+#include <common/log/log.hpp>
+
 template <typename... Ts>
 struct type_list {};
 

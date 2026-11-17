@@ -50,6 +50,14 @@ struct std::formatter<sockaddr_in> {
 [[nodiscard]] std::strong_ordering operator<=>(const sockaddr_in &left, const sockaddr_in &right);
 [[nodiscard]] bool operator==(const sockaddr_in &left, const sockaddr_in &right);
 
+struct Connection_Settings_Changed {
+    bool can_connect_automatically;
+
+    Connection_Settings_Changed(bool can_connect_automatically) : can_connect_automatically{ can_connect_automatically } {}
+};
+
+using Connection_UI_Event = std::variant<Connection_Settings_Changed>; // TODO: Rename this.
+
 struct Message_Received {
     std::vector<std::byte> buffer;
     Message_Received(std::vector<std::byte> &&buffer);

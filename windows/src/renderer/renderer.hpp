@@ -2,6 +2,8 @@
 
 #include "../font/font.hpp"
 
+#include <common/map.hpp>
+
 namespace renderer {
 
 float x_ndc(uint32_t width, float x);

@@ -1,5 +1,7 @@
 #include "renderer.hpp"
 
+#include <common/utility/utility.hpp>
+
 namespace renderer {
 
 void Renderer::render_texture(uint32_t srv_index, uint32_t &start_vertex) {

@@ -5,6 +5,8 @@
 
 #include "lib/lib.hpp"
 
+#include <common/utility/utility.hpp>
+
 using Microsoft::WRL::ComPtr;
 
 namespace Decoding {

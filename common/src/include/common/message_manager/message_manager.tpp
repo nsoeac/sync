@@ -148,9 +148,9 @@ void Message_Manager<C>::acknowledge(uint64_t message_index) {
 
     Packet_Writer writer(get_payload_buffer());
 
-    for (uint64_t message_index : std::ranges::iota_view(start_index, end_index)) {
+    for (uint64_t current_message_index : std::ranges::iota_view(start_index, end_index)) {
         writer.ensure_can_put(sizeof(uint64_t), drain_func);
-        writer.put(message_index);
+        writer.put(current_message_index);
     }
 
     if (writer.position() != 0) {
@@ -190,7 +190,7 @@ void Message_Manager<C>::handle_missing_packets_request(Packet_Header &header, R
         }
 
         Outbound_Message &message = get_message(message_index);
-        for (uint64_t packet_index : std::ranges::iota_view(message.packet_count)) {
+        for (uint64_t packet_index : std::ranges::iota_view(0llu, message.packet_count)) {
             std::span<const std::byte> packet = get_packet(message, packet_index);
             connection->send(packet);
         }
@@ -209,7 +209,8 @@ void Message_Manager<C>::handle_missing_packets_request(Packet_Header &header, R
         }
 
         Outbound_Message &message = get_message(message_index);
-        for (uint64_t _ : std::ranges::iota_view(packet_index_count)) {
+        for (uint64_t i : std::ranges::iota_view(0llu, packet_index_count)) {
+            std::ignore = i;
             uint64_t packet_index = reader.get<uint64_t>();
             std::span<const std::byte> packet = get_packet(message, packet_index);
             connection->send(packet);

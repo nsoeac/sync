@@ -8,6 +8,11 @@
 #include "layout/layout.hpp"
 #include "text_field.hpp"
 
+#include <common/base.hpp>
+#include <common/serialiser/serialiser.hpp>
+#include <common/wrapper.hpp>
+#include <common/application/config.hpp>
+
 inline constexpr otf::Format FONT_FORMAT{ 12, 96 };
 
 enum Service : uint8_t {
@@ -78,7 +83,6 @@ struct Actual_Application {
 };
 
 struct Application {
-    Atomic_Queue<Connection_Event, 64> connection_events;
     Pool pool;
     Vec2I32 last_mouse_position{ INT32_MIN, INT32_MIN };
     size_t mouse_down_hash = 0;
@@ -123,7 +127,7 @@ private:
     void handle_scroll(const Frame_State &frame_state, Vec2I32 mouse_position, int32_t offset, T &element, bool &hit_absorbed);
 };
 
-struct Wrapper {
+struct Wrapper : Wrapper_Base {
     lib::event stop_event;
 
     Connection_Manager connection_manager;

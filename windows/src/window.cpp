@@ -3,6 +3,8 @@
 #include "lib/lib.hpp"
 #include "application/application.hpp"
 
+#include <common/encoding/encoding.hpp>
+
 #include <windowsx.h>
 
 Window::Dimensions_Update::Dimensions_Update(uint32_t width, uint32_t height) : width(width), height(height) {}

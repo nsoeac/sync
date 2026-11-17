@@ -364,7 +364,7 @@ void Application::handle_connection_events() {
         print_warn("Application is disconnected");
     };
 
-    auto batch = connection_events.pull();
+    auto batch = wrapper->connection_events.pull();
 
     auto overloads = Overloads{
         on_message_received,

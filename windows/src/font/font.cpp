@@ -2,6 +2,8 @@
 
 #include "../lib/lib.hpp"
 
+#include <common/log/log.hpp>
+
 namespace otf {
 
 bool Font::Glyf::on_curve(uint16_t point_index) const {

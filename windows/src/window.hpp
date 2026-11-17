@@ -1,5 +1,8 @@
 #pragma once
 
+#include <common/queue.hpp>
+#include <common/thread.hpp>
+
 struct Window {
     struct Dimensions_Update {
         uint32_t width;

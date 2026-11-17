@@ -1,5 +1,11 @@
 #pragma once
 
+#include <common/fixed_point.hpp>
+#include <common/utility/utility.hpp>
+
+using FP = fp::Fixed_Point;
+using Vec2FP = Vector_2D<FP>;
+
 namespace otf {
 
 struct Point {

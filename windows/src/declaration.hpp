@@ -1,10 +1,7 @@
 #pragma once
 
-namespace fp {
-
-struct Fixed_Point;
-
-}
+#include <common/rect.hpp>
+#include <common/synchronisation.hpp>
 
 namespace renderer {
 
@@ -22,8 +19,6 @@ using Vec2I32 = Vector_2D<int32_t>;
 using Vec2U32 = Vector_2D<uint32_t>;
 using Vec2F = Vector_2D<float>;
 using Vec4F = Vector_4D<float>;
-using FP = fp::Fixed_Point;
-using Vec2FP = Vector_2D<FP>;
 
 struct Wrapper;
 struct Window;

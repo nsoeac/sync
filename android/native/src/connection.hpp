@@ -8,10 +8,6 @@
 #include <common/socket.hpp>
 #include <common/message_manager/message_manager.hpp>
 
-#if defined(_MSC_VER)
-#include "application/event.hpp"
-#endif
-
 #if !defined(_MSC_VER)
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wmissing-designated-field-initializers"

@@ -2,9 +2,12 @@
 
 #include "declaration.hpp"
 
-#if defined(_MSC_VER)
-#include "application/event.hpp"
-#endif
+#include <common/connection.hpp>
+#include <common/log/log.hpp>
+#include <common/thread.hpp>
+#include <common/socket.hpp>
+#include <common/message_manager/message_manager.hpp>
+#include <common/queue.hpp>
 
 #if !defined(_MSC_VER)
 #pragma clang diagnostic push
@@ -106,9 +109,7 @@ private:
     Wrapper *wrapper;
 public:
     lib::thread thread;
-#if defined(_MSC_VER)
     Signal_Queue<Connection_UI_Event, 64> events;
-#endif
     void send(std::span<const std::byte> buffer);
 private:
     friend struct Connection;
