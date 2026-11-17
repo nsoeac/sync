@@ -17,6 +17,7 @@ add_executable(${CMAKE_PROJECT_NAME}
   "src/renderer/nv12.cpp"
   "src/renderer/maths.cpp"
   "src/renderer/render.cpp"
+  "src/timing.cpp"
 )
 set_desktop_compile_options()
 add_common_to_project()
