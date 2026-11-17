@@ -147,81 +147,26 @@ bool Manager::Parent_Child_Reference::operator==(const Parent_Child_Reference &r
     return (parent == right.parent) && (child == right.child);
 }
 
-Manager::Child_View::Child_View(const std::vector<Parent_Child_Reference> &vector, Reference parent) : span{ vector }, parent{ parent } {
-    print_verbose("Constructed for {}", parent);
-}
+Manager::Child_View::Child_View(std::multimap<Reference, Reference>::iterator begin, std::multimap<Reference, Reference>::iterator end) : begin_{ begin }, end_{ end } {}
 
-Manager::Child_View::Iterator::Iterator(std::span<const Parent_Child_Reference>::const_iterator begin, std::span<const Parent_Child_Reference>::const_iterator end, Reference parent) :
-    current_{ begin },
-    end_{ end },
-    parent{ parent } {
-    to_next_valid();
-    if (current_ != end_) {
-        print_verbose("Constructed for {}; looking at valid reference {}", parent, *current_);
-    } else {
-        print_verbose("Constructed for {}; looking at invalid reference", parent);
-    }
-}
+Manager::Child_View::Iterator::Iterator(std::multimap<Reference, Reference>::iterator begin, std::multimap<Reference, Reference>::iterator end) : current_{ begin }, end_{ end } {}
 
 Reference Manager::Child_View::Iterator::operator*() const {
-    if (current_ != end_) {
-        print_verbose("Dereferencing child {} for {}", (*current_).child, parent);
-    } else {
-        print_error("Invalid dereference for {}", parent);
-    }
-    return (*current_).child;
+    return (*current_).second;
 }
 
 Manager::Child_View::Iterator &Manager::Child_View::Iterator::operator++() {
     ++current_;
-    to_next_valid();
-    if (current_ != end_) {
-        print_verbose("Advanced to {} looking for {}", *current_, parent);
-    } else {
-        print_verbose("Advanced to end looking for {}", parent);
-    }
     return *this;
 }
 
 bool Manager::Child_View::Iterator::operator==(const Iterator &other) const { return current_ == other.current_; }
 
-void Manager::Child_View::Iterator::to_next_valid() {
-    if (current_ != end_) {
-        print_verbose("Currently looking at {}; advancing to next valid for {}", *current_, parent);
-    } else {
-        print_verbose("Currently looking at invalid; advancing for {}", parent);
-    }
-
-    while ((current_ != end_) && ((*current_).parent != parent)) {
-        print_verbose("Skipping {} while looking for children of {}", *current_, parent);
-        ++current_;
-    }
-
-    if (current_ != end_) {
-        print_verbose("Advanced to {} for {}", *current_, parent);
-    } else {
-        print_verbose("Advanced to end for {}", parent);
-    }
-}
-
-Manager::Child_View::Iterator Manager::Child_View::begin() const { return Iterator{ span.cbegin(), span.cend(), parent }; };
-Manager::Child_View::Iterator Manager::Child_View::end() const { return Iterator{ span.cend(), span.cend(), parent }; };
+Manager::Child_View::Iterator Manager::Child_View::begin() const { return Iterator{ begin_, end_ }; };
+Manager::Child_View::Iterator Manager::Child_View::end() const { return Iterator{ end_, end_ }; };
 
 void Manager::reset_layout(Reference element_reference) {
     std::visit([this](auto &element) { reset_element(element); }, get_variant(element_reference));
-}
-
-void Manager::add_child_impl(Reference parent, Reference child) {
-    auto add = [this, &parent, &child]<typename T>(const T &) {
-        if constexpr (Has_Children<T>) {
-            Parent_Child_Reference reference{ parent, child };
-            auto insert_it = std::ranges::lower_bound(parent_child_references, reference);
-            parent_child_references.insert(insert_it, reference);
-        } else {
-            throw std::runtime_error("Can't add child to this element type");
-        }
-    };
-    std::visit(add, get_variant(parent));
 }
 
 void Manager::size_elements(const Vec2U32 &dimensions, Reference base_element) {
@@ -252,7 +197,7 @@ void Manager::layout_elements(Reference base_element) {
 }
 
 Variant &Manager::get_variant(Reference reference) {
-    return elements.at(reference);
+    return storage.get_variant(reference);
 }
 
 template <Has_Children T>
@@ -300,34 +245,11 @@ void Manager::layout_children(T &element) {
 }
 
 void Manager::remove_element(Reference reference) {
-    assert(elements.erase(reference) != 0);
+    storage.remove_element(reference);
 }
 
 void Manager::remove_children(Reference reference) {
-    auto overloads = Overloads{
-        [&]<Has_Children T>(T &element) {
-            auto predicate = [&reference](const Parent_Child_Reference &pcr) { return pcr.parent == reference; };
-            auto child_references = std::views::filter(parent_child_references, predicate);
-
-            size_t count = 0;
-
-            for (const Parent_Child_Reference &pcr : child_references) {
-                print_info("Removing {} which is a child of {}", pcr.child, pcr.parent);
-                remove_element(pcr.child);
-                ++count;
-            }
-
-            std::erase_if(parent_child_references, predicate);
-
-            print_debug("Removed {} children from {}", count, element);
-        },
-        [](auto &) {
-            throw std::runtime_error("Can't remove children for an element that's not a row or column");
-        }
-    };
-
-    auto &variant = get_variant(reference);
-    std::visit(overloads, variant);
+    storage.remove_children(reference);
 }
 
 void Manager::size_element(Scrollable_List &element) {

@@ -360,7 +360,7 @@ struct Manager : public Module_Logger<detail::LAYOUT_MANAGER_MODULE_NAME, detail
     [[nodiscard]] T &get(Reference reference);
 
     template <Element T, typename... Ts>
-    Reference create_element(Ts &&...args);
+    [[nodiscard]] Reference create_element(Ts &&...args);
 
     template <Element T, typename... Ts>
     [[nodiscard]] Reference add_child(Reference parent, Ts &&...args);
@@ -383,22 +383,119 @@ struct Manager : public Module_Logger<detail::LAYOUT_MANAGER_MODULE_NAME, detail
         bool operator==(const Parent_Child_Reference &right) const;
     };
 private:
+    struct Storage {
+        template <Element T>
+        [[nodiscard]] T &get(Reference reference) {
+            Variant &variant = get_variant(reference);
+            T &element = std::get<T>(variant);
+            return element;
+        }
+
+        template <Element T, typename... Ts>
+        [[nodiscard]] Reference create(Ts &&...args) {
+            Reference reference = next_available_reference();
+            elements.insert_or_assign(reference, T{ reference.id, std::forward<Ts>(args)... });
+            return reference;
+        }
+
+        template <Element T, typename... Ts>
+        [[nodiscard]] Reference create_child(Reference parent_reference, Ts &&...args) {
+            Reference child_reference = create<T>(std::forward<Ts>(args)...);
+            relations.insert({ parent_reference, child_reference });
+            return child_reference;
+        }
+
+        [[nodiscard]] Variant &get_variant(Reference reference) {
+            return *elements.at(reference);
+        }
+
+        void remove_children(Reference reference) {
+            add_children_to_elements_pending_deletion(reference);
+            remove_elements_pending_deletion();
+        }
+
+        void remove_element(Reference reference) {
+            remove_children(reference);
+            nullify_element(reference);
+
+            // Remove relations where this element is the child.
+
+            for (auto it = relations.begin(); it != relations.end();) {
+                auto &pair = *it;
+                if (pair.second == reference) {
+                    it = relations.erase(it);
+                } else {
+                    ++it;
+                }
+            }
+        }
+
+        [[nodiscard]] auto child_reference_range(Reference reference) {
+            return relations.equal_range(reference);
+        }
+    private:
+        void add_children_to_elements_pending_deletion(Reference reference) {
+            auto [start, end] = relations.equal_range(reference);
+            for (auto it = start; it != end; ++it) {
+                Reference child_reference = (*it).second;
+                elements_pending_deletion.push_back(child_reference);
+                add_children_to_elements_pending_deletion(child_reference);
+            }
+
+            relations.erase(start, end);
+        }
+
+        void nullify_element(Reference reference) {
+            std::optional<Variant> &optional = elements.at(reference);
+            optional = std::nullopt;
+        }
+
+        void remove_elements_pending_deletion() {
+            for (Reference reference : elements_pending_deletion) {
+                nullify_element(reference);
+            }
+            elements_pending_deletion.clear();
+        }
+
+        [[nodiscard]] Reference next_available_reference() {
+            for (auto &pair : elements) {
+                if (!pair.second.has_value()) {
+                    return pair.first;
+                }
+            }
+
+            print_debug("Manager storage expanded to {} element(s)", next_id);
+
+            Reference new_reference{ next_id++ };
+            auto [iterator, insert_result] = elements.insert_or_assign(new_reference, std::nullopt);
+            assert(insert_result);
+
+            return new_reference;
+        }
+
+        size_t next_id = 1; // Reserve 0 for invalid values.
+        std::vector<Reference> elements_pending_deletion;
+        std::map<Reference, std::optional<Variant>> elements;
+        std::multimap<Reference, Reference> relations;
+    };
+
     struct Child_View : std::ranges::view_interface<Child_View>, public Module_Logger<detail::CHILD_VIEW_MODULE_NAME, detail::LOG_LEVEL> {
         Child_View() = default;
-        Child_View(const std::vector<Parent_Child_Reference> &vector, Reference parent);
+        Child_View(std::multimap<Reference, Reference>::iterator begin, std::multimap<Reference, Reference>::iterator end);
     private:
         struct Iterator : public Module_Logger<detail::CHILD_VIEW_ITERATOR_MODULE_NAME, detail::LOG_LEVEL> {
-            Iterator(std::span<const Parent_Child_Reference>::const_iterator begin, std::span<const Parent_Child_Reference>::const_iterator end, Reference parent);
+            Iterator(std::multimap<Reference, Reference>::iterator begin, std::multimap<Reference, Reference>::iterator end);
             Reference operator*() const;
             Iterator &operator++();
             bool operator==(const Iterator &other) const;
-            std::span<const Parent_Child_Reference>::iterator current_;
-            const std::span<const Parent_Child_Reference>::iterator end_;
+            std::multimap<Reference, Reference>::iterator current_;
+            const std::multimap<Reference, Reference>::iterator end_;
             const Reference parent;
         private:
             void to_next_valid();
         };
-        const std::span<const Parent_Child_Reference> span;
+        const std::multimap<Reference, Reference>::iterator begin_;
+        const std::multimap<Reference, Reference>::iterator end_;
         const Reference parent;
     public:
         Iterator begin() const;
@@ -406,11 +503,8 @@ private:
     };
 
     void remove_element(Reference reference);
-    void add_child_impl(Reference parent, Reference child);
     void size_element(Scrollable_List &element);
-    std::vector<Parent_Child_Reference> parent_child_references;
-    std::map<Reference, Variant> elements; // TODO: Faster map. Use generational handles because the indices are monotonically increasing so this will just grow.
-    size_t next_id = 1; // Reserve 0 for invalid values.
+    Storage storage;
 
     template <Element T>
     Child_View child_view(const T &parent);

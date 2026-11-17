@@ -2,7 +2,8 @@ namespace layout {
 
 template <Element T>
 Manager::Child_View Manager::child_view(const T &parent) {
-    return Child_View{ parent_child_references, Reference{ parent.id } };
+    auto [begin, end] = storage.child_reference_range(Reference{ parent });
+    return Child_View{ begin, end };
 }
 
 template <Element T>
@@ -10,22 +11,17 @@ Reference::Reference(const T &element) : Reference{ element.id } {}
 
 template <Element T>
 [[nodiscard]] T &Manager::get(Reference reference) {
-    auto &variant = get_variant(reference);
-    return std::get<T>(variant);
+    return storage.get<T>(reference);
 }
 
 template <Element T, typename... Ts>
-Reference Manager::create_element(Ts &&...args) {
-    Reference reference{ next_id++ };
-    elements.emplace(reference, Variant{ std::in_place_type<T>, reference.id, std::forward<Ts>(args)... });
-    return reference;
+[[nodiscard]] Reference Manager::create_element(Ts &&...args) {
+    return storage.create<T, Ts...>(std::forward<Ts>(args)...);
 }
 
 template <Element T, typename... Ts>
 [[nodiscard]] Reference Manager::add_child(Reference parent, Ts &&...args) {
-    Reference child = create_element<T>(std::forward<Ts>(args)...);
-    add_child_impl(parent, child);
-    return child;
+    return storage.create_child<T, Ts...>(parent, std::forward<Ts>(args)...);
 }
 
 template <typename F>
