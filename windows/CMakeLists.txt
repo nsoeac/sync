@@ -15,6 +15,8 @@ add_executable(${CMAKE_PROJECT_NAME}
   "src/application/text_field.cpp"
   "src/application/layout/base.cpp"
   "src/application/layout/layout.cpp"
+  "src/renderer/nv12.cpp"
+  src/renderer/maths.cpp
 )
 set_desktop_compile_options()
 add_common_to_project()

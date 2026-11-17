@@ -180,9 +180,6 @@ void Application::handle_scroll(const Frame_State &frame_state, Vec2I32 mouse_po
     if constexpr (layout::Scrollable<T>) {
         if (contains(layout::get_hit_test_rect(element), mouse_position) && !hit_absorbed) {
             element.scroll_offset += offset;
-
-            std::println("Scroll for element {} updated to {}", element, element.scroll_offset);
-
             hit_absorbed = true;
         }
     }
@@ -245,7 +242,6 @@ void Application::update_ui(Frame_State &frame_state, layout::Reference element_
         [this](const Window::Dimensions_Update &) {},
         [this](const Window::Character_Input &) {},
         [&](const Window::Scroll &event) {
-            std::println("Scroll detected: {}", event.offset);
             bool hit_absorbed = false;
             std::visit([&](auto &element) { handle_scroll(frame_state, event.position, event.offset, element, hit_absorbed); }, layout_manager.get_variant(element_reference));
         },

@@ -4,6 +4,14 @@
 
 namespace renderer {
 
+float x_ndc(uint32_t width, float x);
+float y_ndc(uint32_t height, float y);
+Vec2F point_ndc(uint32_t width, uint32_t height, Vec2F point);
+std::array<Texture_Vertex, 6> texture_vertices(float left, float top, float right, float bottom);
+std::array<Text_Vertex, 6> text_vertices(float left, float top, float right, float bottom, float r, float g, float b, float a, uint32_t srv_index);
+RectF offset_rect_for_border(RectF rect, float thickness);
+size_t get_nv12_texture_size(uint32_t width, uint32_t height);
+
 template <typename T>
 struct Vertices {
     std::vector<T> buffer;
