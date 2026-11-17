@@ -6,6 +6,7 @@
 #include "../decoder.hpp"
 #include "layout/layout.hpp"
 #include "text_field.hpp"
+#include "../timing.hpp"
 
 #include <common/base.hpp>
 #include <common/serialiser/serialiser.hpp>
@@ -114,6 +115,7 @@ private:
     void update_ui(Frame_State &frame_state, layout::Reference element_reference);
     void update_file_list();
     void handle_change_working_directory_response(std::span<const std::byte> payload);
+    Timing timing;
 
     template <layout::Element T>
     void handle_mouse_movement(const Frame_State &frame_state, Vec2I32 mouse_position, T &element, bool &hit_absorbed);

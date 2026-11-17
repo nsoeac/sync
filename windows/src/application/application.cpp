@@ -434,15 +434,28 @@ Application::Application(Wrapper *wrapper) : wrapper{ wrapper } {
 }
 
 void Application::process_frame() {
+    using enum Log_Point;
+
+    timing.log(Next_Frame_Start);
+    timing.flush();
+    timing.log(Frame_Start);
+
     handle_connection_events();
+    timing.log(Connection_Events_Handled);
     decoder.process_messages();
+    timing.log(Decoder_Messages_Processed);
     Frame_State frame_state = handle_window_events();
+    timing.log(Window_Events_Handled);
 
     update_ui(frame_state, layout.main_row);
+    timing.log(UI_Updated);
 
     layout_manager.reset_layout(layout.main_row);
+    timing.log(Layout_Reset);
     layout_manager.size_elements(renderer.window_dimensions, layout.main_row);
+    timing.log(Elements_Sized);
     layout_manager.layout_elements(layout.main_row);
+    timing.log(Layout_Complete);
 
     RectI32 window_rect{ 0, 0, renderer.window_dimensions.x, renderer.window_dimensions.y };
     RectI32 canvas = shrink(window_rect, OUTER_MARGIN);
@@ -455,6 +468,7 @@ void Application::process_frame() {
         RectI32 right_region{ canvas.right - width, left_region.top, canvas.right, canvas.bottom };
         NV12_Render_State &rs = *decoder.render_state;
         renderer.draw_nv12(&rs, cast<float>(right_region));
+        timing.log(Video_Rendered);
     }
 
     // TODO: Implement the text box in the new layout namespace.
@@ -471,11 +485,14 @@ void Application::process_frame() {
         RectI32 outer_rect = expand(inner_rect, BORDER_THICKNESS + PADDING);
         renderer.draw_rounded_rect(cast<float>(outer_rect), BLACK, BORDER_THICKNESS, RADIUS);
         renderer.draw_text_and_cursor(FONT_NAME, ui.text_field.code_points, FONT_FORMAT.point_size, inner_rect, { Text_Alignment::Left, Paragraph_Alignment::Top }, BLACK, ui.text_field.cursor_code_point_index);
+        timing.log(Text_Box_Rendered);
     }
 
     render(frame_state, layout.main_row);
+    timing.log(UI_Rendering_Commands_Submitted);
 
     renderer.render();
+    timing.log(Rendering_Completed);
 }
 
 void Application::loop() {
