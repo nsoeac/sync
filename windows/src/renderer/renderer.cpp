@@ -248,7 +248,7 @@ Renderer::Renderer(Wrapper *wrapper) {
         }
 
         create_backbuffers();
-        create_depth_stencil_buffer();
+        create_mask_resources();
     }
 
     w32::hresult(device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&fence)));
@@ -581,6 +581,39 @@ void Renderer::create_depth_stencil_buffer() {
     device->CreateDepthStencilView(depth_stencil_buffer.Get(), &view_desc, CD3DX12_CPU_DESCRIPTOR_HANDLE(dsv_heap->GetCPUDescriptorHandleForHeapStart()));
 }
 
+Mask_Resource Renderer::create_mask_resource(uint32_t previous_srv_index, uint32_t rtv_index) {
+    decrement_cbv_srv_uav_heap_reference(previous_srv_index);
+
+    const D3D12_RESOURCE_DESC resource_desc = CD3DX12_RESOURCE_DESC::Tex2D(SWAP_CHAIN_FORMAT, window_dimensions.x, window_dimensions.y, 1, 0, 1, 0, D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET);
+    const D3D12_SHADER_RESOURCE_VIEW_DESC srv_desc{
+        .Format = resource_desc.Format,
+        .ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D,
+        .Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING,
+        .Texture2D = {
+            .MipLevels = 1,
+        },
+    };
+
+    const uint32_t srv_index = allocate_cbv_srv_uav_heap_index();
+    increment_cbv_srv_uav_heap_reference(srv_index);
+
+    ComPtr<ID3D12Resource> resource;
+    w32::hresult(device->CreateCommittedResource(&DEFAULT_HEAP_PROPERTIES, D3D12_HEAP_FLAG_NONE, &resource_desc, D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE, nullptr, IID_PPV_ARGS(&resource)));
+
+    auto srv_handle = CD3DX12_CPU_DESCRIPTOR_HANDLE(cbv_srv_uav_heap->GetCPUDescriptorHandleForHeapStart(), srv_index, cbv_srv_uav_descriptor_size);
+    device->CreateShaderResourceView(resource.Get(), &srv_desc, srv_handle);
+
+    auto rtv_handle = CD3DX12_CPU_DESCRIPTOR_HANDLE(rtv_heap->GetCPUDescriptorHandleForHeapStart(), rtv_index, rtv_descriptor_size);
+    device->CreateRenderTargetView(resource.Get(), nullptr, rtv_handle);
+
+    return Mask_Resource{ std::move(resource), srv_index, rtv_index };
+}
+
+void Renderer::create_mask_resources() {
+    mask_resource = create_mask_resource(mask_resource.srv_index, FRAME_COUNT);
+    mask_placeholder_resource = create_mask_resource(mask_placeholder_resource.srv_index, FRAME_COUNT + 1);
+}
+
 uint32_t Renderer::allocate_cbv_srv_uav_heap_index() {
     std::scoped_lock lock(cbv_srv_uav_heap_index_mutex);
 
@@ -620,6 +653,10 @@ void Renderer::increment_cbv_srv_uav_heap_reference(uint32_t index) {
 
 void Renderer::decrement_cbv_srv_uav_heap_reference(uint32_t index) {
     std::scoped_lock lock(cbv_srv_uav_heap_index_mutex);
+
+    if (index == UINT32_MAX) {
+        return;
+    }
 
     auto it = std::ranges::find(cbv_srv_uav_heap_references, index, &CBV_SRV_UAV_Heap_Reference::index);
     if (it == cbv_srv_uav_heap_references.end()) {

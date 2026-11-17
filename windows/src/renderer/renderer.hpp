@@ -55,6 +55,16 @@ struct Resource {
     Resource(Microsoft::WRL::ComPtr<ID3D12Resource> &&resource);
 };
 
+struct Mask_Resource {
+    Microsoft::WRL::ComPtr<ID3D12Resource> resource;
+    uint32_t srv_index = UINT32_MAX;
+    uint32_t rtv_index = UINT32_MAX;
+
+    Mask_Resource() = default;
+
+    Mask_Resource(Microsoft::WRL::ComPtr<ID3D12Resource> &&resource, uint32_t srv_index, uint32_t rtv_index) : resource{ std::move(resource) }, srv_index{ srv_index }, rtv_index{ rtv_index } {}
+};
+
 struct Pending_Bitmap {
     std::vector<std::byte> buffer;
     Microsoft::WRL::ComPtr<ID3D12Resource> upload_buffer;
@@ -76,7 +86,7 @@ struct Renderer {
 
     Microsoft::WRL::ComPtr<ID3D12Device> device;
     Microsoft::WRL::ComPtr<IDXGISwapChain3> swap_chain;
-    Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> rtv_heap;
+    Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> rtv_heap; // FRAME_COUNT backbuffers followed by mask followed by mask_placeholder.
     uint32_t rtv_descriptor_size = 0;
     uint32_t dpi = 96; // TODO: Get DPI via Window events.
     D3D12_VIEWPORT viewport = CD3DX12_VIEWPORT(0.0f, 0.0f, static_cast<float>(window_dimensions.x), static_cast<float>(window_dimensions.y));
@@ -89,6 +99,8 @@ struct Renderer {
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> dsv_heap;
     Microsoft::WRL::ComPtr<ID3D12Resource> depth_stencil_buffer;
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> cbv_srv_uav_heap;
+    Mask_Resource mask_resource;
+    Mask_Resource mask_placeholder_resource;
     uint32_t cbv_srv_uav_descriptor_size = 0;
     uint32_t allocate_cbv_srv_uav_heap_index();
     void increment_cbv_srv_uav_heap_reference(uint32_t index);
@@ -170,12 +182,14 @@ private:
     static void do_vertical_layout(std::span<Glyph_Draw_Descriptor> glyph_descriptors, size_t line_count, RectI32 container, const otf::Metrics &metrics, Alignment alignment);
     static int32_t get_vertical_offset(size_t line_count, RectI32 container, const otf::Metrics &metrics, Alignment alignment);
     static int32_t get_horizontal_offset(int32_t line_width, Alignment alignment, RectI32 container);
+    Mask_Resource create_mask_resource(uint32_t previous_srv_index, uint32_t rtv_index);
 
     Text_State text_state;
 
     void upload_pending_bitmaps();
     void update();
     void create_backbuffers();
+    void create_mask_resources();
     void wait_for_previous_frame();
     void init_pipelines();
     void create_depth_stencil_buffer();
