@@ -3,7 +3,6 @@
 #include "handle_pool.hpp"
 #include "../window.hpp"
 #include "../renderer/renderer.hpp"
-#include "../connection.hpp"
 #include "../decoder.hpp"
 #include "layout/layout.hpp"
 #include "text_field.hpp"
@@ -12,6 +11,8 @@
 #include <common/serialiser/serialiser.hpp>
 #include <common/wrapper.hpp>
 #include <common/application/config.hpp>
+#include <common/connection.hpp>
+#include <common/wrapper.hpp>
 
 inline constexpr otf::Format FONT_FORMAT{ 12, 96 };
 
@@ -128,11 +129,7 @@ private:
 };
 
 struct Wrapper : Wrapper_Base {
-    lib::event stop_event;
-
-    Connection_Manager connection_manager;
     Application application;
-
     [[nodiscard]] NV12_Render_State create_nv12_render_state(uint32_t width, uint32_t height, std::string_view name = "");
     Wrapper(Config &config);
 };

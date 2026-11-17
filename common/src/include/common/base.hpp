@@ -151,3 +151,5 @@ private:
 };
 
 }
+
+struct Connection;

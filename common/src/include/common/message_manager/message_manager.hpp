@@ -8,12 +8,6 @@ namespace lib {
 
 namespace mm {
 
-template <typename T>
-concept Connection_Type = requires(T *connection, std::span<const std::byte> buffer, std::vector<std::byte> message_data) {
-    { connection->send(buffer) } -> std::same_as<void>;
-    { connection->handle_completed_message(std::move(message_data)) } -> std::same_as<void>;
-};
-
 enum MESSAGE_TYPE : uint64_t {
     MESSAGE_TYPE_APPLICATION_DATA = 1,
     MESSAGE_TYPE_ACKNOWLEDGEMENT,
@@ -90,6 +84,20 @@ struct Packet_Writer : private Writer {
     void ensure_can_put(size_t byte_count, F drain_functor);
 };
 
+template <typename F>
+void Packet_Writer::drain(F drain_functor) {
+    drain_functor(std::distance(buffer.begin(), this->head));
+    this->head = buffer.begin();
+    packets_sent++;
+}
+
+template <typename F>
+void Packet_Writer::ensure_can_put(size_t byte_count, F drain_functor) {
+    if (!can_put(byte_count)) {
+        drain(drain_functor);
+    }
+}
+
 namespace detail {
 
 #if defined(_MSC_VER)
@@ -102,10 +110,9 @@ inline constexpr Log_Level LOG_LEVEL = Log_Level::Debug;
 
 }
 
-template <Connection_Type Connection>
 struct Message_Manager : Module_Logger<detail::MESSAGE_MANAGER_MODULE_NAME, detail::LOG_LEVEL> {
     std::vector<std::byte> send_buffer = std::vector<std::byte>(PACKET_SIZE);
-    Message_Manager(Connection *connection);
+    Message_Manager(struct Connection *connection);
     void send_application_data(std::span<const std::byte> buffer);
     void receive(std::span<const std::byte> payload);
     std::span<std::byte> get_payload_buffer();
@@ -113,7 +120,7 @@ struct Message_Manager : Module_Logger<detail::MESSAGE_MANAGER_MODULE_NAME, deta
     void request_missing_packets();
     void reset();
 private:
-    Connection *connection = nullptr;
+    struct Connection *connection = nullptr;
     Inbound_State inbound;
     Outbound_State outbound;
     void acknowledge(uint64_t message_index);
@@ -185,5 +192,3 @@ struct std::formatter<lib::mm::Packet_Header> {
         return std::format_to(context.out(), "{{ message: {}, packet: {} }}", h.message, h.packet);
     }
 };
-
-#include "message_manager.tpp"

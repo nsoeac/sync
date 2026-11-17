@@ -2,7 +2,6 @@
 
 #include <common/serialiser/serialiser.hpp>
 
-#include "../connection.hpp"
 #include "../frame_manager.hpp"
 
 [[nodiscard]] static Config read_config(JNIEnv *env, jobject application) {
@@ -244,7 +243,7 @@ void Application::send(Application_Header header, std::span<const std::byte> pay
     std::vector<std::byte> buffer{ payload.size() + sizeof(header) };
     std::memcpy(buffer.data(), &header, sizeof(header));
     std::memcpy(buffer.data() + sizeof(header), payload.data(), payload.size());
-    wrapper->connection_manager.connection_wrapper.message_manager.send_application_data(buffer);
+    wrapper->connection_manager.send_application_data(buffer);
 }
 
 void Application::on_initial_video_frames() {
