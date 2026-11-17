@@ -285,4 +285,25 @@ void Manager::reset_element(T &element) {
     }
 }
 
+template <Element T>
+[[nodiscard]] T &Manager::Storage::get(Reference reference) {
+    Variant &variant = get_variant(reference);
+    T &element = std::get<T>(variant);
+    return element;
+}
+
+template <Element T, typename... Ts>
+[[nodiscard]] Reference Manager::Storage::create(Ts &&...args) {
+    Reference reference = next_available_reference();
+    elements.insert_or_assign(reference, T{ reference.id, std::forward<Ts>(args)... });
+    return reference;
+}
+
+template <Element T, typename... Ts>
+[[nodiscard]] Reference Manager::Storage::create_child(Reference parent_reference, Ts &&...args) {
+    Reference child_reference = create<T>(std::forward<Ts>(args)...);
+    relations.insert({ parent_reference, child_reference });
+    return child_reference;
+}
+
 }

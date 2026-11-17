@@ -383,96 +383,28 @@ struct Manager : public Module_Logger<detail::LAYOUT_MANAGER_MODULE_NAME, detail
         bool operator==(const Parent_Child_Reference &right) const;
     };
 private:
+    using relations = std::multimap<Reference, Reference>;
+    using relations_range = std::pair<relations::iterator, relations::iterator>;
+
     struct Storage {
         template <Element T>
-        [[nodiscard]] T &get(Reference reference) {
-            Variant &variant = get_variant(reference);
-            T &element = std::get<T>(variant);
-            return element;
-        }
+        [[nodiscard]] T &get(Reference reference);
 
         template <Element T, typename... Ts>
-        [[nodiscard]] Reference create(Ts &&...args) {
-            Reference reference = next_available_reference();
-            elements.insert_or_assign(reference, T{ reference.id, std::forward<Ts>(args)... });
-            return reference;
-        }
+        [[nodiscard]] Reference create(Ts &&...args);
 
         template <Element T, typename... Ts>
-        [[nodiscard]] Reference create_child(Reference parent_reference, Ts &&...args) {
-            Reference child_reference = create<T>(std::forward<Ts>(args)...);
-            relations.insert({ parent_reference, child_reference });
-            return child_reference;
-        }
+        [[nodiscard]] Reference create_child(Reference parent_reference, Ts &&...args);
 
-        [[nodiscard]] Variant &get_variant(Reference reference) {
-            return *elements.at(reference);
-        }
-
-        void remove_children(Reference reference) {
-            add_children_to_elements_pending_deletion(reference);
-            remove_elements_pending_deletion();
-        }
-
-        void remove_element(Reference reference) {
-            remove_children(reference);
-            nullify_element(reference);
-
-            // Remove relations where this element is the child.
-
-            for (auto it = relations.begin(); it != relations.end();) {
-                auto &pair = *it;
-                if (pair.second == reference) {
-                    it = relations.erase(it);
-                } else {
-                    ++it;
-                }
-            }
-        }
-
-        [[nodiscard]] auto child_reference_range(Reference reference) {
-            return relations.equal_range(reference);
-        }
+        [[nodiscard]] Variant &get_variant(Reference reference);
+        void remove_children(Reference reference);
+        void remove_element(Reference reference);
+        [[nodiscard]] relations_range child_reference_range(Reference reference);
     private:
-        void add_children_to_elements_pending_deletion(Reference reference) {
-            auto [start, end] = relations.equal_range(reference);
-            for (auto it = start; it != end; ++it) {
-                Reference child_reference = (*it).second;
-                elements_pending_deletion.push_back(child_reference);
-                add_children_to_elements_pending_deletion(child_reference);
-            }
-
-            relations.erase(start, end);
-        }
-
-        void nullify_element(Reference reference) {
-            std::optional<Variant> &optional = elements.at(reference);
-            optional = std::nullopt;
-        }
-
-        void remove_elements_pending_deletion() {
-            for (Reference reference : elements_pending_deletion) {
-                nullify_element(reference);
-            }
-            elements_pending_deletion.clear();
-        }
-
-        [[nodiscard]] Reference next_available_reference() {
-            for (auto &pair : elements) {
-                if (!pair.second.has_value()) {
-                    return pair.first;
-                }
-            }
-
-            print_debug("Manager storage expanded to {} element(s)", next_id);
-
-            Reference new_reference{ next_id++ };
-            auto [iterator, insert_result] = elements.insert_or_assign(new_reference, std::nullopt);
-            assert(insert_result);
-
-            return new_reference;
-        }
-
+        void add_children_to_elements_pending_deletion(Reference reference);
+        void nullify_element(Reference reference);
+        void remove_elements_pending_deletion();
+        [[nodiscard]] Reference next_available_reference();
         size_t next_id = 1; // Reserve 0 for invalid values.
         std::vector<Reference> elements_pending_deletion;
         std::map<Reference, std::optional<Variant>> elements;
@@ -491,8 +423,6 @@ private:
             std::multimap<Reference, Reference>::iterator current_;
             const std::multimap<Reference, Reference>::iterator end_;
             const Reference parent;
-        private:
-            void to_next_valid();
         };
         const std::multimap<Reference, Reference>::iterator begin_;
         const std::multimap<Reference, Reference>::iterator end_;

@@ -337,4 +337,72 @@ void Manager::size_element(Scrollable_List &element) {
     }
 }
 
+[[nodiscard]] Variant &Manager::Storage::get_variant(Reference reference) {
+    return *elements.at(reference);
+}
+
+void Manager::Storage::remove_children(Reference reference) {
+    add_children_to_elements_pending_deletion(reference);
+    remove_elements_pending_deletion();
+}
+
+void Manager::Storage::remove_element(Reference reference) {
+    remove_children(reference);
+    nullify_element(reference);
+
+    // Remove relations where this element is the child.
+
+    for (auto it = relations.begin(); it != relations.end();) {
+        auto &pair = *it;
+        if (pair.second == reference) {
+            it = relations.erase(it);
+        } else {
+            ++it;
+        }
+    }
+}
+
+void Manager::Storage::add_children_to_elements_pending_deletion(Reference reference) {
+    auto [start, end] = relations.equal_range(reference);
+    for (auto it = start; it != end; ++it) {
+        Reference child_reference = (*it).second;
+        elements_pending_deletion.push_back(child_reference);
+        add_children_to_elements_pending_deletion(child_reference);
+    }
+
+    relations.erase(start, end);
+}
+
+void Manager::Storage::nullify_element(Reference reference) {
+    std::optional<Variant> &optional = elements.at(reference);
+    optional = std::nullopt;
+}
+
+void Manager::Storage::remove_elements_pending_deletion() {
+    for (Reference reference : elements_pending_deletion) {
+        nullify_element(reference);
+    }
+    elements_pending_deletion.clear();
+}
+
+[[nodiscard]] Reference Manager::Storage::next_available_reference() {
+    for (auto &pair : elements) {
+        if (!pair.second.has_value()) {
+            return pair.first;
+        }
+    }
+
+    print_debug("Manager storage expanded to {} element(s)", next_id);
+
+    Reference new_reference{ next_id++ };
+    auto [iterator, insert_result] = elements.insert_or_assign(new_reference, std::nullopt);
+    assert(insert_result);
+
+    return new_reference;
+}
+
+[[nodiscard]] Manager::relations_range Manager::Storage::child_reference_range(Reference reference) {
+    return relations.equal_range(reference);
+}
+
 }

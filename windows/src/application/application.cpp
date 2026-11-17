@@ -247,8 +247,7 @@ void Application::update_ui(Frame_State &frame_state, layout::Reference element_
         [&](const Window::Scroll &event) {
             std::println("Scroll detected: {}", event.offset);
             bool hit_absorbed = false;
-            std::visit(
-                [&](auto &element) { handle_scroll(frame_state, event.position, event.offset, element, hit_absorbed); }, layout_manager.get_variant(element_reference));
+            std::visit([&](auto &element) { handle_scroll(frame_state, event.position, event.offset, element, hit_absorbed); }, layout_manager.get_variant(element_reference));
         },
         [&](const Window::Mouse_Movement &event) {
             bool hit_absorbed = false;
