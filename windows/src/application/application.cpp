@@ -434,7 +434,7 @@ Application::Application(Wrapper *wrapper) : wrapper{ wrapper } {
 }
 
 void Application::process_frame() {
-    using enum Log_Point;
+    using enum timing::Log_Point;
 
     timing.log(Next_Frame_Start);
     timing.flush();
