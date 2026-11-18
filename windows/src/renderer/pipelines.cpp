@@ -198,9 +198,10 @@ void Renderer::init_pipelines() {
         CD3DX12_DESCRIPTOR_RANGE1 descriptor_range[1] = {};
         descriptor_range[0].Init(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 1);
 
-        CD3DX12_ROOT_PARAMETER1 root_parameters[2] = {};
+        CD3DX12_ROOT_PARAMETER1 root_parameters[3] = {};
         root_parameters[0].InitAsDescriptorTable(_countof(mask_descriptor_range), mask_descriptor_range); // For masking.
         root_parameters[1].InitAsDescriptorTable(_countof(descriptor_range), descriptor_range);
+        root_parameters[2].InitAsConstants(2, 0);
 
         {
             D3D12_STATIC_SAMPLER_DESC static_samplers[2] = {};

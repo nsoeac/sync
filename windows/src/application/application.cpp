@@ -468,7 +468,7 @@ void Application::process_frame() {
         uint32_t width = decoder.render_state->get_width(canvas.height());
         RectI32 right_region{ canvas.right - width, canvas.top, canvas.right, canvas.bottom };
 
-        renderer.fill_rounded_rect(RectF{ 0.0f, 0.0f, static_cast<float>(renderer.window_dimensions.x), static_cast<float>(renderer.window_dimensions.y) }, WHITE, RADIUS);
+        renderer.fill_rounded_rect(cast<float>(right_region), WHITE, RADIUS);
 
         renderer.enable_mask();
 

@@ -26,7 +26,7 @@ PSInput VSMain(float4 position : SV_POSITION, float2 uv : TEXCOORD) {
 float4 PSMain(PSInput input) : SV_TARGET {
     float4 texture_sample = texture.Sample(g_sampler, input.uv);
     float2 mask_uv = get_window_uv(input.position.xy);
-    float4 mask_sample = mask.Sample(point_sampler, input.position.xy);
+    float4 mask_sample = mask.Sample(point_sampler, mask_uv);
     texture_sample.w *= mask_sample.w;
     return texture_sample;
 }
