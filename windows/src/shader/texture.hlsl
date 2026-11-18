@@ -13,7 +13,7 @@ cbuffer Window_Dimensions : register(b0) {
 };
 
 float2 get_window_uv(float2 pixel_coordinates) {
-    return (pixel_coordinates + 0.5f) / window_dimensions;
+    return pixel_coordinates / window_dimensions;
 }
 
 PSInput VSMain(float4 position : SV_POSITION, float2 uv : TEXCOORD) {
