@@ -463,11 +463,20 @@ void Application::process_frame() {
     // TODO: Move drawing the video into the new layout namespace.
 
     if (decoder.render_state) {
-        RectI32 left_region = canvas;
+        renderer.target_mask();
+
         uint32_t width = decoder.render_state->get_width(canvas.height());
-        RectI32 right_region{ canvas.right - width, left_region.top, canvas.right, canvas.bottom };
+        RectI32 right_region{ canvas.right - width, canvas.top, canvas.right, canvas.bottom };
+
+        renderer.fill_rounded_rect(RectF{ 0.0f, 0.0f, static_cast<float>(renderer.window_dimensions.x), static_cast<float>(renderer.window_dimensions.y) }, WHITE, RADIUS);
+
+        renderer.enable_mask();
+
         NV12_Render_State &rs = *decoder.render_state;
         renderer.draw_nv12(&rs, cast<float>(right_region));
+
+        renderer.disable_mask();
+
         timing.log(Video_Rendered);
     }
 
