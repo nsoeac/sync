@@ -95,6 +95,9 @@ void Renderer::render() {
     auto untarget_mask_unchecked = [&]() {
         graphics_command_list->OMSetRenderTargets(1, &backbuffer_handle, FALSE, nullptr);
 
+        D3D12_RESOURCE_BARRIER barrier = CD3DX12_RESOURCE_BARRIER::Transition(mask_resource.resource.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);
+        graphics_command_list->ResourceBarrier(1, &barrier);
+
         render_state.mask_targeted = false;
     };
 
@@ -163,6 +166,8 @@ void Renderer::render() {
             }
 
             graphics_command_list->OMSetRenderTargets(1, &mask_handle, FALSE, nullptr);
+            D3D12_RESOURCE_BARRIER barrier = CD3DX12_RESOURCE_BARRIER::Transition(mask_resource.resource.Get(), D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
+            graphics_command_list->ResourceBarrier(1, &barrier);
 
             render_state.mask_targeted = true;
         },
@@ -208,12 +213,21 @@ void Renderer::render() {
         clear_rtv(mask_placeholder_handle, WHITE_CLEAR_COLOUR);
 
         graphics_command_list->OMSetRenderTargets(1, &backbuffer_handle, FALSE, nullptr);
+
+        std::array<D3D12_RESOURCE_BARRIER, 2> barriers;
+        barriers[0] = CD3DX12_RESOURCE_BARRIER::Transition(mask_resource.resource.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);
+        barriers[1] = CD3DX12_RESOURCE_BARRIER::Transition(mask_placeholder_resource.resource.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);
+        graphics_command_list->ResourceBarrier(static_cast<UINT>(barriers.size()), barriers.data());
     }
 
     ID3D12DescriptorHeap *heaps[] = { cbv_srv_uav_heap.Get() };
     graphics_command_list->SetDescriptorHeaps(_countof(heaps), heaps);
 
     std::ranges::for_each(drawables, [&](auto &&drawable) { std::visit(draw_overloads, std::forward<decltype(drawable)>(drawable)); });
+
+    if (render_state.mask_targeted) {
+        throw std::runtime_error("Mask targeted at end of frame");
+    }
 
     {
         D3D12_RESOURCE_BARRIER barrier = CD3DX12_RESOURCE_BARRIER::Transition(backbuffers[frame_index].Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PRESENT);

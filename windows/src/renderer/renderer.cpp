@@ -320,7 +320,7 @@ void Renderer::create_depth_stencil_buffer() {
     device->CreateDepthStencilView(depth_stencil_buffer.Get(), &view_desc, CD3DX12_CPU_DESCRIPTOR_HANDLE(dsv_heap->GetCPUDescriptorHandleForHeapStart()));
 }
 
-Mask_Resource Renderer::create_mask_resource(uint32_t previous_srv_index, uint32_t rtv_index) {
+Mask_Resource Renderer::create_mask_resource(uint32_t previous_srv_index, uint32_t rtv_index, const D3D12_CLEAR_VALUE &clear_value) {
     decrement_cbv_srv_uav_heap_reference(previous_srv_index);
 
     const D3D12_RESOURCE_DESC resource_desc = CD3DX12_RESOURCE_DESC::Tex2D(SWAP_CHAIN_FORMAT, window_dimensions.x, window_dimensions.y, 1, 0, 1, 0, D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET);
@@ -337,7 +337,7 @@ Mask_Resource Renderer::create_mask_resource(uint32_t previous_srv_index, uint32
     increment_cbv_srv_uav_heap_reference(srv_index);
 
     ComPtr<ID3D12Resource> resource;
-    w32::hresult(device->CreateCommittedResource(&DEFAULT_HEAP_PROPERTIES, D3D12_HEAP_FLAG_NONE, &resource_desc, D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE, nullptr, IID_PPV_ARGS(&resource)));
+    w32::hresult(device->CreateCommittedResource(&DEFAULT_HEAP_PROPERTIES, D3D12_HEAP_FLAG_NONE, &resource_desc, D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE, &clear_value, IID_PPV_ARGS(&resource)));
 
     auto srv_handle = CD3DX12_CPU_DESCRIPTOR_HANDLE(cbv_srv_uav_heap->GetCPUDescriptorHandleForHeapStart(), srv_index, cbv_srv_uav_descriptor_size);
     device->CreateShaderResourceView(resource.Get(), &srv_desc, srv_handle);
@@ -349,8 +349,20 @@ Mask_Resource Renderer::create_mask_resource(uint32_t previous_srv_index, uint32
 }
 
 void Renderer::create_mask_resources() {
-    mask_resource = create_mask_resource(mask_resource.srv_index, MASK_RTV_INDEX);
-    mask_placeholder_resource = create_mask_resource(mask_placeholder_resource.srv_index, MASK_PLACEHOLDER_RTV_INDEX);
+    constexpr D3D12_CLEAR_VALUE CLEAR_VALUE_WHITE{
+        .Format = SWAP_CHAIN_FORMAT,
+        .Color = { 1.0f, 1.0f, 1.0f, 1.0f },
+    };
+
+    constexpr D3D12_CLEAR_VALUE CLEAR_VALUE_TRANSPARENT{
+        .Format = SWAP_CHAIN_FORMAT,
+        .Color = { 0.0f, 0.0f, 0.0f, 0.0f },
+    };
+
+    mask_resource = create_mask_resource(mask_resource.srv_index, MASK_RTV_INDEX, CLEAR_VALUE_TRANSPARENT);
+    set_name(mask_resource.resource, "Mask");
+    mask_placeholder_resource = create_mask_resource(mask_placeholder_resource.srv_index, MASK_PLACEHOLDER_RTV_INDEX, CLEAR_VALUE_WHITE);
+    set_name(mask_resource.resource, "Mask Placeholder");
 }
 
 uint32_t Renderer::allocate_cbv_srv_uav_heap_index() {

@@ -218,7 +218,7 @@ private:
     static void do_vertical_layout(std::span<Glyph_Draw_Descriptor> glyph_descriptors, size_t line_count, RectI32 container, const otf::Metrics &metrics, Alignment alignment);
     static int32_t get_vertical_offset(size_t line_count, RectI32 container, const otf::Metrics &metrics, Alignment alignment);
     static int32_t get_horizontal_offset(int32_t line_width, Alignment alignment, RectI32 container);
-    Mask_Resource create_mask_resource(uint32_t previous_srv_index, uint32_t rtv_index);
+    Mask_Resource create_mask_resource(uint32_t previous_srv_index, uint32_t rtv_index, const D3D12_CLEAR_VALUE &clear_value);
 
     Text_State text_state;
     Render_State render_state{};
