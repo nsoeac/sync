@@ -363,7 +363,7 @@ void Renderer::create_mask_resources() {
     mask_resource = create_mask_resource(mask_resource.srv_index, MASK_RTV_INDEX, CLEAR_VALUE_TRANSPARENT);
     set_name(mask_resource.resource, "Mask");
     mask_placeholder_resource = create_mask_resource(mask_placeholder_resource.srv_index, MASK_PLACEHOLDER_RTV_INDEX, CLEAR_VALUE_WHITE);
-    set_name(mask_resource.resource, "Mask Placeholder");
+    set_name(mask_placeholder_resource.resource, "Mask Placeholder");
 }
 
 uint32_t Renderer::allocate_cbv_srv_uav_heap_index() {
