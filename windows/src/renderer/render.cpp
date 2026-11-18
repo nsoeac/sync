@@ -5,8 +5,8 @@
 namespace renderer {
 
 D3D12_GPU_DESCRIPTOR_HANDLE Renderer::get_mask_gpu_handle() {
-    uint32_t srv_index = render_state.mask_enabled ? mask_resource.srv_index : mask_placeholder_resource.srv_index;
-    return CD3DX12_GPU_DESCRIPTOR_HANDLE(cbv_srv_uav_heap->GetGPUDescriptorHandleForHeapStart(), srv_index, cbv_srv_uav_descriptor_size);
+    Heap_Reference &srv = render_state.mask_enabled ? mask_resource.srv : mask_placeholder_resource.srv;
+    return CD3DX12_GPU_DESCRIPTOR_HANDLE(cbv_srv_uav_heap.resource->GetGPUDescriptorHandleForHeapStart(), srv.index(), cbv_srv_uav_descriptor_size);
 }
 
 void Renderer::render_texture(uint32_t srv_index) {
@@ -17,7 +17,7 @@ void Renderer::render_texture(uint32_t srv_index) {
     graphics_command_list->SetPipelineState(texture_pipeline.state.Get());
     graphics_command_list->SetGraphicsRootSignature(texture_pipeline.root_signature.Get());
     graphics_command_list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-    auto srv_handle = CD3DX12_GPU_DESCRIPTOR_HANDLE(cbv_srv_uav_heap->GetGPUDescriptorHandleForHeapStart(), srv_index, cbv_srv_uav_descriptor_size);
+    auto srv_handle = CD3DX12_GPU_DESCRIPTOR_HANDLE(cbv_srv_uav_heap.resource->GetGPUDescriptorHandleForHeapStart(), srv_index, cbv_srv_uav_descriptor_size);
     auto mask_handle = get_mask_gpu_handle();
     graphics_command_list->SetGraphicsRootDescriptorTable(0, mask_handle);
     graphics_command_list->SetGraphicsRootDescriptorTable(1, srv_handle);
@@ -34,7 +34,7 @@ void Renderer::render_text(uint32_t vertex_count) {
     }
 
     graphics_command_list->SetPipelineState(text_pipeline.state.Get());
-    ID3D12DescriptorHeap *heaps[] = { cbv_srv_uav_heap.Get() };
+    ID3D12DescriptorHeap *heaps[] = { cbv_srv_uav_heap.resource.Get() };
     graphics_command_list->SetDescriptorHeaps(_countof(heaps), heaps);
     graphics_command_list->SetGraphicsRootSignature(text_pipeline.root_signature.Get());
     graphics_command_list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
@@ -48,18 +48,17 @@ void Renderer::render_nv12(NV12_Render_State *drawable) {
     graphics_command_list->SetComputeRootSignature(nv12_pipeline.root_signature.Get());
     graphics_command_list->SetComputeRootShaderResourceView(0, drawable->buffer->GetGPUVirtualAddress());
     // TODO: This could be removed as the dimensions can be retrieved from the target texture.
-    graphics_command_list->SetComputeRoot32BitConstant(2, drawable->width, 0);
-    graphics_command_list->SetComputeRoot32BitConstant(2, drawable->height, 1);
-    auto uav_handle = CD3DX12_GPU_DESCRIPTOR_HANDLE(cbv_srv_uav_heap->GetGPUDescriptorHandleForHeapStart(), drawable->uav_index, cbv_srv_uav_descriptor_size);
+    graphics_command_list->SetComputeRoot32BitConstants(2, 2, &drawable->dimensions, 0);
+    auto uav_handle = CD3DX12_GPU_DESCRIPTOR_HANDLE(cbv_srv_uav_heap.resource->GetGPUDescriptorHandleForHeapStart(), drawable->uav.index(), cbv_srv_uav_descriptor_size);
     graphics_command_list->SetComputeRootDescriptorTable(1, uav_handle);
-    uint32_t groups_x = (drawable->width + NUM_THREADS_X - 1) / NUM_THREADS_X;
-    uint32_t groups_y = (drawable->height + NUM_THREADS_Y - 1) / NUM_THREADS_Y;
+    uint32_t groups_x = (drawable->dimensions.x + NUM_THREADS_X - 1) / NUM_THREADS_X;
+    uint32_t groups_y = (drawable->dimensions.y + NUM_THREADS_Y - 1) / NUM_THREADS_Y;
     graphics_command_list->Dispatch(groups_x, groups_y, 1);
 
     D3D12_RESOURCE_BARRIER barrier = CD3DX12_RESOURCE_BARRIER::Transition(drawable->texture.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);
     graphics_command_list->ResourceBarrier(1, &barrier);
 
-    render_texture(drawable->srv_index);
+    render_texture(drawable->srv.index());
 }
 
 void Renderer::render_triangle(uint32_t vertex_count) {
@@ -223,7 +222,7 @@ void Renderer::render() {
         graphics_command_list->ResourceBarrier(static_cast<UINT>(barriers.size()), barriers.data());
     }
 
-    ID3D12DescriptorHeap *heaps[] = { cbv_srv_uav_heap.Get() };
+    ID3D12DescriptorHeap *heaps[] = { cbv_srv_uav_heap.resource.Get() };
     graphics_command_list->SetDescriptorHeaps(_countof(heaps), heaps);
 
     std::ranges::for_each(drawables, [&](auto &&drawable) { std::visit(draw_overloads, std::forward<decltype(drawable)>(drawable)); });

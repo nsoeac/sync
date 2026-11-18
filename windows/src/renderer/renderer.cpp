@@ -8,15 +8,99 @@ using Microsoft::WRL::ComPtr;
 
 namespace renderer {
 
-CBV_SRV_UAV_Heap_Reference::CBV_SRV_UAV_Heap_Reference(uint32_t index) : index(index) {}
-
-Texture_Reference::Texture_Reference(uint32_t srv_index) noexcept : srv_index{ srv_index } {}
-
-Texture_Reference::Texture_Reference() noexcept : srv_index{ UINT32_MAX } {}
-
-Texture_Reference::operator bool() const {
-    return srv_index != UINT32_MAX;
+Heap_Reference::Heap_Reference(Heap_Reference &&other) : index_{ other.index_ } {
+    other.index_ = UINT32_MAX;
 }
+
+Heap_Reference &Heap_Reference::operator=(Heap_Reference &&other) {
+    if (index_ == UINT32_MAX) {
+        std::swap(index_, other.index_);
+        return *this;
+    } else {
+        if (other.index_ != UINT32_MAX) {
+            print_error("Did not free heap reference {} before replacing it with {}", index_, other.index_);
+        } else {
+            print_error("Did not free heap reference {} before replacing it with an invalid reference", index_);
+        }
+        throw std::runtime_error("Invalid move");
+    }
+}
+
+Heap_Reference::~Heap_Reference() {
+    if (index_ != UINT32_MAX) {
+        print_warn("Heap reference leaked: {}", index_);
+    }
+
+    index_ = UINT32_MAX;
+}
+
+uint32_t Heap_Reference::index() const {
+    return index_;
+}
+
+Heap_Reference::Heap_Reference(uint32_t index) : index_{ index } {}
+
+Heap_Reference::Heap_Reference(const Heap_Reference &other) : index_{ other.index_ } {}
+
+[[nodiscard]] Heap_Reference Heap::get_reference() {
+    std::scoped_lock lock{ mutex };
+
+    if (free_indices.empty()) {
+        // The next index is just the size of the references array before this reference.
+
+        uint32_t index = static_cast<uint32_t>(references.size());
+        references.emplace_back();
+        return Heap_Reference{ index };
+    } else {
+        uint32_t index = free_indices.back();
+        free_indices.pop_back();
+
+        Reference &reference = references[index];
+        assert(reference.count == 0);
+        reference.count = 1;
+
+        return Heap_Reference{ index };
+    }
+}
+
+[[nodiscard]] Heap_Reference Heap::duplicate_reference(const Heap_Reference &reference) {
+    if (reference.index_ == UINT32_MAX) {
+        return {};
+    }
+
+    std::scoped_lock lock{ mutex };
+
+    Reference &internal_reference = references[reference.index_];
+    assert(internal_reference.count > 0);
+
+    internal_reference.count += 1;
+
+    return Heap_Reference{ reference };
+}
+
+void Heap::destroy_reference(Heap_Reference &&reference) {
+    if (reference.index_ == UINT32_MAX) {
+        return;
+    }
+
+    std::scoped_lock lock{ mutex };
+    assert(reference.index_ < references.size());
+
+    Reference &internal_reference = references[reference.index_];
+    if (internal_reference.count == 0) {
+        print_error("Invalid attempt to destroy reference {} which has already been deallocated", reference.index_);
+        throw std::runtime_error("Invalid reference");
+    }
+
+    internal_reference.count -= 1;
+    if (internal_reference.count == 0) {
+        free_indices.push_back(reference.index_);
+    }
+
+    reference.index_ = UINT32_MAX;
+}
+
+Texture_Reference::Texture_Reference(Heap_Reference &&srv) noexcept : srv{ std::move(srv) } {}
 
 Resource::Resource(Microsoft::WRL::ComPtr<ID3D12Resource> &&resource) : resource(std::move(resource)) {}
 
@@ -151,9 +235,9 @@ Renderer::Renderer(Wrapper *wrapper) {
             desc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
             desc.NumDescriptors = 32767;
             desc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
-            device->CreateDescriptorHeap(&desc, IID_PPV_ARGS(&cbv_srv_uav_heap));
+            device->CreateDescriptorHeap(&desc, IID_PPV_ARGS(&cbv_srv_uav_heap.resource));
 
-            set_name(cbv_srv_uav_heap, L"CBV/SRV/UAV Descriptor Heap");
+            set_name(cbv_srv_uav_heap.resource, L"CBV/SRV/UAV Descriptor Heap");
         }
 
         {
@@ -162,7 +246,7 @@ Renderer::Renderer(Wrapper *wrapper) {
             desc.NumDescriptors = 32767;
             device->CreateDescriptorHeap(&desc, IID_PPV_ARGS(&rtv_heap));
 
-            set_name(cbv_srv_uav_heap, L"RTV Descriptor Heap");
+            set_name(rtv_heap, L"RTV Descriptor Heap");
         }
 
         {
@@ -321,9 +405,7 @@ void Renderer::create_depth_stencil_buffer() {
     device->CreateDepthStencilView(depth_stencil_buffer.Get(), &view_desc, CD3DX12_CPU_DESCRIPTOR_HANDLE(dsv_heap->GetCPUDescriptorHandleForHeapStart()));
 }
 
-Mask_Resource Renderer::create_mask_resource(uint32_t previous_srv_index, uint32_t rtv_index, const D3D12_CLEAR_VALUE &clear_value) {
-    decrement_cbv_srv_uav_heap_reference(previous_srv_index);
-
+Mask_Resource Renderer::create_mask_resource(uint32_t rtv_index, const D3D12_CLEAR_VALUE &clear_value) {
     const D3D12_RESOURCE_DESC resource_desc = CD3DX12_RESOURCE_DESC::Tex2D(SWAP_CHAIN_FORMAT, window_dimensions.x, window_dimensions.y, 1, 0, 1, 0, D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET);
     const D3D12_SHADER_RESOURCE_VIEW_DESC srv_desc{
         .Format = resource_desc.Format,
@@ -334,19 +416,18 @@ Mask_Resource Renderer::create_mask_resource(uint32_t previous_srv_index, uint32
         },
     };
 
-    const uint32_t srv_index = allocate_cbv_srv_uav_heap_index();
-    increment_cbv_srv_uav_heap_reference(srv_index);
+    Heap_Reference srv = cbv_srv_uav_heap.get_reference();
 
     ComPtr<ID3D12Resource> resource;
     w32::hresult(device->CreateCommittedResource(&DEFAULT_HEAP_PROPERTIES, D3D12_HEAP_FLAG_NONE, &resource_desc, D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE, &clear_value, IID_PPV_ARGS(&resource)));
 
-    auto srv_handle = CD3DX12_CPU_DESCRIPTOR_HANDLE(cbv_srv_uav_heap->GetCPUDescriptorHandleForHeapStart(), srv_index, cbv_srv_uav_descriptor_size);
+    auto srv_handle = CD3DX12_CPU_DESCRIPTOR_HANDLE(cbv_srv_uav_heap.resource->GetCPUDescriptorHandleForHeapStart(), srv.index(), cbv_srv_uav_descriptor_size);
     device->CreateShaderResourceView(resource.Get(), &srv_desc, srv_handle);
 
     auto rtv_handle = CD3DX12_CPU_DESCRIPTOR_HANDLE(rtv_heap->GetCPUDescriptorHandleForHeapStart(), rtv_index, rtv_descriptor_size);
     device->CreateRenderTargetView(resource.Get(), nullptr, rtv_handle);
 
-    return Mask_Resource{ std::move(resource), srv_index, rtv_index };
+    return Mask_Resource{ std::move(resource), std::move(srv), rtv_index };
 }
 
 void Renderer::create_mask_resources() {
@@ -360,72 +441,12 @@ void Renderer::create_mask_resources() {
         .Color = { 0.0f, 0.0f, 0.0f, 0.0f },
     };
 
-    mask_resource = create_mask_resource(mask_resource.srv_index, MASK_RTV_INDEX, CLEAR_VALUE_TRANSPARENT);
+    cbv_srv_uav_heap.destroy_reference(std::move(mask_resource.srv));
+    mask_resource = create_mask_resource(MASK_RTV_INDEX, CLEAR_VALUE_TRANSPARENT);
     set_name(mask_resource.resource, "Mask");
-    mask_placeholder_resource = create_mask_resource(mask_placeholder_resource.srv_index, MASK_PLACEHOLDER_RTV_INDEX, CLEAR_VALUE_WHITE);
+    cbv_srv_uav_heap.destroy_reference(std::move(mask_placeholder_resource.srv));
+    mask_placeholder_resource = create_mask_resource(MASK_PLACEHOLDER_RTV_INDEX, CLEAR_VALUE_WHITE);
     set_name(mask_placeholder_resource.resource, "Mask Placeholder");
-}
-
-uint32_t Renderer::allocate_cbv_srv_uav_heap_index() {
-    std::scoped_lock lock(cbv_srv_uav_heap_index_mutex);
-
-    uint32_t index = 0;
-    for (auto it = cbv_srv_uav_heap_references.begin();
-        it != cbv_srv_uav_heap_references.end();
-        ++it, index++) {
-        auto &reference = *it;
-        if (reference.index != index) {
-            cbv_srv_uav_heap_references.emplace_back(index);
-
-            std::println("Allocating CBV/SRV/UAV heap index {}", index);
-
-            return index;
-        }
-    }
-
-    std::println("Allocating CBV/SRV/UAV heap index {}", index);
-
-    cbv_srv_uav_heap_references.emplace_back(index);
-    return index;
-}
-
-void Renderer::increment_cbv_srv_uav_heap_reference(uint32_t index) {
-    std::scoped_lock lock(cbv_srv_uav_heap_index_mutex);
-
-    auto it = std::ranges::find(cbv_srv_uav_heap_references, index, &CBV_SRV_UAV_Heap_Reference::index);
-    if (it == cbv_srv_uav_heap_references.end()) {
-        throw std::runtime_error("Unexpected missing reference");
-    }
-    auto &reference = *it;
-
-    std::println("Incrementing CBV/SRV/UAV heap index {} reference count", reference.index);
-
-    reference.reference_count++;
-}
-
-void Renderer::decrement_cbv_srv_uav_heap_reference(uint32_t index) {
-    std::scoped_lock lock(cbv_srv_uav_heap_index_mutex);
-
-    if (index == UINT32_MAX) {
-        return;
-    }
-
-    auto it = std::ranges::find(cbv_srv_uav_heap_references, index, &CBV_SRV_UAV_Heap_Reference::index);
-    if (it == cbv_srv_uav_heap_references.end()) {
-        throw std::runtime_error("Unexpected missing reference");
-    }
-
-    auto &reference = *it;
-
-    std::println("Decrementing CBV/SRV/UAV heap index {} reference count", reference.index);
-
-    reference.reference_count--;
-
-    if (reference.reference_count == 0) {
-        std::println("Deallocating CBV/SRV/UAV heap index {}", reference.index);
-
-        cbv_srv_uav_heap_references.erase(it);
-    }
 }
 
 void Renderer::upload_pending_bitmaps() {
@@ -441,19 +462,19 @@ void Renderer::upload_pending_bitmaps() {
     }
 }
 
-[[nodiscard]] Texture_Reference Renderer::upload_bitmap(std::vector<std::byte> &&data, uint32_t bitmap_width, uint32_t bitmap_height) {
+[[nodiscard]] Heap_Reference Renderer::upload_bitmap(std::vector<std::byte> &&data, uint32_t bitmap_width, uint32_t bitmap_height) {
     ComPtr<ID3D12Resource> resource_handle;
-    uint32_t srv_index = allocate_cbv_srv_uav_heap_index();
+    Heap_Reference srv = cbv_srv_uav_heap.get_reference();
     D3D12_RESOURCE_DESC texture_desc = CD3DX12_RESOURCE_DESC::Tex2D(DXGI_FORMAT_R8_UNORM, bitmap_width, bitmap_height);
     w32::hresult(device->CreateCommittedResource(&DEFAULT_HEAP_PROPERTIES, D3D12_HEAP_FLAG_NONE, &texture_desc, D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&resource_handle)));
-    set_name(resource_handle, std::format("Bitmap (SRV index: {})", srv_index));
+    set_name(resource_handle, std::format("Bitmap (SRV index: {})", srv.index()));
 
     D3D12_SHADER_RESOURCE_VIEW_DESC srv_desc = {};
     srv_desc.Format = texture_desc.Format;
     srv_desc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
     srv_desc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
     srv_desc.Texture2D = { .MipLevels = 1 };
-    auto handle = CD3DX12_CPU_DESCRIPTOR_HANDLE(cbv_srv_uav_heap->GetCPUDescriptorHandleForHeapStart(), srv_index, cbv_srv_uav_descriptor_size);
+    auto handle = CD3DX12_CPU_DESCRIPTOR_HANDLE(cbv_srv_uav_heap.resource->GetCPUDescriptorHandleForHeapStart(), srv.index(), cbv_srv_uav_descriptor_size);
     device->CreateShaderResourceView(resource_handle.Get(), &srv_desc, handle);
 
     ComPtr<ID3D12Resource> upload_buffer;
@@ -461,14 +482,14 @@ void Renderer::upload_pending_bitmaps() {
         UINT64 size = GetRequiredIntermediateSize(resource_handle.Get(), 0, 1);
         auto desc = CD3DX12_RESOURCE_DESC::Buffer(size);
         w32::hresult(device->CreateCommittedResource(&UPLOAD_HEAP_PROPERTIES, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr, IID_PPV_ARGS(&upload_buffer)));
-        set_name(upload_buffer, std::format("Texture Upload Buffer (for Bitmap with SRV index: {})", srv_index));
+        set_name(upload_buffer, std::format("Texture Upload Buffer (for Bitmap with SRV index: {})", srv.index()));
     }
 
     pending_bitmaps.emplace_back(std::move(data), upload_buffer, resource_handle.Get(), bitmap_width, bitmap_height);
     Resource resource{ std::move(resource_handle) };
-    resource.srv_index = srv_index;
+    resource.srv_index = srv.index();
     resources.push_back(std::move(resource));
-    return Texture_Reference{ srv_index };
+    return srv;
 }
 
 void Renderer::draw_rect(RectF rect, Vec4F colour) {

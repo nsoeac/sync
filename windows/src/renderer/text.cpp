@@ -138,7 +138,7 @@ void Renderer::draw_text(std::string_view font_name, std::string_view text, uint
             last_glyph_right = glyph_right;
         }
 
-        gdds.emplace_back(translate(glyph.rect, cursor.x, cursor.y), glyph.texture_reference);
+        gdds.emplace_back(translate(glyph.rect, cursor.x, cursor.y), glyph.srv.index());
         cursor.x += glyph.advance;
     }
 
@@ -148,7 +148,7 @@ void Renderer::draw_text(std::string_view font_name, std::string_view text, uint
 
     for (Glyph_Draw_Descriptor &gd : gdds) {
         if (gd.rect.height() != 0) {
-            draw_texture(gd.texture_reference.srv_index, colour, gd.rect);
+            draw_texture(gd.srv_index, colour, gd.rect);
         }
     }
 }
@@ -243,7 +243,7 @@ void Renderer::draw_text_and_cursor(std::string_view font_name, std::span<const 
             last_glyph_right = glyph_right;
         }
 
-        gdds.emplace_back(translate(glyph.rect, cursor.x, cursor.y), glyph.texture_reference);
+        gdds.emplace_back(translate(glyph.rect, cursor.x, cursor.y), glyph.srv.index());
         cursor.x += glyph.advance;
     }
 
@@ -264,7 +264,7 @@ void Renderer::draw_text_and_cursor(std::string_view font_name, std::span<const 
 
     for (Glyph_Draw_Descriptor &gd : gdds) {
         if (gd.rect.height() != 0) {
-            draw_texture(gd.texture_reference.srv_index, colour, gd.rect);
+            draw_texture(gd.srv_index, colour, gd.rect);
         }
     }
 }

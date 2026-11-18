@@ -132,6 +132,7 @@ private:
 
 struct Wrapper : Wrapper_Base {
     Application application;
-    [[nodiscard]] NV12_Render_State create_nv12_render_state(uint32_t width, uint32_t height, std::string_view name = "");
+    [[nodiscard]] NV12_Render_State create_nv12_render_state(Vec2U32 dimensions, std::string_view name = "");
+    void destroy_nv12_render_state(NV12_Render_State&& render_state);
     Wrapper(Config &config);
 };

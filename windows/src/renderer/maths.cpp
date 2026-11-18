@@ -53,13 +53,4 @@ RectF offset_rect_for_border(RectF rect, float thickness) {
     return result;
 }
 
-size_t get_nv12_texture_size(uint32_t width, uint32_t height) {
-    size_t before_division = width * height * 3;
-    if ((before_division % 2) != 0) {
-        throw std::runtime_error("Invalid NV12 texture size");
-    }
-    size_t after_division = before_division / 2;
-    return after_division;
-}
-
 }

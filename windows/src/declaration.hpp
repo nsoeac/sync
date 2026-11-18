@@ -8,6 +8,35 @@ namespace renderer {
 struct Renderer;
 struct NV12_Render_State;
 
+struct Heap_Reference {
+    Heap_Reference() = default;
+    Heap_Reference(Heap_Reference &&other);
+    Heap_Reference &operator=(Heap_Reference &&other);
+    ~Heap_Reference();
+    uint32_t index() const;
+private:
+    friend struct Heap;
+    uint32_t index_ = UINT32_MAX;
+    explicit Heap_Reference(uint32_t index);
+    Heap_Reference(const Heap_Reference &other);
+};
+
+struct Heap {
+    [[nodiscard]] Heap_Reference get_reference();
+    [[nodiscard]] Heap_Reference duplicate_reference(const Heap_Reference &reference);
+    void destroy_reference(Heap_Reference &&reference);
+private:
+    struct Reference {
+        uint32_t count = 1;
+    };
+
+    friend struct Renderer;
+    std::mutex mutex;
+    std::vector<Reference> references;
+    std::vector<uint32_t> free_indices;
+    Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> resource;
+};
+
 }
 
 using Renderer = renderer::Renderer;
@@ -73,22 +102,16 @@ struct Filled_Rect_Vertex {
 struct NV12_Render_State {
     Microsoft::WRL::ComPtr<ID3D12Resource> buffer; // Contains packed NV12 texture data.
     Microsoft::WRL::ComPtr<ID3D12Resource> texture;
-    uint32_t uav_index;
-    uint32_t srv_index;
-    uint32_t width;
-    uint32_t height;
-    Renderer *renderer; // For reference counting. Assumes the renderer doesn't go out of scope before this does and that the renderer pointer is stable.
-    NV12_Render_State(Microsoft::WRL::ComPtr<ID3D12Resource> buffer, Microsoft::WRL::ComPtr<ID3D12Resource> texture, uint32_t uav_index, uint32_t srv_index, uint32_t width, uint32_t height, Renderer *renderer);
-    NV12_Render_State(const NV12_Render_State &other);
-    NV12_Render_State(NV12_Render_State &&other);
-    NV12_Render_State &operator=(NV12_Render_State &&other);
-    ~NV12_Render_State();
+    Heap_Reference srv;
+    Heap_Reference uav;
+    Vec2U32 dimensions{};
+    renderer::Renderer *renderer = nullptr; // For reference counting. Assumes the renderer doesn't go out of scope before this does and that the renderer pointer is stable.
+    NV12_Render_State(Microsoft::WRL::ComPtr<ID3D12Resource> &&buffer, Microsoft::WRL::ComPtr<ID3D12Resource> &&texture, Heap_Reference &&uav, Heap_Reference &&srv, Vec2U32 dimensions, renderer::Renderer *renderer);
     operator bool() const;
     std::array<Texture_Vertex, 6> get_vertices(Vec2U32 window_dimensions, RectF rect);
     uint32_t get_width(uint32_t available_height) const;
 private:
-    void copy(const NV12_Render_State &other);
-    static void check_coordinates(Vector_2D<float> top_left, Vector_2D<float> bottom_right);
+    static void check_coordinates(Vec2F top_left, Vec2F bottom_right);
 };
 
 }

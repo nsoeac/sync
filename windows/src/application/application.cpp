@@ -468,7 +468,7 @@ void Application::process_frame() {
         uint32_t width = decoder.render_state->get_width(canvas.height());
         RectI32 right_region{ canvas.right - width, canvas.top, canvas.right, canvas.bottom };
 
-        Vec4F bigger_radius{50.0f, 50.0f, 50.0f, 50.0f};
+        Vec4F bigger_radius{ 50.0f, 50.0f, 50.0f, 50.0f };
         renderer.fill_rounded_rect(cast<float>(right_region), WHITE, bigger_radius);
 
         renderer.enable_mask();
@@ -517,17 +517,21 @@ void Application::loop() {
     }
 }
 
-[[nodiscard]] NV12_Render_State Wrapper::create_nv12_render_state(uint32_t width, uint32_t height, std::string_view name) {
-    NV12_Render_State state = application.renderer.create_nv12_render_state(width, height);
+[[nodiscard]] NV12_Render_State Wrapper::create_nv12_render_state(Vec2U32 dimensions, std::string_view name) {
+    NV12_Render_State state = application.renderer.create_nv12_render_state(dimensions);
     if (!name.empty()) {
-        set_name(state.buffer, utf::convert(std::format("{} (NV12 Render State ({} x {}) buffer)", name, width, height)));
-        set_name(state.texture, utf::convert(std::format("{} (NV12 Render State ({} x {}) texture)", name, width, height)));
+        set_name(state.buffer, utf::convert(std::format("{} (NV12 Render State ({} x {}) buffer)", name, dimensions.x, dimensions.y)));
+        set_name(state.texture, utf::convert(std::format("{} (NV12 Render State ({} x {}) texture)", name, dimensions.x, dimensions.y)));
     } else {
-        set_name(state.buffer, utf::convert(std::format("NV12 Render State ({} x {})", width, height)));
-        set_name(state.texture, utf::convert(std::format("NV12 Render State ({} x {})", width, height)));
+        set_name(state.buffer, utf::convert(std::format("NV12 Render State ({} x {})", dimensions.x, dimensions.y)));
+        set_name(state.texture, utf::convert(std::format("NV12 Render State ({} x {})", dimensions.x, dimensions.y)));
     }
     std::println("Returning render state to decoder");
     return state;
+}
+
+void Wrapper::destroy_nv12_render_state(NV12_Render_State &&render_state) {
+    application.renderer.destroy_nv12_render_state(std::move(render_state));
 }
 
 Wrapper::Wrapper(Config &config) :

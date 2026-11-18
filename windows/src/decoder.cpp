@@ -171,8 +171,7 @@ void Decoder::process_messages() {
     }
 
     for (Message &message : messages) {
-        if ((message.header.frame_index == next_frame_index) &&
-            (has_parameter_sets || is_parameter_sets(message.buffer))) {
+        if ((message.header.frame_index == next_frame_index) && (has_parameter_sets || is_parameter_sets(message.buffer))) {
             std::println("Decoding frame {}", message.header.frame_index);
             decode_frame(message.buffer, message.header.timestamp);
         } else if (message.header.frame_index >= next_frame_index) {
@@ -196,7 +195,11 @@ void Decoder::create_texture() {
     media_buffer = nullptr;
     w32::hresult(MFCreateMemoryBuffer(output_stream_info.cbSize, &media_buffer));
 
-    render_state = wrapper->create_nv12_render_state(width, height, "Decoder render state");
+    if (render_state) {
+        wrapper->destroy_nv12_render_state(std::move(*render_state));
+    }
+
+    render_state = wrapper->create_nv12_render_state({ width, height }, "Decoder render state");
 
     if (!output_sample) {
         w32::hresult(MFCreateSample(&output_sample));

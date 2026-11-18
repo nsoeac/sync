@@ -12,7 +12,6 @@ Vec2F point_ndc(uint32_t width, uint32_t height, Vec2F point);
 std::array<Texture_Vertex, 6> texture_vertices(float left, float top, float right, float bottom);
 std::array<Text_Vertex, 6> text_vertices(float left, float top, float right, float bottom, float r, float g, float b, float a, uint32_t srv_index);
 RectF offset_rect_for_border(RectF rect, float thickness);
-size_t get_nv12_texture_size(uint32_t width, uint32_t height);
 
 template <typename T>
 struct Vertices {
@@ -34,17 +33,10 @@ struct Pipeline {
 
 using Compute_Pipeline = Pipeline<std::monostate>;
 
-struct CBV_SRV_UAV_Heap_Reference {
-    uint32_t index;
-    size_t reference_count = 0;
-    CBV_SRV_UAV_Heap_Reference(uint32_t index);
-};
-
 struct Texture_Reference {
-    uint32_t srv_index;
-    Texture_Reference() noexcept;
-    Texture_Reference(uint32_t srv_index) noexcept;
-    operator bool() const;
+    Heap_Reference srv;
+    Texture_Reference() noexcept = default;
+    Texture_Reference(Heap_Reference &&srv) noexcept;
 };
 
 struct Triangle_Drawable {
@@ -75,12 +67,12 @@ struct Resource {
 
 struct Mask_Resource {
     Microsoft::WRL::ComPtr<ID3D12Resource> resource;
-    uint32_t srv_index = UINT32_MAX;
+    Heap_Reference srv;
     uint32_t rtv_index = UINT32_MAX;
 
     Mask_Resource() = default;
 
-    Mask_Resource(Microsoft::WRL::ComPtr<ID3D12Resource> &&resource, uint32_t srv_index, uint32_t rtv_index) : resource{ std::move(resource) }, srv_index{ srv_index }, rtv_index{ rtv_index } {}
+    Mask_Resource(Microsoft::WRL::ComPtr<ID3D12Resource> &&resource, Heap_Reference &&srv, uint32_t rtv_index) : resource{ std::move(resource) }, srv{ std::move(srv) }, rtv_index{ rtv_index } {}
 };
 
 struct Pending_Bitmap {
@@ -113,18 +105,13 @@ struct Renderer {
     D3D12_RECT scissor{ 0, 0, static_cast<long>(window_dimensions.x), static_cast<long>(window_dimensions.y) };
     std::array<Microsoft::WRL::ComPtr<ID3D12Resource>, FRAME_COUNT> backbuffers;
 
-    std::mutex cbv_srv_uav_heap_index_mutex;
-    std::vector<CBV_SRV_UAV_Heap_Reference> cbv_srv_uav_heap_references;
     std::vector<Resource> resources;
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> dsv_heap;
     Microsoft::WRL::ComPtr<ID3D12Resource> depth_stencil_buffer;
-    Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> cbv_srv_uav_heap;
+    Heap cbv_srv_uav_heap;
     Mask_Resource mask_resource;
     Mask_Resource mask_placeholder_resource;
     uint32_t cbv_srv_uav_descriptor_size = 0;
-    uint32_t allocate_cbv_srv_uav_heap_index();
-    void increment_cbv_srv_uav_heap_reference(uint32_t index);
-    void decrement_cbv_srv_uav_heap_reference(uint32_t index);
 
     Microsoft::WRL::ComPtr<ID3D12CommandAllocator> command_allocator;
     Microsoft::WRL::ComPtr<ID3D12CommandQueue> command_queue;
@@ -162,19 +149,20 @@ struct Renderer {
     void clear_mask();
     void target_mask();
     void untarget_mask();
-    [[nodiscard]] NV12_Render_State create_nv12_render_state(uint32_t width, uint32_t height);
-    [[nodiscard]] Texture_Reference upload_bitmap(std::vector<std::byte> &&data, uint32_t width, uint32_t height);
+    [[nodiscard]] NV12_Render_State create_nv12_render_state(Vec2U32 texture_dimensions);
+    void destroy_nv12_render_state(NV12_Render_State&& render_state);
+    [[nodiscard]] Heap_Reference upload_bitmap(std::vector<std::byte> &&data, uint32_t width, uint32_t height);
     void render();
 private:
     struct Glyph_Descriptor {
         uint32_t advance;
         RectI32 rect{};
-        Texture_Reference texture_reference;
+        renderer::Heap_Reference srv;
     };
 
     struct Glyph_Draw_Descriptor {
         RectI32 rect{};
-        Texture_Reference texture_reference;
+        uint32_t srv_index;
     };
 
     struct Font_Format {
@@ -218,7 +206,7 @@ private:
     static void do_vertical_layout(std::span<Glyph_Draw_Descriptor> glyph_descriptors, size_t line_count, RectI32 container, const otf::Metrics &metrics, Alignment alignment);
     static int32_t get_vertical_offset(size_t line_count, RectI32 container, const otf::Metrics &metrics, Alignment alignment);
     static int32_t get_horizontal_offset(int32_t line_width, Alignment alignment, RectI32 container);
-    Mask_Resource create_mask_resource(uint32_t previous_srv_index, uint32_t rtv_index, const D3D12_CLEAR_VALUE &clear_value);
+    Mask_Resource create_mask_resource(uint32_t rtv_index, const D3D12_CLEAR_VALUE &clear_value);
 
     Text_State text_state;
     Render_State render_state{};
