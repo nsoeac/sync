@@ -21,6 +21,8 @@ void Renderer::render_texture(uint32_t srv_index) {
     auto mask_handle = get_mask_gpu_handle();
     graphics_command_list->SetGraphicsRootDescriptorTable(0, mask_handle);
     graphics_command_list->SetGraphicsRootDescriptorTable(1, srv_handle);
+    graphics_command_list->SetGraphicsRoot32BitConstant(2, window_dimensions.x, 0);
+    graphics_command_list->SetGraphicsRoot32BitConstant(2, window_dimensions.y, 1);
     graphics_command_list->IASetVertexBuffers(0, 1, &texture_pipeline.vertices.view);
     graphics_command_list->DrawInstanced(6, 1, render_state.texture_start_vertex, 0);
     render_state.texture_start_vertex += 6;
