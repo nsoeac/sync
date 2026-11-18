@@ -55,11 +55,17 @@ struct Rect_Drawable {
     uint32_t vertex_count = 6;
 };
 
-struct Texture_Drawable {
+struct Text_Drawable {
     uint32_t vertex_count = 6;
 };
 
 struct Filled_Rect_Drawable : Rect_Drawable {};
+
+struct Enable_Mask {};
+struct Disable_Mask {};
+struct Clear_Mask {};
+struct Target_Mask {};
+struct Untarget_Mask {};
 
 struct Resource {
     Microsoft::WRL::ComPtr<ID3D12Resource> resource;
@@ -87,7 +93,7 @@ struct Pending_Bitmap {
 };
 
 struct Renderer {
-    using Drawable = std::variant<NV12_Render_State *, Texture_Drawable, Triangle_Drawable, Rect_Drawable, Filled_Rect_Drawable>;
+    using Drawable = std::variant<NV12_Render_State *, Text_Drawable, Triangle_Drawable, Rect_Drawable, Filled_Rect_Drawable, Enable_Mask, Disable_Mask, Clear_Mask, Target_Mask, Untarget_Mask>;
     static constexpr uint32_t FRAME_COUNT = 2;
     static constexpr uint32_t MASK_RTV_INDEX = FRAME_COUNT;
     static constexpr uint32_t MASK_PLACEHOLDER_RTV_INDEX = FRAME_COUNT + 1;
@@ -151,6 +157,11 @@ struct Renderer {
     void draw_rounded_rect(RectF rect, Vec4F colour, uint32_t thickness, Vec4F radius);
     void fill_rounded_rect(RectF rect, Vec4F colour, Vec4F radius);
     void draw_rect(RectF rect, Vec4F colour);
+    void enable_mask();
+    void disable_mask();
+    void clear_mask();
+    void target_mask();
+    void untarget_mask();
     [[nodiscard]] NV12_Render_State create_nv12_render_state(uint32_t width, uint32_t height);
     [[nodiscard]] Texture_Reference upload_bitmap(std::vector<std::byte> &&data, uint32_t width, uint32_t height);
     void render();
@@ -188,6 +199,17 @@ private:
         Draw_Text_State(Font_State &font_state, Font_Format &font_format);
     };
 
+    struct Render_State {
+        uint32_t texture_start_vertex = 0;
+        uint32_t triangle_start_vertex = 0;
+        uint32_t text_start_vertex = 0;
+        uint32_t rect_start_vertex = 0;
+        uint32_t filled_rect_start_vertex = 0;
+        bool mask_enabled = false; // Whether the mask will be used in place of the placeholder mask (all white).
+        bool mask_targeted = false; // Whether the mask is the current backbuffer.
+        bool mask_drawn = false; // Whether anything has been drawn onto the mask.
+    };
+
     Font_State &get_font_state(std::string_view font_name);
     static uint32_t get_glyph_id(Renderer::Font_State &font_state, uint32_t code_point);
     static Font_Format &get_font_format(Font_State &font_state, const otf::Format &format);
@@ -199,11 +221,13 @@ private:
     Mask_Resource create_mask_resource(uint32_t previous_srv_index, uint32_t rtv_index);
 
     Text_State text_state;
+    Render_State render_state{};
 
-    void render_texture(uint32_t srv_index, uint32_t &start_vertex);
-    void render_text(uint32_t vertex_count, uint32_t &start_vertex);
-    void render_nv12(NV12_Render_State *drawable, uint32_t &start_vertex);
-    void render_triangle(uint32_t vertex_count, uint32_t &start_vertex);
+    D3D12_GPU_DESCRIPTOR_HANDLE get_mask_gpu_handle();
+    void render_texture(uint32_t srv_index);
+    void render_text(uint32_t vertex_count);
+    void render_nv12(NV12_Render_State *drawable);
+    void render_triangle(uint32_t vertex_count);
 
     template <typename T>
     void render_rounded_rect(Pipeline<T> &pipeline, Rect_Drawable &drawable, uint32_t &start_vertex);

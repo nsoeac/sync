@@ -200,11 +200,11 @@ void Renderer::draw_texture(uint32_t srv_index, Vec4F colour, RectI32 rect) {
     std::array<Text_Vertex, 6> vertices = text_vertices(left, top, right, bottom, colour.x, colour.y, colour.z, colour.w, srv_index);
     text_pipeline.vertices.buffer.append_range(vertices);
 
-    if (!drawables.empty() && std::holds_alternative<Texture_Drawable>(drawables.back())) {
-        Texture_Drawable &d = std::get<Texture_Drawable>(drawables.back());
+    if (!drawables.empty() && std::holds_alternative<Text_Drawable>(drawables.back())) {
+        Text_Drawable &d = std::get<Text_Drawable>(drawables.back());
         d.vertex_count += 6;
     } else {
-        drawables.push_back(Texture_Drawable{});
+        drawables.push_back(Text_Drawable{});
     }
 }
 
@@ -467,6 +467,26 @@ void Renderer::draw_rect(RectF rect, Vec4F colour) {
     Vec2F p5{ static_cast<float>(rect.right), static_cast<float>(rect.bottom) };
     draw_triangle(p0, p1, p2, colour);
     draw_triangle(p3, p4, p5, colour);
+}
+
+void Renderer::enable_mask() {
+    drawables.push_back(Enable_Mask{});
+}
+
+void Renderer::disable_mask() {
+    drawables.push_back(Disable_Mask{});
+}
+
+void Renderer::clear_mask() {
+    drawables.push_back(Clear_Mask{});
+}
+
+void Renderer::target_mask() {
+    drawables.push_back(Target_Mask{});
+}
+
+void Renderer::untarget_mask() {
+    drawables.push_back(Untarget_Mask{});
 }
 
 }

@@ -4,31 +4,44 @@
 
 namespace renderer {
 
-void Renderer::render_texture(uint32_t srv_index, uint32_t &start_vertex) {
+D3D12_GPU_DESCRIPTOR_HANDLE Renderer::get_mask_gpu_handle() {
+    uint32_t srv_index = render_state.mask_enabled ? mask_resource.srv_index : mask_placeholder_resource.srv_index;
+    return CD3DX12_GPU_DESCRIPTOR_HANDLE(cbv_srv_uav_heap->GetGPUDescriptorHandleForHeapStart(), srv_index, cbv_srv_uav_descriptor_size);
+}
+
+void Renderer::render_texture(uint32_t srv_index) {
+    if (render_state.mask_targeted) {
+        throw std::runtime_error("Shouldn't draw textures onto mask"); // TODO: Remove this later.
+    }
+
     graphics_command_list->SetPipelineState(texture_pipeline.state.Get());
     graphics_command_list->SetGraphicsRootSignature(texture_pipeline.root_signature.Get());
     graphics_command_list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     auto srv_handle = CD3DX12_GPU_DESCRIPTOR_HANDLE(cbv_srv_uav_heap->GetGPUDescriptorHandleForHeapStart(), srv_index, cbv_srv_uav_descriptor_size);
-    auto mask_srv_handle = CD3DX12_GPU_DESCRIPTOR_HANDLE(cbv_srv_uav_heap->GetGPUDescriptorHandleForHeapStart(), mask_placeholder_resource.srv_index, cbv_srv_uav_descriptor_size); // TODO: Don't always use the placeholder.
-    graphics_command_list->SetGraphicsRootDescriptorTable(0, mask_srv_handle);
+    auto mask_handle = get_mask_gpu_handle();
+    graphics_command_list->SetGraphicsRootDescriptorTable(0, mask_handle);
     graphics_command_list->SetGraphicsRootDescriptorTable(1, srv_handle);
     graphics_command_list->IASetVertexBuffers(0, 1, &texture_pipeline.vertices.view);
-    graphics_command_list->DrawInstanced(6, 1, start_vertex, 0);
-    start_vertex += 6;
+    graphics_command_list->DrawInstanced(6, 1, render_state.texture_start_vertex, 0);
+    render_state.texture_start_vertex += 6;
 }
 
-void Renderer::render_text(uint32_t vertex_count, uint32_t &start_vertex) {
+void Renderer::render_text(uint32_t vertex_count) {
+    if (render_state.mask_targeted) {
+        throw std::runtime_error("Shouldn't draw textures onto mask"); // TODO: Remove this later.
+    }
+
     graphics_command_list->SetPipelineState(text_pipeline.state.Get());
     ID3D12DescriptorHeap *heaps[] = { cbv_srv_uav_heap.Get() };
     graphics_command_list->SetDescriptorHeaps(_countof(heaps), heaps);
     graphics_command_list->SetGraphicsRootSignature(text_pipeline.root_signature.Get());
     graphics_command_list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     graphics_command_list->IASetVertexBuffers(0, 1, &text_pipeline.vertices.view);
-    graphics_command_list->DrawInstanced(vertex_count, 1, start_vertex, 0);
-    start_vertex += vertex_count;
+    graphics_command_list->DrawInstanced(vertex_count, 1, render_state.text_start_vertex, 0);
+    render_state.text_start_vertex += vertex_count;
 }
 
-void Renderer::render_nv12(NV12_Render_State *drawable, uint32_t &start_vertex) {
+void Renderer::render_nv12(NV12_Render_State *drawable) {
     graphics_command_list->SetPipelineState(nv12_pipeline.state.Get());
     graphics_command_list->SetComputeRootSignature(nv12_pipeline.root_signature.Get());
     graphics_command_list->SetComputeRootShaderResourceView(0, drawable->buffer->GetGPUVirtualAddress());
@@ -44,16 +57,16 @@ void Renderer::render_nv12(NV12_Render_State *drawable, uint32_t &start_vertex) 
     D3D12_RESOURCE_BARRIER barrier = CD3DX12_RESOURCE_BARRIER::Transition(drawable->texture.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);
     graphics_command_list->ResourceBarrier(1, &barrier);
 
-    render_texture(drawable->srv_index, start_vertex);
+    render_texture(drawable->srv_index);
 }
 
-void Renderer::render_triangle(uint32_t vertex_count, uint32_t &start_vertex) {
+void Renderer::render_triangle(uint32_t vertex_count) {
     graphics_command_list->SetPipelineState(triangle_pipeline.state.Get());
     graphics_command_list->SetGraphicsRootSignature(triangle_pipeline.root_signature.Get());
     graphics_command_list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     graphics_command_list->IASetVertexBuffers(0, 1, &triangle_pipeline.vertices.view);
-    graphics_command_list->DrawInstanced(vertex_count, 1, start_vertex, 0);
-    start_vertex += vertex_count;
+    graphics_command_list->DrawInstanced(vertex_count, 1, render_state.triangle_start_vertex, 0);
+    render_state.triangle_start_vertex += vertex_count;
 }
 
 template <typename T>
@@ -70,23 +83,96 @@ void Renderer::render_rounded_rect(Pipeline<T> &pipeline, Rect_Drawable &drawabl
 
 void Renderer::render() {
     static constexpr FLOAT WHITE_CLEAR_COLOUR[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
-
-    uint32_t texture_start_vertex = 0;
-    uint32_t triangle_start_vertex = 0;
-    uint32_t text_start_vertex = 0;
-    uint32_t rect_start_vertex = 0;
-    uint32_t filled_rect_start_vertex = 0;
-
-    auto draw_overloads = Overloads{
-        [&](NV12_Render_State *drawable) { render_nv12(drawable, texture_start_vertex); },
-        [&](Texture_Drawable drawable) { render_text(drawable.vertex_count, text_start_vertex); },
-        [&](Triangle_Drawable drawable) { render_triangle(drawable.vertex_count, triangle_start_vertex); },
-        [&](Rect_Drawable drawable) { render_rounded_rect(rect_pipeline, drawable, rect_start_vertex); },
-        [&](Filled_Rect_Drawable drawable) { render_rounded_rect(filled_rect_pipeline, drawable, filled_rect_start_vertex); },
-    };
+    static constexpr FLOAT TRANSPARENT_CLEAR_COLOUR[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+    const D3D12_CPU_DESCRIPTOR_HANDLE backbuffer_handle = CD3DX12_CPU_DESCRIPTOR_HANDLE(rtv_heap->GetCPUDescriptorHandleForHeapStart(), frame_index, rtv_descriptor_size);
+    const D3D12_CPU_DESCRIPTOR_HANDLE mask_handle = CD3DX12_CPU_DESCRIPTOR_HANDLE(rtv_heap->GetCPUDescriptorHandleForHeapStart(), MASK_RTV_INDEX, rtv_descriptor_size);
+    const D3D12_CPU_DESCRIPTOR_HANDLE mask_placeholder_handle = CD3DX12_CPU_DESCRIPTOR_HANDLE(rtv_heap->GetCPUDescriptorHandleForHeapStart(), MASK_PLACEHOLDER_RTV_INDEX, rtv_descriptor_size);
 
     auto clear_rtv = [this](D3D12_CPU_DESCRIPTOR_HANDLE handle, const FLOAT(clear_colour)[4]) {
         graphics_command_list->ClearRenderTargetView(handle, clear_colour, 0, nullptr);
+    };
+
+    auto untarget_mask_unchecked = [&]() {
+        graphics_command_list->OMSetRenderTargets(1, &backbuffer_handle, FALSE, nullptr);
+
+        render_state.mask_targeted = false;
+    };
+
+    auto draw_overloads = Overloads{
+        [&](NV12_Render_State *drawable) {
+            render_nv12(drawable);
+        },
+        [&](Text_Drawable drawable) {
+            render_text(drawable.vertex_count);
+        },
+        [&](Triangle_Drawable drawable) {
+            render_triangle(drawable.vertex_count);
+
+            if (render_state.mask_targeted) {
+                render_state.mask_drawn = true;
+            }
+        },
+        [&](Rect_Drawable drawable) {
+            render_rounded_rect(rect_pipeline, drawable, render_state.rect_start_vertex);
+
+            if (render_state.mask_targeted) {
+                render_state.mask_drawn = true;
+            }
+        },
+        [&](Filled_Rect_Drawable drawable) {
+            render_rounded_rect(filled_rect_pipeline, drawable, render_state.filled_rect_start_vertex);
+
+            if (render_state.mask_targeted) {
+                render_state.mask_drawn = true;
+            }
+        },
+        [&](Enable_Mask) {
+            if (render_state.mask_enabled) {
+                throw std::runtime_error("Mask already enabled");
+            }
+
+            if (!render_state.mask_drawn) {
+                throw std::runtime_error("Mask not drawn"); // TODO: Disable this check later once the mask is verified to be working.
+            }
+
+            if (render_state.mask_targeted) {
+                untarget_mask_unchecked();
+            }
+
+            render_state.mask_enabled = true;
+        },
+        [&](Disable_Mask) {
+            if (!render_state.mask_enabled) {
+                throw std::runtime_error("Mask not enabled");
+            }
+
+            render_state.mask_enabled = false;
+        },
+        [&](Clear_Mask) {
+            if (!render_state.mask_drawn) {
+                throw std::runtime_error("Mask not drawn"); // TODO: Disable this check later once the mask is verified to be working.
+            }
+
+            clear_rtv(mask_handle, TRANSPARENT_CLEAR_COLOUR);
+
+            render_state.mask_drawn = false;
+        },
+        [&](Target_Mask) {
+            if (render_state.mask_targeted) {
+                throw std::runtime_error("Mask already targeted");
+            }
+
+            graphics_command_list->OMSetRenderTargets(1, &mask_handle, FALSE, nullptr);
+
+            render_state.mask_targeted = true;
+        },
+        [&](Untarget_Mask) {
+            if (!render_state.mask_targeted) {
+                throw std::runtime_error("Mask not targeted");
+            }
+
+            untarget_mask_unchecked();
+        },
     };
 
     update();
@@ -109,18 +195,16 @@ void Renderer::render() {
             }
         }
 
-        graphics_command_list->ResourceBarrier((UINT)barriers.size(), barriers.data());
+        graphics_command_list->ResourceBarrier(static_cast<UINT>(barriers.size()), barriers.data());
     }
 
     graphics_command_list->RSSetViewports(1, &viewport);
     graphics_command_list->RSSetScissorRects(1, &scissor);
 
     {
-        auto backbuffer_handle = CD3DX12_CPU_DESCRIPTOR_HANDLE(rtv_heap->GetCPUDescriptorHandleForHeapStart(), frame_index, rtv_descriptor_size);
-        auto mask_handle = CD3DX12_CPU_DESCRIPTOR_HANDLE(rtv_heap->GetCPUDescriptorHandleForHeapStart(), MASK_RTV_INDEX, rtv_descriptor_size);
-        auto mask_placeholder_handle = CD3DX12_CPU_DESCRIPTOR_HANDLE(rtv_heap->GetCPUDescriptorHandleForHeapStart(), MASK_PLACEHOLDER_RTV_INDEX, rtv_descriptor_size);
+
         clear_rtv(backbuffer_handle, WHITE_CLEAR_COLOUR);
-        clear_rtv(mask_handle, WHITE_CLEAR_COLOUR);
+        clear_rtv(mask_handle, TRANSPARENT_CLEAR_COLOUR);
         clear_rtv(mask_placeholder_handle, WHITE_CLEAR_COLOUR);
 
         graphics_command_list->OMSetRenderTargets(1, &backbuffer_handle, FALSE, nullptr);
@@ -159,6 +243,7 @@ void Renderer::render() {
     filled_rect_pipeline.vertices.buffer.clear();
     text_pipeline.vertices.buffer.clear();
     pending_bitmaps.clear();
+    render_state = {};
 }
 
 void Renderer::wait_for_previous_frame() {
