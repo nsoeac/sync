@@ -288,6 +288,7 @@ void Renderer::update_dimensions(uint32_t width, uint32_t height) {
 
     w32::hresult(swap_chain->ResizeBuffers(FRAME_COUNT, window_dimensions.x, window_dimensions.y, SWAP_CHAIN_FORMAT, DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING));
     create_backbuffers();
+    create_mask_resources();
 
     frame_index = swap_chain->GetCurrentBackBufferIndex();
 }

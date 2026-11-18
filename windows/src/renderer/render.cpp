@@ -167,9 +167,10 @@ void Renderer::render() {
                 throw std::runtime_error("Mask already targeted");
             }
 
-            graphics_command_list->OMSetRenderTargets(1, &mask_handle, FALSE, nullptr);
             D3D12_RESOURCE_BARRIER barrier = CD3DX12_RESOURCE_BARRIER::Transition(mask_resource.resource.Get(), D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
             graphics_command_list->ResourceBarrier(1, &barrier);
+
+            graphics_command_list->OMSetRenderTargets(1, &mask_handle, FALSE, nullptr);
 
             render_state.mask_targeted = true;
         },

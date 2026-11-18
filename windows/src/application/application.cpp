@@ -468,7 +468,8 @@ void Application::process_frame() {
         uint32_t width = decoder.render_state->get_width(canvas.height());
         RectI32 right_region{ canvas.right - width, canvas.top, canvas.right, canvas.bottom };
 
-        renderer.fill_rounded_rect(cast<float>(right_region), WHITE, RADIUS);
+        Vec4F bigger_radius{50.0f, 50.0f, 50.0f, 50.0f};
+        renderer.fill_rounded_rect(cast<float>(right_region), WHITE, bigger_radius);
 
         renderer.enable_mask();
 
