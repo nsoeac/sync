@@ -142,6 +142,20 @@ void Application::render(const Frame_State &frame_state, layout::Reference eleme
                 RectI32 rect = element.layout.rect();
                 rect.left += element.layout.offset();
                 renderer.draw_text(FONT_NAME, element.text, FONT_FORMAT.point_size, rect, { Text_Alignment::Left, Paragraph_Alignment::Middle }, BLACK);
+            } else if constexpr (std::same_as<T, layout::Video>) {
+                std::optional<NV12_Render_State> &optional = *element.render_state;
+                if (optional) {
+                    NV12_Render_State &render_state = *optional;
+                    renderer.target_mask();
+                    RectF rect = cast<float>(element.layout.rect());
+                    renderer.fill_rounded_rect(rect, WHITE, RADIUS);
+                    renderer.enable_mask();
+                    renderer.draw_nv12(&render_state, rect);
+                    renderer.disable_mask();
+                    timing.log(timing::Log_Point::Video_Rendered);
+                } else if (element.layout.width() > 0) {
+                    throw std::runtime_error("Video is not showing");
+                }
             } else {
                 renderer.draw_rounded_rect(cast<float>(element.layout.rect()), BLUE, BORDER_THICKNESS, RADIUS);
             }
@@ -458,27 +472,6 @@ void Application::process_frame() {
     timing.log(Layout_Complete);
 
     RectI32 window_rect{ 0, 0, renderer.window_dimensions.x, renderer.window_dimensions.y };
-    RectI32 canvas = shrink(window_rect, OUTER_MARGIN);
-
-    // TODO: Move drawing the video into the new layout namespace.
-
-    if (decoder.render_state) {
-        renderer.target_mask();
-
-        uint32_t width = decoder.render_state->get_width(canvas.height());
-        RectI32 right_region{ canvas.right - width, canvas.top, canvas.right, canvas.bottom };
-
-        renderer.fill_rounded_rect(cast<float>(right_region), WHITE, RADIUS);
-
-        renderer.enable_mask();
-
-        NV12_Render_State &rs = *decoder.render_state;
-        renderer.draw_nv12(&rs, cast<float>(right_region));
-
-        renderer.disable_mask();
-
-        timing.log(Video_Rendered);
-    }
 
     // TODO: Implement the text box in the new layout namespace.
 
