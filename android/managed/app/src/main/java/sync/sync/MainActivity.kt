@@ -5,7 +5,9 @@ import android.content.Intent
 import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.media.projection.MediaProjectionManager
 import android.os.Bundle
+import android.os.Environment
 import android.os.Handler
+import android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION
 import android.util.Log
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -44,6 +46,9 @@ class MainActivity : ComponentActivity() {
 
     val hasPermissions = MutableStateFlow(false)
     val permissionsLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { updatePermissionStatuses() }
+    val isExternalStorageManager = MutableStateFlow(Environment.isExternalStorageManager())
+    val requestExternalStorageManagerPermissionLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { isExternalStorageManager.value = Environment.isExternalStorageManager() }
+
 
     fun requestPermissions() {
         permissionsLauncher.launch(permissions)
@@ -138,7 +143,9 @@ class MainActivity : ComponentActivity() {
 
         enableEdgeToEdge()
         setContent {
-            val hasPermissions by this.hasPermissions.collectAsStateWithLifecycle()
+            val isExternalStorageManager by this.isExternalStorageManager.collectAsStateWithLifecycle()
+            val hasSafePermissions by this.hasPermissions.collectAsStateWithLifecycle()
+            val hasPermissions = isExternalStorageManager && hasSafePermissions
             val isMediaProjectionServiceLaunched by this.isMediaProjectionServiceLaunched.collectAsStateWithLifecycle()
             val isNetworkConnected by isNetworkConnected.collectAsStateWithLifecycle()
             val isRecording by this.isRecording.collectAsStateWithLifecycle()
@@ -162,6 +169,15 @@ class MainActivity : ComponentActivity() {
                             enabled = !hasPermissions,
                             onClick = { requestPermissions() }) {
                             Text("Request permissions")
+                        }
+                        Button(
+                            enabled = !isExternalStorageManager,
+                            onClick = {
+                                val intent = Intent().setAction(ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
+                                requestExternalStorageManagerPermissionLauncher.launch(intent)
+                            }
+                        ) {
+                            Text("Request external storage permission")
                         }
                         Button(
                             enabled = canStartMediaProjection && !isRecording,
