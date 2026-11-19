@@ -4,47 +4,70 @@
 #include <common/log/log.hpp>
 #include <common/wrapper.hpp>
 
-Broadcast::Broadcast(std::span<const std::byte> buffer) {
-    assert(buffer.size() == sizeof(Broadcast));
-    std::memcpy(this, buffer.data(), sizeof(Broadcast));
-}
+using namespace std::chrono_literals;
 
-Broadcast::Broadcast(uint16_t port) : port{ port } {}
+struct Broadcast {
+    uint16_t port = 0; // In host byte-order.
 
-bool is_broadcast(std::span<const std::byte> buffer) {
+    Broadcast(std::span<const std::byte> buffer) {
+        assert(buffer.size() == sizeof(Broadcast));
+        std::memcpy(this, buffer.data(), sizeof(Broadcast));
+    }
+
+    Broadcast(uint16_t port) : port{ port } {}
+};
+
+struct Handshake_Broadcast {
+    uint16_t port;
+    uint8_t octets[4];
+
+    Handshake_Broadcast(std::span<const std::byte> buffer) {
+        assert(buffer.size() == sizeof(Handshake_Broadcast));
+        std::memcpy(this, buffer.data(), sizeof(Handshake_Broadcast));
+    }
+
+    Handshake_Broadcast(const sockaddr_in &socket_local_address) {
+        port = ntohs(socket_local_address.sin_port);
+        std::memcpy(octets, &socket_local_address.sin_addr, sizeof(octets));
+    }
+
+    sockaddr_in address() const {
+        sockaddr_in address{};
+        address.sin_family = AF_INET;
+        address.sin_port = htons(port);
+        static_assert(sizeof(address.sin_addr) == sizeof(octets));
+        std::memcpy(&address.sin_addr, octets, sizeof(octets));
+        return address;
+    }
+};
+
+struct Acknowledgement_Packet {
+    uint8_t acknowledgement = 1;
+};
+
+static_assert(sizeof(Broadcast) != sizeof(Handshake_Broadcast));
+static_assert(sizeof(Handshake_Broadcast) != sizeof(Acknowledgement_Packet));
+
+[[nodiscard]] static bool is_broadcast(std::span<const std::byte> buffer) {
     return buffer.size() == sizeof(Broadcast);
 }
 
-Handshake_Broadcast::Handshake_Broadcast(std::span<const std::byte> buffer) {
-    assert(buffer.size() == sizeof(Handshake_Broadcast));
-    std::memcpy(this, buffer.data(), sizeof(Handshake_Broadcast));
-}
-
-Handshake_Broadcast::Handshake_Broadcast(const sockaddr_in &socket_local_address) {
-    port = ntohs(socket_local_address.sin_port);
-    std::memcpy(octets, &socket_local_address.sin_addr, sizeof(octets));
-}
-
-sockaddr_in Handshake_Broadcast::address() const {
-    sockaddr_in address{};
-    address.sin_family = AF_INET;
-    address.sin_port = htons(port);
-    static_assert(sizeof(address.sin_addr) == sizeof(octets));
-    std::memcpy(&address.sin_addr, octets, sizeof(octets));
-    return address;
-}
-
-bool is_handshake_broadcast(std::span<const std::byte> buffer) {
+[[nodiscard]] static bool is_handshake_broadcast(std::span<const std::byte> buffer) {
     return buffer.size() == sizeof(Handshake_Broadcast);
 }
 
-bool is_acknowledgement_packet(std::span<const std::byte> buffer) {
+[[nodiscard]] static bool is_acknowledgement_packet(std::span<const std::byte> buffer) {
     return (buffer.size() == sizeof(Acknowledgement_Packet)) && (std::to_integer<uint8_t>(buffer[0]) == 1);
 }
 
-bool is_heartbeat(std::span<const std::byte> buffer) {
+[[nodiscard]] static bool is_heartbeat(std::span<const std::byte> buffer) {
     return (buffer.size() == 8) && std::ranges::all_of(buffer, [](uint8_t value) { return value == UINT8_MAX; }, [](std::byte byte) { return std::to_integer<uint8_t>(byte); });
 }
+
+static constexpr auto HEARTBEAT_PERIOD = 100ms;
+static constexpr auto TIMEOUT_DURATION = 1s;
+
+Connection_Settings_Changed::Connection_Settings_Changed(bool can_connect_automatically) : can_connect_automatically{ can_connect_automatically } {}
 
 Message_Received::Message_Received(std::vector<std::byte> &&buffer) : buffer{ std::move(buffer) } {}
 
