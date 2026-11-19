@@ -277,7 +277,7 @@ void Manager::size_element(Scrollable_List &element) {
 
     if (element.last_scroll_offset != element.scroll_offset) {
         if (element.scroll_offset >= 0) {
-            print_info("Sizing scrollable list because its scroll changed tp {}", element.scroll_offset);
+            print_info("Sizing scrollable list because its scroll changed to {}", element.scroll_offset);
             element.last_scroll_offset = element.scroll_offset;
             needs_update = true;
         } else {
@@ -316,7 +316,17 @@ void Manager::size_element(Scrollable_List &element) {
             element.child_end_offsets.resize(element.child_inner_heights.size());
             std::inclusive_scan(element.child_inner_heights.begin(), element.child_inner_heights.end(), element.child_end_offsets.begin());
 
-            element.scroll_offset = std::min<int32_t>(element.child_end_offsets.back(), element.scroll_offset);
+            uint32_t max_scroll_offset;
+            if (element.child_end_offsets.size() >= 2) {
+                max_scroll_offset = element.child_end_offsets[element.child_end_offsets.size() - 2];
+                print_debug("More than one child so max scroll offset is the second-to-last child end offset which is {}", max_scroll_offset);
+            } else {
+                max_scroll_offset = 0;
+                print_debug("Only one child so max scroll offset is zero");
+            }
+
+            element.scroll_offset = std::min<int32_t>(max_scroll_offset, element.scroll_offset);
+            element.last_scroll_offset = element.scroll_offset;
 
             auto first = std::ranges::lower_bound(element.child_end_offsets, static_cast<uint32_t>(element.scroll_offset));
             auto last = std::ranges::upper_bound(element.child_end_offsets, static_cast<uint32_t>(element.scroll_offset + element.layout.inner_height()));
