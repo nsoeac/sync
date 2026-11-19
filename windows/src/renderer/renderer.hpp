@@ -85,6 +85,30 @@ struct Pending_Bitmap {
 };
 
 struct Renderer {
+    Vec2U32 window_dimensions{ 1280, 720 };
+
+    Renderer(struct Wrapper *wrapper);
+    void update_dimensions(uint32_t width, uint32_t height);
+    void draw_nv12(NV12_Render_State *state, RectF rect);
+    void draw_text(std::string_view font, std::string_view text, uint32_t text_size, RectI32 container, Alignment alignment, Vec4F colour);
+    uint32_t get_text_height(std::string_view font_name, std::string_view text, uint32_t text_size, uint32_t width);
+    uint32_t get_text_width(std::string_view font_name, std::string_view text, uint32_t text_size);
+    void draw_text_and_cursor(std::string_view font, std::span<const uint32_t> code_points, uint32_t text_size, RectI32 container, Alignment alignment, Vec4F colour, size_t text_cursor_character_index);
+    void draw_texture(uint32_t srv_index, Vec4F colour, RectI32 rect);
+    void draw_triangle(Vec2F first_point, Vec2F second_point, Vec2F third_point, Vec4F colour);
+    void draw_rounded_rect(RectF rect, Vec4F colour, uint32_t thickness, Vec4F radius);
+    void fill_rounded_rect(RectF rect, Vec4F colour, Vec4F radius);
+    void draw_rect(RectF rect, Vec4F colour);
+    void enable_mask();
+    void disable_mask();
+    void clear_mask();
+    void target_mask();
+    void untarget_mask();
+    [[nodiscard]] NV12_Render_State create_nv12_render_state(Vec2U32 texture_dimensions);
+    void destroy_nv12_render_state(NV12_Render_State &&render_state);
+    [[nodiscard]] Heap_Reference upload_bitmap(std::vector<std::byte> &&data, uint32_t width, uint32_t height);
+    void render();
+private:
     using Drawable = std::variant<NV12_Render_State *, Text_Drawable, Triangle_Drawable, Rect_Drawable, Filled_Rect_Drawable, Enable_Mask, Disable_Mask, Clear_Mask, Target_Mask, Untarget_Mask>;
     static constexpr uint32_t FRAME_COUNT = 2;
     static constexpr uint32_t MASK_RTV_INDEX = FRAME_COUNT;
@@ -94,7 +118,7 @@ struct Renderer {
     static const DXGI_FORMAT SWAP_CHAIN_FORMAT = DXGI_FORMAT_R8G8B8A8_UNORM;
     const D3D12_HEAP_PROPERTIES UPLOAD_HEAP_PROPERTIES = CD3DX12_HEAP_PROPERTIES(D3D12_HEAP_TYPE_UPLOAD);
     const D3D12_HEAP_PROPERTIES DEFAULT_HEAP_PROPERTIES = CD3DX12_HEAP_PROPERTIES(D3D12_HEAP_TYPE_DEFAULT);
-    Vec2U32 window_dimensions{ 1280, 720 };
+    static constexpr uint32_t TEXT_PIPELINE_PER_DRAW_VERTICES = 6;
 
     Microsoft::WRL::ComPtr<ID3D12Device> device;
     Microsoft::WRL::ComPtr<IDXGISwapChain3> swap_chain;
@@ -117,7 +141,6 @@ struct Renderer {
     Microsoft::WRL::ComPtr<ID3D12CommandQueue> command_queue;
     Microsoft::WRL::ComPtr<ID3D12GraphicsCommandList> graphics_command_list;
     Pipeline<Text_Vertex> text_pipeline;
-    static constexpr uint32_t TEXT_PIPELINE_PER_DRAW_VERTICES = 6;
     Pipeline<Texture_Vertex> texture_pipeline;
     Pipeline<Vertex> triangle_pipeline;
     Pipeline<Rect_Vertex> rect_pipeline;
@@ -132,28 +155,6 @@ struct Renderer {
     std::vector<Drawable> drawables;
     std::vector<Pending_Bitmap> pending_bitmaps;
 
-    Renderer(struct Wrapper *wrapper);
-    void update_dimensions(uint32_t width, uint32_t height);
-    void draw_nv12(NV12_Render_State *state, RectF rect);
-    void draw_text(std::string_view font, std::string_view text, uint32_t text_size, RectI32 container, Alignment alignment, Vec4F colour);
-    uint32_t get_text_height(std::string_view font_name, std::string_view text, uint32_t text_size, uint32_t width);
-    uint32_t get_text_width(std::string_view font_name, std::string_view text, uint32_t text_size);
-    void draw_text_and_cursor(std::string_view font, std::span<const uint32_t> code_points, uint32_t text_size, RectI32 container, Alignment alignment, Vec4F colour, size_t text_cursor_character_index);
-    void draw_texture(uint32_t srv_index, Vec4F colour, RectI32 rect);
-    void draw_triangle(Vec2F first_point, Vec2F second_point, Vec2F third_point, Vec4F colour);
-    void draw_rounded_rect(RectF rect, Vec4F colour, uint32_t thickness, Vec4F radius);
-    void fill_rounded_rect(RectF rect, Vec4F colour, Vec4F radius);
-    void draw_rect(RectF rect, Vec4F colour);
-    void enable_mask();
-    void disable_mask();
-    void clear_mask();
-    void target_mask();
-    void untarget_mask();
-    [[nodiscard]] NV12_Render_State create_nv12_render_state(Vec2U32 texture_dimensions);
-    void destroy_nv12_render_state(NV12_Render_State&& render_state);
-    [[nodiscard]] Heap_Reference upload_bitmap(std::vector<std::byte> &&data, uint32_t width, uint32_t height);
-    void render();
-private:
     struct Glyph_Descriptor {
         uint32_t advance;
         RectI32 rect{};

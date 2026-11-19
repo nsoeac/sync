@@ -128,11 +128,14 @@ private:
 
     template <layout::Element T>
     void handle_scroll(const Frame_State &frame_state, Vec2I32 mouse_position, int32_t offset, T &element, bool &hit_absorbed);
+
+    template <layout::Element T>
+    void render(const Frame_State &frame_state, T &element);
 };
 
 struct Wrapper : Wrapper_Base {
     Application application;
     [[nodiscard]] NV12_Render_State create_nv12_render_state(Vec2U32 dimensions, std::string_view name = "");
-    void destroy_nv12_render_state(NV12_Render_State&& render_state);
+    void destroy_nv12_render_state(NV12_Render_State &&render_state);
     Wrapper(Config &config);
 };

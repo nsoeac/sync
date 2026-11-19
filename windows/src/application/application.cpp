@@ -101,70 +101,84 @@ void Application::handle_click(void *raw_user_data) {
     }
 }
 
+template <layout::Element T>
+void Application::render(const Frame_State &frame_state, T &element) {
+    auto render_children = [&]() -> void {
+        if constexpr (layout::Has_Children<T>) {
+            layout_manager.for_each_child(element, [this, &frame_state](layout::Element auto &element) { render(frame_state, element); });
+        }
+    };
+
+    assert(!element.layout.dirty());
+
+    if constexpr (std::same_as<T, layout::Text>) {
+        RectI32 rect = element.layout.rect();
+        rect.left += element.layout.offset();
+        renderer.draw_text(FONT_NAME, element.text, FONT_FORMAT.point_size, rect, { Text_Alignment::Left, Paragraph_Alignment::Middle }, BLACK);
+    } else if constexpr (std::same_as<T, layout::Checkbox>) {
+        RectI32 outline = element.get_rect();
+        renderer.draw_rounded_rect(cast<float>(outline), BLACK, BORDER_THICKNESS, RADIUS);
+        RectI32 fill = shrink(outline, 2);
+        Vec4F base_colour = element.checked ? RED : (layout::hovered(element) ? LIGHT_GREY : Vec4F{});
+        Vec4F colour = get_darkened_colour(frame_state, element.hover_start, base_colour);
+        renderer.fill_rounded_rect(cast<float>(fill), colour, RADIUS);
+    } else if constexpr (std::same_as<T, layout::Button>) {
+        UI_User_Data user_data{ element };
+        Vec4F base_colour;
+        switch (user_data.type) {
+        case UI_User_Data::Type::File_List: {
+            File_Type file_type = actual_application.directory_entries[user_data.data].file_type;
+            base_colour = (file_type == FILE_TYPE_DIRECTORY) ? LIGHT_GREY : WHITE;
+            break;
+        }
+        case UI_User_Data::Type::Path: {
+            base_colour = LIGHT_GREY;
+            break;
+        }
+        default: {
+            throw std::runtime_error("Unrecognised enum");
+        }
+        }
+
+        Vec4F colour = get_darkened_colour(frame_state, element.hover_start, base_colour);
+        renderer.fill_rounded_rect(cast<float>(element.layout.rect()), colour, RADIUS);
+
+        RectI32 rect = element.layout.rect();
+        rect.left += element.layout.offset();
+        renderer.draw_text(FONT_NAME, element.text, FONT_FORMAT.point_size, rect, { Text_Alignment::Left, Paragraph_Alignment::Middle }, BLACK);
+    } else if constexpr (std::same_as<T, layout::Video>) {
+        std::optional<NV12_Render_State> &optional = *element.render_state;
+        if (optional) {
+            NV12_Render_State &render_state = *optional;
+            renderer.target_mask();
+            RectF rect = cast<float>(element.layout.rect());
+            renderer.fill_rounded_rect(rect, WHITE, RADIUS);
+            renderer.enable_mask();
+            renderer.draw_nv12(&render_state, rect);
+            renderer.disable_mask();
+            timing.log(timing::Log_Point::Video_Rendered);
+        } else if (element.layout.width() > 0) {
+            throw std::runtime_error("Video is not showing");
+        }
+    } else {
+        renderer.draw_rounded_rect(cast<float>(element.layout.rect()), BLUE, BORDER_THICKNESS, RADIUS);
+    }
+
+    if constexpr (std::same_as<T, layout::Scrollable_List>) {
+        RectF rect = cast<float>(element.layout.rect());
+        renderer.target_mask();
+        renderer.fill_rounded_rect(rect, WHITE, RADIUS);
+        renderer.enable_mask();
+        render_children();
+        renderer.disable_mask();
+    } else {
+        render_children();
+    }
+}
+
 void Application::render(const Frame_State &frame_state, layout::Reference element_reference) {
-    auto &variant = layout_manager.get_variant(element_reference);
-    std::visit(
-        [this, &frame_state]<typename T>(T &element) {
-            assert(!element.layout.dirty());
-
-            if constexpr (std::same_as<T, layout::Text>) {
-                RectI32 rect = element.layout.rect();
-                rect.left += element.layout.offset();
-                renderer.draw_text(FONT_NAME, element.text, FONT_FORMAT.point_size, rect, { Text_Alignment::Left, Paragraph_Alignment::Middle }, BLACK);
-            } else if constexpr (std::same_as<T, layout::Checkbox>) {
-                RectI32 outline = element.get_rect();
-                renderer.draw_rounded_rect(cast<float>(outline), BLACK, BORDER_THICKNESS, RADIUS);
-                RectI32 fill = shrink(outline, 2);
-                Vec4F base_colour = element.checked ? RED : (layout::hovered(element) ? LIGHT_GREY : Vec4F{});
-                Vec4F colour = get_darkened_colour(frame_state, element.hover_start, base_colour);
-                renderer.fill_rounded_rect(cast<float>(fill), colour, RADIUS);
-            } else if constexpr (std::same_as<T, layout::Button>) {
-                UI_User_Data user_data{ element };
-                Vec4F base_colour;
-                switch (user_data.type) {
-                case UI_User_Data::Type::File_List: {
-                    File_Type file_type = actual_application.directory_entries[user_data.data].file_type;
-                    base_colour = (file_type == FILE_TYPE_DIRECTORY) ? LIGHT_GREY : WHITE;
-                    break;
-                }
-                case UI_User_Data::Type::Path: {
-                    base_colour = LIGHT_GREY;
-                    break;
-                }
-                default: {
-                    throw std::runtime_error("Unrecognised enum");
-                }
-                }
-
-                Vec4F colour = get_darkened_colour(frame_state, element.hover_start, base_colour);
-                renderer.fill_rounded_rect(cast<float>(element.layout.rect()), colour, RADIUS);
-
-                RectI32 rect = element.layout.rect();
-                rect.left += element.layout.offset();
-                renderer.draw_text(FONT_NAME, element.text, FONT_FORMAT.point_size, rect, { Text_Alignment::Left, Paragraph_Alignment::Middle }, BLACK);
-            } else if constexpr (std::same_as<T, layout::Video>) {
-                std::optional<NV12_Render_State> &optional = *element.render_state;
-                if (optional) {
-                    NV12_Render_State &render_state = *optional;
-                    renderer.target_mask();
-                    RectF rect = cast<float>(element.layout.rect());
-                    renderer.fill_rounded_rect(rect, WHITE, RADIUS);
-                    renderer.enable_mask();
-                    renderer.draw_nv12(&render_state, rect);
-                    renderer.disable_mask();
-                    timing.log(timing::Log_Point::Video_Rendered);
-                } else if (element.layout.width() > 0) {
-                    throw std::runtime_error("Video is not showing");
-                }
-            } else {
-                renderer.draw_rounded_rect(cast<float>(element.layout.rect()), BLUE, BORDER_THICKNESS, RADIUS);
-            }
-
-            if constexpr (layout::Has_Children<T>) {
-                layout_manager.for_each_child(element, [this, &frame_state](auto &element) { render(frame_state, element); });
-            }
-        },
-        variant);
+    layout::Variant &variant = layout_manager.get_variant(element_reference);
+    std::visit([this, &frame_state]<layout::Element T>(T &element) { render(frame_state, element); }, variant);
 }
 
 template <layout::Element T>
