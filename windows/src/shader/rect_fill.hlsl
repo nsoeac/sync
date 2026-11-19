@@ -1,5 +1,6 @@
 #include "rect.hlsli"
 #include "ndcs.hlsli"
+#include "mask.hlsli"
 
 struct PSInput {
     float4 position : SV_POSITION;
@@ -8,6 +9,9 @@ struct PSInput {
     float2 dimensions : DIMENSIONS;
     float4 radius : RADIUS;
 };
+
+SamplerState point_sampler : register(s0);
+Texture2D<float4> mask : register(t0);
 
 cbuffer Window_Dimensions : register(b0) {
     uint2 window_dimensions;
@@ -26,5 +30,7 @@ PSInput VSMain(float4 position : SV_POSITION, float4 colour : COLOR, float2 cent
 float4 PSMain(PSInput input) : SV_TARGET {
     float magnitude = rounded_rect_sdf(input.position.xy, input.centre, input.dimensions, input.radius);
     float alpha = 1.0f - smoothstep(-0.5f, 0.5f, magnitude);
-    return float4(input.colour.xyz, alpha * input.colour.w);
+    float4 unmasked = float4(input.colour.xyz, alpha * input.colour.w);
+    float4 masked = get_masked(mask, point_sampler, input.position.xy, window_dimensions, unmasked);
+    return masked;
 }

@@ -211,11 +211,11 @@ private:
     Text_State text_state;
     Render_State render_state{};
 
-    D3D12_GPU_DESCRIPTOR_HANDLE get_mask_gpu_handle();
     void render_texture(uint32_t srv_index);
     void render_text(uint32_t vertex_count);
     void render_nv12(NV12_Render_State *drawable);
     void render_triangle(uint32_t vertex_count);
+    void set_mask_graphics_state();
 
     template <typename T>
     void render_rounded_rect(Pipeline<T> &pipeline, Rect_Drawable &drawable, uint32_t &start_vertex);

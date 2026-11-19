@@ -440,6 +440,9 @@ void Application::process_frame() {
     timing.flush();
     timing.log(Frame_Start);
 
+    static size_t s = 0;
+    s++;
+
     handle_connection_events();
     timing.log(Connection_Events_Handled);
     decoder.process_messages();
@@ -460,23 +463,22 @@ void Application::process_frame() {
     RectI32 window_rect{ 0, 0, renderer.window_dimensions.x, renderer.window_dimensions.y };
     RectI32 canvas = shrink(window_rect, OUTER_MARGIN);
 
+    renderer.target_mask();
+
+    Vec4F bigger_radius{ 50.0f, 50.0f, 50.0f, 50.0f };
+    RectI32 some_rect{ canvas.left, canvas.top, static_cast<int32_t>(canvas.left + s % canvas.width()), canvas.bottom };
+    renderer.fill_rounded_rect(cast<float>(some_rect), WHITE, bigger_radius);
+
+    renderer.enable_mask();
+
     // TODO: Move drawing the video into the new layout namespace.
 
     if (decoder.render_state) {
-        renderer.target_mask();
-
         uint32_t width = decoder.render_state->get_width(canvas.height());
         RectI32 right_region{ canvas.right - width, canvas.top, canvas.right, canvas.bottom };
 
-        Vec4F bigger_radius{ 50.0f, 50.0f, 50.0f, 50.0f };
-        renderer.fill_rounded_rect(cast<float>(right_region), WHITE, bigger_radius);
-
-        renderer.enable_mask();
-
         NV12_Render_State &rs = *decoder.render_state;
         renderer.draw_nv12(&rs, cast<float>(right_region));
-
-        renderer.disable_mask();
 
         timing.log(Video_Rendered);
     }
@@ -500,6 +502,8 @@ void Application::process_frame() {
 
     render(frame_state, layout.main_row);
     timing.log(UI_Rendering_Commands_Submitted);
+
+    renderer.disable_mask();
 
     renderer.render();
     timing.log(Rendering_Completed);

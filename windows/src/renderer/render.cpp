@@ -4,9 +4,13 @@
 
 namespace renderer {
 
-D3D12_GPU_DESCRIPTOR_HANDLE Renderer::get_mask_gpu_handle() {
+void Renderer::set_mask_graphics_state() {
     Heap_Reference &srv = render_state.mask_enabled ? mask_resource.srv : mask_placeholder_resource.srv;
-    return CD3DX12_GPU_DESCRIPTOR_HANDLE(cbv_srv_uav_heap.resource->GetGPUDescriptorHandleForHeapStart(), srv.index(), cbv_srv_uav_descriptor_size);
+    auto mask_handle = CD3DX12_GPU_DESCRIPTOR_HANDLE(cbv_srv_uav_heap.resource->GetGPUDescriptorHandleForHeapStart(), srv.index(), cbv_srv_uav_descriptor_size);
+    graphics_command_list->SetGraphicsRootDescriptorTable(0, mask_handle);
+
+    graphics_command_list->SetGraphicsRoot32BitConstant(1, window_dimensions.x, 0);
+    graphics_command_list->SetGraphicsRoot32BitConstant(1, window_dimensions.y, 1);
 }
 
 void Renderer::render_texture(uint32_t srv_index) {
@@ -18,11 +22,8 @@ void Renderer::render_texture(uint32_t srv_index) {
     graphics_command_list->SetGraphicsRootSignature(texture_pipeline.root_signature.Get());
     graphics_command_list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     auto srv_handle = CD3DX12_GPU_DESCRIPTOR_HANDLE(cbv_srv_uav_heap.resource->GetGPUDescriptorHandleForHeapStart(), srv_index, cbv_srv_uav_descriptor_size);
-    auto mask_handle = get_mask_gpu_handle();
-    graphics_command_list->SetGraphicsRootDescriptorTable(0, mask_handle);
-    graphics_command_list->SetGraphicsRootDescriptorTable(1, srv_handle);
-    graphics_command_list->SetGraphicsRoot32BitConstant(2, window_dimensions.x, 0);
-    graphics_command_list->SetGraphicsRoot32BitConstant(2, window_dimensions.y, 1);
+    set_mask_graphics_state();
+    graphics_command_list->SetGraphicsRootDescriptorTable(2, srv_handle);
     graphics_command_list->IASetVertexBuffers(0, 1, &texture_pipeline.vertices.view);
     graphics_command_list->DrawInstanced(6, 1, render_state.texture_start_vertex, 0);
     render_state.texture_start_vertex += 6;
@@ -39,6 +40,7 @@ void Renderer::render_text(uint32_t vertex_count) {
     graphics_command_list->SetGraphicsRootSignature(text_pipeline.root_signature.Get());
     graphics_command_list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     graphics_command_list->IASetVertexBuffers(0, 1, &text_pipeline.vertices.view);
+    set_mask_graphics_state();
     graphics_command_list->DrawInstanced(vertex_count, 1, render_state.text_start_vertex, 0);
     render_state.text_start_vertex += vertex_count;
 }
@@ -66,6 +68,7 @@ void Renderer::render_triangle(uint32_t vertex_count) {
     graphics_command_list->SetGraphicsRootSignature(triangle_pipeline.root_signature.Get());
     graphics_command_list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     graphics_command_list->IASetVertexBuffers(0, 1, &triangle_pipeline.vertices.view);
+    set_mask_graphics_state();
     graphics_command_list->DrawInstanced(vertex_count, 1, render_state.triangle_start_vertex, 0);
     render_state.triangle_start_vertex += vertex_count;
 }
@@ -74,8 +77,7 @@ template <typename T>
 void Renderer::render_rounded_rect(Pipeline<T> &pipeline, Rect_Drawable &drawable, uint32_t &start_vertex) {
     graphics_command_list->SetPipelineState(pipeline.state.Get());
     graphics_command_list->SetGraphicsRootSignature(pipeline.root_signature.Get());
-    graphics_command_list->SetGraphicsRoot32BitConstant(0, window_dimensions.x, 0);
-    graphics_command_list->SetGraphicsRoot32BitConstant(0, window_dimensions.y, 1);
+    set_mask_graphics_state();
     graphics_command_list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     graphics_command_list->IASetVertexBuffers(0, 1, &pipeline.vertices.view);
     graphics_command_list->DrawInstanced(drawable.vertex_count, 1, start_vertex, 0);
