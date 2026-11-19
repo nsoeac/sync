@@ -12,10 +12,6 @@ cbuffer Window_Dimensions : register(b0) {
     uint2 window_dimensions;
 };
 
-float2 get_window_uv(float2 pixel_coordinates) {
-    return pixel_coordinates / window_dimensions;
-}
-
 PSInput VSMain(float4 position : SV_POSITION, float2 uv : TEXCOORD) {
     PSInput result;
     result.position = position;
@@ -23,10 +19,15 @@ PSInput VSMain(float4 position : SV_POSITION, float2 uv : TEXCOORD) {
     return result;
 }
 
+float4 get_masked(float2 pixel_position, float4 colour) {
+    float2 mask_uv = pixel_position / window_dimensions;
+    float mask_sample = mask.Sample(point_sampler, mask_uv).w;
+    float4 new_colour = float4(colour.xyz, colour.w * mask_sample);
+    return new_colour;
+}
+
 float4 PSMain(PSInput input) : SV_TARGET {
     float4 texture_sample = texture.Sample(g_sampler, input.uv);
-    float2 mask_uv = get_window_uv(input.position.xy);
-    float4 mask_sample = mask.Sample(point_sampler, mask_uv);
-    texture_sample.w *= mask_sample.w;
-    return texture_sample;
+    float4 masked = get_masked(input.position.xy, texture_sample);
+    return masked;
 }
