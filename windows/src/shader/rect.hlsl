@@ -1,5 +1,5 @@
 #include "rect.hlsli"
-#include "helper.hlsli"
+#include "ndcs.hlsli"
 
 float hollow_rounded_rect_sdf(float2 position, float2 centre, float2 dimensions, float thickness, float4 radius) {
     float2 centreline_offset = dimensions - (thickness * 0.5f);
@@ -23,7 +23,7 @@ cbuffer Window_Dimensions : register(b0) {
 
 PSInput VSMain(float4 position : SV_POSITION, float4 colour : COLOR, float2 centre : CENTRE, float2 dimensions : DIMENSIONS, float thickness : THICKNESS, float4 radius : RADIUS) {
     PSInput result;
-    result.position = ndcs(position.xy, window_dimensions);
+    result.position = float4(get_ndcs(position.xy, window_dimensions), 0.0f, 1.0f);
     result.colour = colour;
     result.centre = centre;
     result.dimensions = dimensions;
