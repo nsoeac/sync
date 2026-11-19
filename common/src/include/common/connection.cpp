@@ -80,7 +80,7 @@ Connection_Manager::Synchronisation::Synchronisation(Connection_Manager *connect
         connection_manager->broadcast_repeater.base(),
         connection_manager->connection_cooldown_timer.base(),
         connection_manager->events.synchronisation_handle(),
-        connection_manager->client_intends_to_disconnect_event.base(),
+        connection_manager->connection_events.synchronisation_handle(),
         connection_manager->wrapper->stop_event.base(),
     } {}
 
@@ -125,7 +125,7 @@ Connection_Manager::Synchronisation::Synchronisation(Connection_Manager *connect
     epoll.add(connection_manager->socket.base(), EPOLLIN | EPOLLET, { .u32 = std::underlying_type_t<Wait_Object>(Receive_Event) });
     epoll.add(connection_manager->broadcast_repeater.base(), EPOLLIN, { .u32 = std::underlying_type_t<Wait_Object>(Broadcast_Timer) });
     epoll.add(connection_manager->connection_cooldown_timer.base(), EPOLLIN, { .u32 = std::underlying_type_t<Wait_Object>(Connection_Cooldown) });
-    epoll.add(connection_manager->client_intends_to_disconnect_event.base(), EPOLLIN, { .u32 = std::underlying_type_t<Wait_Object>(Client_Intends_To_Disconnect) });
+    epoll.add(connection_manager->connection_events.synchronisation_handle(), EPOLLIN, { .u32 = std::underlying_type_t<Wait_Object>(Interconnection_Event) });
 }
 
 Connection::Wait_Object Connection::Synchronisation::wait() {
@@ -145,8 +145,8 @@ Connection_Manager::Init_State create_connection_manager_init_state(Wrapper_Base
 }
 
 #pragma region Connection
-Connection::Connection(Wrapper_Base *wrapper, const sockaddr_in &local_address) :
-    wrapper{ wrapper },
+Connection::Connection(const sockaddr_in &local_address, detail::Interconnection_Events *events) :
+    events{ events },
     message_manager{ this },
     sync{ this } {
     print_debug("Binding connection to local address so we can get a port");
@@ -164,7 +164,7 @@ Connection::~Connection() {
 void Connection::on_connected() {
     print_debug("Connected to {}", socket.remote_address());
 
-    wrapper->connection_manager.on_connected();
+    events->push<Connected>({ *peer_address });
 
     heartbeat_repeater.arm(HEARTBEAT_PERIOD);
     request_missing_packets_repeater.arm(HEARTBEAT_PERIOD);
@@ -174,6 +174,7 @@ void Connection::on_connected() {
 void Connection::connect(sockaddr_in remote_address) {
     print_debug("Connection is connecting");
     socket.connect(remote_address);
+    peer_address = remote_address;
     thread = lib::thread{ Connection::thread_entry, this, "Sync Conn" };
 }
 
@@ -182,7 +183,8 @@ void Connection::disconnect() {
     request_missing_packets_repeater.disarm();
     peer_heartbeat_timer.disarm();
     message_manager.reset();
-    wrapper->connection_manager.client_intends_to_disconnect_event.signal();
+
+    events->push<Disconnected>({});
 }
 
 // TODO: Start thread.
@@ -198,7 +200,7 @@ void Connection::send_heartbeat() {
 }
 
 void Connection::handle_completed_message(std::vector<std::byte> &&buffer) {
-    wrapper->connection_events.push(Message_Received{ std::move(buffer) });
+    events->push(Message_Received{ std::move(buffer) });
 }
 
 void Connection::send(std::span<const std::byte> buffer) {
@@ -353,6 +355,21 @@ void Connection_Manager::prime() {
 }
 
 void Connection_Manager::loop() {
+    auto interconnection_event_handlers = Overloads{
+        [this](const Connected &event) {
+            on_connected(event.address);
+        },
+        [this](const Disconnected &) {
+            on_disconnected();
+        },
+        [this](Message_Received &event) {
+            application_events->push<Message_Received>({ std::move(event.buffer) });
+        },
+        [](const auto &) {
+            throw std::runtime_error("Unexpected interconnection event");
+        }
+    };
+
     using enum Wait_Object;
     prime();
     while (true) {
@@ -374,6 +391,16 @@ void Connection_Manager::loop() {
             }
             connection_cooldown_timer.disarm();
             break;
+        case Interconnection_Event: {
+
+            auto batch = connection_events.pull();
+
+            for (Connection_Event &event : batch) {
+                std::visit(interconnection_event_handlers, event);
+            }
+
+            break;
+        }
         case Event: {
 #if defined(_MSC_VER)
             print_debug("Connection event received (desktop only)");
@@ -405,15 +432,6 @@ void Connection_Manager::loop() {
             throw std::runtime_error("Unexpected UI event on this platform for Connection Manager");
 #endif
         }
-        case Client_Intends_To_Disconnect:
-            print_debug("Client intends to disconnect");
-            client_intends_to_disconnect_event.reset();
-            connection.stop_event.signal();
-            connection.thread.join();
-            connection.stop_event.reset();
-            on_disconnected();
-            print_debug("Finished handling disconnect");
-            break;
         case Stop_Event:
             print_debug("Stop event triggered");
             goto STOP;
@@ -431,13 +449,14 @@ void Connection_Manager::do_broadcast() {
     send(lib::wrap(broadcast));
 }
 
-Connection_Manager::Connection_Manager(const Init_State &init_state) :
+Connection_Manager::Connection_Manager(const Init_State &init_state, Connection_Events *connection_events) :
     wrapper{ init_state.wrapper },
+    application_events{ connection_events },
     service_port{ init_state.service_port },
     local_address{ init_state.local_address },
     broadcast_address{ init_state.remote_address },
     sync{ this },
-    connection{ init_state.wrapper, init_state.local_address } {
+    connection{ init_state.local_address, &this->connection_events } {
     print_info("Initialising connection manager");
 
     socket.set_broadcast();
@@ -475,19 +494,26 @@ void Connection_Manager::send(std::span<const std::byte> buffer) {
     print_verbose("Sent {} bytes to {}", buffer.size(), broadcast_address);
 }
 
-void Connection_Manager::on_connected() {
+void Connection_Manager::on_connected(sockaddr_in peer_address) {
     awaiting_connection_confirmation = false;
     broadcast_repeater.disarm();
 
-    wrapper->connection_events.push(Connected{ connection.socket.remote_address() });
+    application_events->push<Connected>({ peer_address });
 }
 
 void Connection_Manager::on_disconnected() {
+    print_debug("Client intends to disconnect");
+    connection.stop_event.signal();
+    connection.thread.join();
+    connection.stop_event.reset();
+
     connection_cooldown_timer.disarm();
     awaiting_connection_confirmation = false;
     broadcast_repeater.arm(HEARTBEAT_PERIOD);
 
     wrapper->connection_events.push(Disconnected{});
+
+    print_debug("Finished handling disconnect");
 }
 
 void Connection_Manager::send_application_data(std::span<const std::byte> buffer) {

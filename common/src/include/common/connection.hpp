@@ -28,7 +28,15 @@ struct Disconnected {};
 
 using Connection_Event = std::variant<Message_Received, Connected, Disconnected>;
 
+#if defined(_MSC_VER)
+using Connection_Events = Atomic_Queue<Connection_Event, 64>;
+#else
+using Connection_Events = Signal_Queue<Connection_Event, 64>;
+#endif
+
 namespace detail {
+
+using Interconnection_Events = Signal_Queue<Connection_Event, 64>;
 
 #if !defined(_MSC_VER)
 #pragma clang diagnostic push
@@ -54,7 +62,7 @@ inline constexpr Log_Level LOG_LEVEL = Log_Level::Debug;
 };
 
 struct Connection : Module_Logger<detail::CONNECTION_MODULE_NAME, detail::LOG_LEVEL> {
-    Connection(struct Wrapper_Base *wrapper, const sockaddr_in &local_address);
+    Connection(const sockaddr_in &local_address, detail::Interconnection_Events *events);
     ~Connection();
     void connect(sockaddr_in peer_address);
     void disconnect();
@@ -64,8 +72,8 @@ struct Connection : Module_Logger<detail::CONNECTION_MODULE_NAME, detail::LOG_LE
     void send(std::span<const std::byte> buffer);
     void handle_completed_message(std::vector<std::byte> &&buffer);
 private:
+    detail::Interconnection_Events *events;
     friend struct Connection_Manager;
-    struct Wrapper_Base *wrapper;
     struct Connection_Wrapper *connection_wrapper;
 
     enum class Wait_Object : uint32_t {
@@ -99,6 +107,7 @@ private:
     lib::thread thread;
     lib::mm::Message_Manager message_manager;
     Synchronisation sync;
+    std::optional<sockaddr_in> peer_address;
 
     void prime();
     void handle(std::span<std::byte> buffer);
@@ -116,7 +125,7 @@ struct Connection_Manager : Module_Logger<detail::CONNECTION_MANAGER_MODULE_NAME
         Init_State(struct Wrapper_Base *wrapper, uint16_t service_port, sockaddr_in local_address, sockaddr_in remote_address);
     };
 
-    Connection_Manager(const Init_State &init_state);
+    Connection_Manager(const Init_State &init_state, Connection_Events *connection_events);
 private:
     struct Wrapper_Base *wrapper;
 public:
@@ -132,7 +141,7 @@ private:
         Broadcast_Timer,
         Connection_Cooldown, // Use for disconnecting a connection that hasn't been confirmed.
         Event,
-        Client_Intends_To_Disconnect,
+        Interconnection_Event,
         Stop_Event, // Not owned by this object.
     };
 
@@ -147,6 +156,9 @@ private:
 #endif
     };
 
+    Connection_Events *application_events;
+    detail::Interconnection_Events connection_events;
+
     // Config.
 
     uint16_t service_port;
@@ -159,7 +171,6 @@ private:
 
     // Initialised immediately.
 
-    lib::event client_intends_to_disconnect_event;
     lib::socket socket{ detail::HINTS };
     lib::repeater broadcast_repeater;
     lib::timer connection_cooldown_timer;
@@ -170,7 +181,7 @@ private:
     bool awaiting_connection_confirmation = false;
 
     void on_disconnected();
-    void on_connected();
+    void on_connected(sockaddr_in peer_address);
     void loop();
     void handle(const sockaddr_in &address, std::span<const std::byte> buffer);
     void do_broadcast();
