@@ -542,4 +542,4 @@ void Wrapper::destroy_nv12_render_state(NV12_Render_State &&render_state) {
 
 Wrapper::Wrapper(Config &config) :
     application{ this },
-    Wrapper_Base{ create_connection_manager_init_state(this, config.port) } {}
+    Wrapper_Base{ create_connection_manager_init(config.port) } {}

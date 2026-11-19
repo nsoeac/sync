@@ -72,7 +72,7 @@ struct Wrapper : Wrapper_Base {
     Frame_Manager frame_manager;
 
     Wrapper(JNIEnv *env, jobject sync_application, jobject application_object, Application_Parameters parameters, Config config, const char *external_storage_path) :
-        Wrapper_Base{ create_connection_manager_init_state(this, config.port) },
+        Wrapper_Base{ create_connection_manager_init(config.port) },
         application(this, env, sync_application, application_object, parameters, external_storage_path),
         frame_manager(&application) {}
 };

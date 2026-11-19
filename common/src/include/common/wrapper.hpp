@@ -8,5 +8,5 @@ struct Wrapper_Base {
     Connection_Events connection_events;
     lib::event stop_event;
     Connection_Manager connection_manager;
-    Wrapper_Base(Connection_Manager::Init_State connection_manager_init_state) : connection_manager{ connection_manager_init_state, &connection_events } {}
+    Wrapper_Base(Connection_Manager::Init connection_manager_init) : connection_manager{ connection_manager_init, &connection_events, stop_event.base() } {}
 };

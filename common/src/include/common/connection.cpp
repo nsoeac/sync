@@ -74,14 +74,14 @@ Message_Received::Message_Received(std::vector<std::byte> &&buffer) : buffer{ st
 Connected::Connected(sockaddr_in address) : address{ address } {}
 
 #if defined(_MSC_VER)
-Connection_Manager::Synchronisation::Synchronisation(Connection_Manager *connection_manager) :
+Connection_Manager::Synchronisation::Synchronisation(Connection_Manager *connection_manager, lib::handle_type stop_event_handle) :
     wait_objects{
         connection_manager->socket.synchronisation_handle(),
         connection_manager->broadcast_repeater.base(),
         connection_manager->connection_cooldown_timer.base(),
         connection_manager->events.synchronisation_handle(),
         connection_manager->connection_events.synchronisation_handle(),
-        connection_manager->wrapper->stop_event.base(),
+        stop_event_handle,
     } {}
 
 Connection_Manager::Wait_Object Connection_Manager::Synchronisation::wait() {
@@ -89,14 +89,14 @@ Connection_Manager::Wait_Object Connection_Manager::Synchronisation::wait() {
     return result;
 }
 
-Connection::Synchronisation::Synchronisation(Connection *connection) :
+Connection::Synchronisation::Synchronisation(Connection *connection, lib::handle_type stop_event_handle) :
     wait_objects{
         connection->socket.synchronisation_handle(),
         connection->interrupt_socket_event.base(),
         connection->heartbeat_repeater.base(),
         connection->peer_heartbeat_timer.base(),
         connection->request_missing_packets_repeater.base(),
-        connection->stop_event.base()
+        stop_event_handle,
     } {}
 
 Connection::Wait_Object Connection::Synchronisation::wait() {
@@ -104,9 +104,9 @@ Connection::Wait_Object Connection::Synchronisation::wait() {
     return result;
 }
 #else
-Connection::Synchronisation::Synchronisation(Connection *connection) {
+Connection::Synchronisation::Synchronisation(Connection *connection, lib::handle_type stop_event_handle) {
     using enum Wait_Object;
-    epoll.add(connection->stop_event.base(), EPOLLIN, { .u32 = std::underlying_type_t<Wait_Object>(Stop_Event) });
+    epoll.add(stop_event_handle, EPOLLIN, { .u32 = std::underlying_type_t<Wait_Object>(Stop_Event) });
     epoll.add(connection->socket.base(), EPOLLIN | EPOLLET, { .u32 = std::underlying_type_t<Wait_Object>(Receive_Event) });
     epoll.add(connection->interrupt_socket_event.base(), EPOLLIN, { .u32 = std::underlying_type_t<Wait_Object>(Interrupt_Socket_Event) });
     epoll.add(connection->heartbeat_repeater.base(), EPOLLIN, { .u32 = std::underlying_type_t<Wait_Object>(Heartbeat_Repeater) });
@@ -119,9 +119,9 @@ Connection_Manager::Wait_Object Connection_Manager::Synchronisation::wait() {
     return result;
 }
 
-Connection_Manager::Synchronisation::Synchronisation(Connection_Manager *connection_manager) {
+Connection_Manager::Synchronisation::Synchronisation(Connection_Manager *connection_manager, lib::handle_type stop_event_handle) {
     using enum Wait_Object;
-    epoll.add(connection_manager->wrapper->stop_event.base(), EPOLLIN, { .u32 = std::underlying_type_t<Wait_Object>(Stop_Event) });
+    epoll.add(stop_event_handle, EPOLLIN, { .u32 = std::underlying_type_t<Wait_Object>(Stop_Event) });
     epoll.add(connection_manager->socket.base(), EPOLLIN | EPOLLET, { .u32 = std::underlying_type_t<Wait_Object>(Receive_Event) });
     epoll.add(connection_manager->broadcast_repeater.base(), EPOLLIN, { .u32 = std::underlying_type_t<Wait_Object>(Broadcast_Timer) });
     epoll.add(connection_manager->connection_cooldown_timer.base(), EPOLLIN, { .u32 = std::underlying_type_t<Wait_Object>(Connection_Cooldown) });
@@ -134,21 +134,21 @@ Connection::Wait_Object Connection::Synchronisation::wait() {
 }
 #endif
 
-Connection_Manager::Init_State::Init_State(Wrapper_Base *wrapper, uint16_t service_port, sockaddr_in local_address, sockaddr_in remote_address) : wrapper(wrapper), service_port(service_port), local_address(local_address), remote_address(remote_address) {}
+Connection_Manager::Init::Init(uint16_t service_port, sockaddr_in local_address, sockaddr_in remote_address) : service_port(service_port), local_address(local_address), remote_address(remote_address) {}
 
-Connection_Manager::Init_State create_connection_manager_init_state(Wrapper_Base *wrapper, uint16_t service_port) {
+Connection_Manager::Init create_connection_manager_init(uint16_t service_port) {
     Adapter_Info adapter_info = get_adapter_info();
     sockaddr_in broadcast_address = adapter_info.broadcast;
     broadcast_address.sin_port = htons(service_port);
-    Connection_Manager::Init_State state{ wrapper, service_port, adapter_info.unicast, broadcast_address };
-    return state;
+    Connection_Manager::Init init{ service_port, adapter_info.unicast, broadcast_address };
+    return init;
 }
 
 #pragma region Connection
-Connection::Connection(const sockaddr_in &local_address, detail::Interconnection_Events *events) :
+Connection::Connection(const sockaddr_in &local_address, detail::Interconnection_Events *events, lib::handle_type stop_event_handle) :
     events{ events },
     message_manager{ this },
-    sync{ this } {
+    sync{ this, stop_event_handle } {
     print_debug("Binding connection to local address so we can get a port");
     assert(local_address.sin_port == 0);
     socket.bind(local_address);
@@ -157,7 +157,6 @@ Connection::Connection(const sockaddr_in &local_address, detail::Interconnection
 }
 
 Connection::~Connection() {
-    stop_event.signal();
     thread.join();
 }
 
@@ -449,14 +448,13 @@ void Connection_Manager::do_broadcast() {
     send(lib::wrap(broadcast));
 }
 
-Connection_Manager::Connection_Manager(const Init_State &init_state, Connection_Events *connection_events) :
-    wrapper{ init_state.wrapper },
+Connection_Manager::Connection_Manager(const Init &init, Connection_Events *connection_events, lib::handle_type stop_event_handle) :
     application_events{ connection_events },
-    service_port{ init_state.service_port },
-    local_address{ init_state.local_address },
-    broadcast_address{ init_state.remote_address },
-    sync{ this },
-    connection{ init_state.local_address, &this->connection_events } {
+    service_port{ init.service_port },
+    local_address{ init.local_address },
+    broadcast_address{ init.remote_address },
+    sync{ this, stop_event_handle },
+    connection{ init.local_address, &this->connection_events, connection_stop_event.base() } {
     print_info("Initialising connection manager");
 
     socket.set_broadcast();
@@ -503,15 +501,15 @@ void Connection_Manager::on_connected(sockaddr_in peer_address) {
 
 void Connection_Manager::on_disconnected() {
     print_debug("Client intends to disconnect");
-    connection.stop_event.signal();
+    connection_stop_event.signal();
     connection.thread.join();
-    connection.stop_event.reset();
+    connection_stop_event.reset();
 
     connection_cooldown_timer.disarm();
     awaiting_connection_confirmation = false;
     broadcast_repeater.arm(HEARTBEAT_PERIOD);
 
-    wrapper->connection_events.push(Disconnected{});
+    application_events->push(Disconnected{});
 
     print_debug("Finished handling disconnect");
 }

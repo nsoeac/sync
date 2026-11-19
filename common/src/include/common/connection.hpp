@@ -62,7 +62,7 @@ inline constexpr Log_Level LOG_LEVEL = Log_Level::Debug;
 };
 
 struct Connection : Module_Logger<detail::CONNECTION_MODULE_NAME, detail::LOG_LEVEL> {
-    Connection(const sockaddr_in &local_address, detail::Interconnection_Events *events);
+    Connection(const sockaddr_in &local_address, detail::Interconnection_Events *events, lib::handle_type stop_event_handle);
     ~Connection();
     void connect(sockaddr_in peer_address);
     void disconnect();
@@ -74,7 +74,6 @@ struct Connection : Module_Logger<detail::CONNECTION_MODULE_NAME, detail::LOG_LE
 private:
     detail::Interconnection_Events *events;
     friend struct Connection_Manager;
-    struct Connection_Wrapper *connection_wrapper;
 
     enum class Wait_Object : uint32_t {
         Receive_Event,
@@ -86,7 +85,7 @@ private:
     };
 
     struct Synchronisation {
-        Synchronisation(Connection *connection);
+        Synchronisation(Connection *connection, lib::handle_type stop_event_handle);
         Wait_Object wait();
     private:
 #if defined(_MSC_VER)
@@ -96,7 +95,6 @@ private:
 #endif
     };
 
-    lib::event stop_event;
     lib::event receive_event;
     lib::event interrupt_socket_event;
     lib::repeater heartbeat_repeater;
@@ -117,17 +115,14 @@ private:
 };
 
 struct Connection_Manager : Module_Logger<detail::CONNECTION_MANAGER_MODULE_NAME, detail::LOG_LEVEL> {
-    struct Init_State {
-        struct Wrapper_Base *wrapper;
+    struct Init {
         uint16_t service_port;
         sockaddr_in local_address;
         sockaddr_in remote_address;
-        Init_State(struct Wrapper_Base *wrapper, uint16_t service_port, sockaddr_in local_address, sockaddr_in remote_address);
+        Init(uint16_t service_port, sockaddr_in local_address, sockaddr_in remote_address);
     };
 
-    Connection_Manager(const Init_State &init_state, Connection_Events *connection_events);
-private:
-    struct Wrapper_Base *wrapper;
+    Connection_Manager(const Init &init, Connection_Events *connection_events, lib::handle_type stop_event_handle);
 public:
     lib::thread thread;
     Signal_Queue<Connection_UI_Event, 64> events;
@@ -146,7 +141,7 @@ private:
     };
 
     struct Synchronisation {
-        Synchronisation(Connection_Manager *connection_manager);
+        Synchronisation(Connection_Manager *connection_manager, lib::handle_type stop_event_handle);
         Wait_Object wait();
     private:
 #if defined(_MSC_VER)
@@ -171,6 +166,7 @@ private:
 
     // Initialised immediately.
 
+    lib::event connection_stop_event;
     lib::socket socket{ detail::HINTS };
     lib::repeater broadcast_repeater;
     lib::timer connection_cooldown_timer;
@@ -189,4 +185,4 @@ private:
     static lib::threads::return_type thread_entry_point(lib::threads::argument_type);
 };
 
-Connection_Manager::Init_State create_connection_manager_init_state(struct Wrapper_Base *wrapper, uint16_t service_port);
+Connection_Manager::Init create_connection_manager_init(uint16_t service_port);
