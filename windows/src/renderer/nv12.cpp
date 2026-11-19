@@ -16,14 +16,14 @@ namespace renderer {
 NV12_Render_State::NV12_Render_State(
     ComPtr<ID3D12Resource> &&buffer,
     ComPtr<ID3D12Resource> &&texture,
-    Heap_Reference &&uav,
     Heap_Reference &&srv,
+    Heap_Reference &&uav,
     Vec2U32 dimensions,
     Renderer *renderer) :
     buffer{ std::move(buffer) },
     texture{ std::move(texture) },
-    uav{ std::move(uav) },
     srv{ std::move(srv) },
+    uav{ std::move(uav) },
     dimensions{ dimensions },
     renderer{ renderer } {}
 

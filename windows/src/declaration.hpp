@@ -106,7 +106,7 @@ struct NV12_Render_State {
     Heap_Reference uav;
     Vec2U32 dimensions{};
     renderer::Renderer *renderer = nullptr; // For reference counting. Assumes the renderer doesn't go out of scope before this does and that the renderer pointer is stable.
-    NV12_Render_State(Microsoft::WRL::ComPtr<ID3D12Resource> &&buffer, Microsoft::WRL::ComPtr<ID3D12Resource> &&texture, Heap_Reference &&uav, Heap_Reference &&srv, Vec2U32 dimensions, renderer::Renderer *renderer);
+    NV12_Render_State(Microsoft::WRL::ComPtr<ID3D12Resource> &&buffer, Microsoft::WRL::ComPtr<ID3D12Resource> &&texture, Heap_Reference &&srv, Heap_Reference &&uav, Vec2U32 dimensions, renderer::Renderer *renderer);
     operator bool() const;
     std::array<Texture_Vertex, 6> get_vertices(Vec2U32 window_dimensions, RectF rect);
     uint32_t get_width(uint32_t available_height) const;
