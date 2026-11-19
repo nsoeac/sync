@@ -4,6 +4,18 @@
 
 #include "../frame_manager.hpp"
 
+[[nodiscard]] static Wrapper *get_wrapper(JNIEnv *env, jobject &sync_application) {
+    jclass sync_application_class = env->GetObjectClass(sync_application);
+    jfieldID wrapper_pointer_field_id = env->GetFieldID(sync_application_class, "wrapperPointer", "J");
+    Wrapper *wrapper = reinterpret_cast<Wrapper *>(env->GetLongField(sync_application, wrapper_pointer_field_id));
+
+    if (wrapper == nullptr) {
+        throw std::runtime_error("Wrapper is null");
+    }
+
+    return wrapper;
+}
+
 [[nodiscard]] static Config read_config(JNIEnv *env, jobject application) {
     print_debug("Getting Application class");
     jclass application_class = env->GetObjectClass(application);
@@ -81,7 +93,7 @@ Application::~Application() {
     env->DeleteGlobalRef(sync_application);
     env->DeleteGlobalRef(application);
 
-    print_debug("Sync destructor completed");
+    print_debug("Native application destructor completed");
 }
 
 void Application::send_directory_contents(std::string_view path, Message_Type message_type) {
@@ -227,18 +239,6 @@ void Application::stop() {
     print_debug("Thread joined");
 }
 
-Wrapper *get_wrapper(JNIEnv *env, jobject sync_application) {
-    jclass sync_application_class = env->GetObjectClass(sync_application);
-    jfieldID wrapper_pointer_field_id = env->GetFieldID(sync_application_class, "wrapperPointer", "J");
-    Wrapper *wrapper = reinterpret_cast<Wrapper *>(env->GetLongField(sync_application, wrapper_pointer_field_id));
-
-    if (wrapper == nullptr) {
-        throw std::runtime_error("Wrapper is null");
-    }
-
-    return wrapper;
-}
-
 void Application::send(Application_Header header, std::span<const std::byte> payload) {
     std::vector<std::byte> buffer{ payload.size() + sizeof(header) };
     std::memcpy(buffer.data(), &header, sizeof(header));
@@ -263,6 +263,7 @@ extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_handleVideoFram
     std::vector<std::byte> bytes = { buffer + offset, buffer + offset + size };
     wrapper->frame_manager.handle_video_frame(std::move(bytes));
 }
+
 extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_initialise(JNIEnv *env, jobject sync_application, jint width, jint height, jint dpi, jstring external_storage_path_string) {
     print_info("Creating Sync_Native object");
 
@@ -281,4 +282,13 @@ extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_initialise(JNIE
     env->SetLongField(sync_application, wrapper_pointer_field_id, reinterpret_cast<jlong>(wrapper));
     jfieldID video_frame_handler_pointer_field_id = env->GetFieldID(sync_application_class, "videoFrameHandlerPointer", "J");
     env->SetLongField(sync_application, video_frame_handler_pointer_field_id, reinterpret_cast<jlong>(&wrapper->frame_manager));
+}
+
+extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_handleShutdown(JNIEnv *env, jobject sync_application) {
+    print_info("Doing graceful shutdown for native resources");
+
+    Wrapper *wrapper = get_wrapper(env, sync_application);
+    delete wrapper;
+
+    print_info("Finished graceful shutdown for native resources");
 }

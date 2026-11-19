@@ -204,7 +204,9 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        Log.i(TAG, "Calling onMainActivityDestroy")
         application.onMainActivityDestroy()
+        Log.i(TAG, "onMainActivityDestroy finished")
         super.onDestroy()
     }
 }

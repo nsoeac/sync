@@ -36,6 +36,7 @@ class SyncApplication : Application() {
     external fun initialise(width: Int, height: Int, dpi: Int, externalStoragePath: String)
     external fun handleConfigFrame(buffer: ByteBuffer, offset: Int, size: Int)
     external fun handleVideoFrame(buffer: ByteBuffer, offset: Int, size: Int)
+    external fun handleShutdown()
 
     fun initialiseNativeResources(parameters: SyncApplicationParameters) {
         Log.d(TAG, "Initialising native resources")
@@ -69,6 +70,8 @@ class SyncApplication : Application() {
     fun onMainActivityDestroy() {
         mainActivityLock.lock()
         onNetworkConnected = null
+        onNetworkDisconnected = null
+        handleShutdown()
         mainActivityLock.unlock()
     }
 
