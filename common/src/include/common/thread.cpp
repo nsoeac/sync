@@ -6,6 +6,14 @@ namespace threads {
 
 thread::thread(return_type (*entry_point)(void *), void *argument, std::string_view name) : base_type{ create_thread(entry_point, argument, name) } {}
 
+thread::thread(thread &&other) : base_type{ std::move(other) } {}
+
+thread &thread::operator=(thread &&other) {
+    join();
+    base_type::operator=(std::move(other));
+    return *this;
+}
+
 #if defined(_MSC_VER)
 
 handle_type thread::create_handle(entry_point_type entry_point, void *argument) {
@@ -51,6 +59,8 @@ void thread::join() {
 handle_type jthread::stop_token() const {
     return stop_token_.base();
 }
+
+jthread::jthread(entry_point_type entry_point, void *argument, std::string_view name) : thread{ entry_point, argument, name } {}
 
 jthread::~jthread() {
     stop_token_.signal();
