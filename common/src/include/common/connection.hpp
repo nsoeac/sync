@@ -123,6 +123,7 @@ struct Connection_Manager : Module_Logger<detail::CONNECTION_MANAGER_MODULE_NAME
     };
 
     Connection_Manager(const Init &init, Connection_Events *connection_events, lib::handle_type stop_event_handle);
+    ~Connection_Manager();
 public:
     lib::thread thread;
     Signal_Queue<Connection_UI_Event, 64> events;

@@ -479,6 +479,10 @@ Connection_Manager::Connection_Manager(const Init &init, Connection_Events *conn
     // connection_thread = lib::thread{ Connection::thread_entry, &connection, "Sync Conn" };
 }
 
+Connection_Manager::~Connection_Manager() {
+    connection_stop_event.signal();
+}
+
 lib::threads::return_type Connection_Manager::thread_entry_point(lib::threads::argument_type argument) {
     Connection_Manager &connection_manager = *reinterpret_cast<Connection_Manager *>(argument);
     connection_manager.loop();
