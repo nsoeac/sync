@@ -48,6 +48,15 @@ void thread::join() {
     return base_type::join();
 }
 
+handle_type jthread::stop_token() const {
+    return stop_token_.base();
+}
+
+jthread::~jthread() {
+    stop_token_.signal();
+    thread::join();
+}
+
 }
 
 }
