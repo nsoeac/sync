@@ -23,8 +23,8 @@ using entry_point_type = return_type (*)(argument_type);
 struct thread : protected base_type {
     thread() = default;
     thread(entry_point_type entry_point, void *argument, std::string_view name = "");
-    thread(thread&& other);
-    thread& operator=(thread&& other);
+    thread(thread &&other);
+    thread &operator=(thread &&other);
     [[nodiscard]] bool joinable() const;
     void join();
 private:
@@ -36,6 +36,7 @@ private:
 struct jthread : public thread {
     jthread() = default;
     jthread(entry_point_type entry_point, void *argument, std::string_view name = "");
+    jthread &operator=(jthread &&) = default;
     ~jthread();
     handle_type stop_token() const;
 private:

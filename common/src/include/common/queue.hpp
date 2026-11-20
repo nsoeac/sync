@@ -106,7 +106,8 @@ struct MPSC_Atomic_Queue : private MPSC_Atomic_Queue_Base<T, S> {
 #pragma endregion
 
 #pragma region Signal
-template <typename T, size_t S>
+
+template <typename T, size_t S, bool Not_Empty_Mode = true>
 struct Signal_Queue_Base : lib::Queue_Buffer<T, S> {
     lib::mutex mutex;
     lib::event event;
@@ -116,21 +117,43 @@ struct Signal_Queue_Base : lib::Queue_Buffer<T, S> {
     void release(size_t head_index, size_t tail_index) {
         std::ignore = head_index;
         head = tail_index;
-        event.reset();
+        if constexpr (Not_Empty_Mode) {
+            event.reset();
+        } else {
+            assert(!full());
+            this->event.signal();
+        }
         mutex.release();
+    }
+
+    bool full() const {
+        return (tail - head) == S;
     }
 };
 
-template <typename T, size_t S>
-struct Signal_Queue : private Signal_Queue_Base<T, S> {
-    using batch_type = lib::Batch<T, S, Signal_Queue_Base<T, S>>;
+// When Not_Empty_Mode is false, the event is set when the queue is not full.
+template <typename T, size_t S, bool Not_Empty_Mode = true>
+struct Signal_Queue : private Signal_Queue_Base<T, S, Not_Empty_Mode> {
+    using batch_type = lib::Batch<T, S, Signal_Queue_Base<T, S, Not_Empty_Mode>>;
 
     template <typename T_>
     void push(T_ &&item) {
         lib::lock lock{ this->mutex };
+
+        if (this->full()) {
+            throw std::runtime_error("Queue full");
+        }
+
         this->emplace(std::forward<T_>(item), this->tail);
         this->tail++;
-        this->event.signal();
+
+        if constexpr (Not_Empty_Mode) {
+            this->event.signal();
+        } else {
+            if (this->full()) {
+                this->event.reset();
+            }
+        }
     }
 
     [[nodiscard]] batch_type pull() {
