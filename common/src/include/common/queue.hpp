@@ -7,8 +7,11 @@
 
 template <typename T, size_t S>
 struct Atomic_Queue_Base : lib::Queue_Buffer<T, S> {
+#pragma warning(push)
+#pragma warning(disable : 4324)
     alignas(std::hardware_destructive_interference_size) std::atomic<size_t> tail{ 0 };
     alignas(std::hardware_destructive_interference_size) std::atomic<size_t> head{ 0 };
+#pragma warning(pop)
 
     void release(size_t head_index, size_t tail_index) {
         size_t current_head = head.load(std::memory_order_relaxed);
@@ -48,9 +51,12 @@ struct Atomic_Queue : private Atomic_Queue_Base<T, S> {
 
 template <typename T, size_t S>
 struct MPSC_Atomic_Queue_Base : lib::Queue_Buffer<T, S> {
+#pragma warning(push)
+#pragma warning(disable : 4324)
     alignas(std::hardware_destructive_interference_size) std::atomic<size_t> tail{ 0 };
     alignas(std::hardware_destructive_interference_size) std::atomic<size_t> head{ 0 };
     alignas(std::hardware_destructive_interference_size) std::array<std::atomic<bool>, S> flags;
+#pragma warning(pop)
 
     void release(size_t head_index, size_t new_head) {
         head.store(new_head, std::memory_order_release);
