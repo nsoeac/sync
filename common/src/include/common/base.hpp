@@ -49,12 +49,15 @@ struct Queue_Buffer {
         value_type *item_location = get_item_location(index);
         new (item_location) value_type(std::forward<T_>(item));
     }
+
+    constexpr size_t buffer_index(size_t index) {
+        return index & (S - 1);
+    }
 private:
     alignas(T) std::byte buffer[sizeof(T) * S];
 
     constexpr T *get_item_location(size_t index) {
-        size_t buffer_index = index & (S - 1);
-        return reinterpret_cast<T *>(buffer) + buffer_index;
+        return reinterpret_cast<T *>(buffer) + buffer_index(index);
     }
 };
 

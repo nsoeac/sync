@@ -7,8 +7,8 @@
 
 template <typename T, size_t S>
 struct Atomic_Queue_Base : lib::Queue_Buffer<T, S> {
-    std::atomic<size_t> tail{ 0 };
-    std::atomic<size_t> head{ 0 };
+    alignas(std::hardware_destructive_interference_size) std::atomic<size_t> tail{ 0 };
+    alignas(std::hardware_destructive_interference_size) std::atomic<size_t> head{ 0 };
 
     void release(size_t head_index, size_t tail_index) {
         size_t current_head = head.load(std::memory_order_relaxed);
@@ -39,6 +39,52 @@ struct Atomic_Queue : private Atomic_Queue_Base<T, S> {
         size_t current_head = this->head.load(std::memory_order_relaxed);
         size_t current_tail = this->tail.load(std::memory_order_acquire);
         return batch_type{ this, current_head, current_tail };
+    }
+};
+
+#pragma endregion
+
+#pragma region MPSC Atomic
+
+template <typename T, size_t S>
+struct MPSC_Atomic_Queue_Base : lib::Queue_Buffer<T, S> {
+    alignas(std::hardware_destructive_interference_size) std::atomic<size_t> tail{ 0 };
+    alignas(std::hardware_destructive_interference_size) std::atomic<size_t> head{ 0 };
+    alignas(std::hardware_destructive_interference_size) std::array<std::atomic<bool>, S> flags;
+
+    void release(size_t head_index, size_t new_head) {
+        head.store(new_head, std::memory_order_release);
+    }
+};
+
+template <typename T, size_t S>
+struct MPSC_Atomic_Queue : private MPSC_Atomic_Queue_Base<T, S> {
+    using batch_type = lib::Batch<T, S, MPSC_Atomic_Queue_Base<T, S>>;
+
+    template <typename T_>
+    constexpr void push(T_ &&item) {
+        const size_t current_tail = this->tail.fetch_add(1, std::memory_order_relaxed);
+        const size_t current_head = this->head.load(std::memory_order_acquire);
+
+        if ((current_tail - current_head) != S) {
+            this->emplace(std::forward<T_>(item), current_tail);
+        } else {
+            throw std::runtime_error("Queue full");
+        }
+
+        this->flags[current_tail].store(true, std::memory_order_release);
+    }
+
+    [[nodiscard]] constexpr batch_type pull() {
+        const size_t current_head = this->head.load(std::memory_order_relaxed);
+        size_t new_head = current_head;
+        for (;; ++new_head) {
+            const size_t index = this->buffer_index(new_head);
+            if (!this->flags[index].load(std::memory_order_acquire)) {
+                break;
+            }
+        }
+        return batch_type{ this, current_head, new_head };
     }
 };
 
