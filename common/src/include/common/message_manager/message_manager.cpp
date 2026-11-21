@@ -190,7 +190,7 @@ Message_Manager::Message_Manager(Connection *connection) : connection{ connectio
 void Message_Manager::send_application_data(std::span<const std::byte> buffer) {
     print_verbose("Sending {}-byte payload", buffer.size());
 
-    Outbound_Message message = create_outbound(Message_Type::Application_Data, buffer);
+    Outbound_Message message = outbound.create(Message_Type::Application_Data, buffer);
     for (uint64_t i = 0; i < message.packet_count; i++) {
         std::span<const std::byte> packet_data = get_packet(message, i);
         connection->send(packet_data);
@@ -227,7 +227,7 @@ std::span<std::byte> Message_Manager::get_payload_buffer() {
 
 void Message_Manager::write_packet_header(Message_Type message_type) {
     Packet_Header header;
-    header.message.index = get_next_message_index();
+    header.message.index = outbound.next_message_index++;
     header.message.type = message_type;
     header.packet_count = 1;
     header.packet_index = 0;
@@ -320,11 +320,6 @@ void Message_Manager::acknowledge(uint64_t message_index) {
     }
 
     print_verbose("Acknowledged {} messages; next unacknowledged message index is {}", end_index - start_index, inbound.indices.lowest_unhandled);
-}
-
-uint64_t Message_Manager::get_next_message_index() {
-    uint64_t message_index = outbound.next_message_index.fetch_add(1);
-    return message_index;
 }
 
 void Message_Manager::handle_missing_packets_request(Packet_Header &header, Reader &reader) {
@@ -444,14 +439,14 @@ void Message_Manager::handle_acknowledgement(Packet_Header &header, Reader &read
     inbound.indices.handle(header.message.index);
 }
 
-Outbound_Message Message_Manager::create_outbound(Message_Type type, std::span<const std::byte> payload) {
+Outbound_Message Outbound_State::create(Message_Type type, std::span<const std::byte> payload) {
     if (payload.empty()) {
         throw std::runtime_error(std::format("Shouldn't create empty outbound message"));
     }
 
     Outbound_Message message;
     message.payload = std::vector<std::byte>(payload.begin(), payload.end());
-    message.index = get_next_message_index();
+    message.index = next_message_index++;
     message.type = type;
     message.packet_count = (payload.size() / PAYLOAD_SIZE) + ((payload.size() % PAYLOAD_SIZE) > 0);
     return message;
