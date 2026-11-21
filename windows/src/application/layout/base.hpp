@@ -2,22 +2,6 @@
 
 #include <common/log/log.hpp>
 
-template <typename... Ts>
-struct type_list {};
-
-template <typename Type_List>
-struct variant_helper;
-
-template <typename... Ts>
-struct variant_helper<type_list<Ts...>> {
-    using type = std::variant<Ts...>;
-
-    template <typename T>
-    static consteval bool contains_type() {
-        return (std::is_same_v<std::remove_cvref_t<T>, Ts> || ...);
-    }
-};
-
 static constexpr Vec4F BLACK{ 0.0f, 0.0f, 0.0f, 1.0f };
 static constexpr Vec4F LIGHT_GREY{ 0.8f, 0.8f, 0.8f, 1.0f };
 static constexpr Vec4F WHITE{ 1.0f, 1.0f, 1.0f, 1.0f };

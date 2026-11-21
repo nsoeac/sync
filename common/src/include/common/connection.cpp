@@ -97,6 +97,7 @@ Connection::Synchronisation::Synchronisation(Connection *connection, lib::handle
         connection->peer_heartbeat_timer.base(),
         connection->request_missing_packets_repeater.base(),
         stop_event_handle,
+        connection->message_manager.messages_out.synchronisation_handle(),
     } {}
 
 Connection::Wait_Object Connection::Synchronisation::wait() {
@@ -147,7 +148,6 @@ Connection_Manager::Init create_connection_manager_init(uint16_t service_port) {
 #pragma region Connection
 Connection::Connection(const sockaddr_in &local_address, detail::Interconnection_Events *events, lib::handle_type stop_event_handle) :
     events{ events },
-    message_manager{ this },
     sync{ this, stop_event_handle } {
     print_debug("Binding connection to local address so we can get a port");
     assert(local_address.sin_port == 0);
@@ -174,6 +174,7 @@ void Connection::connect(sockaddr_in remote_address) {
     print_debug("Connection is connecting");
     socket.connect(remote_address);
     peer_address = remote_address;
+    message_manager.set();
     thread = lib::thread{ Connection::thread_entry, this, "Sync Conn" };
 }
 
@@ -218,7 +219,7 @@ void Connection::handle(std::span<std::byte> buffer) {
             if (buffer.size() < sizeof(lib::mm::Packet_Header)) {
                 throw std::runtime_error(std::format("Can't handle {}-byte message from other client because that's smaller than a packet header ({} bytes)", buffer.size(), sizeof(lib::mm::Packet_Header)));
             }
-            message_manager.receive(buffer);
+            message_manager.messages_in.push(lib::mm::msg::Receive{ std::vector<std::byte>{ buffer.begin(), buffer.end() } });
         }
     }
 }
@@ -234,6 +235,17 @@ void Connection::prime() {
 }
 
 void Connection::loop() {
+    auto overloads = Overloads{
+        [this](lib::mm::msg::Send &event) {
+            print_debug("Handling {}-byte send request from message manager", event.buffer.size());
+            send(event.buffer);
+        },
+        [this](lib::mm::msg::Completed_Message &event) {
+            print_debug("Handling {}-byte completed message from message manager", event.buffer.size());
+            handle_completed_message(std::move(event.buffer));
+        },
+    };
+
     print_debug("Connection loop started; listening on {} to {}", socket.local_address(), socket.remote_address());
     using enum Wait_Object;
     prime();
@@ -244,9 +256,6 @@ void Connection::loop() {
             print_verbose("Received on Connection object");
             prime();
             break;
-        case Stop_Event:
-            print_debug("Stop received for Connection");
-            goto FINISHED;
         case Interrupt_Socket_Event:
             print_debug("Listening interrupted; assuming now connected and switching to waiting for a connect result");
             socket.cancel();
@@ -265,8 +274,18 @@ void Connection::loop() {
         case Request_Missing_Packets_Repeater:
             request_missing_packets_repeater.reset();
             print_verbose("Request missing packets repeater triggered");
-            message_manager.request_missing_packets();
+            message_manager.messages_in.push(lib::mm::msg::Request_Missing_Packets{});
             break;
+        case Stop_Event:
+            print_debug("Stop received for Connection");
+            goto FINISHED;
+        case Message_Manager: {
+            auto batch = message_manager.messages_out.pull();
+            for (auto &variant : batch) {
+                std::visit(overloads, variant);
+            }
+            break;
+        }
         default:
             throw std::runtime_error(std::format("Unhandled wait result {}", std::underlying_type_t<Wait_Object>(wait_index)));
         }
@@ -275,7 +294,7 @@ FINISHED:;
 }
 
 void Connection::send_application_data(std::span<const std::byte> buffer) {
-    message_manager.send_application_data(buffer);
+    message_manager.messages_in.push(lib::mm::msg::Send{ std::vector<std::byte>{ buffer.begin(), buffer.end() } });
 }
 #pragma endregion
 
@@ -474,9 +493,6 @@ Connection_Manager::Connection_Manager(const Init &init, Connection_Events *conn
     thread = lib::thread{ Connection_Manager::thread_entry_point, this, "Sync Conn Mgr" };
 
     print_info("Returning from Connection Manager constructor");
-
-    // TODO: Start the connection thread when there's something to connect to.
-    // connection_thread = lib::thread{ Connection::thread_entry, &connection, "Sync Conn" };
 }
 
 Connection_Manager::~Connection_Manager() {

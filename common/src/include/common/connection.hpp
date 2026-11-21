@@ -82,6 +82,7 @@ private:
         Peer_Heartbeat_Timer, // When this timer is signaled, the connection has timed out as the peer has stopped responding.
         Request_Missing_Packets_Repeater,
         Stop_Event,
+        Message_Manager,
     };
 
     struct Synchronisation {
@@ -89,7 +90,7 @@ private:
         Wait_Object wait();
     private:
 #if defined(_MSC_VER)
-        std::array<HANDLE, 6> wait_objects;
+        std::array<HANDLE, 7> wait_objects;
 #else
         ndk::epoll epoll{ 0 };
 #endif

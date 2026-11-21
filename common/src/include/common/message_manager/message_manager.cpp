@@ -1,7 +1,5 @@
 #include <common/message_manager/message_manager.hpp>
 
-#include <common/connection.hpp>
-
 #pragma region Packet Writer
 
 struct Packet_Writer : private Writer {
@@ -282,23 +280,23 @@ bool Outbound_State::handled(Message_Index message_index) const {
     return indices.is_handled(message_index);
 }
 
-Message_Manager::Message_Manager(Connection *connection) : connection{ connection } {}
+Message_Manager::Message_Manager() {}
 
-void Message_Manager::send_application_data(std::span<const std::byte> buffer) {
-    lib::lock lock{ mutex };
+void Message_Manager::send_data(std::span<const std::byte> packet) {
+    messages_out.push(msg::Send{ std::vector<std::byte>{ packet.begin(), packet.end() } });
+}
 
-    print_verbose("Sending {}-byte payload", buffer.size());
+void Message_Manager::handle_outbound(std::span<const std::byte> payload) {
+    print_verbose("Sending {}-byte payload", payload.size());
 
-    Outbound_Message &message = outbound.create(Message_Type::Application_Data, buffer);
+    Outbound_Message &message = outbound.create(Message_Type::Application_Data, payload);
     for (uint64_t i = 0; i < message.packet_count; i++) {
         std::span<const std::byte> packet_data = get_packet(message, i);
-        connection->send(packet_data);
+        send_data(packet_data);
     }
 }
 
-void Message_Manager::receive(std::span<const std::byte> payload) {
-    lib::lock lock{ mutex };
-
+void Message_Manager::handle_inbound(std::span<const std::byte> payload) {
     Reader reader(payload);
     Packet_Header header;
     reader.read(&header);
@@ -339,19 +337,21 @@ void Message_Manager::write_packet_header(Message_Type message_type) {
 }
 
 void Message_Manager::reset() {
-    lib::lock lock{ mutex };
+    lock lock{ mutex };
+
+    print_debug("Reset");
+
+    thread.join();
 
     inbound.reset();
     outbound.reset();
 }
 
 void Message_Manager::request_missing_packets() {
-    lib::lock lock{ mutex };
-
     auto drain_func = [&](size_t payload_byte_count) {
         write_packet_header(Message_Type::Request_Missing_Packets);
         std::span<const std::byte> packet{ send_buffer.begin(), sizeof(Packet_Header) + payload_byte_count };
-        connection->send(packet);
+        send_data(packet);
     };
 
     Packet_Writer writer{ get_payload_buffer() };
@@ -402,7 +402,7 @@ void Message_Manager::acknowledge(uint64_t message_index) {
     auto drain_func = [&](size_t payload_byte_count) {
         write_packet_header(Message_Type::Acknowledgement);
         std::span<const std::byte> packet{ send_buffer.begin(), sizeof(Packet_Header) + payload_byte_count };
-        connection->send(packet);
+        send_data(packet);
     };
 
     uint64_t start_index = inbound.indices.lowest_unhandled;
@@ -448,7 +448,7 @@ void Message_Manager::handle_missing_packets_request(Reader &reader) {
             Outbound_Message &message = outbound.get(message_index);
             for (uint64_t packet_index : std::ranges::iota_view(0llu, message.packet_count)) {
                 std::span<const std::byte> packet = get_packet(message, packet_index);
-                connection->send(packet);
+                send_data(packet);
             }
 
             print_verbose("Resent message {} in full", message);
@@ -466,7 +466,7 @@ void Message_Manager::handle_missing_packets_request(Reader &reader) {
             for (uint64_t i = 0; i < packet_index_count; ++i) {
                 uint64_t packet_index = reader.get<uint64_t>();
                 std::span<const std::byte> packet = get_packet(message, packet_index);
-                connection->send(packet);
+                send_data(packet);
             }
 
             print_verbose("Resent {} packets for {} in full", packet_index_count, message);
@@ -486,7 +486,7 @@ void Message_Manager::handle_application_data(const Packet_Header &header, std::
     if (message.complete()) {
         print_verbose("Completion of{}", message);
         acknowledge(message.index);
-        connection->handle_completed_message(std::move(message.payload));
+        messages_out.push(msg::Completed_Message{ std::move(message.payload) });
         inbound.messages.erase(it);
     } else {
         print_verbose("{} packets remain for message index {}", message.remaining(), message.index);
@@ -518,6 +518,57 @@ void Message_Manager::handle_acknowledgement(Reader &reader) {
     writer.put(buffer.data(), buffer.size());
     std::span<const std::byte> packet{ send_buffer.begin(), writer.position() };
     return packet;
+}
+
+void Message_Manager::loop() {
+    auto overloads = Overloads{
+        [this](msg::Receive &event) {
+            print_debug("Received {} bytes of data", event.buffer.size());
+            handle_inbound(std::move(event.buffer));
+        },
+        [this](msg::Send &event) {
+            print_debug("Sending {} bytes of application data", event.buffer.size());
+            handle_outbound(std::move(event.buffer));
+        },
+        [this](msg::Request_Missing_Packets) {
+            request_missing_packets();
+        },
+    };
+
+    std::array<handle_type, 2> wait_objects;
+    wait_objects[0] = thread.stop_token();
+    wait_objects[1] = messages_in.synchronisation_handle();
+
+    while (true) {
+        DWORD wait_result = w32::wait_for_multiple_objects(wait_objects);
+        switch (wait_result) {
+        case 0: {
+            print_debug("Stop token set");
+            goto FINISHED;
+        }
+        case 1: {
+            msg::message_in message_in = messages_in.pop();
+            std::visit(overloads, message_in);
+            break;
+        }
+        default: {
+            throw std::runtime_error("Invalid wait result");
+        }
+        }
+    }
+FINISHED:
+}
+
+void Message_Manager::set() {
+    lock lock{ mutex };
+    print_debug("Set");
+    thread = jthread{ &Message_Manager::thread_entry, this, "Msg Mgr" };
+}
+
+threads::return_type Message_Manager::thread_entry(threads::argument_type argument) {
+    Message_Manager *object = reinterpret_cast<Message_Manager *>(argument);
+    object->loop();
+    return {};
 }
 
 }

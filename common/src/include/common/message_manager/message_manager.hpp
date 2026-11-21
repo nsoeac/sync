@@ -4,6 +4,8 @@
 #include <common/utility/utility.hpp>
 #include <common/log/log.hpp>
 #include <common/synchronisation.hpp>
+#include <common/queue.hpp>
+#include <common/thread.hpp>
 
 namespace lib {
 
@@ -20,6 +22,30 @@ inline constexpr char MODULE_NAME[] = "sync.Message_Manager";
 inline constexpr Log_Level LOG_LEVEL = Log_Level::Debug;
 
 using Module_Logger_Type = Module_Logger<MODULE_NAME, LOG_LEVEL>;
+
+}
+
+namespace msg {
+
+struct Buffer {
+    std::vector<std::byte> buffer;
+
+    Buffer(std::vector<std::byte> &&buffer) : buffer{ std::move(buffer) } {}
+};
+
+struct Send : Buffer {};
+
+struct Receive : Buffer {};
+
+struct Request_Missing_Packets {};
+
+using messages_in = type_list<Send, Receive, Request_Missing_Packets>;
+using message_in = variant_helper<messages_in>::type;
+
+struct Completed_Message : Buffer {};
+
+using messages_out = type_list<Completed_Message, Send>;
+using message_out = variant_helper<messages_out>::type;
 
 }
 
@@ -94,19 +120,25 @@ private:
 };
 
 struct Message_Manager : detail::Module_Logger_Type {
-    Message_Manager(struct Connection *connection);
-    void send_application_data(std::span<const std::byte> buffer);
-    void receive(std::span<const std::byte> payload);
-    void request_missing_packets();
+    Message_Manager();
+    Unbounded_Signal_Queue<msg::message_in> messages_in;
+    Signal_Queue<msg::message_out, 64> messages_out;
+    void set();
     void reset();
 private:
-    lib::mutex mutex;
+    static threads::return_type thread_entry(threads::argument_type argument);
+    void send_data(std::span<const std::byte> span);
+    void handle_outbound(std::span<const std::byte> payload);
+    void handle_inbound(std::span<const std::byte> payload);
+    void request_missing_packets();
+    mutex mutex;
+    jthread thread;
     std::span<std::byte> get_payload_buffer();
     void write_packet_header(Message_Type message_type);
     std::vector<std::byte> send_buffer = std::vector<std::byte>(PACKET_SIZE);
-    struct Connection *connection = nullptr;
     Inbound_State inbound;
     Outbound_State outbound;
+    void loop();
     void acknowledge(uint64_t message_index);
     void handle_missing_packets_request(Reader &reader);
     void handle_application_data(const Packet_Header &header, std::span<const std::byte> payload);
