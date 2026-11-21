@@ -91,9 +91,10 @@ struct Reader {
     }
 
     template <typename... Types>
-    void ensure_can_read(size_t byte_count, const std::format_string<Types...> &failure_format_string, Types &&...format_arguments) {
+    void ensure_can_read(size_t byte_count, const std::format_string<Types...> &failure_format_string, Types &&...format_arguments) const {
         if (remaining() < byte_count) {
             std::string format = std::format(failure_format_string, std::forward<Types>(format_arguments)...);
+            throw std::runtime_error(format);
         }
     }
 private:

@@ -60,6 +60,10 @@ struct Inbound_State {
     void reset();
     void mark_seen(uint64_t index);
     bool message_index_not_encountered(uint64_t message_index) const;
+    std::vector<Inbound_Message>::iterator get(const Packet_Header &header, std::span<const std::byte> payload);
+private:
+    static void put_packet(Inbound_Message &message, const Packet_Header &header, std::span<const std::byte> payload);
+    Inbound_Message create_inbound(const Packet_Header &header);
 };
 
 struct Outbound_State {
@@ -101,8 +105,6 @@ private:
     void handle_missing_packets_request(Reader &reader);
     void handle_application_data(const Packet_Header &header, std::span<const std::byte> payload);
     void handle_acknowledgement(Reader &reader);
-    Inbound_Message create_inbound(const Packet_Header &header) const;
-    void put_packet(Inbound_Message &message, const Packet_Header &header, std::span<const std::byte> payload);
     [[nodiscard]] std::span<const std::byte> get_packet(Outbound_Message &message, uint64_t index);
 };
 
