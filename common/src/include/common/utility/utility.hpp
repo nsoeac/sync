@@ -89,6 +89,13 @@ struct Reader {
         return std::byteswap(get<T>());
 #endif
     }
+
+    template <typename... Types>
+    void ensure_can_read(size_t byte_count, const std::format_string<Types...> &failure_format_string, Types &&...format_arguments) {
+        if (remaining() < byte_count) {
+            std::string format = std::format(failure_format_string, std::forward<Types>(format_arguments)...);
+        }
+    }
 private:
     std::span<const std::byte> buffer;
     std::span<const std::byte>::iterator head;

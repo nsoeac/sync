@@ -209,6 +209,10 @@ Outbound_Message &Outbound_State::get(Message_Index message_index) {
     }
 }
 
+bool Outbound_State::handled(Message_Index message_index) const {
+    return indices.is_handled(message_index);
+}
+
 Message_Manager::Message_Manager(Connection *connection) : connection{ connection } {}
 
 void Message_Manager::send_application_data(std::span<const std::byte> buffer) {
@@ -233,11 +237,16 @@ void Message_Manager::receive(std::span<const std::byte> payload) {
     using enum Message_Type;
     switch (header.message.type) {
     case Application_Data:
-        return handle_application_data(header, reader.remaining_span());
+        handle_application_data(header, reader.remaining_span());
+        break;
     case Request_Missing_Packets:
-        return handle_missing_packets_request(header, reader);
+        handle_missing_packets_request(reader);
+        inbound.indices.handle(header.message.index);
+        break;
     case Acknowledgement:
-        return handle_acknowledgement(header, reader);
+        handle_acknowledgement(reader);
+        inbound.indices.handle(header.message.index);
+        break;
     default:
         throw std::runtime_error(std::format("Unidentified message type {}", header.message.type));
     }
@@ -344,62 +353,48 @@ void Message_Manager::acknowledge(uint64_t message_index) {
     print_verbose("Acknowledged {} messages; next unacknowledged message index is {}", end_index - start_index, inbound.indices.lowest_unhandled);
 }
 
-void Message_Manager::handle_missing_packets_request(Packet_Header &header, Reader &reader) {
-    auto ensure_can_read = [&](size_t byte_count, std::string_view reason_for_failure) {
-        if (!(reader.remaining() >= byte_count)) {
-            throw std::runtime_error(std::format("Reading missing packet request failed (expected to be able to read {} bytes but {} are available): {}", byte_count, reader.remaining(), reason_for_failure));
-        }
-    };
-
-    auto resend_entire_message = [&](uint64_t message_index) {
-        if (outbound.indices.is_handled(message_index)) {
-            print_warn("Message {} requested in full but already acknowledged by other party", message_index);
-            return;
-        }
-
-        Outbound_Message &message = outbound.get(message_index);
-        for (uint64_t packet_index : std::ranges::iota_view(0llu, message.packet_count)) {
-            std::span<const std::byte> packet = get_packet(message, packet_index);
-            connection->send(packet);
-        }
-
-        print_verbose("Resent message {} in full", message);
-    };
-
-    auto resend_specified_packets = [&](uint64_t message_index, uint64_t packet_index_count) {
-        size_t read_size = sizeof(uint64_t) * packet_index_count;
-        ensure_can_read(read_size, std::format("Not enough data for packet index count {}", packet_index_count));
-
-        if (outbound.indices.is_handled(message_index)) {
-            reader.advance(read_size);
-            print_warn("Message {} requested in full but already acknowledged by other party", message_index);
-            return;
-        }
-
-        Outbound_Message &message = outbound.get(message_index);
-        for (uint64_t i : std::ranges::iota_view(0llu, packet_index_count)) {
-            std::ignore = i;
-            uint64_t packet_index = reader.get<uint64_t>();
-            std::span<const std::byte> packet = get_packet(message, packet_index);
-            connection->send(packet);
-        }
-
-        print_verbose("Resent {} packets for {} in full", packet_index_count, message);
-    };
-
+void Message_Manager::handle_missing_packets_request(Reader &reader) {
     while (reader.remaining() > 0) {
-        ensure_can_read(sizeof(uint64_t) * 2, "Failed while reading message index and packet index count");
-        uint64_t message_index = reader.get<uint64_t>();
+        reader.ensure_can_read(sizeof(Message_Index) + sizeof(uint64_t), "Failed while reading message index and packet index count");
+
+        Message_Index message_index = reader.get<Message_Index>();
         uint64_t packet_index_count = reader.get<uint64_t>();
-        bool for_entire_message = packet_index_count == static_cast<uint64_t>(-1);
-        if (for_entire_message) {
-            resend_entire_message(message_index);
+
+        bool resend_entire_message = packet_index_count == static_cast<uint64_t>(-1);
+
+        if (resend_entire_message) {
+            if (outbound.handled(message_index)) {
+                print_warn("Message {} requested in full but already acknowledged by other party", message_index);
+                continue;
+            }
+
+            Outbound_Message &message = outbound.get(message_index);
+            for (uint64_t packet_index : std::ranges::iota_view(0llu, message.packet_count)) {
+                std::span<const std::byte> packet = get_packet(message, packet_index);
+                connection->send(packet);
+            }
+
+            print_verbose("Resent message {} in full", message);
         } else {
-            resend_specified_packets(message_index, packet_index_count);
+            size_t read_size = sizeof(uint64_t) * packet_index_count;
+            reader.ensure_can_read(read_size, "Not enough data for packet index count {}", packet_index_count);
+
+            if (outbound.indices.is_handled(message_index)) {
+                reader.advance(read_size);
+                print_warn("Message {} requested in full but already acknowledged by other party", message_index);
+                continue;
+            }
+
+            Outbound_Message &message = outbound.get(message_index);
+            for (uint64_t i = 0; i < packet_index_count; ++i) {
+                uint64_t packet_index = reader.get<uint64_t>();
+                std::span<const std::byte> packet = get_packet(message, packet_index);
+                connection->send(packet);
+            }
+
+            print_verbose("Resent {} packets for {} in full", packet_index_count, message);
         }
     }
-
-    inbound.indices.handle(header.message.index);
 }
 
 void Message_Manager::handle_application_data(const Packet_Header &header, std::span<const std::byte> payload) {
@@ -433,7 +428,7 @@ void Message_Manager::handle_application_data(const Packet_Header &header, std::
     }
 }
 
-void Message_Manager::handle_acknowledgement(Packet_Header &header, Reader &reader) {
+void Message_Manager::handle_acknowledgement(Reader &reader) {
     while (reader.remaining() > 0) {
         if (reader.remaining() < sizeof(uint64_t)) {
             throw std::runtime_error(std::format("Expected to be able to read {} bytes but only {} bytes remain in acknowledgement packet", sizeof(uint64_t), reader.remaining()));
@@ -449,8 +444,6 @@ void Message_Manager::handle_acknowledgement(Packet_Header &header, Reader &read
             print_warn("Removed outbound message index {} but no message data was found", message_index);
         }
     }
-
-    inbound.indices.handle(header.message.index);
 }
 
 Inbound_Message Message_Manager::create_inbound(const Packet_Header &header) const {

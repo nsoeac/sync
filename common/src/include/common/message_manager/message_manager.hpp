@@ -69,6 +69,7 @@ struct Outbound_State {
     void reset();
     Outbound_Message &create(Message_Type type, std::span<const std::byte> payload);
     Outbound_Message &get(Message_Index message_index);
+    bool handled(Message_Index message_index) const;
 };
 
 namespace detail {
@@ -97,9 +98,9 @@ private:
     Inbound_State inbound;
     Outbound_State outbound;
     void acknowledge(uint64_t message_index);
-    void handle_missing_packets_request(Packet_Header &header, Reader &reader);
+    void handle_missing_packets_request(Reader &reader);
     void handle_application_data(const Packet_Header &header, std::span<const std::byte> payload);
-    void handle_acknowledgement(Packet_Header &header, Reader &reader);
+    void handle_acknowledgement(Reader &reader);
     Inbound_Message create_inbound(const Packet_Header &header) const;
     void put_packet(Inbound_Message &message, const Packet_Header &header, std::span<const std::byte> payload);
     [[nodiscard]] std::span<const std::byte> get_packet(Outbound_Message &message, uint64_t index);
