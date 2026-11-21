@@ -80,4 +80,48 @@ using event = synchronisation::event;
 using mutex = synchronisation::mutex;
 using lock = synchronisation::lock;
 
+template <typename T>
+struct Unbounded_Signal_Queue {
+    template <typename... Args>
+    void emplace(Args &&...args) {
+        lock lock{ mutex };
+        items.emplace(std::forward<Args>(args)...);
+
+        event.signal();
+    }
+
+    template <typename T_>
+    void push(T_ &&item) {
+        lock lock{ mutex };
+        items.push(std::forward<T_>(item));
+
+        event.signal();
+    }
+
+    T pop() {
+        lock lock{ mutex };
+
+        if (items.empty()) {
+            throw std::runtime_error("Invalid pop on empty Unbounded_Signal_Queue");
+        }
+
+        T item = std::move(items.front());
+        items.pop();
+
+        if (items.empty()) {
+            event.reset();
+        }
+
+        return item;
+    }
+
+    handle_type synchronisation_handle() const {
+        return event.base();
+    }
+private:
+    std::queue<T> items;
+    event event;
+    mutex mutex;
+};
+
 }
