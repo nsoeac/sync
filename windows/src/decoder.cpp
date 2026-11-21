@@ -154,7 +154,7 @@ void Decoder::process_messages() {
                 uint32_t video_width = reader.get<uint32_t>();
                 uint32_t video_height = reader.get<uint32_t>();
                 uint32_t video_dpi = reader.get<uint32_t>();
-                std::println("{{ video_width: {}, video_height: {}, video_dpi: {} }}", video_width, video_height, video_dpi);
+                print_info("{{ video_width: {}, video_height: {}, video_dpi: {} }}", video_width, video_height, video_dpi);
                 init(video_width, video_height, video_dpi);
 
                 messages.erase(it);
@@ -172,15 +172,15 @@ void Decoder::process_messages() {
 
     for (Message &message : messages) {
         if ((message.header.frame_index == next_frame_index) && (has_parameter_sets || is_parameter_sets(message.buffer))) {
-            std::println("Decoding frame {}", message.header.frame_index);
+            print_verbose("Decoding frame {}", message.header.frame_index);
             decode_frame(message.buffer, message.header.timestamp);
         } else if (message.header.frame_index >= next_frame_index) {
-            std::println("Caching frame {}", message.header.frame_index);
+            print_debug("Caching frame {}", message.header.frame_index);
             cache_message(message);
         } else if (message.header.frame_index == -1) {
-            std::println("Ignoring duplicate init frame");
+            print_debug("Ignoring duplicate init frame");
         } else {
-            std::println("Ignoring duplicate frame {}", message.header.frame_index);
+            print_debug("Ignoring duplicate frame {}", message.header.frame_index);
         }
     }
 
@@ -214,7 +214,7 @@ void Decoder::init(unsigned video_width, unsigned video_height, unsigned video_d
     height = video_height;
     dpi = video_dpi;
 
-    std::println("Setting decoder input type");
+    print_debug("Setting decoder input type");
 
     for (DWORD i = 0;; i++) {
         ComPtr<IMFMediaType> input;
@@ -227,12 +227,12 @@ void Decoder::init(unsigned video_width, unsigned video_height, unsigned video_d
         if ((major_type == MFMediaType_Video) && (subtype == MFVideoFormat_HEVC)) {
             w32::hresult(MFSetAttributeSize(input.Get(), MF_MT_FRAME_SIZE, width, height));
             w32::hresult(decoder->SetInputType(0, input.Get(), 0));
-            std::println("Input type set");
+            print_debug("Input type set");
             break;
         }
     }
 
-    std::println("Setting decoder output type");
+    print_debug("Setting decoder output type");
 
     for (DWORD i = 0;; i++) {
         ComPtr<IMFMediaType> output;
@@ -248,7 +248,7 @@ void Decoder::init(unsigned video_width, unsigned video_height, unsigned video_d
         }
     }
 
-    std::println("Initialising decoder resources");
+    print_debug("Initialising decoder resources");
 
     w32::hresult(decoder->GetInputStreamInfo(0, &input_stream_info));
     w32::hresult(decoder->GetOutputStreamInfo(0, &output_stream_info));
@@ -265,7 +265,7 @@ void Decoder::init(unsigned video_width, unsigned video_height, unsigned video_d
 
     create_texture();
 
-    std::println("Decoder resources initialised");
+    print_debug("Decoder resources initialised");
 }
 
 void Decoder::process_sample(ComPtr<IMFSample> sample) {
@@ -277,15 +277,10 @@ void Decoder::process_sample(ComPtr<IMFSample> sample) {
 
         switch (result) {
         case MF_E_TRANSFORM_NEED_MORE_INPUT:
-            if (PRINT_DEBUG_STRINGS) {
-                std::println("Transformer needs more input");
-            }
-
+            print_verbose("Transformer needs more input");
             goto FINISHED;
         case MF_E_TRANSFORM_STREAM_CHANGE: {
-            if (PRINT_DEBUG_STRINGS) {
-                std::println("Handling stream change");
-            }
+            print_debug("Handling stream change");
 
             assert(status & MFT_PROCESS_OUTPUT_STATUS_NEW_STREAMS);
             status &= ~MFT_PROCESS_OUTPUT_STATUS_NEW_STREAMS;
@@ -307,16 +302,11 @@ void Decoder::process_sample(ComPtr<IMFSample> sample) {
 
             create_texture();
 
-            if (PRINT_DEBUG_STRINGS) {
-                std::println("Stream change handled");
-            }
-
+            print_verbose("Stream change handled");
             continue;
         }
         case S_OK: {
-            if (PRINT_DEBUG_STRINGS) {
-                std::println("Sample processed; updating packed texture");
-            }
+            print_verbose("Sample processed; updating packed texture");
 
             std::byte *media_data = nullptr;
             DWORD current_length = 0;
@@ -332,10 +322,7 @@ void Decoder::process_sample(ComPtr<IMFSample> sample) {
 
             w32::hresult(media_buffer->Unlock());
 
-            if (PRINT_DEBUG_STRINGS) {
-                std::println("Packed texture updated");
-            }
-
+            print_verbose("Packed texture updated");
             break;
         }
         default:
@@ -371,7 +358,7 @@ void Decoder::decode_frame(std::span<const std::byte> buffer, int64_t timestamp)
         }
 
         int64_t sample_time = get_sample_time(start_timestamp, timestamp);
-        std::println("Adding parameter sets with timestamp {}", sample_time);
+        print_debug("Adding parameter sets with timestamp {}", sample_time);
         parameter_sets_sample = create_sample(buffer.size(), sample_time, 0);
         copy_payload_to_first_buffer(parameter_sets_sample, buffer);
 

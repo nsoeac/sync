@@ -9,6 +9,20 @@ namespace lib {
 
 namespace mm {
 
+namespace detail {
+
+#if defined(_MSC_VER)
+inline constexpr char MODULE_NAME[] = "Message Manager";
+#else
+inline constexpr char MODULE_NAME[] = "sync.Message_Manager";
+#endif
+
+inline constexpr Log_Level LOG_LEVEL = Log_Level::Debug;
+
+using Module_Logger_Type = Module_Logger<MODULE_NAME, LOG_LEVEL>;
+
+}
+
 using Message_Index = uint64_t;
 
 enum class Message_Type : uint64_t {
@@ -32,10 +46,12 @@ struct Packet_Header {
 static constexpr size_t PAYLOAD_SIZE = PACKET_SIZE - sizeof(Packet_Header);
 static_assert(sizeof(Packet_Header) == 32);
 
-struct Outbound_Message : Message_Info {
-    std::vector<std::byte> payload;
-    uint64_t packet_count = 0;
-    std::span<const std::byte> packet_span(uint64_t packet_index) const;
+struct Index_Tracking {
+    uint64_t lowest_unhandled = 0;
+    std::vector<uint64_t> handled;
+    void reset();
+    bool is_handled(uint64_t index) const;
+    void handle(uint64_t index);
 };
 
 struct Inbound_Message : Message_Info {
@@ -46,15 +62,7 @@ struct Inbound_Message : Message_Info {
     size_t remaining() const;
 };
 
-struct Index_Tracking {
-    uint64_t lowest_unhandled = 0;
-    std::vector<uint64_t> handled;
-    void reset();
-    bool is_handled(uint64_t index) const;
-    void handle(uint64_t index);
-};
-
-struct Inbound_State {
+struct Inbound_State : detail::Module_Logger_Type {
     std::vector<Inbound_Message> messages;
     Index_Tracking indices;
     uint64_t highest_index_encountered_plus_one = 0;
@@ -67,7 +75,13 @@ private:
     Inbound_Message create_inbound(const Packet_Header &header);
 };
 
-struct Outbound_State {
+struct Outbound_Message : Message_Info {
+    std::vector<std::byte> payload;
+    uint64_t packet_count = 0;
+    std::span<const std::byte> packet_span(uint64_t packet_index) const;
+};
+
+struct Outbound_State : detail::Module_Logger_Type {
     std::vector<Outbound_Message> messages;
     Message_Index next_message_index = 0;
     void reset();
@@ -79,19 +93,7 @@ private:
     Index_Tracking indices;
 };
 
-namespace detail {
-
-#if defined(_MSC_VER)
-inline constexpr char MESSAGE_MANAGER_MODULE_NAME[] = "Message Manager";
-#else
-inline constexpr char MESSAGE_MANAGER_MODULE_NAME[] = "sync.Message_Manager";
-#endif
-
-inline constexpr Log_Level LOG_LEVEL = Log_Level::Debug;
-
-}
-
-struct Message_Manager : Module_Logger<detail::MESSAGE_MANAGER_MODULE_NAME, detail::LOG_LEVEL> {
+struct Message_Manager : detail::Module_Logger_Type {
     Message_Manager(struct Connection *connection);
     void send_application_data(std::span<const std::byte> buffer);
     void receive(std::span<const std::byte> payload);

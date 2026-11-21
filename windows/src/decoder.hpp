@@ -1,5 +1,7 @@
 #pragma once
 
+#include <common/log/log.hpp>
+
 namespace Decoding {
 
 struct Header {
@@ -12,7 +14,14 @@ struct Message {
     std::vector<std::byte> buffer;
 };
 
-struct Decoder {
+namespace detail {
+
+inline constexpr char DECODER_MODULE_NAME[] = "Decoder";
+inline constexpr Log_Level LOG_LEVEL = Log_Level::Debug;
+
+}
+
+struct Decoder : Module_Logger<detail::DECODER_MODULE_NAME, detail::LOG_LEVEL> {
     Decoder(Wrapper *wrapper);
     void post_message(std::span<const std::byte> buffer);
     void process_messages();
@@ -24,8 +33,6 @@ private:
     MFT_INPUT_STREAM_INFO input_stream_info = {};
     MFT_OUTPUT_STREAM_INFO output_stream_info = {};
     MFT_OUTPUT_DATA_BUFFER data_buffer = {};
-    static constexpr bool PRINT_DEBUG_STRINGS = false;
-
     unsigned width = UINT_MAX;
     unsigned height = UINT_MAX;
     unsigned dpi = UINT_MAX;

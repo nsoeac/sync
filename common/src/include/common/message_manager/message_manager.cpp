@@ -105,6 +105,64 @@ namespace lib {
 
 namespace mm {
 
+void Index_Tracking::reset() {
+    lowest_unhandled = 0;
+    handled.clear();
+}
+
+bool Index_Tracking::is_handled(Message_Index message_index) const {
+    if (message_index < lowest_unhandled) {
+        return true;
+    }
+
+    return std::ranges::binary_search(handled, message_index);
+}
+
+void Index_Tracking::handle(Message_Index index) {
+    if (is_handled(index)) {
+        return;
+    }
+
+    if (index == lowest_unhandled) {
+        lowest_unhandled++;
+    } else {
+        auto it = std::ranges::lower_bound(handled, index);
+        handled.insert(it, index);
+    }
+
+    auto it = std::ranges::find_if(handled, [this](auto index) {
+        if (index == lowest_unhandled) {
+            lowest_unhandled++;
+            return true;
+        } else {
+            return false;
+        }
+    });
+
+    auto right_subrange = std::ranges::rotate(handled, it);
+    handled.resize(std::distance(handled.begin(), right_subrange.begin()));
+}
+
+bool Inbound_Message::complete() const {
+    return std::ranges::all_of(packet_statuses, std::identity());
+}
+
+size_t Inbound_Message::remaining() const {
+    return packet_count - std::ranges::count(packet_statuses, true);
+}
+
+void Inbound_State::reset() {
+    messages.clear();
+    indices.reset();
+    highest_index_encountered_plus_one = 0;
+}
+
+void Inbound_State::mark_seen(uint64_t index) {
+    if (index >= highest_index_encountered_plus_one) {
+        highest_index_encountered_plus_one = index + 1;
+    }
+}
+
 bool Inbound_State::message_index_not_encountered(uint64_t message_index) const {
     if (indices.is_handled(message_index)) {
         return false;
@@ -149,12 +207,26 @@ void Inbound_State::put_packet(Inbound_Message &message, const Packet_Header &he
     std::ranges::copy(payload, message.payload.begin() + write_start);
 }
 
-bool Inbound_Message::complete() const {
-    return std::ranges::all_of(packet_statuses, std::identity());
-}
+std::vector<Inbound_Message>::iterator Inbound_State::get(const Packet_Header &header, std::span<const std::byte> payload) {
+    if (indices.is_handled(header.message.index)) {
+        return messages.end();
+    }
 
-size_t Inbound_Message::remaining() const {
-    return packet_count - std::ranges::count(packet_statuses, true);
+    auto it = binary_find(messages, header.message.index, &Inbound_Message::index);
+
+    if (it == messages.end()) {
+        if (header.packet_count == 0) {
+            throw std::runtime_error("Expected non-zero packet count");
+        }
+
+        Inbound_Message message = create_inbound(header);
+        it = std::ranges::lower_bound(messages, header.message.index, {}, &Inbound_Message::index);
+        it = messages.insert(it, std::move(message));
+    }
+
+    Inbound_Message &message = *it;
+    put_packet(message, header, payload);
+    return it;
 }
 
 std::span<const std::byte> Outbound_Message::packet_span(uint64_t packet_index) const {
@@ -163,56 +235,6 @@ std::span<const std::byte> Outbound_Message::packet_span(uint64_t packet_index) 
     size_t end = is_last_packet ? payload.size() : (start + PAYLOAD_SIZE);
     size_t size = end - start;
     return std::span{ std::next(payload.begin(), start), size };
-}
-
-void Index_Tracking::reset() {
-    lowest_unhandled = 0;
-    handled.clear();
-}
-
-bool Index_Tracking::is_handled(Message_Index message_index) const {
-    if (message_index < lowest_unhandled) {
-        return true;
-    }
-
-    return std::ranges::binary_search(handled, message_index);
-}
-
-void Index_Tracking::handle(Message_Index index) {
-    if (is_handled(index)) {
-        return;
-    }
-
-    if (index == lowest_unhandled) {
-        lowest_unhandled++;
-    } else {
-        auto it = std::ranges::lower_bound(handled, index);
-        handled.insert(it, index);
-    }
-
-    auto it = std::ranges::find_if(handled, [this](auto index) {
-        if (index == lowest_unhandled) {
-            lowest_unhandled++;
-            return true;
-        } else {
-            return false;
-        }
-    });
-
-    auto right_subrange = std::ranges::rotate(handled, it);
-    handled.resize(std::distance(handled.begin(), right_subrange.begin()));
-}
-
-void Inbound_State::reset() {
-    messages.clear();
-    indices.reset();
-    highest_index_encountered_plus_one = 0;
-}
-
-void Inbound_State::mark_seen(uint64_t index) {
-    if (index >= highest_index_encountered_plus_one) {
-        highest_index_encountered_plus_one = index + 1;
-    }
 }
 
 void Outbound_State::reset() {
@@ -450,28 +472,6 @@ void Message_Manager::handle_missing_packets_request(Reader &reader) {
             print_verbose("Resent {} packets for {} in full", packet_index_count, message);
         }
     }
-}
-
-std::vector<Inbound_Message>::iterator Inbound_State::get(const Packet_Header &header, std::span<const std::byte> payload) {
-    if (indices.is_handled(header.message.index)) {
-        return messages.end();
-    }
-
-    auto it = binary_find(messages, header.message.index, &Inbound_Message::index);
-
-    if (it == messages.end()) {
-        if (header.packet_count == 0) {
-            throw std::runtime_error("Expected non-zero packet count");
-        }
-
-        Inbound_Message message = create_inbound(header);
-        it = std::ranges::lower_bound(messages, header.message.index, {}, &Inbound_Message::index);
-        it = messages.insert(it, std::move(message));
-    }
-
-    Inbound_Message &message = *it;
-    put_packet(message, header, payload);
-    return it;
 }
 
 void Message_Manager::handle_application_data(const Packet_Header &header, std::span<const std::byte> payload) {
