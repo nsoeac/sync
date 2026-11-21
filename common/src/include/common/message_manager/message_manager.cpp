@@ -201,6 +201,14 @@ Outbound_Message &Outbound_State::create(Message_Type type, std::span<const std:
     return messages.back();
 }
 
+Outbound_Message &Outbound_State::get(Message_Index message_index) {
+    if (auto it = binary_find(messages, message_index, &Outbound_Message::index); it != messages.end()) {
+        return *it;
+    } else {
+        throw std::runtime_error(std::format("Outbound message {} is missing", message_index));
+    }
+}
+
 Message_Manager::Message_Manager(Connection *connection) : connection{ connection } {}
 
 void Message_Manager::send_application_data(std::span<const std::byte> buffer) {
@@ -343,21 +351,13 @@ void Message_Manager::handle_missing_packets_request(Packet_Header &header, Read
         }
     };
 
-    auto get_message = [&](uint64_t message_index) -> Outbound_Message & {
-        if (auto it = binary_find(outbound.messages, message_index, &Outbound_Message::index); it != outbound.messages.end()) {
-            return *it;
-        } else {
-            throw std::runtime_error(std::format("Outbound message {} is missing", message_index));
-        }
-    };
-
     auto resend_entire_message = [&](uint64_t message_index) {
         if (outbound.indices.is_handled(message_index)) {
             print_warn("Message {} requested in full but already acknowledged by other party", message_index);
             return;
         }
 
-        Outbound_Message &message = get_message(message_index);
+        Outbound_Message &message = outbound.get(message_index);
         for (uint64_t packet_index : std::ranges::iota_view(0llu, message.packet_count)) {
             std::span<const std::byte> packet = get_packet(message, packet_index);
             connection->send(packet);
@@ -376,7 +376,7 @@ void Message_Manager::handle_missing_packets_request(Packet_Header &header, Read
             return;
         }
 
-        Outbound_Message &message = get_message(message_index);
+        Outbound_Message &message = outbound.get(message_index);
         for (uint64_t i : std::ranges::iota_view(0llu, packet_index_count)) {
             std::ignore = i;
             uint64_t packet_index = reader.get<uint64_t>();

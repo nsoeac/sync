@@ -68,6 +68,7 @@ struct Outbound_State {
     Message_Index next_message_index = 0;
     void reset();
     Outbound_Message &create(Message_Type type, std::span<const std::byte> payload);
+    Outbound_Message &get(Message_Index message_index);
 };
 
 namespace detail {
