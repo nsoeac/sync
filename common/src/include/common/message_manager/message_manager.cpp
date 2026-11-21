@@ -105,14 +105,6 @@ namespace lib {
 
 namespace mm {
 
-std::span<const std::byte> Outbound_Message::packet_span(uint64_t packet_index) const {
-    size_t start = packet_index * PAYLOAD_SIZE;
-    bool is_last_packet = packet_index == (packet_count - 1);
-    size_t end = is_last_packet ? payload.size() : (start + PAYLOAD_SIZE);
-    size_t size = end - start;
-    return std::span{ std::next(payload.begin(), start), size };
-}
-
 bool Inbound_State::message_index_not_encountered(uint64_t message_index) const {
     if (indices.is_handled(message_index)) {
         return false;
@@ -127,6 +119,14 @@ bool Inbound_Message::complete() const {
 
 size_t Inbound_Message::remaining() const {
     return packet_count - std::ranges::count(packet_statuses, true);
+}
+
+std::span<const std::byte> Outbound_Message::packet_span(uint64_t packet_index) const {
+    size_t start = packet_index * PAYLOAD_SIZE;
+    bool is_last_packet = packet_index == (packet_count - 1);
+    size_t end = is_last_packet ? payload.size() : (start + PAYLOAD_SIZE);
+    size_t size = end - start;
+    return std::span{ std::next(payload.begin(), start), size };
 }
 
 void Index_Tracking::reset() {
@@ -185,18 +185,32 @@ void Outbound_State::reset() {
     next_message_index = 0;
 }
 
+Outbound_Message &Outbound_State::create(Message_Type type, std::span<const std::byte> payload) {
+    if (payload.empty()) {
+        throw std::runtime_error(std::format("Shouldn't create empty outbound message"));
+    }
+
+    Outbound_Message message;
+    message.payload = std::vector<std::byte>(payload.begin(), payload.end());
+    message.index = next_message_index++;
+    message.type = type;
+    message.packet_count = (payload.size() / PAYLOAD_SIZE) + ((payload.size() % PAYLOAD_SIZE) > 0);
+
+    messages.push_back(std::move(message));
+
+    return messages.back();
+}
+
 Message_Manager::Message_Manager(Connection *connection) : connection{ connection } {}
 
 void Message_Manager::send_application_data(std::span<const std::byte> buffer) {
     print_verbose("Sending {}-byte payload", buffer.size());
 
-    Outbound_Message message = outbound.create(Message_Type::Application_Data, buffer);
+    Outbound_Message &message = outbound.create(Message_Type::Application_Data, buffer);
     for (uint64_t i = 0; i < message.packet_count; i++) {
         std::span<const std::byte> packet_data = get_packet(message, i);
         connection->send(packet_data);
     }
-
-    outbound.messages.push_back(std::move(message));
 }
 
 void Message_Manager::receive(std::span<const std::byte> payload) {
@@ -437,19 +451,6 @@ void Message_Manager::handle_acknowledgement(Packet_Header &header, Reader &read
     }
 
     inbound.indices.handle(header.message.index);
-}
-
-Outbound_Message Outbound_State::create(Message_Type type, std::span<const std::byte> payload) {
-    if (payload.empty()) {
-        throw std::runtime_error(std::format("Shouldn't create empty outbound message"));
-    }
-
-    Outbound_Message message;
-    message.payload = std::vector<std::byte>(payload.begin(), payload.end());
-    message.index = next_message_index++;
-    message.type = type;
-    message.packet_count = (payload.size() / PAYLOAD_SIZE) + ((payload.size() % PAYLOAD_SIZE) > 0);
-    return message;
 }
 
 Inbound_Message Message_Manager::create_inbound(const Packet_Header &header) const {
