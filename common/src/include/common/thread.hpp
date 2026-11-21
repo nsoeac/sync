@@ -33,13 +33,15 @@ private:
     static base_type create_thread(entry_point_type start_routine, void *argument, std::string_view name);
 };
 
-struct jthread : public thread {
+struct jthread {
     jthread() = default;
     jthread(entry_point_type entry_point, void *argument, std::string_view name = "");
-    jthread &operator=(jthread &&) = default;
     ~jthread();
+    jthread &operator=(jthread && other);
     handle_type stop_token() const;
+    void join();
 private:
+    thread thread;
     event stop_token_;
 };
 

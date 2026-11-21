@@ -47,24 +47,35 @@ base_type thread::create_thread(entry_point_type entry_point, void *argument, st
 }
 
 [[nodiscard]] bool thread::joinable() const {
-    lock l{ mutex };
+    lock lock{ mutex };
     return base_type::joinable();
 }
 
 void thread::join() {
-    lock l{ mutex };
+    lock lock{ mutex };
     return base_type::join();
+}
+
+jthread &jthread::operator=(jthread &&other) {
+    join();
+    std::swap(thread, other.thread);
+    std::swap(stop_token_, other.stop_token_);
+    return *this;
 }
 
 handle_type jthread::stop_token() const {
     return stop_token_.base();
 }
 
+void jthread::join() {
+    stop_token_.signal();
+    thread.join();
+}
+
 jthread::jthread(entry_point_type entry_point, void *argument, std::string_view name) : thread{ entry_point, argument, name } {}
 
 jthread::~jthread() {
-    stop_token_.signal();
-    thread::join();
+    join();
 }
 
 }
