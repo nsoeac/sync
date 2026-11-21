@@ -1,6 +1,8 @@
 #include "ndk.hpp"
 #include "../socket.hpp"
 
+#include <common/log/log.hpp>
+
 namespace ndk {
 
 namespace detail {
@@ -238,10 +240,17 @@ void epoll::add(int source_file_descriptor, uint32_t events, epoll_data_t epoll_
 
 epoll_event epoll::wait() {
     epoll_event event = {};
-    if (epoll_wait(this->fd_, &event, 1, -1) != -1) {
-        return event;
-    } else {
-        error("epoll_wait");
+    while (true) {
+        int result = epoll_wait(this->fd_, &event, 1, -1);
+        if (result != -1) {
+            return event;
+        } else {
+            if (errno == EINTR) {
+                print_error("epoll_wait set errno to EINTR ({})", EINTR);
+            } else {
+                error("epoll_wait");
+            }
+        }
     }
 }
 
@@ -260,8 +269,12 @@ void socket::bind(const sockaddr_in &address) {
 void socket::send(std::span<const std::byte> buffer) {
     while (true) {
         size_t result = ::send(this->fd_, buffer.data(), buffer.size(), 0);
-        if ((result == static_cast<size_t>(-1)) && (errno != EWOULDBLOCK)) {
-            error("send");
+        if (result == static_cast<size_t>(-1)) {
+            if (errno != EWOULDBLOCK) {
+                error("send");
+            } else {
+                print_warn("Non-blocking send would block");
+            }
         } else if (result == buffer.size()) {
             return;
         } else {
@@ -273,8 +286,12 @@ void socket::send(std::span<const std::byte> buffer) {
 void socket::send_to(std::span<const std::byte> buffer, const sockaddr_in &address) {
     while (true) {
         size_t result = sendto(this->fd_, buffer.data(), buffer.size(), 0, reinterpret_cast<const sockaddr *>(&address), sizeof(address));
-        if ((result == static_cast<size_t>(-1)) && (errno != EWOULDBLOCK)) {
-            error("sendto");
+        if (result == static_cast<size_t>(-1)) {
+            if (errno != EWOULDBLOCK) {
+                error("sendto");
+            } else {
+                print_warn("Non-blocking send would block");
+            }
         } else if (result == buffer.size()) {
             return;
         } else {

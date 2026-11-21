@@ -263,6 +263,8 @@ bool Outbound_State::handled(Message_Index message_index) const {
 Message_Manager::Message_Manager(Connection *connection) : connection{ connection } {}
 
 void Message_Manager::send_application_data(std::span<const std::byte> buffer) {
+    lib::lock lock{ mutex };
+
     print_verbose("Sending {}-byte payload", buffer.size());
 
     Outbound_Message &message = outbound.create(Message_Type::Application_Data, buffer);
@@ -273,6 +275,8 @@ void Message_Manager::send_application_data(std::span<const std::byte> buffer) {
 }
 
 void Message_Manager::receive(std::span<const std::byte> payload) {
+    lib::lock lock{ mutex };
+
     Reader reader(payload);
     Packet_Header header;
     reader.read(&header);
@@ -313,11 +317,15 @@ void Message_Manager::write_packet_header(Message_Type message_type) {
 }
 
 void Message_Manager::reset() {
+    lib::lock lock{ mutex };
+
     inbound.reset();
     outbound.reset();
 }
 
 void Message_Manager::request_missing_packets() {
+    lib::lock lock{ mutex };
+
     auto drain_func = [&](size_t payload_byte_count) {
         write_packet_header(Message_Type::Request_Missing_Packets);
         std::span<const std::byte> packet{ send_buffer.begin(), sizeof(Packet_Header) + payload_byte_count };
@@ -498,7 +506,7 @@ void Message_Manager::handle_acknowledgement(Reader &reader) {
         throw std::runtime_error(std::format("Packet index {} is greater or equal to packet count {} (requested for message index {})", index, message.packet_count, message.index));
     }
 
-    Writer writer(send_buffer);
+    Writer writer{ send_buffer };
     Packet_Header header;
     header.message = static_cast<Message_Info &>(message);
     header.packet_index = index;

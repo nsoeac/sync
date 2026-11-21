@@ -3,6 +3,7 @@
 #include <common/base.hpp>
 #include <common/utility/utility.hpp>
 #include <common/log/log.hpp>
+#include <common/synchronisation.hpp>
 
 namespace lib {
 
@@ -94,11 +95,12 @@ struct Message_Manager : Module_Logger<detail::MESSAGE_MANAGER_MODULE_NAME, deta
     Message_Manager(struct Connection *connection);
     void send_application_data(std::span<const std::byte> buffer);
     void receive(std::span<const std::byte> payload);
-    std::span<std::byte> get_payload_buffer();
-    void write_packet_header(Message_Type message_type);
     void request_missing_packets();
     void reset();
 private:
+    lib::mutex mutex;
+    std::span<std::byte> get_payload_buffer();
+    void write_packet_header(Message_Type message_type);
     std::vector<std::byte> send_buffer = std::vector<std::byte>(PACKET_SIZE);
     struct Connection *connection = nullptr;
     Inbound_State inbound;
