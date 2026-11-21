@@ -68,12 +68,14 @@ private:
 
 struct Outbound_State {
     std::vector<Outbound_Message> messages;
-    Index_Tracking indices;
     Message_Index next_message_index = 0;
     void reset();
     Outbound_Message &create(Message_Type type, std::span<const std::byte> payload);
     Outbound_Message &get(Message_Index message_index);
     bool handled(Message_Index message_index) const;
+    void handle(Message_Index message_index);
+private:
+    Index_Tracking indices;
 };
 
 namespace detail {

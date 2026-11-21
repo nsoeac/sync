@@ -178,7 +178,7 @@ bool Index_Tracking::is_handled(Message_Index message_index) const {
     return std::ranges::binary_search(handled, message_index);
 }
 
-void Index_Tracking::handle(uint64_t index) {
+void Index_Tracking::handle(Message_Index index) {
     if (is_handled(index)) {
         return;
     }
@@ -219,6 +219,17 @@ void Outbound_State::reset() {
     messages.clear();
     indices.reset();
     next_message_index = 0;
+}
+
+void Outbound_State::handle(Message_Index message_index) {
+    indices.handle(message_index);
+
+    if (auto it = binary_find(messages, message_index, &Outbound_Message::index); it != messages.end()) {
+        messages.erase(it);
+        print_verbose("Removed outbound message index {} and associated message data", message_index);
+    } else {
+        print_warn("Removed outbound message index {} but no message data was found", message_index);
+    }
 }
 
 Outbound_Message &Outbound_State::create(Message_Type type, std::span<const std::byte> payload) {
@@ -415,7 +426,7 @@ void Message_Manager::handle_missing_packets_request(Reader &reader) {
             size_t read_size = sizeof(uint64_t) * packet_index_count;
             reader.ensure_can_read(read_size, "Not enough data for packet index count {}", packet_index_count);
 
-            if (outbound.indices.is_handled(message_index)) {
+            if (outbound.handled(message_index)) {
                 reader.advance(read_size);
                 print_warn("Message {} requested in full but already acknowledged by other party", message_index);
                 continue;
@@ -476,19 +487,9 @@ void Message_Manager::handle_application_data(const Packet_Header &header, std::
 
 void Message_Manager::handle_acknowledgement(Reader &reader) {
     while (reader.remaining() > 0) {
-        if (reader.remaining() < sizeof(uint64_t)) {
-            throw std::runtime_error(std::format("Expected to be able to read {} bytes but only {} bytes remain in acknowledgement packet", sizeof(uint64_t), reader.remaining()));
-        }
-
-        uint64_t message_index = reader.get<uint64_t>();
-        outbound.indices.handle(message_index);
-
-        if (auto it = binary_find(outbound.messages, message_index, &Outbound_Message::index); it != outbound.messages.end()) {
-            outbound.messages.erase(it);
-            print_verbose("Removed outbound message index {} and associated message data", message_index);
-        } else {
-            print_warn("Removed outbound message index {} but no message data was found", message_index);
-        }
+        reader.ensure_can_read(sizeof(Message_Index), "No message index");
+        Message_Index message_index = reader.get<Message_Index>();
+        outbound.handle(message_index);
     }
 }
 
