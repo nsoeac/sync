@@ -8,39 +8,36 @@ namespace lib {
 
 namespace mm {
 
-enum MESSAGE_TYPE : uint64_t {
-    MESSAGE_TYPE_APPLICATION_DATA = 1,
-    MESSAGE_TYPE_ACKNOWLEDGEMENT,
-    MESSAGE_TYPE_REQUEST_MISSING_PACKETS,
+using Message_Index = uint64_t;
+
+enum class Message_Type : uint64_t {
+    Null,
+    Application_Data,
+    Acknowledgement,
+    Request_Missing_Packets,
 };
 
 struct Message_Info {
-    uint64_t index = 0;
-    MESSAGE_TYPE type = {};
-};
-
-struct Packet_Info {
-    uint64_t index = 0;
-    uint64_t count = 0;
+    Message_Index index = 0;
+    Message_Type type = Message_Type::Null;
 };
 
 struct Packet_Header {
     Message_Info message;
-    Packet_Info packet;
+    uint64_t packet_index = 0;
+    uint64_t packet_count = 0;
 };
 
 static constexpr size_t PAYLOAD_SIZE = PACKET_SIZE - sizeof(Packet_Header);
 static_assert(sizeof(Packet_Header) == 32);
 
-struct Outbound_Message {
-    Message_Info info;
+struct Outbound_Message : Message_Info {
     std::vector<std::byte> payload;
     uint64_t packet_count = 0;
     std::span<const std::byte> packet_span(uint64_t packet_index) const;
 };
 
-struct Inbound_Message {
-    Message_Info info;
+struct Inbound_Message : Message_Info {
     std::vector<std::byte> payload;
     std::vector<bool> packet_statuses;
     uint64_t packet_count = 0;
@@ -72,38 +69,12 @@ struct Outbound_State {
     void reset();
 };
 
-struct Packet_Writer : private Writer {
-    using Writer::position;
-    using Writer::put;
-    using Writer::remaining;
-    Packet_Writer(std::span<std::byte> buffer);
-    size_t packets_sent = 0;
-    template <typename F>
-    void drain(F drain_functor);
-    template <typename F>
-    void ensure_can_put(size_t byte_count, F drain_functor);
-};
-
-template <typename F>
-void Packet_Writer::drain(F drain_functor) {
-    drain_functor(std::distance(buffer.begin(), this->head));
-    this->head = buffer.begin();
-    packets_sent++;
-}
-
-template <typename F>
-void Packet_Writer::ensure_can_put(size_t byte_count, F drain_functor) {
-    if (!can_put(byte_count)) {
-        drain(drain_functor);
-    }
-}
-
 namespace detail {
 
 #if defined(_MSC_VER)
 inline constexpr char MESSAGE_MANAGER_MODULE_NAME[] = "Message Manager";
 #else
-inline constexpr char MESSAGE_MANAGER_MODULE_NAME[] = "msg_mgr";
+inline constexpr char MESSAGE_MANAGER_MODULE_NAME[] = "sync.Message_Manager";
 #endif
 
 inline constexpr Log_Level LOG_LEVEL = Log_Level::Debug;
@@ -111,15 +82,15 @@ inline constexpr Log_Level LOG_LEVEL = Log_Level::Debug;
 }
 
 struct Message_Manager : Module_Logger<detail::MESSAGE_MANAGER_MODULE_NAME, detail::LOG_LEVEL> {
-    std::vector<std::byte> send_buffer = std::vector<std::byte>(PACKET_SIZE);
     Message_Manager(struct Connection *connection);
     void send_application_data(std::span<const std::byte> buffer);
     void receive(std::span<const std::byte> payload);
     std::span<std::byte> get_payload_buffer();
-    void write_packet_header(const MESSAGE_TYPE &message_type);
+    void write_packet_header(Message_Type message_type);
     void request_missing_packets();
     void reset();
 private:
+    std::vector<std::byte> send_buffer = std::vector<std::byte>(PACKET_SIZE);
     struct Connection *connection = nullptr;
     Inbound_State inbound;
     Outbound_State outbound;
@@ -128,7 +99,7 @@ private:
     void handle_missing_packets_request(Packet_Header &header, Reader &reader);
     void handle_application_data(const Packet_Header &header, std::span<const std::byte> payload);
     void handle_acknowledgement(Packet_Header &header, Reader &reader);
-    Outbound_Message create_outbound(MESSAGE_TYPE type, std::span<const std::byte> payload);
+    Outbound_Message create_outbound(Message_Type type, std::span<const std::byte> payload);
     Inbound_Message create_inbound(const Packet_Header &header) const;
     void put_packet(Inbound_Message &message, const Packet_Header &header, std::span<const std::byte> payload);
     [[nodiscard]] std::span<const std::byte> get_packet(Outbound_Message &message, uint64_t index);
@@ -137,58 +108,3 @@ private:
 }
 
 }
-
-template <>
-struct std::formatter<lib::mm::MESSAGE_TYPE> {
-    constexpr auto parse(auto &context) {
-        return context.begin();
-    }
-
-    constexpr auto format(lib::mm::MESSAGE_TYPE message_type, auto &context) const {
-        return std::format_to(context.out(), "{}", stringify(message_type));
-    }
-private:
-    static constexpr std::string_view stringify(lib::mm::MESSAGE_TYPE message_type) {
-        using enum lib::mm::MESSAGE_TYPE;
-        switch (message_type) {
-        case MESSAGE_TYPE_APPLICATION_DATA: return "Application Data";
-        case MESSAGE_TYPE_REQUEST_MISSING_PACKETS: return "Request Missing Packets";
-        case MESSAGE_TYPE_ACKNOWLEDGEMENT: return "Acknowledgement";
-        default:
-            throw std::runtime_error(std::format("Attempting to stringify unexpected message type {}", static_cast<std::underlying_type_t<lib::mm::MESSAGE_TYPE>>(message_type)));
-        }
-    }
-};
-
-template <>
-struct std::formatter<lib::mm::Message_Info> {
-    constexpr auto parse(auto &context) {
-        return context.begin();
-    }
-
-    constexpr auto format(const lib::mm::Message_Info &message_info, auto &context) const {
-        return std::format_to(context.out(), "{{ message_index: {}, message_type: {} }}", message_info.index, message_info.type);
-    }
-};
-
-template <>
-struct std::formatter<lib::mm::Packet_Info> {
-    constexpr auto parse(auto &context) {
-        return context.begin();
-    }
-
-    constexpr auto format(const lib::mm::Packet_Info &packet_info, auto &context) const {
-        return std::format_to(context.out(), "{{ packet_index: {}, packet_count: {} }}", packet_info.index, packet_info.count);
-    }
-};
-
-template <>
-struct std::formatter<lib::mm::Packet_Header> {
-    constexpr auto parse(auto &context) {
-        return context.begin();
-    }
-
-    constexpr auto format(const lib::mm::Packet_Header &h, auto &context) const {
-        return std::format_to(context.out(), "{{ message: {}, packet: {} }}", h.message, h.packet);
-    }
-};

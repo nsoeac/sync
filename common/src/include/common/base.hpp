@@ -155,4 +155,26 @@ private:
 
 }
 
+template <typename Range, typename Value_Type, typename Projection>
+auto binary_find(Range &range, const Value_Type &value, Projection projection) -> std::ranges::iterator_t<Range> {
+    auto it = std::ranges::lower_bound(range, value, {}, projection);
+
+    if (it != range.end() && (std::invoke(projection, *it) == value)) {
+        return it;
+    } else {
+        return range.end();
+    }
+}
+
+template <typename Range, typename Value_Type, typename Projection>
+auto binary_find(Range &range, const Value_Type &value) -> std::ranges::iterator_t<Range> {
+    auto it = std::ranges::lower_bound(range, value);
+
+    if (it != range.end() && (*it == value)) {
+        return it;
+    } else {
+        return range.end();
+    }
+}
+
 struct Connection;
