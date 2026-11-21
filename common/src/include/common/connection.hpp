@@ -62,51 +62,47 @@ inline constexpr Log_Level LOG_LEVEL = Log_Level::Debug;
 };
 
 struct Connection : Module_Logger<detail::CONNECTION_MODULE_NAME, detail::LOG_LEVEL> {
-    Connection(const sockaddr_in &local_address, detail::Interconnection_Events *events, lib::handle_type stop_event_handle);
-    ~Connection();
-    void connect(sockaddr_in peer_address);
+    Connection(const sockaddr_in &local_address, detail::Interconnection_Events *events);
+    void connect(sockaddr_in peer_address, bool full_connection);
     void disconnect();
-    static lib::threads::return_type thread_entry(lib::threads::argument_type);
-
     void send_application_data(std::span<const std::byte> buffer);
-    void send(std::span<const std::byte> buffer);
-    void handle_completed_message(std::vector<std::byte> &&buffer);
+    sockaddr_in local_address() const;
+    void stop();
 private:
+    static lib::threads::return_type thread_entry(lib::threads::argument_type);
+    void handle_completed_message(std::vector<std::byte> &&buffer);
+    void send(std::span<const std::byte> buffer);
     detail::Interconnection_Events *events;
-    friend struct Connection_Manager;
 
     enum class Wait_Object : uint32_t {
-        Receive_Event,
-        Interrupt_Socket_Event,
-        Heartbeat_Repeater,
-        Peer_Heartbeat_Timer, // When this timer is signaled, the connection has timed out as the peer has stopped responding.
-        Request_Missing_Packets_Repeater,
-        Stop_Event,
+        Socket,
+        Heartbeat,
+        Peer_Timeout, // When this timer is signaled, the connection has timed out as the peer has stopped responding.
+        Missing_Packets,
+        Stop,
         Message_Manager,
     };
 
     struct Synchronisation {
-        Synchronisation(Connection *connection, lib::handle_type stop_event_handle);
+        Synchronisation(Connection *connection);
         Wait_Object wait();
-    private:
 #if defined(_MSC_VER)
-        std::array<HANDLE, 7> wait_objects;
+        std::array<HANDLE, 6> wait_objects;
 #else
         ndk::epoll epoll{ 0 };
 #endif
     };
 
     lib::event receive_event;
-    lib::event interrupt_socket_event;
     lib::repeater heartbeat_repeater;
     lib::timer peer_heartbeat_timer;
     lib::repeater request_missing_packets_repeater;
     std::mutex send_mutex;
     lib::socket socket{ detail::HINTS };
-    lib::thread thread;
     lib::mm::Message_Manager message_manager;
     Synchronisation sync;
     std::optional<sockaddr_in> peer_address;
+    lib::jthread thread;
 
     void prime();
     void handle(std::span<std::byte> buffer);
@@ -123,16 +119,12 @@ struct Connection_Manager : Module_Logger<detail::CONNECTION_MANAGER_MODULE_NAME
         Init(uint16_t service_port, sockaddr_in local_address, sockaddr_in remote_address);
     };
 
-    Connection_Manager(const Init &init, Connection_Events *connection_events, lib::handle_type stop_event_handle);
-    ~Connection_Manager();
+    Connection_Manager(const Init &init, Connection_Events *connection_events);
 public:
-    lib::thread thread;
     Signal_Queue<Connection_UI_Event, 64> events;
     void send(std::span<const std::byte> buffer);
     void send_application_data(std::span<const std::byte> buffer);
 private:
-    friend struct Connection;
-
     enum class Wait_Object : uint32_t {
         Receive_Event,
         Broadcast_Timer,
@@ -143,9 +135,8 @@ private:
     };
 
     struct Synchronisation {
-        Synchronisation(Connection_Manager *connection_manager, lib::handle_type stop_event_handle);
+        Synchronisation(Connection_Manager *connection_manager);
         Wait_Object wait();
-    private:
 #if defined(_MSC_VER)
         std::array<HANDLE, 6> wait_objects;
 #else
@@ -168,15 +159,14 @@ private:
 
     // Initialised immediately.
 
-    lib::event connection_stop_event;
     lib::socket socket{ detail::HINTS };
     lib::repeater broadcast_repeater;
     lib::timer connection_cooldown_timer;
     std::mutex send_mutex;
     Synchronisation sync;
-    Connection connection;
-
     bool awaiting_connection_confirmation = false;
+    Connection connection;
+    lib::jthread thread;
 
     void on_disconnected();
     void on_connected(sockaddr_in peer_address);

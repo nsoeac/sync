@@ -10,5 +10,5 @@ struct Wrapper_Base {
 
     Connection_Manager connection_manager;
 
-    Wrapper_Base(Connection_Manager::Init connection_manager_init) : connection_manager{ connection_manager_init, &connection_events, stop_event.base() } {}
+    Wrapper_Base(Connection_Manager::Init connection_manager_init) : connection_manager{ connection_manager_init, &connection_events } {}
 };

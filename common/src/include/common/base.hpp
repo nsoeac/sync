@@ -6,6 +6,22 @@
 #include "ndk/ndk.hpp"
 #endif
 
+template <typename... Ts>
+struct type_list {};
+
+template <typename Type_List>
+struct variant_helper;
+
+template <typename... Ts>
+struct variant_helper<type_list<Ts...>> {
+    using type = std::variant<Ts...>;
+
+    template <typename T>
+    static consteval bool contains_type() {
+        return (std::is_same_v<std::remove_cvref_t<T>, Ts> || ...);
+    }
+};
+
 namespace lib {
 
 #if defined(_MSC_VER)

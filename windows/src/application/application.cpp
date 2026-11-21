@@ -445,8 +445,6 @@ void Application::send(Application_Header header, std::span<const std::byte> pay
 Application::Application(Wrapper *wrapper) : wrapper{ wrapper } {
     loop();
 
-    wrapper->connection_manager.thread.join();
-
     std::println("Finished waiting for shutdown and connection manager thread exit");
 
     // TODO: Is this needed?
