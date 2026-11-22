@@ -24,6 +24,12 @@ struct variant_helper<type_list<Ts...>> {
 
 namespace lib {
 
+#if defined(_DEBUG)
+inline constexpr bool DEBUG = true;
+#else
+inline constexpr bool DEBUG = false;
+#endif
+
 #if defined(_MSC_VER)
 using handle_type = HANDLE;
 #else
@@ -168,7 +174,6 @@ private:
         }
     }
 };
-
 }
 
 template <typename Range, typename Value_Type, typename Projection>
