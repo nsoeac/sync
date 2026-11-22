@@ -219,7 +219,7 @@ struct Message_Manager_Handle_Storage {
 private:
     // TODO: Make this account for non-interval-aligned tail_byte when writing the head variant.
     std::span<std::byte> get_tail_interval() {
-        static_assert(Even<PACKET_COUNT>);
+        static_assert(even<PACKET_COUNT>);
         size_t interval_index = tail & (PACKET_COUNT - 1);
         std::span<std::byte> interval{ buffer.begin() + INTERVAL_SIZE * interval_index, INTERVAL_SIZE };
         return interval;
