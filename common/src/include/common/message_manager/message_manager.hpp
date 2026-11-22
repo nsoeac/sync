@@ -50,12 +50,14 @@ using message_out = variant_helper<messages_out>::type;
 }
 
 using Message_Index = uint64_t;
+using Packet_Index = uint64_t;
 
 enum class Message_Type : uint64_t {
     Null,
     Application_Data,
     Acknowledgement,
     Request_Missing_Packets,
+    Application_Stream,
 };
 
 struct Message_Info {
@@ -65,7 +67,7 @@ struct Message_Info {
 
 struct Packet_Header {
     Message_Info message;
-    uint64_t packet_index = 0;
+    Packet_Index packet_index = 0;
     uint64_t packet_count = 0;
 };
 
@@ -73,11 +75,11 @@ static constexpr size_t PAYLOAD_SIZE = PACKET_SIZE - sizeof(Packet_Header);
 static_assert(sizeof(Packet_Header) == 32);
 
 struct Index_Tracking {
-    uint64_t lowest_unhandled = 0;
-    std::vector<uint64_t> handled;
+    Message_Index lowest_unhandled = 0;
+    std::vector<Message_Index> handled;
     void reset();
-    bool is_handled(uint64_t index) const;
-    void handle(uint64_t index);
+    bool is_handled(Message_Index message_index) const;
+    void handle(Message_Index message_index);
 };
 
 struct Inbound_Message : Message_Info {
@@ -91,10 +93,10 @@ struct Inbound_Message : Message_Info {
 struct Inbound_State : detail::Module_Logger_Type {
     std::vector<Inbound_Message> messages;
     Index_Tracking indices;
-    uint64_t highest_index_encountered_plus_one = 0;
+    Message_Index highest_index_encountered_plus_one = 0;
     void reset();
-    void mark_seen(uint64_t index);
-    bool message_index_not_encountered(uint64_t message_index) const;
+    void mark_seen(Message_Index message_index);
+    bool message_index_not_encountered(Message_Index message_index) const;
     std::vector<Inbound_Message>::iterator get(const Packet_Header &header, std::span<const std::byte> payload);
 private:
     static void put_packet(Inbound_Message &message, const Packet_Header &header, std::span<const std::byte> payload);
@@ -104,7 +106,7 @@ private:
 struct Outbound_Message : Message_Info {
     std::vector<std::byte> payload;
     uint64_t packet_count = 0;
-    std::span<const std::byte> packet_span(uint64_t packet_index) const;
+    std::span<const std::byte> packet_span(Packet_Index packet_index) const;
 };
 
 struct Outbound_State : detail::Module_Logger_Type {
@@ -119,8 +121,6 @@ private:
     Index_Tracking indices;
 };
 
-// TODO: Store these with stable pointers in Message_Manager and return pointers to the application.
-// TODO: Add
 struct Message_Manager_Handle_Storage {
     Message_Manager_Handle_Storage() {
         not_full_event.signal();
@@ -277,11 +277,11 @@ private:
     Inbound_State inbound;
     Outbound_State outbound;
     void loop();
-    void acknowledge(uint64_t message_index);
+    void acknowledge(Message_Index message_index);
     void handle_missing_packets_request(Reader &reader);
     void handle_application_data(const Packet_Header &header, std::span<const std::byte> payload);
     void handle_acknowledgement(Reader &reader);
-    [[nodiscard]] std::span<const std::byte> get_packet(Outbound_Message &message, uint64_t index);
+    [[nodiscard]] std::span<const std::byte> get_packet(Outbound_Message &message, Packet_Index packet_index);
 };
 
 }

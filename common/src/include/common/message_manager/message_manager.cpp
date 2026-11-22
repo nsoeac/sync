@@ -155,13 +155,13 @@ void Inbound_State::reset() {
     highest_index_encountered_plus_one = 0;
 }
 
-void Inbound_State::mark_seen(uint64_t index) {
-    if (index >= highest_index_encountered_plus_one) {
-        highest_index_encountered_plus_one = index + 1;
+void Inbound_State::mark_seen(Message_Index message_index) {
+    if (message_index >= highest_index_encountered_plus_one) {
+        highest_index_encountered_plus_one = message_index + 1;
     }
 }
 
-bool Inbound_State::message_index_not_encountered(uint64_t message_index) const {
+bool Inbound_State::message_index_not_encountered(Message_Index message_index) const {
     if (indices.is_handled(message_index)) {
         return false;
     }
@@ -227,7 +227,7 @@ std::vector<Inbound_Message>::iterator Inbound_State::get(const Packet_Header &h
     return it;
 }
 
-std::span<const std::byte> Outbound_Message::packet_span(uint64_t packet_index) const {
+std::span<const std::byte> Outbound_Message::packet_span(Packet_Index packet_index) const {
     size_t start = packet_index * PAYLOAD_SIZE;
     bool is_last_packet = packet_index == (packet_count - 1);
     size_t end = is_last_packet ? payload.size() : (start + PAYLOAD_SIZE);
@@ -290,7 +290,7 @@ void Message_Manager::handle_outbound(std::span<const std::byte> payload) {
     print_verbose("Sending {}-byte payload", payload.size());
 
     Outbound_Message &message = outbound.create(Message_Type::Application_Data, payload);
-    for (uint64_t i = 0; i < message.packet_count; i++) {
+    for (Packet_Index i = 0; i < message.packet_count; i++) {
         std::span<const std::byte> packet_data = get_packet(message, i);
         send_data(packet_data);
     }
@@ -356,25 +356,27 @@ void Message_Manager::request_missing_packets() {
 
     Packet_Writer writer{ get_payload_buffer() };
 
-    auto message_completely_missing = [&](uint64_t message_index) { return inbound.message_index_not_encountered(message_index); };
-    auto request_completely_missing_message = [&](uint64_t message_index) {
-        static constexpr size_t SIZE_REQUIRED = sizeof(uint64_t) + sizeof(uint64_t); // Message index and packet index count (-1).;
+    auto message_completely_missing = [&](Message_Index message_index) {
+        return inbound.message_index_not_encountered(message_index);
+    };
+    auto request_completely_missing_message = [&](Message_Index message_index) {
+        static constexpr size_t SIZE_REQUIRED = sizeof(Message_Index) + sizeof(uint64_t); // Message index and packet index count (-1).
         writer.ensure_can_put(SIZE_REQUIRED, drain_func);
         writer.put(message_index);
         writer.put(static_cast<uint64_t>(-1));
         print_debug("Requesting entirety of message index {}", message_index);
     };
     auto request_partially_missing_message = [&](Inbound_Message &message) {
-        static constexpr size_t SIZE_REQUIRED = sizeof(uint64_t) + sizeof(uint64_t) + sizeof(uint64_t); // Message index and packet index count of at least 1 and packet indices.
+        static constexpr size_t SIZE_REQUIRED = sizeof(Message_Index) + sizeof(uint64_t) + sizeof(Packet_Index); // Message index and packet index count of at least 1 and packet indices.
         uint64_t indices_remaining = std::ranges::count(message.packet_statuses, false);
         uint64_t indices_remaining_this_packet = 0;
-        auto missing_packet_indices = std::ranges::iota_view(0llu, message.packet_count) | std::views::filter([&message](uint64_t packet_index) { return !message.packet_statuses[packet_index]; });
-        for (uint64_t packet_index : missing_packet_indices) {
+        auto missing_packet_indices = std::ranges::iota_view(0llu, message.packet_count) | std::views::filter([&message](Packet_Index packet_index) { return !message.packet_statuses[packet_index]; });
+        for (Packet_Index packet_index : missing_packet_indices) {
             print_debug("Requesting packet {} from message {}", packet_index, message.index);
             if (indices_remaining_this_packet == 0) {
                 writer.ensure_can_put(SIZE_REQUIRED, drain_func);
                 writer.put(message.index);
-                indices_remaining_this_packet = std::min(indices_remaining, (writer.remaining() - sizeof(uint64_t)) / sizeof(uint64_t));
+                indices_remaining_this_packet = std::min(indices_remaining, (writer.remaining() - sizeof(uint64_t)) / sizeof(Packet_Index));
                 writer.put(indices_remaining_this_packet);
             }
 
@@ -398,16 +400,16 @@ void Message_Manager::request_missing_packets() {
     }
 }
 
-void Message_Manager::acknowledge(uint64_t message_index) {
+void Message_Manager::acknowledge(Message_Index message_index) {
     auto drain_func = [&](size_t payload_byte_count) {
         write_packet_header(Message_Type::Acknowledgement);
         std::span<const std::byte> packet{ send_buffer.begin(), sizeof(Packet_Header) + payload_byte_count };
         send_data(packet);
     };
 
-    uint64_t start_index = inbound.indices.lowest_unhandled;
+    Message_Index start_index = inbound.indices.lowest_unhandled;
     inbound.indices.handle(message_index);
-    uint64_t end_index = inbound.indices.lowest_unhandled;
+    Message_Index end_index = inbound.indices.lowest_unhandled;
 
     if (start_index == end_index) {
         print_verbose("Can't acknowledge message index {} because the next unacknowledged message index is {}", message_index, inbound.indices.lowest_unhandled);
@@ -418,8 +420,8 @@ void Message_Manager::acknowledge(uint64_t message_index) {
 
     Packet_Writer writer(get_payload_buffer());
 
-    for (uint64_t current_message_index : std::ranges::iota_view(start_index, end_index)) {
-        writer.ensure_can_put(sizeof(uint64_t), drain_func);
+    for (Message_Index current_message_index : std::ranges::iota_view(start_index, end_index)) {
+        writer.ensure_can_put(sizeof(Message_Index), drain_func);
         writer.put(current_message_index);
     }
 
@@ -446,14 +448,14 @@ void Message_Manager::handle_missing_packets_request(Reader &reader) {
             }
 
             Outbound_Message &message = outbound.get(message_index);
-            for (uint64_t packet_index : std::ranges::iota_view(0llu, message.packet_count)) {
+            for (Packet_Index packet_index : std::ranges::iota_view(0llu, message.packet_count)) {
                 std::span<const std::byte> packet = get_packet(message, packet_index);
                 send_data(packet);
             }
 
             print_verbose("Resent message {} in full", message);
         } else {
-            size_t read_size = sizeof(uint64_t) * packet_index_count;
+            size_t read_size = sizeof(Packet_Index) * packet_index_count;
             reader.ensure_can_read(read_size, "Not enough data for packet index count {}", packet_index_count);
 
             if (outbound.handled(message_index)) {
@@ -464,7 +466,7 @@ void Message_Manager::handle_missing_packets_request(Reader &reader) {
 
             Outbound_Message &message = outbound.get(message_index);
             for (uint64_t i = 0; i < packet_index_count; ++i) {
-                uint64_t packet_index = reader.get<uint64_t>();
+                Packet_Index packet_index = reader.get<Packet_Index>();
                 std::span<const std::byte> packet = get_packet(message, packet_index);
                 send_data(packet);
             }
@@ -501,20 +503,20 @@ void Message_Manager::handle_acknowledgement(Reader &reader) {
     }
 }
 
-[[nodiscard]] std::span<const std::byte> Message_Manager::get_packet(Outbound_Message &message, uint64_t index) {
-    if (index >= message.packet_count) {
-        throw std::runtime_error(std::format("Packet index {} is greater or equal to packet count {} (requested for message index {})", index, message.packet_count, message.index));
+[[nodiscard]] std::span<const std::byte> Message_Manager::get_packet(Outbound_Message &message, Packet_Index packet_index) {
+    if (packet_index >= message.packet_count) {
+        throw std::runtime_error(std::format("Packet index {} is greater or equal to packet count {} (requested for message index {})", packet_index, message.packet_count, message.index));
     }
 
     Writer writer{ send_buffer };
     Packet_Header header;
     header.message = static_cast<Message_Info &>(message);
-    header.packet_index = index;
+    header.packet_index = packet_index;
     header.packet_count = message.packet_count;
 
     writer.put(&header, sizeof(header));
 
-    std::span<const std::byte> buffer = message.packet_span(index);
+    std::span<const std::byte> buffer = message.packet_span(packet_index);
     writer.put(buffer.data(), buffer.size());
     std::span<const std::byte> packet{ send_buffer.begin(), writer.position() };
     return packet;
