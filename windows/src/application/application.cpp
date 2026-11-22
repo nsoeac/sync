@@ -2,6 +2,17 @@
 
 #include "../lib/lib.hpp"
 
+template <template <typename, typename> typename M, typename K, typename V, typename... Vs>
+struct map_composition {
+    M<K, V> item;
+    map_composition<M, V, Vs...> rest;
+};
+
+template <template <typename, typename> typename M, typename K, typename V>
+struct map_composition<M, K, V> {
+    M<K, V> item;
+};
+
 using Microsoft::WRL::ComPtr;
 
 static constexpr auto PATH_SPLITTER = std::views::split('/') | std::views::filter([](const auto &section) { return !section.empty(); });
