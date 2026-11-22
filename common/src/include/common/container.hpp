@@ -95,7 +95,7 @@ struct inplace_vector : private buffer<T, S> {
 
         T *location = const_cast<T *>(position);
         std::move_backward(location, end(), end() + 1);
-        new (location) T(std::forward<Ts>(arguments)...);
+        std::construct_at(location, std::forward<Ts>(arguments)...);
         ++size_;
         return location;
     }
@@ -109,7 +109,7 @@ struct inplace_vector : private buffer<T, S> {
 
         T *location = const_cast<T *>(position);
         std::move_backward(location, end(), end() + 1);
-        new (location) T(std::forward<T_>(value));
+        std::construct_at(location, std::forward<T_>(value));
         ++size_;
         return location;
     }
@@ -121,7 +121,7 @@ struct inplace_vector : private buffer<T, S> {
         }
 
         T *location = data() + size_;
-        new (location) T(std::forward<Ts>(arguments)...);
+        std::construct_at(location, std::forward<Ts>(arguments)...);
         ++size_;
         return location;
     }
@@ -133,7 +133,7 @@ struct inplace_vector : private buffer<T, S> {
         }
 
         T *location = data() + size_;
-        new (location) T(std::forward<T_>(value));
+        std::construct_at(location, std::forward<T_>(value));
         ++size_;
         return location;
     }
@@ -144,7 +144,7 @@ struct inplace_vector : private buffer<T, S> {
         }
 
         T *location = data() + size_ - 1;
-        location->~T();
+        std::destroy_at(location);
     }
 
     constexpr T *erase(const T *position) {
@@ -153,7 +153,7 @@ struct inplace_vector : private buffer<T, S> {
         }
 
         T *result = const_cast<T *>(position);
-        result->~T();
+        std::destroy_at(result);
         std::move(result + 1, end(), result);
         --size_;
         return result;
@@ -170,10 +170,44 @@ struct inplace_vector : private buffer<T, S> {
         }
 
         T *result = const_cast<T *>(first);
-        std::for_each(result, last, [](T *value) { value->~T(); });
+        std::destroy(result, last);
         std::move(last, end(), result);
         size_ -= last - first;
         return result;
+    }
+
+    constexpr void resize(size_t new_size) {
+        if constexpr (DEBUG) {
+            if (new_size > capacity()) {
+                throw std::invalid_argument("Size larger than capacity");
+            }
+        }
+
+        if (new_size > size_) {
+            std::uninitialized_default_construct(data() + size_, data() + new_size);
+        } else {
+            std::destroy(data() + new_size, data() + size_);
+        }
+
+        size_ = new_size;
+    }
+
+    constexpr void clear() {
+        erase(begin(), end());
+        size_ = 0;
+    }
+
+    template <typename R>
+    constexpr void assign_range(R &&range) {
+        if constexpr (DEBUG) {
+            if (range.size() > capacity()) {
+                throw std::invalid_argument("Range larger than capacity");
+            }
+        }
+
+        std::destroy(begin(), end());
+        std::ranges::uninitialized_copy(range, data());
+        size_ = range.size();
     }
 
     constexpr ~inplace_vector() { erase(begin(), end()); }
