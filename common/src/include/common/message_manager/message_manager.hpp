@@ -109,6 +109,51 @@ struct Outbound_Message : Message_Info {
     std::span<const std::byte> packet_span(Packet_Index packet_index) const;
 };
 
+inline constexpr size_t STREAM_MAX_PACKET_COUNT = 64;
+
+struct Stream_Map {
+    using payload_type = inplace_vector<std::byte, PAYLOAD_SIZE>;
+
+    void add_packet(Packet_Index packet_index, std::vector<std::byte> &&buffer) {
+        if (buffer.size() > payload_type::capacity()) {
+            throw std::runtime_error("Payload too large");
+        }
+
+        auto packet_index_it = std::ranges::lower_bound(packet_indices, packet_index);
+        if ((packet_index_it == packet_indices.end()) || (*packet_index_it != packet_index)) {
+            assert(packet_indices.size() != packet_indices.capacity()); // There should be an external check to prevent this to begin with.
+            size_t index = std::distance(packet_indices.begin(), packet_index_it);
+            packet_indices.insert(packet_index_it, packet_index);
+            payload_type &payload = payloads[index];
+            payload.assign_range(buffer);
+        } else {
+            if constexpr (DEBUG) {
+                if (*packet_index_it == packet_index) {
+                    assert(std::ranges::equal(payloads[std::distance(packet_indices.begin(), packet_index_it)], buffer));
+                }
+            }
+        }
+    }
+
+    void remove_packet(Packet_Index packet_index) {
+        auto packet_index_it = std::ranges::lower_bound(packet_indices, packet_index);
+        if ((packet_index_it != packet_indices.end()) && (*packet_index_it == packet_index)) {
+            auto payload_it = payloads.begin() + std::distance(packet_indices.begin(), packet_index_it);
+            packet_indices.erase(packet_index_it);
+            payloads.erase(payload_it);
+        }
+    }
+private:
+    inplace_vector<Packet_Index, STREAM_MAX_PACKET_COUNT> packet_indices;
+    inplace_vector<inplace_vector<std::byte, PAYLOAD_SIZE>, STREAM_MAX_PACKET_COUNT> payloads;
+};
+
+struct Out_Stream : Message_Info {
+    Stream_Map storage;
+    std::optional<uint64_t> packet_count = 0; // Add when finished.
+    Packet_Index next_packet_index = 0;
+};
+
 struct Outbound_State : detail::Module_Logger_Type {
     std::vector<Outbound_Message> messages;
     Message_Index next_message_index = 0;
@@ -216,6 +261,10 @@ struct Message_Manager_Handle_Storage {
             not_empty_event.reset();
         }
     }
+
+    handle_type producer_synchronisation_handle() const {
+        return not_full_event.base();
+    }
 private:
     // TODO: Make this account for non-interval-aligned tail_byte when writing the head variant.
     std::span<std::byte> get_tail_interval() {
@@ -236,8 +285,9 @@ private:
     static constexpr size_t PACKET_COUNT = 64;
     static constexpr size_t INTERVAL_SIZE = PAYLOAD_SIZE;
     static constexpr size_t BUFFER_SIZE = INTERVAL_SIZE * PACKET_COUNT;
-    size_t head = 0; // Interval index.
-    size_t tail = 0; // Interval index.
+    std::array<Packet_Index, PACKET_COUNT> unacknowledged_packet_indices;
+    Packet_Index head = 0;
+    Packet_Index tail = 0;
     size_t tail_byte = 0;
     std::array<std::byte, BUFFER_SIZE> buffer;
     mutex mutex;
@@ -250,7 +300,12 @@ private:
 
 struct Message_Manager_Handle {
     Message_Manager_Handle(struct Message_Manager *message_manager, Message_Index message_index, size_t message_manager_generation) : message_manager{ message_manager }, message_index{ message_index }, message_manager_generation{ message_manager_generation } {}
+
+    handle_type producer_synchronisation_handle() const {
+        return storage.producer_synchronisation_handle();
+    }
 private:
+    Message_Manager_Handle_Storage storage;
     struct Message_Manager *const message_manager;
     const Message_Index message_index;
     const size_t message_manager_generation;
