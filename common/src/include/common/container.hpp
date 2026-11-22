@@ -149,7 +149,7 @@ struct inplace_vector : private buffer<T, S> {
 
     constexpr T *erase(const T *position) {
         if constexpr (DEBUG) {
-            check_index(std::distance(data(), position));
+            check_index(std::distance(cbegin(), position));
         }
 
         T *result = const_cast<T *>(position);
@@ -169,11 +169,10 @@ struct inplace_vector : private buffer<T, S> {
             }
         }
 
-        T *result = const_cast<T *>(first);
-        std::destroy(result, last);
-        std::move(last, end(), result);
+        std::destroy(first, last);
+        std::move(const_cast<T *>(last), end(), const_cast<T *>(first));
         size_ -= last - first;
-        return result;
+        return const_cast<T *>(first);
     }
 
     constexpr void resize(size_t new_size) {
@@ -197,7 +196,7 @@ struct inplace_vector : private buffer<T, S> {
         size_ = 0;
     }
 
-    template <typename R>
+    template <std::ranges::range R>
     constexpr void assign_range(R &&range) {
         if constexpr (DEBUG) {
             if (range.size() > capacity()) {
@@ -206,7 +205,7 @@ struct inplace_vector : private buffer<T, S> {
         }
 
         std::destroy(begin(), end());
-        std::ranges::uninitialized_copy(range, data());
+        std::ranges::uninitialized_copy(range, *this);
         size_ = range.size();
     }
 
