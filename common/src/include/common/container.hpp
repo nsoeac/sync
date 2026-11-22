@@ -32,7 +32,7 @@ protected:
 };
 
 template <typename T, size_t S>
-struct in_place_vector : private buffer<T, S> {
+struct inplace_vector : private buffer<T, S> {
     using base = buffer<T, S>;
     using base::data;
 
@@ -87,6 +87,34 @@ struct in_place_vector : private buffer<T, S> {
     }
 
     template <typename... Ts>
+    constexpr T *emplace(const T *position, Ts &&...arguments) {
+        if constexpr (DEBUG) {
+            throw_if_full();
+            check_insert_iterator(position);
+        }
+
+        T *location = const_cast<T *>(position);
+        std::move_backward(location, end(), end() + 1);
+        new (location) T(std::forward<Ts>(arguments)...);
+        ++size_;
+        return location;
+    }
+
+    template <typename T_>
+    constexpr T *insert(const T *position, T_ &&value) {
+        if constexpr (DEBUG) {
+            throw_if_full();
+            check_insert_iterator(position);
+        }
+
+        T *location = const_cast<T *>(position);
+        std::move_backward(location, end(), end() + 1);
+        new (location) T(std::forward<T_>(value));
+        ++size_;
+        return location;
+    }
+
+    template <typename... Ts>
     constexpr T *emplace_back(Ts &&...arguments) {
         if constexpr (DEBUG) {
             throw_if_full();
@@ -121,10 +149,10 @@ struct in_place_vector : private buffer<T, S> {
 
     constexpr T *erase(const T *position) {
         if constexpr (DEBUG) {
-            check_pointer(position);
+            check_index(std::distance(data(), position));
         }
 
-        T *result = reinterpret_cast<T *>(position);
+        T *result = const_cast<T *>(position);
         result->~T();
         std::move(result + 1, end(), result);
         --size_;
@@ -133,22 +161,22 @@ struct in_place_vector : private buffer<T, S> {
 
     constexpr T *erase(const T *first, const T *last) {
         if constexpr (DEBUG) {
-            check_pointer(first);
-            check_pointer(last);
+            check_erase_iterator(first);
+            check_erase_iterator(last);
 
             if (first > last) {
                 throw std::invalid_argument("Transposed iterators");
             }
         }
 
-        T *result = reinterpret_cast<T *>(first);
+        T *result = const_cast<T *>(first);
         std::for_each(result, last, [](T *value) { value->~T(); });
         std::move(last, end(), result);
         size_ -= last - first;
         return result;
     }
 
-    constexpr ~in_place_vector() { erase(begin(), end()); }
+    constexpr ~inplace_vector() { erase(begin(), end()); }
 
     constexpr T &front() { return const_cast<T &>(std::as_const(*this).front()); }
     constexpr T &back() { return const_cast<T &>(std::as_const(*this).back()); }
@@ -173,8 +201,15 @@ protected:
         }
     }
 
-    constexpr void check_pointer(const T *pointer) const {
-        check_index(std::distance(data(), pointer));
+    constexpr void check_insert_iterator(const T *iterator) const {
+        size_t index = std::distance(data(), iterator);
+        if (index > size_) {
+            throw std::invalid_argument("Out-of-range pointer");
+        }
+    }
+
+    constexpr void check_erase_iterator(const T *iterator) const {
+        check_index(std::distance(data(), iterator));
     }
 
     size_t size_ = 0;
