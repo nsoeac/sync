@@ -151,26 +151,32 @@ struct Test_Chamber {
     }
 
     auto lookup(size_t index, auto overloads) {
+        auto use_std_get = []<size_t I>(auto &tuple) -> auto & { return std::get<I>(tuple); };
+
         if constexpr (template_pack_size == 1) {
             return overloads(std::get<0>(maps)[index]);
         } else {
             size_t type_index = index_to_type_index[index];
-            return do_lookup(*this, type_index, index, overloads);
+
+            return do_lookup<decltype(use_std_get), decltype(overloads)>(*this, type_index, index);
         }
     }
 };
 
-template <typename... Ts>
-auto do_lookup(Test_Chamber<Ts...> &test_chamber, size_t type_index, size_t lookup_index, auto overloads) {
-#define TEST_CHAMBER_DO_LOOKUP_CASE_STAMPER(index)                              \
-    case index: {                                                               \
-        if constexpr (index < test_chamber.template_pack_size) {                \
-            return overloads(std::get<index>(test_chamber.maps)[lookup_index]); \
-        }                                                                       \
+template <typename F, typename G, typename... Ts>
+auto do_lookup(Test_Chamber<Ts...> &test_chamber, size_t type_index, size_t lookup_index) {
+    auto f = F{};
+    auto g = G{};
+
+#define TEST_CHAMBER_DO_LOOKUP_CASE_STAMPER(index)                                   \
+    case index: {                                                                    \
+        if constexpr (index < test_chamber.template_pack_size) {                     \
+            return g(f.template operator()<index>(test_chamber.maps)[lookup_index]); \
+        }                                                                            \
     }
 
     switch (type_index) {
-        STAMP_256(0, TEST_CHAMBER_DO_LOOKUP_CASE_STAMPER)
+        STAMP_256(0, TEST_CHAMBER_DO_LOOKUP_CASE_STAMPER);
     }
 #undef TEST_CHAMBER_DO_LOOKUP_CASE_STAMPER
 }
