@@ -94,6 +94,44 @@ struct Map_Composition_Storage {
     }
 };
 
+#define STAMP_2(index, stamper) \
+    stamper(index);             \
+    stamper(index + 1)
+
+#define STAMP_4(index, stamper) \
+    STAMP_2(index, stamper)     \
+    STAMP_2(index + 2, stamper)
+
+#define STAMP_8(index, stamper) \
+    STAMP_4(index, stamper)     \
+    STAMP_4(index + 4, stamper)
+
+#define STAMP_16(index, stamper) \
+    STAMP_8(index, stamper)      \
+    STAMP_8(index + 8, stamper)
+
+#define STAMP_32(index, stamper) \
+    STAMP_16(index, stamper)     \
+    STAMP_16(index + 16, stamper)
+
+#define STAMP_64(index, stamper) \
+    STAMP_32(index, stamper)     \
+    STAMP_32(index + 32, stamper)
+
+#define STAMP_128(index, stamper) \
+    STAMP_64(index, stamper)      \
+    STAMP_64(index + 64, stamper)
+
+#define STAMP_256(index, stamper) \
+    STAMP_128(index, stamper)     \
+    STAMP_128(index + 128, stamper)
+
+template <typename... Ts>
+struct Test_Chamber;
+
+template <typename... Ts>
+auto do_lookup(Test_Chamber<Ts...> &test_chamber, size_t type_index, size_t lookup_index, auto overloads);
+
 template <typename... Ts>
 struct Test_Chamber {
     using types = type_list<Ts...>;
@@ -109,7 +147,34 @@ struct Test_Chamber {
         std::map<size_t, T> &map = std::get<type_index>(maps);
         map[index] = object;
     }
+
+    auto lookup(size_t index, auto overloads) {
+        if constexpr (template_pack_size == 1) {
+            return overloads(std::get<0>(maps)[index]);
+        } else {
+            size_t type_index = index_to_type_index[index];
+            return do_lookup(*this, type_index, index, overloads);
+        }
+    }
 };
+
+template <typename... Ts>
+auto do_lookup(Test_Chamber<Ts...> &test_chamber, size_t type_index, size_t lookup_index, auto overloads) {
+#define TEST_CHAMBER_DO_LOOKUP_CASE_STAMPER(index)                              \
+    case index: {                                                               \
+        if constexpr (index < test_chamber.template_pack_size) {                \
+            return overloads(std::get<index>(test_chamber.maps)[lookup_index]); \
+        }                                                                       \
+    }
+
+    switch (type_index) {
+        STAMP_256(0, TEST_CHAMBER_DO_LOOKUP_CASE_STAMPER)
+    }
+#undef TEST_CHAMBER_DO_LOOKUP_CASE_STAMPER
+}
+
+#define CASE_STAMP(index) \
+    case index: std::println("{}", ##index); break;
 
 int main(int argc, char *argv[]) {
     auto overloads = Overloads{
@@ -129,6 +194,10 @@ int main(int argc, char *argv[]) {
     test_chamber.add(6, std::string("bye"));
     test_chamber.add(7, 8.0f);
     test_chamber.add(8, 9.0f);
+
+    test_chamber.lookup(7, overloads);
+    test_chamber.lookup(5, overloads);
+    test_chamber.lookup(6, overloads);
 
     Map_Composition_Storage<int, float, std::string> composition_storage;
     composition_storage.emplace_object_in_map<float>(5, 5.0f);
