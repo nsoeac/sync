@@ -131,8 +131,10 @@ struct Map_Composition_Storage {
 template <typename... Ts>
 struct Test_Chamber;
 
-template <typename F, typename G, size_t N, typename T>
-auto do_lookup(T &&object, size_t type_index, const auto &key);
+// F takes value as a template argument and maps object to N types.
+// G maps N types back to one type.
+template <typename F, typename G, size_t N>
+auto do_lookup(auto &object, size_t value, auto &argument);
 
 template <typename... Ts>
 struct Test_Chamber {
@@ -151,7 +153,10 @@ struct Test_Chamber {
     }
 
     auto lookup(size_t index, auto overloads) {
-        auto use_std_get = []<size_t I>(auto &tuple) -> auto & { return std::get<I>(tuple); };
+        auto use_std_get = []<size_t I>(auto &tuple, size_t index) -> auto & {
+            auto &map = std::get<I>(tuple);
+            return map[index];
+        };
 
         if constexpr (template_pack_size == 1) {
             return overloads(std::get<0>(maps)[index]);
@@ -163,16 +168,18 @@ struct Test_Chamber {
     }
 };
 
-template <typename F, typename G, size_t N, typename T>
-auto do_lookup(T &&object, size_t type_index, const auto &key) {
+// F takes value as a template argument and maps object to N types.
+// G maps N types back to one type.
+template <typename F, typename G, size_t N>
+auto do_lookup(auto &object, size_t type_index, auto &argument) {
     auto f = F{};
     auto g = G{};
 
-#define TEST_CHAMBER_DO_LOOKUP_CASE_STAMPER(index)               \
-    case index: {                                                \
-        if constexpr (index < N) {                               \
-            return g(f.template operator()<index>(object)[key]); \
-        }                                                        \
+#define TEST_CHAMBER_DO_LOOKUP_CASE_STAMPER(index)                    \
+    case index: {                                                     \
+        if constexpr (index < N) {                                    \
+            return g(f.template operator()<index>(object, argument)); \
+        }                                                             \
     }
 
     switch (type_index) {
