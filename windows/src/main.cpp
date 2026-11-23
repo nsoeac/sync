@@ -94,15 +94,24 @@ struct Map_Composition_Storage {
     }
 };
 
-int main(int argc, char *argv[]) {
-    Map_Composition_Storage<int, float, std::string> composition_storage;
-    composition_storage.emplace_object_in_map<float>(5, 5.0f);
-    composition_storage.emplace_object_in_map<float>(10, 20.0f);
-    composition_storage.emplace_object_in_map<int>(static_cast<size_t>(INT_MAX) + 30, 30);
-    composition_storage.emplace_object_in_map<int>(static_cast<size_t>(INT_MAX) + 40, 40);
-    composition_storage.emplace_object_in_map<std::string>(30, std::string("hello"));
-    composition_storage.emplace_object_in_map<std::string>(40, std::string("bye"));
+template <typename... Ts>
+struct Test_Chamber {
+    using types = type_list<Ts...>;
 
+    std::map<size_t, size_t> index_to_type_index;
+    std::tuple<std::map<size_t, Ts>...> maps;
+    static constexpr size_t template_pack_size = pack_size<Ts...>;
+
+    template <typename T>
+    void add(size_t index, T object) {
+        static constexpr size_t type_index = get_pack_index<T, types>();
+        index_to_type_index[index] = type_index;
+        std::map<size_t, T> &map = std::get<type_index>(maps);
+        map[index] = object;
+    }
+};
+
+int main(int argc, char *argv[]) {
     auto overloads = Overloads{
         [](float &a_float) {
             std::println("Looked up a float: {}", a_float);
@@ -114,6 +123,20 @@ int main(int argc, char *argv[]) {
             std::println("Looked up a string: {}", a_string);
         }
     };
+
+    Test_Chamber<int, float, std::string> test_chamber;
+    test_chamber.add(5, std::string("hello"));
+    test_chamber.add(6, std::string("bye"));
+    test_chamber.add(7, 8.0f);
+    test_chamber.add(8, 9.0f);
+
+    Map_Composition_Storage<int, float, std::string> composition_storage;
+    composition_storage.emplace_object_in_map<float>(5, 5.0f);
+    composition_storage.emplace_object_in_map<float>(10, 20.0f);
+    composition_storage.emplace_object_in_map<int>(static_cast<size_t>(INT_MAX) + 30, 30);
+    composition_storage.emplace_object_in_map<int>(static_cast<size_t>(INT_MAX) + 40, 40);
+    composition_storage.emplace_object_in_map<std::string>(30, std::string("hello"));
+    composition_storage.emplace_object_in_map<std::string>(40, std::string("bye"));
 
     composition_storage.lookup(5, overloads);
     composition_storage.lookup(30, overloads);
