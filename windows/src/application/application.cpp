@@ -13,11 +13,6 @@ struct map_composition<M, K, V> {
     M<K, V> item;
 };
 
-using my_type_list = type_list<int, float, char>;
-constexpr size_t float_index = get_pack_index<float, my_type_list>();
-constexpr size_t char_index = get_pack_index<char, my_type_list>();
-constexpr size_t int_index = get_pack_index<int, my_type_list>();
-
 using Microsoft::WRL::ComPtr;
 
 static constexpr auto PATH_SPLITTER = std::views::split('/') | std::views::filter([](const auto &section) { return !section.empty(); });

@@ -84,21 +84,10 @@ uint64_t Bitstream_Reader::read_bits(unsigned bit_count) {
     return result;
 }
 
-template <typename... T>
-struct Count {
-    Count(T...) {}
-    static constexpr size_t value = sizeof...(T);
-};
-
-template <typename... T>
-constexpr size_t pack_size(T...) {
-    return Count<T...>::value;
-}
-
 size_t Bitstream_Reader::find_byte_sequence(std::byte byte_sequence...) const {
     Bitstream_Reader inner_reader = *this;
 
-    while (inner_reader.can_read_bytes(pack_size(byte_sequence))) {
+    while (inner_reader.can_read_bytes(pack_size<decltype(byte_sequence)>)) {
         size_t start_byte_offset = inner_reader.byte_offset();
 
         bool all_match = true;

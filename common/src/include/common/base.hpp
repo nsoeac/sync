@@ -32,6 +32,15 @@ constexpr size_t get_pack_index() {
     }
 }
 
+template <typename... Ts>
+constexpr size_t pack_size;
+
+template <typename T>
+constexpr size_t pack_size<T> = 1;
+
+template <typename T, typename... Ts>
+constexpr size_t pack_size<T, Ts...> = pack_size<Ts...> + 1;
+
 template <typename Type_List>
 struct variant_helper;
 
