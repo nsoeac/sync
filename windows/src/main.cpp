@@ -131,10 +131,8 @@ struct Map_Composition_Storage {
 template <typename... Ts>
 struct Test_Chamber;
 
-// F takes value as a template argument and maps object to N types.
-// G maps N types back to one type.
 template <typename F, typename G, size_t N>
-auto do_lookup(auto &object, size_t value, auto &argument);
+auto dispatch(auto &object, auto &argument, size_t n) -> decltype(auto);
 
 template <typename... Ts>
 struct Test_Chamber {
@@ -152,26 +150,43 @@ struct Test_Chamber {
         map[index] = object;
     }
 
-    auto lookup(size_t index, auto overloads) {
-        auto use_std_get = []<size_t I>(auto &tuple, size_t index) -> auto & {
+    auto lookup(size_t index, auto overloads) -> decltype(auto) {
+        auto f = []<size_t I>(auto &tuple, size_t index) -> auto & {
             auto &map = std::get<I>(tuple);
-            return map[index];
+            return map.at(index);
         };
 
         if constexpr (template_pack_size == 1) {
             return overloads(std::get<0>(maps)[index]);
         } else {
             size_t type_index = index_to_type_index[index];
+            return dispatch<decltype(f), decltype(overloads), template_pack_size>(maps, index, type_index);
+        }
+    }
 
-            return do_lookup<decltype(use_std_get), decltype(overloads), template_pack_size>(maps, type_index, index);
+    template <typename T>
+    T &typed_lookup(size_t index) {
+        auto f = []<size_t I>(auto &tuple, size_t index) -> auto & {
+            auto &map = std::get<I>(tuple);
+            return map.at(index);
+        };
+
+        auto overloads = Overloads{
+            [](T &value) -> T & { return value; },
+            [](auto &) -> T & { throw std::runtime_error("Incorrect type or missing value"); }
+        };
+
+        if constexpr (template_pack_size == 1) {
+            return overloads(std::get<0>(maps)[index]);
+        } else {
+            size_t type_index = index_to_type_index[index];
+            return dispatch<decltype(f), decltype(overloads), template_pack_size>(maps, index, type_index);
         }
     }
 };
 
-// F takes value as a template argument and maps object to N types.
-// G maps N types back to one type.
 template <typename F, typename G, size_t N>
-auto do_lookup(auto &object, size_t type_index, auto &argument) {
+auto dispatch(auto &object, auto &argument, size_t n) -> decltype(auto) {
     auto f = F{};
     auto g = G{};
 
@@ -182,10 +197,14 @@ auto do_lookup(auto &object, size_t type_index, auto &argument) {
         }                                                             \
     }
 
-    switch (type_index) {
+    switch (n) {
         STAMP_256(0, TEST_CHAMBER_DO_LOOKUP_CASE_STAMPER);
     }
 #undef TEST_CHAMBER_DO_LOOKUP_CASE_STAMPER
+
+    // TODO: This silences 'not all control paths return a value' more safely than disabling.
+    // There's probably a better way of handling this.
+    throw std::runtime_error("Invalid state");
 }
 
 #define CASE_STAMP(index) \
@@ -213,6 +232,9 @@ int main(int argc, char *argv[]) {
     test_chamber.lookup(7, overloads);
     test_chamber.lookup(5, overloads);
     test_chamber.lookup(6, overloads);
+
+    float &my_float = test_chamber.lookup(7, Overloads{ [](float &value) -> float & { return value; }, [](auto &) -> float & { throw std::runtime_error("No value"); } });
+    std::string &my_string = test_chamber.typed_lookup<std::string>(5);
 
     Map_Composition_Storage<int, float, std::string> composition_storage;
     composition_storage.emplace_object_in_map<float>(5, 5.0f);
