@@ -131,8 +131,8 @@ struct Map_Composition_Storage {
 template <typename... Ts>
 struct Test_Chamber;
 
-template <typename... Ts>
-auto do_lookup(Test_Chamber<Ts...> &test_chamber, size_t type_index, size_t lookup_index, auto overloads);
+template <typename F, typename G, size_t N, typename T>
+auto do_lookup(T &&object, size_t type_index, const auto &key);
 
 template <typename... Ts>
 struct Test_Chamber {
@@ -158,21 +158,21 @@ struct Test_Chamber {
         } else {
             size_t type_index = index_to_type_index[index];
 
-            return do_lookup<decltype(use_std_get), decltype(overloads)>(*this, type_index, index);
+            return do_lookup<decltype(use_std_get), decltype(overloads), template_pack_size>(maps, type_index, index);
         }
     }
 };
 
-template <typename F, typename G, typename... Ts>
-auto do_lookup(Test_Chamber<Ts...> &test_chamber, size_t type_index, size_t lookup_index) {
+template <typename F, typename G, size_t N, typename T>
+auto do_lookup(T &&object, size_t type_index, const auto &key) {
     auto f = F{};
     auto g = G{};
 
-#define TEST_CHAMBER_DO_LOOKUP_CASE_STAMPER(index)                                   \
-    case index: {                                                                    \
-        if constexpr (index < test_chamber.template_pack_size) {                     \
-            return g(f.template operator()<index>(test_chamber.maps)[lookup_index]); \
-        }                                                                            \
+#define TEST_CHAMBER_DO_LOOKUP_CASE_STAMPER(index)               \
+    case index: {                                                \
+        if constexpr (index < N) {                               \
+            return g(f.template operator()<index>(object)[key]); \
+        }                                                        \
     }
 
     switch (type_index) {
