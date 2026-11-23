@@ -6,6 +6,7 @@
 #include <common/synchronisation.hpp>
 #include <common/queue.hpp>
 #include <common/thread.hpp>
+#include <common/meta.hpp>
 
 namespace lib {
 
@@ -39,13 +40,13 @@ struct Receive : Buffer {};
 
 struct Request_Missing_Packets {};
 
-using messages_in = type_list<Send, Receive, Request_Missing_Packets>;
-using message_in = variant_helper<messages_in>::type;
+using messages_in = lib::pack<Send, Receive, Request_Missing_Packets>;
+using message_in = lib::variant_helper<messages_in>::type;
 
 struct Completed_Message : Buffer {};
 
-using messages_out = type_list<Completed_Message, Send>;
-using message_out = variant_helper<messages_out>::type;
+using messages_out = lib::pack<Completed_Message, Send>;
+using message_out = lib::variant_helper<messages_out>::type;
 
 }
 

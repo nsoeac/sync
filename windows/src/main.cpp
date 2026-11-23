@@ -2,6 +2,8 @@
 
 #include "lib/lib.hpp"
 
+#include <common/meta.hpp>
+
 static void init_libraries() {
     constexpr bool PRINT_DEBUG_STRINGS = false;
 
@@ -60,7 +62,7 @@ struct map_composition<M, K, V> {
 
 template <typename... Ts>
 struct Map_Composition_Storage {
-    using types = type_list<Ts...>;
+    using types = lib::pack<Ts...>;
 
     std::map<size_t, size_t> index_to_type_index;
     map_composition<std::map, size_t, Ts...> map_composition;
@@ -78,7 +80,7 @@ struct Map_Composition_Storage {
     void emplace_object_in_map(size_t index, T_ &&object) {
         assert(!index_to_type_index.contains(index)); // We shouldn't ever need to replace values.
         // First find the index of the type we want to add.
-        static constexpr size_t type_index = get_pack_index<T, types>();
+        static constexpr size_t type_index = lib::pack_index<T, Ts...>;
         // Then find the relevant map.
         auto &current_map_composition = get_map_composition<type_index>(map_composition);
         current_map_composition.item[index] = std::forward<T_>(object);
@@ -134,15 +136,15 @@ auto do_lookup(Test_Chamber<Ts...> &test_chamber, size_t type_index, size_t look
 
 template <typename... Ts>
 struct Test_Chamber {
-    using types = type_list<Ts...>;
+    using types = lib::pack<Ts...>;
 
     std::map<size_t, size_t> index_to_type_index;
     std::tuple<std::map<size_t, Ts>...> maps;
-    static constexpr size_t template_pack_size = pack_size<Ts...>;
+    static constexpr size_t template_pack_size = lib::pack_size<Ts...>;
 
     template <typename T>
     void add(size_t index, T object) {
-        static constexpr size_t type_index = get_pack_index<T, types>();
+        static constexpr size_t type_index = lib::pack_index<T, Ts...>;
         index_to_type_index[index] = type_index;
         std::map<size_t, T> &map = std::get<type_index>(maps);
         map[index] = object;

@@ -1,5 +1,7 @@
 #include "bitstream.hpp"
 
+#include <common/meta.hpp>
+
 std::byte Bitstream_Reader::get_current_byte() {
     size_t byte_index = byte_offset();
     assert(byte_index < buffer.size());
@@ -87,7 +89,7 @@ uint64_t Bitstream_Reader::read_bits(unsigned bit_count) {
 size_t Bitstream_Reader::find_byte_sequence(std::byte byte_sequence...) const {
     Bitstream_Reader inner_reader = *this;
 
-    while (inner_reader.can_read_bytes(pack_size<decltype(byte_sequence)>)) {
+    while (inner_reader.can_read_bytes(lib::pack_size<decltype(byte_sequence)>)) {
         size_t start_byte_offset = inner_reader.byte_offset();
 
         bool all_match = true;

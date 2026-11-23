@@ -1,6 +1,7 @@
 #pragma once
 
 #include <common/log/log.hpp>
+#include <common/meta.hpp>
 
 static constexpr Vec4F BLACK{ 0.0f, 0.0f, 0.0f, 1.0f };
 static constexpr Vec4F LIGHT_GREY{ 0.8f, 0.8f, 0.8f, 1.0f };
@@ -33,11 +34,11 @@ struct Fixed {
     Fixed(uint32_t value);
 };
 
-using Sizings = type_list<Grow, Special, Fixed, Fit>;
-using Sizing = variant_helper<Sizings>::type;
+using Sizings = lib::pack<Grow, Special, Fixed, Fit>;
+using Sizing = lib::variant_helper<Sizings>::type;
 
 template <typename T>
-concept Sizing_Type = variant_helper<Sizings>::contains_type<T>();
+concept Sizing_Type = lib::variant_helper<Sizings>::contains<T>();
 
 struct Sizing_2D {
     Sizing horizontal;
@@ -159,11 +160,11 @@ private:
     bool children_can_be_sized = false;
 };
 
-using Elements = type_list<Row, Column, Video, Checkbox, Text, Button, Scrollable_List>;
-using Variant = variant_helper<Elements>::type;
+using Elements = lib::pack<Row, Column, Video, Checkbox, Text, Button, Scrollable_List>;
+using Variant = lib::variant_helper<Elements>::type;
 
 template <typename T>
-concept Element = variant_helper<Elements>::contains_type<T>();
+concept Element = lib::variant_helper<Elements>::contains<T>();
 
 template <typename T>
 concept Has_Children = Element<T> && (std::same_as<T, Row> || std::same_as<T, Column> || std::same_as<T, Scrollable_List>);
