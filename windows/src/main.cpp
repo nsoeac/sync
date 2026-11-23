@@ -35,11 +35,27 @@ template <template <typename, typename> typename M, typename K, typename V, type
 struct map_composition {
     M<K, V> item;
     map_composition<M, K, Vs...> rest;
+
+    auto lookup_and_do(size_t type_index, size_t lookup, auto overloads) {
+        if (type_index == 0) {
+            return overloads(item[lookup]);
+        } else {
+            return rest.lookup_and_do(type_index - 1, lookup, overloads);
+        }
+    }
 };
 
 template <template <typename, typename> typename M, typename K, typename V>
 struct map_composition<M, K, V> {
     M<K, V> item;
+
+    auto lookup_and_do(size_t type_index, size_t lookup, auto overloads) {
+        if (type_index == 0) {
+            return overloads(item[lookup]);
+        } else {
+            throw std::runtime_error("Invalid lookup");
+        }
+    }
 };
 
 template <typename... Ts>
@@ -68,6 +84,14 @@ struct Map_Composition_Storage {
         current_map_composition.item[index] = std::forward<T_>(object);
         index_to_type_index[index] = type_index;
     }
+
+    auto lookup(size_t index, auto overloads) {
+        if (!index_to_type_index.contains(index)) {
+            throw std::runtime_error("Invalid index");
+        }
+        size_t type_index = index_to_type_index[index];
+        return map_composition.lookup_and_do(type_index, index, overloads);
+    }
 };
 
 int main(int argc, char *argv[]) {
@@ -78,6 +102,21 @@ int main(int argc, char *argv[]) {
     composition_storage.emplace_object_in_map<int>(static_cast<size_t>(INT_MAX) + 40, 40);
     composition_storage.emplace_object_in_map<std::string>(30, std::string("hello"));
     composition_storage.emplace_object_in_map<std::string>(40, std::string("bye"));
+
+    auto overloads = Overloads{
+        [](float &a_float) {
+            std::println("Looked up a float: {}", a_float);
+        },
+        [](int &an_int) {
+            std::println("Looked up an int: {}", an_int);
+        },
+        [](std::string &a_string) {
+            std::println("Looked up a string: {}", a_string);
+        }
+    };
+
+    composition_storage.lookup(5, overloads);
+    composition_storage.lookup(30, overloads);
 
     assert(argc == 2);
 
