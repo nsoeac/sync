@@ -1,14 +1,16 @@
-#include <common/message_manager/message_manager.hpp>
+#include "message_manager.hpp"
+
+#include <common/stream.hpp>
 
 #pragma region Packet Writer
 
-struct Packet_Writer : private Writer {
-    using Writer::position;
-    using Writer::put;
-    using Writer::remaining;
+struct Packet_Writer : private lib::writer {
+    using writer::position;
+    using writer::put;
+    using writer::remaining;
     size_t packets_sent = 0;
 
-    Packet_Writer(std::span<std::byte> buffer) : Writer{ buffer } {}
+    Packet_Writer(std::span<std::byte> buffer) : writer{ buffer } {}
 
     template <typename F>
     void drain(F drain_functor) {
@@ -468,7 +470,7 @@ void Message_Manager::handle_outbound(std::span<const std::byte> payload) {
 }
 
 void Message_Manager::handle_inbound(std::span<const std::byte> payload) {
-    Reader reader(payload);
+    reader reader(payload);
     Packet_Header header;
     reader.read(&header);
 
@@ -482,11 +484,11 @@ void Message_Manager::handle_inbound(std::span<const std::byte> payload) {
         handle_application_data(header, reader.remaining_span());
         break;
     case Request_Missing_Packets:
-        handle_missing_packets_request(reader);
+        handle_missing_packets_request(reader.remaining_span());
         inbound.indices.handle(header.message.index);
         break;
     case Acknowledgement:
-        handle_acknowledgement(reader);
+        handle_acknowledgement(reader.remaining_span());
         inbound.indices.handle(header.message.index);
         break;
     default:
@@ -603,7 +605,8 @@ void Message_Manager::acknowledge(Message_Index message_index) {
     print_verbose("Acknowledged {} messages; next unacknowledged message index is {}", end_index - start_index, inbound.indices.lowest_unhandled);
 }
 
-void Message_Manager::handle_missing_packets_request(Reader &reader) {
+void Message_Manager::handle_missing_packets_request(std::span<const std::byte> payload) {
+    reader reader{ payload };
     while (reader.remaining() > 0) {
         reader.ensure_can_read(sizeof(Message_Index) + sizeof(uint64_t), "Failed while reading message index and packet index count");
 
@@ -666,7 +669,8 @@ void Message_Manager::handle_application_data(const Packet_Header &header, std::
     }
 }
 
-void Message_Manager::handle_acknowledgement(Reader &reader) {
+void Message_Manager::handle_acknowledgement(std::span<const std::byte> payload) {
+    reader reader{ payload };
     while (reader.remaining() > 0) {
         reader.ensure_can_read(sizeof(Message_Index), "No message index");
         Message_Index message_index = reader.get<Message_Index>();
@@ -679,7 +683,7 @@ void Message_Manager::handle_acknowledgement(Reader &reader) {
         throw std::runtime_error(std::format("Packet index {} is greater or equal to packet count {} (requested for message index {})", packet_index, message.packet_count, message.index));
     }
 
-    Writer writer{ send_buffer };
+    lib::writer writer{ send_buffer };
     Packet_Header header;
     header.message = static_cast<Message_Info &>(message);
     header.packet_index = packet_index;

@@ -5,8 +5,6 @@
 
 #include "lib/lib.hpp"
 
-#include <common/utility/utility.hpp>
-
 using Microsoft::WRL::ComPtr;
 
 namespace Decoding {
@@ -14,7 +12,7 @@ namespace Decoding {
 namespace {
 
 bool is_parameter_sets(std::span<const std::byte> buffer) {
-    Bitstream_Reader reader(buffer);
+    lib::bitstream_reader reader(buffer);
     if (!reader.can_read_bytes(6)) {
         throw std::runtime_error("Invalid frame");
     }
@@ -112,7 +110,7 @@ static void update_buffer(ComPtr<ID3D12Resource> resource, std::span<const std::
 Decoder::Decoder(Wrapper *wrapper) : wrapper(wrapper), decoder(create_decoder()) {}
 
 void Decoder::post_message(std::span<const std::byte> buffer) {
-    Reader reader(buffer);
+    lib::reader reader(buffer);
     Message message;
     reader.read(&message.header);
     message.buffer.assign_range(reader.remaining_span());
@@ -150,7 +148,7 @@ void Decoder::process_messages() {
         for (auto it = messages.begin(); it != messages.end(); ++it) {
             Message &message = *it;
             if (message.header.frame_index == -1) {
-                Reader reader(message.buffer);
+                lib::reader reader(message.buffer);
                 uint32_t video_width = reader.get<uint32_t>();
                 uint32_t video_height = reader.get<uint32_t>();
                 uint32_t video_dpi = reader.get<uint32_t>();

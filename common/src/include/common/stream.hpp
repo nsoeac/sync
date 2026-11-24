@@ -1,11 +1,35 @@
 #pragma once
 
-struct Writer {
+namespace lib {
+
+struct bitstream_reader {
+    std::span<const std::byte> buffer;
+    bitstream_reader(std::span<const std::byte> buffer, size_t byte_offset = 0);
+    bool is_aligned() const;
+    void align();
+    bool can_read_bytes(size_t count) const;
+    uint64_t read_bytes(unsigned byte_count);
+    uint64_t read_bits(unsigned bit_count);
+    size_t find_byte_sequence(std::byte byte_sequence...) const;
+    uint64_t read_exponential_golomb();
+    int64_t read_signed_exponential_golomb();
+    void discard(unsigned bit_count);
+    size_t bit_offset() const;
+    size_t byte_offset() const;
+    void set_byte_offset(size_t new_byte_offset);
+    bool finished() const;
+private:
+    size_t bit_offset_;
+    std::byte get_current_byte();
+    unsigned get_zero_bit_count();
+};
+
+struct writer {
 protected:
     std::span<std::byte> buffer;
     std::span<std::byte>::iterator head;
 public:
-    Writer(std::span<std::byte> buffer);
+    writer(std::span<std::byte> buffer);
     void put(const void *data, size_t byte_count);
     size_t remaining() const;
     bool can_put(size_t byte_count) const;
@@ -23,8 +47,8 @@ public:
     }
 };
 
-struct Reader {
-    Reader(std::span<const std::byte> buffer);
+struct reader {
+    reader(std::span<const std::byte> buffer);
     void advance(size_t byte_count);
     size_t position() const;
     size_t remaining() const;
@@ -74,7 +98,9 @@ struct Reader {
     template <typename T>
         requires(std::is_arithmetic_v<T>)
     [[nodiscard]] T get_bs() {
-#if defined(__llvm__)
+#if defined(_MSC_VER)
+        return std::byteswap(get<T>());
+#else
         if constexpr (sizeof(T) == 1) {
             return get<T>();
         } else if constexpr (sizeof(T) == 2) {
@@ -85,8 +111,6 @@ struct Reader {
             static_assert(sizeof(T) == 8);
             return static_cast<T>(bswap_64(static_cast<uint64_t>(get<T>())));
         }
-#else
-        return std::byteswap(get<T>());
 #endif
     }
 
@@ -103,14 +127,4 @@ private:
     [[nodiscard]] std::span<const std::byte>::iterator offset_head(ptrdiff_t offset);
 };
 
-template <typename T>
-void add_flag_string_and_unset(T &flags, std::string &string, T flag, std::string_view flag_text) {
-    if (flags & flag) {
-        if (string.empty()) {
-            string += flag_text;
-        } else {
-            string += std::format(", {}", flag_text);
-        }
-        flags = static_cast<T>(flags & ~flag);
-    }
 }

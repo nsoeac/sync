@@ -1,7 +1,6 @@
 #pragma once
 
 #include "win32.hpp"
-#include "bitstream.hpp"
 
 std::vector<char>::iterator find_next_line_ending(std::vector<char> &buffer, std::vector<char>::iterator it);
 std::vector<std::byte> read_file(std::string_view filepath);

@@ -1,7 +1,7 @@
 #pragma once
 
 #include <common/fixed_point.hpp>
-#include <common/utility/utility.hpp>
+#include <common/stream.hpp>
 
 using FP = fp::Fixed_Point;
 using Vec2FP = Vector_2D<FP>;
@@ -392,19 +392,19 @@ struct Font {
     std::vector<Glyf> glyf;
     std::vector<uint32_t> loca;
     uint32_t get_glyph_index(uint32_t code_point) const;
-    std::vector<int16_t> read_coords(Reader &reader, const std::vector<uint8_t> &flags, int16_t min, int16_t max, Glyf::Simple_Flags short_flag, Glyf::Simple_Flags same_flag);
-    bool go_to(Reader &reader, Tag tag, size_t offset = 0);
-    bool parse_table_directory(Reader &reader);
-    bool parse_cmap(Reader &reader);
-    bool parse_head(Reader &reader);
-    bool parse_hhea(Reader &reader);
-    bool parse_maxp(Reader &reader);
-    bool parse_hmtx(Reader &reader);
-    bool parse_os_2(Reader &reader);
-    bool parse_name(Reader &reader);
-    bool parse_loca(Reader &reader);
-    bool parse_glyf(Reader &reader);
-    void parse(Reader &reader);
+    std::vector<int16_t> read_coords(lib::reader &reader, const std::vector<uint8_t> &flags, int16_t min, int16_t max, Glyf::Simple_Flags short_flag, Glyf::Simple_Flags same_flag);
+    bool go_to(lib::reader &reader, Tag tag, size_t offset = 0);
+    bool parse_table_directory(lib::reader &reader);
+    bool parse_cmap(lib::reader &reader);
+    bool parse_head(lib::reader &reader);
+    bool parse_hhea(lib::reader &reader);
+    bool parse_maxp(lib::reader &reader);
+    bool parse_hmtx(lib::reader &reader);
+    bool parse_os_2(lib::reader &reader);
+    bool parse_name(lib::reader &reader);
+    bool parse_loca(lib::reader &reader);
+    bool parse_glyf(lib::reader &reader);
+    void parse(lib::reader &reader);
     Font(std::span<const std::byte> reader);
 };
 

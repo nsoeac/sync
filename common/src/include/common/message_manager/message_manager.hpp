@@ -1,7 +1,6 @@
 #pragma once
 
 #include <common/base.hpp>
-#include <common/utility/utility.hpp>
 #include <common/log/log.hpp>
 #include <common/synchronisation.hpp>
 #include <common/queue.hpp>
@@ -207,9 +206,9 @@ private:
     Outbound::State outbound;
     void loop();
     void acknowledge(Message_Index message_index);
-    void handle_missing_packets_request(Reader &reader);
+    void handle_missing_packets_request(std::span<const std::byte> payload);
     void handle_application_data(const Packet_Header &header, std::span<const std::byte> payload);
-    void handle_acknowledgement(Reader &reader);
+    void handle_acknowledgement(std::span<const std::byte> payload);
     [[nodiscard]] std::span<const std::byte> get_packet(Outbound::Burst &message, Packet_Index packet_index);
 };
 

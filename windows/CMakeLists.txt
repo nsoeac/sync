@@ -2,7 +2,6 @@ add_executable(${CMAKE_PROJECT_NAME}
   "src/main.cpp"
   "src/lib/lib.cpp"
   "src/lib/win32.cpp"
-  "src/lib/bitstream.cpp"
   "src/decoder.cpp"
   "src/renderer/renderer.cpp"
   "src/window.cpp"

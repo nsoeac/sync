@@ -1,15 +1,18 @@
-#include "bitstream.hpp"
+#include "stream.hpp"
 
 #include <common/meta.hpp>
+#include <common/encoding/encoding.hpp>
 
-std::byte Bitstream_Reader::get_current_byte() {
+namespace lib {
+
+std::byte bitstream_reader::get_current_byte() {
     size_t byte_index = byte_offset();
     assert(byte_index < buffer.size());
     std::byte byte_value = buffer[byte_index];
     return byte_value;
 }
 
-unsigned Bitstream_Reader::get_zero_bit_count() {
+unsigned bitstream_reader::get_zero_bit_count() {
     unsigned zero_bit_count = 0;
     while (read_bits(1) == 0) {
         zero_bit_count += 1;
@@ -18,28 +21,28 @@ unsigned Bitstream_Reader::get_zero_bit_count() {
     return zero_bit_count;
 }
 
-Bitstream_Reader::Bitstream_Reader(std::span<const std::byte> buffer, size_t byte_offset) :
+bitstream_reader::bitstream_reader(std::span<const std::byte> buffer, size_t byte_offset) :
     buffer(buffer),
     bit_offset_(byte_offset * 8) {}
 
-bool Bitstream_Reader::is_aligned() const {
+bool bitstream_reader::is_aligned() const {
     bool is_aligned = (bit_offset_ % 8) == 0;
     return is_aligned;
 }
 
-void Bitstream_Reader::align() {
+void bitstream_reader::align() {
     if (!is_aligned()) {
         bit_offset_ = (bit_offset_ / 8) * 8;
     }
 }
 
-bool Bitstream_Reader::can_read_bytes(size_t count) const {
+bool bitstream_reader::can_read_bytes(size_t count) const {
     size_t requested_byte_index = byte_offset() + count;
     bool within_bounds = requested_byte_index <= buffer.size();
     return within_bounds;
 }
 
-uint64_t Bitstream_Reader::read_bytes(unsigned byte_count) {
+uint64_t bitstream_reader::read_bytes(unsigned byte_count) {
     assert(byte_count <= sizeof(uint64_t));
     assert(is_aligned());
 
@@ -57,7 +60,7 @@ uint64_t Bitstream_Reader::read_bytes(unsigned byte_count) {
     return result;
 }
 
-uint64_t Bitstream_Reader::read_bits(unsigned bit_count) {
+uint64_t bitstream_reader::read_bits(unsigned bit_count) {
     assert(bit_count <= (sizeof(uint64_t) * CHAR_BIT));
 
     unsigned bits_read = 0;
@@ -86,8 +89,8 @@ uint64_t Bitstream_Reader::read_bits(unsigned bit_count) {
     return result;
 }
 
-size_t Bitstream_Reader::find_byte_sequence(std::byte byte_sequence...) const {
-    Bitstream_Reader inner_reader = *this;
+size_t bitstream_reader::find_byte_sequence(std::byte byte_sequence...) const {
+    bitstream_reader inner_reader = *this;
 
     while (inner_reader.can_read_bytes(lib::pack_size<decltype(byte_sequence)>)) {
         size_t start_byte_offset = inner_reader.byte_offset();
@@ -109,7 +112,7 @@ size_t Bitstream_Reader::find_byte_sequence(std::byte byte_sequence...) const {
     return buffer.size();
 }
 
-uint64_t Bitstream_Reader::read_exponential_golomb() {
+uint64_t bitstream_reader::read_exponential_golomb() {
     unsigned zero_bit_count = get_zero_bit_count();
     uint64_t result = 1llu << zero_bit_count;
     if (zero_bit_count > 0) {
@@ -126,7 +129,7 @@ uint64_t Bitstream_Reader::read_exponential_golomb() {
     return result;
 }
 
-int64_t Bitstream_Reader::read_signed_exponential_golomb() {
+int64_t bitstream_reader::read_signed_exponential_golomb() {
     uint64_t unsigned_result = read_exponential_golomb();
     if ((unsigned_result % 2) == 0) {
         int64_t result = -(int64_t)(unsigned_result / 2);
@@ -137,24 +140,121 @@ int64_t Bitstream_Reader::read_signed_exponential_golomb() {
     }
 }
 
-void Bitstream_Reader::discard(unsigned bit_count) {
+void bitstream_reader::discard(unsigned bit_count) {
     bit_offset_ += bit_count;
 }
 
-size_t Bitstream_Reader::bit_offset() const {
+size_t bitstream_reader::bit_offset() const {
     return bit_offset_;
 }
 
-size_t Bitstream_Reader::byte_offset() const {
+size_t bitstream_reader::byte_offset() const {
     return bit_offset_ / 8;
 }
 
-void Bitstream_Reader::set_byte_offset(size_t new_byte_offset) {
+void bitstream_reader::set_byte_offset(size_t new_byte_offset) {
     size_t new_bit_offset = new_byte_offset * CHAR_BIT;
     bit_offset_ = new_bit_offset;
 }
 
-bool Bitstream_Reader::finished() const {
+bool bitstream_reader::finished() const {
     assert(byte_offset() <= buffer.size());
     return byte_offset() == buffer.size();
+}
+
+writer::writer(std::span<std::byte> buffer) :
+    buffer(buffer),
+    head(buffer.begin()) {}
+
+void writer::put(const void *data, size_t byte_count) {
+    if (!can_put(byte_count)) {
+        throw std::runtime_error(std::format("Writer::put: Can't put {} bytes in buffer with {} bytes remaining", byte_count, remaining()));
+    }
+
+    std::memcpy(head.operator->(), data, byte_count);
+    head += byte_count;
+}
+
+size_t writer::remaining() const {
+    size_t bytes_remaining = buffer.end() - head;
+    return bytes_remaining;
+}
+
+bool writer::can_put(size_t byte_count) const {
+    size_t bytes_remaining = remaining();
+    bool valid = bytes_remaining >= byte_count;
+    return valid;
+}
+
+size_t writer::position() const {
+    return head - buffer.begin();
+}
+
+reader::reader(std::span<const std::byte> buffer) :
+    buffer(buffer),
+    head(buffer.begin()) {}
+
+void reader::advance(size_t byte_count) {
+    head += byte_count;
+}
+
+size_t reader::position() const {
+    return head - buffer.begin();
+}
+
+size_t reader::remaining() const {
+    return std::distance(head, buffer.end());
+}
+
+std::span<const std::byte> reader::remaining_span() const {
+    std::span<const std::byte> remaining_span = { head, buffer.end() };
+    return remaining_span;
+}
+
+reader::operator bool() const {
+    assert(head <= buffer.end());
+    return head < buffer.end();
+}
+
+void reader::set_position(size_t offset) {
+    auto new_head = std::next(buffer.begin(), offset);
+    assert(new_head >= buffer.begin());
+    assert(new_head <= buffer.end());
+    head = new_head;
+}
+
+std::string reader::read_utf16be_string(size_t size) {
+    assert((size % sizeof(wchar_t)) == 0);
+
+    auto new_head = offset_head(size);
+
+    size_t count = size / sizeof(wchar_t);
+
+    std::wstring utf16;
+    utf16.resize(count);
+    std::span<const uint16_t> span{ reinterpret_cast<const uint16_t *>(head.operator->()), count };
+    for (size_t i = 0; i < count; i++) {
+#if defined(_MSC_VER)
+        utf16[i] = std::byteswap(span[i]);
+#else
+        utf16[i] = bswap_16(static_cast<uint16_t>(span[i]));
+#endif
+    }
+
+    std::string utf8 = utf::convert(utf16);
+    head = new_head;
+    return utf8;
+}
+
+std::span<const std::byte> reader::get_span() const {
+    return buffer;
+}
+
+[[nodiscard]] std::span<const std::byte>::iterator reader::offset_head(ptrdiff_t offset) {
+    auto new_head = std::next(head, offset);
+    assert(new_head >= buffer.begin());
+    assert(new_head <= buffer.end());
+    return new_head;
+}
+
 }

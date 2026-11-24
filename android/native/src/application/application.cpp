@@ -129,7 +129,7 @@ void Application::on_message_received(Message_Received &event) {
     std::vector<std::byte> &buffer = event.buffer;
 
     print_info("Application received payload of {} bytes", buffer.size());
-    Reader reader(buffer);
+    lib::reader reader(buffer);
     Application_Header header;
     reader.read(&header);
     switch (header.service) {

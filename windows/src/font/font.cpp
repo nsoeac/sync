@@ -14,7 +14,7 @@ bool Font::Glyf::on_curve(uint16_t point_index) const {
     return result;
 }
 
-std::vector<int16_t> Font::read_coords(Reader &reader, const std::vector<uint8_t> &flags, int16_t min, int16_t max, Glyf::Simple_Flags short_flag, Glyf::Simple_Flags same_flag) {
+std::vector<int16_t> Font::read_coords(lib::reader &reader, const std::vector<uint8_t> &flags, int16_t min, int16_t max, Glyf::Simple_Flags short_flag, Glyf::Simple_Flags same_flag) {
     std::vector<int16_t> coords;
     coords.reserve(flags.size());
     for (size_t i = 0; i < flags.size(); i++) {
@@ -38,7 +38,7 @@ std::vector<int16_t> Font::read_coords(Reader &reader, const std::vector<uint8_t
     return coords;
 }
 
-bool Font::go_to(Reader &reader, Tag tag, size_t offset) {
+bool Font::go_to(lib::reader &reader, Tag tag, size_t offset) {
     for (const auto &record : directory) {
         if (record.tableTag == tag) {
             reader.set_position(record.offset + offset);
@@ -50,7 +50,7 @@ bool Font::go_to(Reader &reader, Tag tag, size_t offset) {
     return false;
 }
 
-bool Font::parse_table_directory(Reader &reader) {
+bool Font::parse_table_directory(lib::reader &reader) {
     uint32_t sfntVersion = reader.get<uint32_t>();
 
     if (sfntVersion != std::byteswap(0x00010000u)) {
@@ -81,7 +81,7 @@ bool Font::parse_table_directory(Reader &reader) {
     return true;
 }
 
-bool Font::parse_cmap(Reader &reader) {
+bool Font::parse_cmap(lib::reader &reader) {
     if (!go_to(reader, Tag::cmap)) {
         return false;
     }
@@ -335,7 +335,7 @@ bool Font::parse_cmap(Reader &reader) {
     return true;
 }
 
-bool Font::parse_head(Reader &reader) {
+bool Font::parse_head(lib::reader &reader) {
     if (!go_to(reader, Tag::head)) {
         return false;
     }
@@ -379,7 +379,7 @@ bool Font::parse_head(Reader &reader) {
     return true;
 }
 
-bool Font::parse_hhea(Reader &reader) {
+bool Font::parse_hhea(lib::reader &reader) {
     if (!go_to(reader, Tag::hhea)) {
         return false;
     }
@@ -408,7 +408,7 @@ bool Font::parse_hhea(Reader &reader) {
     return true;
 }
 
-bool Font::parse_maxp(Reader &reader) {
+bool Font::parse_maxp(lib::reader &reader) {
     if (!go_to(reader, Tag::maxp)) {
         return false;
     }
@@ -434,7 +434,7 @@ bool Font::parse_maxp(Reader &reader) {
     return true;
 }
 
-bool Font::parse_hmtx(Reader &reader) {
+bool Font::parse_hmtx(lib::reader &reader) {
     if (!go_to(reader, Tag::hmtx)) {
         return false;
     }
@@ -457,7 +457,7 @@ bool Font::parse_hmtx(Reader &reader) {
     return true;
 }
 
-bool Font::parse_os_2(Reader &reader) {
+bool Font::parse_os_2(lib::reader &reader) {
     if (!go_to(reader, Tag::OS_2)) {
         return false;
     }
@@ -513,7 +513,7 @@ bool Font::parse_os_2(Reader &reader) {
     return true;
 }
 
-bool Font::parse_name(Reader &reader) {
+bool Font::parse_name(lib::reader &reader) {
     if (!go_to(reader, Tag::name)) {
         return false;
     }
@@ -579,7 +579,7 @@ bool Font::parse_name(Reader &reader) {
     return true;
 }
 
-bool Font::parse_loca(Reader &reader) {
+bool Font::parse_loca(lib::reader &reader) {
     if (!go_to(reader, Tag::loca)) {
         return false;
     }
@@ -598,7 +598,7 @@ bool Font::parse_loca(Reader &reader) {
     return true;
 }
 
-bool Font::parse_glyf(Reader &reader) {
+bool Font::parse_glyf(lib::reader &reader) {
     glyf.reserve(maxp.numGlyphs);
     for (uint32_t glyph_index = 0; glyph_index < maxp.numGlyphs; glyph_index++) {
         if (!go_to(reader, Tag::glyf, loca[glyph_index])) {
@@ -720,7 +720,7 @@ bool Font::parse_glyf(Reader &reader) {
     return true;
 }
 
-void Font::parse(Reader &reader) {
+void Font::parse(lib::reader &reader) {
     if (!parse_table_directory(reader)) throw std::runtime_error("Failed to parse table directory");
     if (!parse_cmap(reader)) throw std::runtime_error("Failed to parse cmap");
     if (!parse_head(reader)) throw std::runtime_error("Failed to parse head");
@@ -734,7 +734,7 @@ void Font::parse(Reader &reader) {
 }
 
 Font::Font(std::span<const std::byte> buffer) {
-    Reader reader{ buffer };
+    lib::reader reader{ buffer };
     parse(reader);
 }
 
@@ -753,8 +753,7 @@ uint32_t Font::get_glyph_index(uint32_t code_point) const {
 
     for (const Cmap::Segment_Mapping_To_Delta_Values &smdv : cmap.segment_mappings_to_delta_values) {
         for (uint16_t i = 0; i < (uint16_t)smdv.endCode.size(); i++) {
-            if ((code_point >= smdv.startCode[i]) &&
-                (code_point <= smdv.endCode[i])) {
+            if ((code_point >= smdv.startCode[i]) && (code_point <= smdv.endCode[i])) {
                 uint16_t id_range_offset = smdv.idRangeOffset[i];
                 int16_t id_delta = smdv.idDelta[i];
                 if (id_range_offset == 0) {
@@ -775,7 +774,7 @@ uint32_t Font::get_glyph_index(uint32_t code_point) const {
     return 0;
 }
 
-bool is_font_collection(Reader &reader) {
+bool is_font_collection(lib::reader &reader) {
     Font::Tag tag = (Font::Tag)reader.get<uint32_t>();
     bool is_font_collection = tag == Font::Tag::ttcf;
 
@@ -786,7 +785,7 @@ bool is_font_collection(Reader &reader) {
 Collection parse_font_collection(std::span<const std::byte> buffer) {
     std::vector<Font> fonts;
     std::span<const std::byte> dsig;
-    Reader reader{ buffer };
+    lib::reader reader{ buffer };
 
     Font::Tag tag = (Font::Tag)reader.get<uint32_t>();
     assert(tag == Font::Tag::ttcf);
@@ -855,7 +854,7 @@ Point Font::Font::Glyf::get_point(uint16_t point_index) const {
 Collection::Collection(std::vector<Font> &&fonts) : fonts(std::move(fonts)) {}
 
 std::variant<Collection, Font> parse(std::span<const std::byte> buffer) {
-    Reader reader(buffer);
+    lib::reader reader(buffer);
     if (is_font_collection(reader)) {
         return parse_font_collection(buffer);
     } else {
@@ -867,7 +866,7 @@ std::variant<Collection, Font> parse(std::span<const std::byte> buffer) {
     std::println("Parsing system font: {}", name);
     std::string path = std::format("C:\\WINDOWS\\FONTS\\{}", name);
     std::vector<std::byte> font_data = read_file(path);
-    Reader reader(font_data);
+    lib::reader reader(font_data);
     if (is_font_collection(reader)) {
         Collection collection = parse_font_collection(font_data);
         return collection;

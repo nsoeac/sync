@@ -352,7 +352,7 @@ void Application::handle_connection_events() {
     auto on_message_received = [this](Message_Received &event) {
         std::vector<std::byte> &buffer = event.buffer;
 
-        Reader reader{ buffer };
+        lib::reader reader{ buffer };
         Application_Header header;
         reader.read(&header);
         switch (header.service) {
