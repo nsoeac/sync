@@ -17,11 +17,11 @@ using Request_Event_Queue = Signal_Queue<std::variant<Request_Complete, Request_
 
 struct Directory_Listing_Request : Request_Base {
     Directory_Serialiser serialiser;
-    lib::mm::Message_Manager_Handle *sink;
+    lib::mm::Handle *sink;
     Request_Event_Queue *events_out;
     std::array<lib::handle_type, 2> wait_objects;
     lib::jthread thread;
-    Directory_Listing_Request(size_t id, std::string_view path, Request_Event_Queue *events_out, lib::mm::Message_Manager_Handle *sink);
+    Directory_Listing_Request(size_t id, std::string_view path, Request_Event_Queue *events_out, lib::mm::Handle *sink);
     void loop();
     static lib::threads::return_type thread_entry(lib::threads::argument_type argument);
 };

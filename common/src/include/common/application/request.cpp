@@ -2,7 +2,7 @@
 
 Request_Base::Request_Base(size_t id) : id{ id } {}
 
-Directory_Listing_Request::Directory_Listing_Request(size_t id, std::string_view path, Request_Event_Queue *events_out, lib::mm::Message_Manager_Handle *sink) : Request_Base{ id }, serialiser{ path }, sink{ sink }, events_out{ events_out } {
+Directory_Listing_Request::Directory_Listing_Request(size_t id, std::string_view path, Request_Event_Queue *events_out, lib::mm::Handle *sink) : Request_Base{ id }, serialiser{ path }, sink{ sink }, events_out{ events_out } {
     thread = { &Directory_Listing_Request::thread_entry, this, "Dir List Req" };
 }
 

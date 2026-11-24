@@ -298,9 +298,9 @@ void Stream::Storage::remove_packet(Packet_Index packet_index) {
     }
 }
 
-Stream &State::create_stream() {
+std::pair<Message_Index, Stream &> State::create_stream() {
     auto it = messages.emplace<Stream>(next_message_index++);
-    return (*it).second;
+    return *it;
 }
 
 Burst &State::get(Message_Index message_index) {
@@ -313,6 +313,142 @@ bool State::handled(Message_Index message_index) const {
     return indices.is_handled(message_index);
 }
 
+}
+
+Handle::Storage::Storage() {
+    not_full_event.signal();
+}
+
+std::span<std::byte> Handle::Storage::next_write_span() {
+    lock lock{ mutex };
+
+    if (full()) {
+        throw std::runtime_error("Next write span requeted while queue is full");
+    }
+
+    if (pending_write) {
+        throw std::runtime_error("Pending write");
+    }
+
+    if (non_interval_sized_span_returned) {
+        throw std::runtime_error("The last write was not the size of a full interval - should this handle have finished?");
+    }
+
+    pending_write = true;
+
+    std::span<std::byte> interval = get_tail_interval();
+    return interval;
+}
+
+void Handle::Storage::finish_write(size_t bytes_written) {
+    lock lock{ mutex };
+
+    if (!pending_write) {
+        throw std::runtime_error("No write was pending");
+    }
+
+    if (bytes_written > INTERVAL_SIZE) {
+        throw std::invalid_argument(std::format("Invalid number of bytes written ({} is greater than interval size {})", bytes_written, INTERVAL_SIZE));
+    }
+
+    if (bytes_written < INTERVAL_SIZE) {
+        non_interval_sized_span_returned = true;
+    }
+
+    pending_write = false;
+
+    if (empty()) {
+        not_empty_event.signal();
+    }
+
+    ++tail;
+    tail_byte += bytes_written;
+
+    if (full()) {
+        not_full_event.reset();
+    }
+}
+
+std::span<const std::byte> Handle::Storage::next_read_span() {
+    lock lock{ mutex };
+
+    if (empty()) {
+        throw std::runtime_error("Can't get read span while empty");
+    }
+
+    if (pending_read) {
+        throw std::runtime_error("Pending read");
+    }
+
+    size_t start = (head * INTERVAL_SIZE) % BUFFER_SIZE;
+    size_t end = std::min(start + INTERVAL_SIZE, tail_byte) % BUFFER_SIZE;
+
+    size_t bytes_read = end - start;
+    if (bytes_read > INTERVAL_SIZE) {
+        throw std::runtime_error("Invalid state");
+    }
+
+    return std::span<const std::byte>{ buffer.begin() + start, buffer.begin() + end };
+}
+
+void Handle::Storage::finish_read() {
+    lock lock{ mutex };
+
+    if (!pending_read) {
+        throw std::runtime_error("No read was pending");
+    }
+
+    if (full()) {
+        not_full_event.signal();
+    }
+
+    pending_read = false;
+    ++head;
+
+    if (empty()) {
+        not_empty_event.reset();
+    }
+}
+
+handle_type Handle::Storage::producer_synchronisation_handle() const {
+    return not_full_event.base();
+}
+
+std::span<std::byte> Handle::Storage::get_tail_interval() {
+    static_assert(even<PACKET_COUNT>);
+    size_t interval_index = tail & (PACKET_COUNT - 1);
+    std::span<std::byte> interval{ buffer.begin() + INTERVAL_SIZE * interval_index, INTERVAL_SIZE };
+    return interval;
+}
+
+bool Handle::Storage::full() const {
+    return (tail - head) == PACKET_COUNT;
+}
+
+bool Handle::Storage::empty() const {
+    return tail == head;
+}
+
+Handle::Handle(struct Message_Manager *message_manager, Message_Index message_index, size_t message_manager_generation) : message_manager{ message_manager }, message_index{ message_index }, message_manager_generation{ message_manager_generation } {}
+
+handle_type Handle::producer_synchronisation_handle() const {
+    return storage.producer_synchronisation_handle();
+}
+
+Handle *Message_Manager::create_stream_handle() {
+    lock lock{ mutex };
+
+    // TODO: This is for producers only for now.
+    std::pair<Message_Index, Outbound::Stream &> create_result = outbound.create_stream();
+    auto emplace_result = handles.try_emplace(create_result.first, this, create_result.first, generation.load(std::memory_order_relaxed));
+
+    if (!emplace_result.second) {
+        throw std::runtime_error("Failed to emplace stream");
+    }
+
+    auto &it = *emplace_result.first;
+    Handle &handle = it.second;
+    return &handle;
 }
 
 Message_Manager::Message_Manager() {}

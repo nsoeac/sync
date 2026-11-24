@@ -135,7 +135,7 @@ struct State : detail::Module_Logger_Type {
     Message_Index next_message_index = 0;
     void reset();
     Burst &create_burst(Message_Type type, std::span<const std::byte> payload);
-    Stream &create_stream(); // Has to be application data.
+    std::pair<Message_Index, Stream &> create_stream(); // Has to be application data.
     Burst &get(Message_Index message_index);
     bool handled(Message_Index message_index) const;
     void handle(Message_Index message_index);
@@ -145,146 +145,39 @@ private:
 
 }
 
-struct Message_Manager_Handle_Storage {
-    Message_Manager_Handle_Storage() {
-        not_full_event.signal();
-    }
+struct Handle {
+    struct Storage {
+        Storage();
+        std::span<std::byte> next_write_span();
+        void finish_write(size_t bytes_written);
+        std::span<const std::byte> next_read_span();
+        void finish_read();
+        handle_type producer_synchronisation_handle() const;
+    private:
+        // TODO: Make this account for non-interval-aligned tail_byte when writing the head variant.
+        std::span<std::byte> get_tail_interval();
+        bool full() const;
+        bool empty() const;
+        static constexpr size_t PACKET_COUNT = 64;
+        static constexpr size_t INTERVAL_SIZE = PAYLOAD_SIZE;
+        static constexpr size_t BUFFER_SIZE = INTERVAL_SIZE * PACKET_COUNT;
+        std::array<Packet_Index, PACKET_COUNT> unacknowledged_packet_indices;
+        Packet_Index head = 0;
+        Packet_Index tail = 0;
+        size_t tail_byte = 0;
+        std::array<std::byte, BUFFER_SIZE> buffer;
+        mutex mutex;
+        event not_empty_event;
+        event not_full_event;
+        bool pending_write = false;
+        bool pending_read = false;
+        bool non_interval_sized_span_returned = false;
+    };
 
-    std::span<std::byte> next_write_span() {
-        lock lock{ mutex };
-
-        if (full()) {
-            throw std::runtime_error("Next write span requeted while queue is full");
-        }
-
-        if (pending_write) {
-            throw std::runtime_error("Pending write");
-        }
-
-        if (non_interval_sized_span_returned) {
-            throw std::runtime_error("The last write was not the size of a full interval - should this handle have finished?");
-        }
-
-        pending_write = true;
-
-        std::span<std::byte> interval = get_tail_interval();
-        return interval;
-    }
-
-    void finish_write(size_t bytes_written) {
-        lock lock{ mutex };
-
-        if (!pending_write) {
-            throw std::runtime_error("No write was pending");
-        }
-
-        if (bytes_written > INTERVAL_SIZE) {
-            throw std::invalid_argument(std::format("Invalid number of bytes written ({} is greater than interval size {})", bytes_written, INTERVAL_SIZE));
-        }
-
-        if (bytes_written < INTERVAL_SIZE) {
-            non_interval_sized_span_returned = true;
-        }
-
-        pending_write = false;
-
-        if (empty()) {
-            not_empty_event.signal();
-        }
-
-        ++tail;
-        tail_byte += bytes_written;
-
-        if (full()) {
-            not_full_event.reset();
-        }
-    }
-
-    std::span<const std::byte> next_read_span() {
-        lock lock{ mutex };
-
-        if (empty()) {
-            throw std::runtime_error("Can't get read span while empty");
-        }
-
-        if (pending_read) {
-            throw std::runtime_error("Pending read");
-        }
-
-        size_t start = (head * INTERVAL_SIZE) % BUFFER_SIZE;
-        size_t end = std::min(start + INTERVAL_SIZE, tail_byte) % BUFFER_SIZE;
-
-        size_t bytes_read = end - start;
-        if (bytes_read > INTERVAL_SIZE) {
-            throw std::runtime_error("Invalid state");
-        }
-
-        return std::span<const std::byte>{ buffer.begin() + start, buffer.begin() + end };
-    }
-
-    void finish_read() {
-        lock lock{ mutex };
-
-        if (!pending_read) {
-            throw std::runtime_error("No read was pending");
-        }
-
-        if (full()) {
-            not_full_event.signal();
-        }
-
-        pending_read = false;
-        ++head;
-
-        if (empty()) {
-            not_empty_event.reset();
-        }
-    }
-
-    handle_type producer_synchronisation_handle() const {
-        return not_full_event.base();
-    }
+    Handle(struct Message_Manager *message_manager, Message_Index message_index, size_t message_manager_generation);
+    handle_type producer_synchronisation_handle() const;
 private:
-    // TODO: Make this account for non-interval-aligned tail_byte when writing the head variant.
-    std::span<std::byte> get_tail_interval() {
-        static_assert(even<PACKET_COUNT>);
-        size_t interval_index = tail & (PACKET_COUNT - 1);
-        std::span<std::byte> interval{ buffer.begin() + INTERVAL_SIZE * interval_index, INTERVAL_SIZE };
-        return interval;
-    }
-
-    bool full() const {
-        return (tail - head) == PACKET_COUNT;
-    }
-
-    bool empty() const {
-        return tail == head;
-    }
-
-    static constexpr size_t PACKET_COUNT = 64;
-    static constexpr size_t INTERVAL_SIZE = PAYLOAD_SIZE;
-    static constexpr size_t BUFFER_SIZE = INTERVAL_SIZE * PACKET_COUNT;
-    std::array<Packet_Index, PACKET_COUNT> unacknowledged_packet_indices;
-    Packet_Index head = 0;
-    Packet_Index tail = 0;
-    size_t tail_byte = 0;
-    std::array<std::byte, BUFFER_SIZE> buffer;
-    mutex mutex;
-    event not_empty_event;
-    event not_full_event;
-    bool pending_write = false;
-    bool pending_read = false;
-    bool non_interval_sized_span_returned = false;
-};
-
-struct Message_Manager_Handle {
-    Message_Manager_Handle(struct Message_Manager *message_manager, Message_Index message_index, size_t message_manager_generation) : message_manager{ message_manager }, message_index{ message_index }, message_manager_generation{ message_manager_generation } {}
-
-    handle_type producer_synchronisation_handle() const {
-        return storage.producer_synchronisation_handle();
-    }
-private:
-    Message_Manager_Handle_Storage storage;
+    Storage storage;
     struct Message_Manager *const message_manager;
     const Message_Index message_index;
     const size_t message_manager_generation;
@@ -296,7 +189,9 @@ struct Message_Manager : detail::Module_Logger_Type {
     Signal_Queue<msg::message_out, 64> messages_out;
     void set();
     void reset();
+    Handle *create_stream_handle();
 private:
+    std::map<Message_Index, Handle> handles;
     std::atomic<size_t> generation = 0;
     static threads::return_type thread_entry(threads::argument_type argument);
     void send_data(std::span<const std::byte> span);
