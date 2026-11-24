@@ -1,0 +1,65 @@
+#pragma once
+
+#include <common/meta.hpp>
+
+namespace lib {
+
+template <typename K, typename... Ts>
+struct variant_map {
+    template <typename T>
+    void set(const K &key, T &&object) {
+        static constexpr size_t type_index = lib::pack_index<T, Ts...>;
+        type_indices[key] = type_index;
+        std::map<K, T> &map = std::get<type_index>(maps);
+        map.emplace(key, std::forward<T>(object));
+    }
+
+    auto get(const K &key, auto overloads) -> decltype(auto) {
+        if constexpr (type_count == 1) {
+            return overloads(std::get<0>(maps)[key]);
+        } else {
+            const size_t type_index = type_indices[key];
+            return lib::dispatch<decltype(do_at), decltype(overloads), type_count>(maps, key, type_index);
+        }
+    }
+
+    template <typename T>
+    T &get(const K &key) {
+        auto overloads = Overloads{
+            [](T &value) -> T & { return value; },
+            [](auto &) -> T & { throw std::runtime_error("Incorrect type or missing value"); }
+        };
+
+        if constexpr (type_count == 1) {
+            return overloads(std::get<0>(maps)[key]);
+        } else {
+            const size_t type_index = type_indices[key];
+            return lib::dispatch<decltype(do_at), decltype(overloads), type_count>(maps, key, type_index);
+        }
+    }
+
+    void erase(const K &key) {
+        static constexpr auto do_erase = []<size_t I>(auto &tuple, const K &key) {
+            auto &map = std::get<I>(tuple);
+            map.erase(key);
+        };
+
+        if constexpr (type_count == 1) {
+            do_erase<0>(maps, key);
+        } else {
+            const size_t type_index = type_indices[key];
+            lib::dispatch<decltype(do_erase), type_count>(maps, key, type_index);
+        }
+    }
+private:
+    std::map<K, size_t> type_indices;
+    std::tuple<std::map<K, Ts>...> maps;
+    static constexpr size_t type_count = lib::pack_size<Ts...>;
+
+    static constexpr auto do_at = []<size_t I>(auto &tuple, const K &key) -> auto & {
+        auto &map = std::get<I>(tuple);
+        return map.at(key);
+    };
+};
+
+}
