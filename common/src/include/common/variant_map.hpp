@@ -8,6 +8,8 @@ template <typename K, typename... Ts>
 struct variant_map {
     template <typename T>
     void set(const K &key, T &&object) {
+        static_assert((std::is_same_v<T, Ts> || ...));
+
         static constexpr size_t type_index = lib::pack_index<T, Ts...>;
         type_indices[key] = type_index;
         std::map<K, T> &map = std::get<type_index>(maps);
@@ -25,6 +27,8 @@ struct variant_map {
 
     template <typename T>
     T &get(const K &key) {
+        static_assert((std::is_same_v<T, Ts> || ...));
+
         auto overloads = Overloads{
             [](T &value) -> T & { return value; },
             [](auto &) -> T & { throw std::runtime_error("Incorrect type or missing value"); }
@@ -52,7 +56,7 @@ struct variant_map {
         }
     }
 private:
-    std::map<K, size_t> type_indices;
+    std::map<K, size_t> type_indices; // TODO: Since maps have stable pointers, consider storing a pointer-type index pair.
     std::tuple<std::map<K, Ts>...> maps;
     static constexpr size_t type_count = lib::pack_size<Ts...>;
 
