@@ -244,8 +244,7 @@ void Outbound::State::reset() {
 void Outbound::State::handle(Message_Index message_index) {
     indices.handle(message_index);
 
-    if (auto it = binary_find(messages, message_index, &Outbound::Burst::index); it != messages.end()) {
-        messages.erase(it);
+    if (messages.erase(message_index)) {
         print_verbose("Removed outbound message index {} and associated message data", message_index);
     } else {
         print_warn("Removed outbound message index {} but no message data was found", message_index);
@@ -263,17 +262,14 @@ Outbound::Burst &Outbound::State::create(Message_Type type, std::span<const std:
     message.type = type;
     message.packet_count = (payload.size() / PAYLOAD_SIZE) + ((payload.size() % PAYLOAD_SIZE) > 0);
 
-    messages.push_back(std::move(message));
-
-    return messages.back();
+    auto it = messages.set(message.index, std::move(message));
+    return (*it).second;
 }
 
 Outbound::Burst &Outbound::State::get(Message_Index message_index) {
-    if (auto it = binary_find(messages, message_index, &Outbound::Burst::index); it != messages.end()) {
-        return *it;
-    } else {
-        throw std::runtime_error(std::format("Outbound message {} is missing", message_index));
-    }
+    // TODO: Make this work for streams as well.
+    Burst &message = messages.get<Burst>(message_index);
+    return message;
 }
 
 bool Outbound::State::handled(Message_Index message_index) const {
