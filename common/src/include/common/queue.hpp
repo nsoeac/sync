@@ -320,3 +320,51 @@ struct Signal_Queue : private detail::Signal_Queue_Base<T, S, Not_Empty_Mode> {
 };
 
 #pragma endregion
+
+#pragma region Unbounded Signal
+
+template <typename T>
+struct Unbounded_Signal_Queue {
+    template <typename... Args>
+    void emplace(Args &&...args) {
+        lib::lock lock{ mutex };
+        items.emplace(std::forward<Args>(args)...);
+
+        event.signal();
+    }
+
+    template <typename T_>
+    void push(T_ &&item) {
+        lib::lock lock{ mutex };
+        items.push(std::forward<T_>(item));
+
+        event.signal();
+    }
+
+    T pop() {
+        lib::lock lock{ mutex };
+
+        if (items.empty()) {
+            throw std::runtime_error("Invalid pop on empty Unbounded_Signal_Queue");
+        }
+
+        T item = std::move(items.front());
+        items.pop();
+
+        if (items.empty()) {
+            event.reset();
+        }
+
+        return item;
+    }
+
+    lib::handle_type synchronisation_handle() const {
+        return event.base();
+    }
+private:
+    std::queue<T> items;
+    lib::event event;
+    lib::mutex mutex;
+};
+
+#pragma endregion
