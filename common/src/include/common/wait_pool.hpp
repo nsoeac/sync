@@ -1,6 +1,7 @@
 #pragma once
 
 #include <common/synchronisation.hpp>
+#include <common/socket.hpp>
 
 namespace lib {
 

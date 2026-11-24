@@ -7,6 +7,7 @@
 #include <common/thread.hpp>
 #include <common/meta.hpp>
 #include <common/variant_map.hpp>
+#include <common/wait_pool.hpp>
 
 namespace lib {
 
@@ -218,6 +219,7 @@ private:
     std::span<std::byte> get_payload_buffer();
     void write_packet_header(Message_Type message_type);
     std::vector<std::byte> send_buffer = std::vector<std::byte>(PACKET_SIZE);
+    wait_pool<2> wait_pool;
     Inbound_State inbound;
     Outbound::State outbound;
     void loop();

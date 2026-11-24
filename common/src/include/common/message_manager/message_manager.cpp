@@ -721,12 +721,11 @@ void Message_Manager::loop() {
         }
     };
 
-    std::array<handle_type, 2> wait_objects;
-    wait_objects[0] = thread.stop_token();
-    wait_objects[1] = messages_in.synchronisation_handle();
+    wait_pool.add(0, thread);
+    wait_pool.add(1, messages_in.synchronisation_handle());
 
     while (true) {
-        DWORD wait_result = w32::wait_for_multiple_objects(wait_objects);
+        uint32_t wait_result = wait_pool.wait();
         switch (wait_result) {
         case 0: {
             print_debug("Stop token set");
