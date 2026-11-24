@@ -19,8 +19,10 @@ inline constexpr bool DEBUG = false;
 
 #if defined(_MSC_VER)
 using handle_type = HANDLE;
+using handle = w32::handle;
 #else
 using handle_type = int;
+using handle = ndk::fd;
 #endif
 
 template <typename T>

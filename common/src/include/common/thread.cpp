@@ -63,7 +63,7 @@ jthread &jthread::operator=(jthread &&other) {
     return *this;
 }
 
-handle_type jthread::stop_token() const {
+lib::handle_type jthread::stop_token() const {
     return stop_token_.base();
 }
 

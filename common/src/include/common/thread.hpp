@@ -37,8 +37,8 @@ struct jthread {
     jthread() = default;
     jthread(entry_point_type entry_point, void *argument, std::string_view name = "");
     ~jthread();
-    jthread &operator=(jthread && other);
-    handle_type stop_token() const;
+    jthread &operator=(jthread &&other);
+    lib::handle_type stop_token() const;
     void join();
 private:
     thread thread;

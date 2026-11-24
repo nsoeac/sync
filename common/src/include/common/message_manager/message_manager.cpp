@@ -524,6 +524,8 @@ void Message_Manager::reset() {
 
     thread.join();
 
+    print_debug("Reset complete");
+
     inbound.reset();
     outbound.reset();
 }

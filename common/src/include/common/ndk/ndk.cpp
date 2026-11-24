@@ -230,12 +230,23 @@ void event_fd::reset() {
 
 epoll::epoll(int flags) : fd{ detail::create_epoll(flags) } {}
 
-void epoll::add(int source_file_descriptor, uint32_t events, epoll_data_t epoll_data) {
-    epoll_event event = {};
-    event.events = events;
-    event.data = epoll_data;
-    int result = epoll_ctl(this->fd_, EPOLL_CTL_ADD, source_file_descriptor, &event);
-    error_or_zero_success("epoll_ctl", result);
+void epoll::add(int fd, uint32_t events, epoll_data_t data) {
+    epoll_event event = { .events = events, .data = data };
+    int result = epoll_ctl(this->fd_, EPOLL_CTL_ADD, fd, &event);
+    error_or_zero_success("epoll_ctl (EPOLL_CTL_ADD)", result);
+}
+
+void epoll::mod(int fd, uint32_t events, epoll_data_t data) {
+    epoll_event event = { .events = events, .data = data };
+    int result = epoll_ctl(this->fd_, EPOLL_CTL_MOD, fd, &event);
+    error_or_zero_success("epoll_ctl (EPOLL_CTL_MOD)", result);
+}
+
+void epoll::del(int fd, bool ignore_ebadf_and_enoent) {
+    int result = epoll_ctl(this->fd_, EPOLL_CTL_DEL, fd, nullptr);
+    if (result != 0 && !(ignore_ebadf_and_enoent && ((errno == EBADF) || (errno == ENOENT)))) {
+        error_or_zero_success("epoll_ctl (EPOLL_CTL_DEL)", result);
+    }
 }
 
 epoll_event epoll::wait() {

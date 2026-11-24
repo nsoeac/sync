@@ -113,6 +113,8 @@ protected:
     int fd_ = -1;
 };
 
+static_assert(sizeof(fd) == sizeof(int));
+
 struct timer_fd : fd {
     timer_fd() = default;
     timer_fd(const clockid_t &clock, int flags);
@@ -162,7 +164,9 @@ struct event_fd : fd {
 
 struct epoll : fd {
     epoll(int flags = 0);
-    void add(int source_file_descriptor, uint32_t events, epoll_data_t epoll_data);
+    void add(int fd, uint32_t events, epoll_data_t data);
+    void mod(int fd, uint32_t events, epoll_data_t data);
+    void del(int fd, bool ignore_ebadf_and_enoent = false);
     epoll_event wait();
 };
 

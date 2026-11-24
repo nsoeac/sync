@@ -43,6 +43,8 @@ protected:
     HANDLE handle_ = NULL;
 };
 
+static_assert(sizeof(handle) == sizeof(HANDLE));
+
 struct thread : handle {
     thread() = default;
     explicit thread(HANDLE handle, std::string_view thread_name = "");

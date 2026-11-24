@@ -8,23 +8,30 @@ namespace lib {
 template <uint32_t N>
     requires(N <= std::numeric_limits<int32_t>::max())
 struct wait_pool {
+#if !defined(_MSC_VER)
+    wait_pool() {
+        std::ranges::fill(wait_objects, handle{});
+    }
+#endif
+
     template <typename T>
     void add(uint32_t index, const T &wait_object) {
+        handle_type handle = get_handle(wait_object);
 #if defined(_MSC_VER)
         count = std::max(index + 1, count);
-
-        if (wait_objects[index]) {
-            print_warn("Replacing wait object at index {}", index);
+#else
+        if (wait_objects[index] != lib::handle{}) {
+            epoll.del(wait_objects[index], true);
+            wait_objects[index] = lib::handle{};
         }
 
-        wait_objects[index] = get_handle(wait_object);
-#else
         if constexpr (std::is_same_v<T, socket>) {
-            epoll.add(get_handle(wait_object), EPOLLIN | EPOLLET, { .u32 = index });
+            epoll.add(handle, EPOLLIN | EPOLLET, { .u32 = index });
         } else {
-            epoll.add(get_handle(wait_object), EPOLLIN, { .u32 = index });
+            epoll.add(handle, EPOLLIN, { .u32 = index });
         }
 #endif
+        wait_objects[index] = handle;
     }
 
     uint32_t wait() {
@@ -52,9 +59,9 @@ private:
         }
     }
 
+    std::array<handle_type, N> wait_objects;
 #if defined(_MSC_VER)
     uint32_t count = 0; // Always max index + 1.
-    std::array<handle_type, N> wait_objects;
 #else
     ndk::epoll epoll;
 #endif
