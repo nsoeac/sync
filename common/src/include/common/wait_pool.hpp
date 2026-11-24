@@ -44,7 +44,7 @@ private:
             return wait_object.synchronisation_handle();
         } else if constexpr (std::is_same_v<T, jthread>) {
             return wait_object.stop_token();
-        } else if constexpr ((std::is_same_v<T, event>) || (std::is_same_v<T, repeater>)) {
+        } else if constexpr ((std::is_same_v<T, event>) || (std::is_same_v<T, repeater> || std::is_same_v<T, timer>)) {
             return wait_object.base();
         } else {
             static_assert(false, "Unsupported type");
