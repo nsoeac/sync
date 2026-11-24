@@ -7,11 +7,11 @@ Directory_Listing_Response::Directory_Listing_Response(size_t id, std::string_vi
 }
 
 void Directory_Listing_Response::loop() {
-    wait_objects[0] = thread.stop_token();
-    wait_objects[1] = sink->storage.producer_synchronisation_handle();
+    wait_pool.add(0, thread);
+    wait_pool.add(1, sink->storage.producer_synchronisation_handle());
 
     while (!serialiser.complete) {
-        DWORD wait_result = w32::wait_for_multiple_objects(wait_objects);
+        uint32_t wait_result = wait_pool.wait();
         switch (wait_result) {
         case 0: {
             events_out->push(Stopped{ static_cast<Stream_Base &>(*this) });
@@ -47,12 +47,11 @@ Directory_Listing_Request::Directory_Listing_Request(size_t id, Stream_Event_Que
 }
 
 void Directory_Listing_Request::loop() {
-    std::array<HANDLE, 2> wait_objects;
-    wait_objects[0] = thread.stop_token();
-    wait_objects[1] = source->storage.consumer_synchronisation_handle();
+    wait_pool.add(0, thread);
+    wait_pool.add(1, source->storage.consumer_synchronisation_handle());
 
     while (true) {
-        DWORD wait_result = w32::wait_for_multiple_objects(wait_objects);
+        uint32_t wait_result = wait_pool.wait();
         switch (wait_result) {
         case 0: {
             events_out->push(Stopped{ static_cast<Stream_Base &>(*this) });
