@@ -162,7 +162,7 @@ struct State : detail::Module_Logger_Type {
     variant_map<Message_Index, Burst, Stream> messages;
     Message_Index next_message_index = 0;
     void reset();
-    Burst &create(Message_Type type, std::span<const std::byte> payload);
+    Burst &create_burst(Message_Type type, std::span<const std::byte> payload);
     Burst &get(Message_Index message_index);
     bool handled(Message_Index message_index) const;
     void handle(Message_Index message_index);

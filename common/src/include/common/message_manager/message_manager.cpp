@@ -227,7 +227,9 @@ std::vector<Inbound_Message>::iterator Inbound_State::get(const Packet_Header &h
     return it;
 }
 
-std::span<const std::byte> Outbound::Burst::packet_span(Packet_Index packet_index) const {
+namespace Outbound {
+
+std::span<const std::byte> Burst::packet_span(Packet_Index packet_index) const {
     size_t start = packet_index * PAYLOAD_SIZE;
     bool is_last_packet = packet_index == (packet_count - 1);
     size_t end = is_last_packet ? payload.size() : (start + PAYLOAD_SIZE);
@@ -235,13 +237,13 @@ std::span<const std::byte> Outbound::Burst::packet_span(Packet_Index packet_inde
     return std::span{ std::next(payload.begin(), start), size };
 }
 
-void Outbound::State::reset() {
+void State::reset() {
     messages.clear();
     indices.reset();
     next_message_index = 0;
 }
 
-void Outbound::State::handle(Message_Index message_index) {
+void State::handle(Message_Index message_index) {
     indices.handle(message_index);
 
     if (messages.erase(message_index)) {
@@ -251,12 +253,12 @@ void Outbound::State::handle(Message_Index message_index) {
     }
 }
 
-Outbound::Burst &Outbound::State::create(Message_Type type, std::span<const std::byte> payload) {
+Burst &State::create_burst(Message_Type type, std::span<const std::byte> payload) {
     if (payload.empty()) {
         throw std::runtime_error(std::format("Shouldn't create empty outbound message"));
     }
 
-    Outbound::Burst message;
+    Burst message;
     message.payload = std::vector<std::byte>(payload.begin(), payload.end());
     message.index = next_message_index++;
     message.type = type;
@@ -266,14 +268,16 @@ Outbound::Burst &Outbound::State::create(Message_Type type, std::span<const std:
     return (*it).second;
 }
 
-Outbound::Burst &Outbound::State::get(Message_Index message_index) {
+Burst &State::get(Message_Index message_index) {
     // TODO: Make this work for streams as well.
     Burst &message = messages.get<Burst>(message_index);
     return message;
 }
 
-bool Outbound::State::handled(Message_Index message_index) const {
+bool State::handled(Message_Index message_index) const {
     return indices.is_handled(message_index);
+}
+
 }
 
 Message_Manager::Message_Manager() {}
@@ -285,7 +289,7 @@ void Message_Manager::send_data(std::span<const std::byte> packet) {
 void Message_Manager::handle_outbound(std::span<const std::byte> payload) {
     print_verbose("Sending {}-byte payload", payload.size());
 
-    Outbound::Burst &message = outbound.create(Message_Type::Application_Data, payload);
+    Outbound::Burst &message = outbound.create_burst(Message_Type::Application_Data, payload);
     for (Packet_Index i = 0; i < message.packet_count; i++) {
         std::span<const std::byte> packet_data = get_packet(message, i);
         send_data(packet_data);
