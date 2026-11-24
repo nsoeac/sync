@@ -65,12 +65,12 @@ struct std::formatter<lib::mm::Message_Info> {
 };
 
 template <>
-struct std::formatter<lib::mm::Outbound_Message> {
+struct std::formatter<lib::mm::Outbound::Burst> {
     constexpr auto parse(auto &context) {
         return context.begin();
     }
 
-    constexpr auto format(const lib::mm::Outbound_Message &message, auto &context) const {
+    constexpr auto format(const lib::mm::Outbound::Burst &message, auto &context) const {
         return std::format_to(context.out(), "{}", static_cast<const lib::mm::Message_Info &>(message));
     }
 };
@@ -227,7 +227,7 @@ std::vector<Inbound_Message>::iterator Inbound_State::get(const Packet_Header &h
     return it;
 }
 
-std::span<const std::byte> Outbound_Message::packet_span(Packet_Index packet_index) const {
+std::span<const std::byte> Outbound::Burst::packet_span(Packet_Index packet_index) const {
     size_t start = packet_index * PAYLOAD_SIZE;
     bool is_last_packet = packet_index == (packet_count - 1);
     size_t end = is_last_packet ? payload.size() : (start + PAYLOAD_SIZE);
@@ -235,16 +235,16 @@ std::span<const std::byte> Outbound_Message::packet_span(Packet_Index packet_ind
     return std::span{ std::next(payload.begin(), start), size };
 }
 
-void Outbound_State::reset() {
+void Outbound::State::reset() {
     messages.clear();
     indices.reset();
     next_message_index = 0;
 }
 
-void Outbound_State::handle(Message_Index message_index) {
+void Outbound::State::handle(Message_Index message_index) {
     indices.handle(message_index);
 
-    if (auto it = binary_find(messages, message_index, &Outbound_Message::index); it != messages.end()) {
+    if (auto it = binary_find(messages, message_index, &Outbound::Burst::index); it != messages.end()) {
         messages.erase(it);
         print_verbose("Removed outbound message index {} and associated message data", message_index);
     } else {
@@ -252,12 +252,12 @@ void Outbound_State::handle(Message_Index message_index) {
     }
 }
 
-Outbound_Message &Outbound_State::create(Message_Type type, std::span<const std::byte> payload) {
+Outbound::Burst &Outbound::State::create(Message_Type type, std::span<const std::byte> payload) {
     if (payload.empty()) {
         throw std::runtime_error(std::format("Shouldn't create empty outbound message"));
     }
 
-    Outbound_Message message;
+    Outbound::Burst message;
     message.payload = std::vector<std::byte>(payload.begin(), payload.end());
     message.index = next_message_index++;
     message.type = type;
@@ -268,15 +268,15 @@ Outbound_Message &Outbound_State::create(Message_Type type, std::span<const std:
     return messages.back();
 }
 
-Outbound_Message &Outbound_State::get(Message_Index message_index) {
-    if (auto it = binary_find(messages, message_index, &Outbound_Message::index); it != messages.end()) {
+Outbound::Burst &Outbound::State::get(Message_Index message_index) {
+    if (auto it = binary_find(messages, message_index, &Outbound::Burst::index); it != messages.end()) {
         return *it;
     } else {
         throw std::runtime_error(std::format("Outbound message {} is missing", message_index));
     }
 }
 
-bool Outbound_State::handled(Message_Index message_index) const {
+bool Outbound::State::handled(Message_Index message_index) const {
     return indices.is_handled(message_index);
 }
 
@@ -289,7 +289,7 @@ void Message_Manager::send_data(std::span<const std::byte> packet) {
 void Message_Manager::handle_outbound(std::span<const std::byte> payload) {
     print_verbose("Sending {}-byte payload", payload.size());
 
-    Outbound_Message &message = outbound.create(Message_Type::Application_Data, payload);
+    Outbound::Burst &message = outbound.create(Message_Type::Application_Data, payload);
     for (Packet_Index i = 0; i < message.packet_count; i++) {
         std::span<const std::byte> packet_data = get_packet(message, i);
         send_data(packet_data);
@@ -447,7 +447,7 @@ void Message_Manager::handle_missing_packets_request(Reader &reader) {
                 continue;
             }
 
-            Outbound_Message &message = outbound.get(message_index);
+            Outbound::Burst &message = outbound.get(message_index);
             for (Packet_Index packet_index : std::ranges::iota_view(0llu, message.packet_count)) {
                 std::span<const std::byte> packet = get_packet(message, packet_index);
                 send_data(packet);
@@ -464,7 +464,7 @@ void Message_Manager::handle_missing_packets_request(Reader &reader) {
                 continue;
             }
 
-            Outbound_Message &message = outbound.get(message_index);
+            Outbound::Burst &message = outbound.get(message_index);
             for (uint64_t i = 0; i < packet_index_count; ++i) {
                 Packet_Index packet_index = reader.get<Packet_Index>();
                 std::span<const std::byte> packet = get_packet(message, packet_index);
@@ -503,7 +503,7 @@ void Message_Manager::handle_acknowledgement(Reader &reader) {
     }
 }
 
-[[nodiscard]] std::span<const std::byte> Message_Manager::get_packet(Outbound_Message &message, Packet_Index packet_index) {
+[[nodiscard]] std::span<const std::byte> Message_Manager::get_packet(Outbound::Burst &message, Packet_Index packet_index) {
     if (packet_index >= message.packet_count) {
         throw std::runtime_error(std::format("Packet index {} is greater or equal to packet count {} (requested for message index {})", packet_index, message.packet_count, message.index));
     }

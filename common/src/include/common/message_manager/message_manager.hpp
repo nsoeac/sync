@@ -104,12 +104,6 @@ private:
     Inbound_Message create_inbound(const Packet_Header &header);
 };
 
-struct Outbound_Message : Message_Info {
-    std::vector<std::byte> payload;
-    uint64_t packet_count = 0;
-    std::span<const std::byte> packet_span(Packet_Index packet_index) const;
-};
-
 inline constexpr size_t STREAM_MAX_PACKET_COUNT = 64;
 
 struct Stream_Map {
@@ -149,23 +143,33 @@ private:
     inplace_vector<inplace_vector<std::byte, PAYLOAD_SIZE>, STREAM_MAX_PACKET_COUNT> payloads;
 };
 
-struct Out_Stream : Message_Info {
+namespace Outbound {
+
+struct Burst : Message_Info {
+    std::vector<std::byte> payload;
+    uint64_t packet_count = 0;
+    std::span<const std::byte> packet_span(Packet_Index packet_index) const;
+};
+
+struct Stream : Message_Info {
     Stream_Map storage;
     std::optional<uint64_t> packet_count = 0; // Add when finished.
     Packet_Index next_packet_index = 0;
 };
 
-struct Outbound_State : detail::Module_Logger_Type {
-    std::vector<Outbound_Message> messages;
+struct State : detail::Module_Logger_Type {
+    std::vector<Burst> messages;
     Message_Index next_message_index = 0;
     void reset();
-    Outbound_Message &create(Message_Type type, std::span<const std::byte> payload);
-    Outbound_Message &get(Message_Index message_index);
+    Burst &create(Message_Type type, std::span<const std::byte> payload);
+    Burst &get(Message_Index message_index);
     bool handled(Message_Index message_index) const;
     void handle(Message_Index message_index);
 private:
     Index_Tracking indices;
 };
+
+}
 
 struct Message_Manager_Handle_Storage {
     Message_Manager_Handle_Storage() {
@@ -331,13 +335,13 @@ private:
     void write_packet_header(Message_Type message_type);
     std::vector<std::byte> send_buffer = std::vector<std::byte>(PACKET_SIZE);
     Inbound_State inbound;
-    Outbound_State outbound;
+    Outbound::State outbound;
     void loop();
     void acknowledge(Message_Index message_index);
     void handle_missing_packets_request(Reader &reader);
     void handle_application_data(const Packet_Header &header, std::span<const std::byte> payload);
     void handle_acknowledgement(Reader &reader);
-    [[nodiscard]] std::span<const std::byte> get_packet(Outbound_Message &message, Packet_Index packet_index);
+    [[nodiscard]] std::span<const std::byte> get_packet(Outbound::Burst &message, Packet_Index packet_index);
 };
 
 }
