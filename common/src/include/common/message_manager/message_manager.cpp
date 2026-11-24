@@ -416,6 +416,10 @@ handle_type Handle::Storage::producer_synchronisation_handle() const {
     return not_full_event.base();
 }
 
+handle_type Handle::Storage::consumer_synchronisation_handle() const {
+    return not_empty_event.base();
+}
+
 std::span<std::byte> Handle::Storage::get_tail_interval() {
     static_assert(even<PACKET_COUNT>);
     size_t interval_index = tail & (PACKET_COUNT - 1);
@@ -434,10 +438,6 @@ bool Handle::Storage::empty() const {
 Handle::Handle(struct Message_Manager *message_manager, Message_Index message_index, size_t message_manager_generation) : message_manager{ message_manager }, message_index{ message_index }, message_manager_generation{ message_manager_generation } {}
 
 Response_Handle::Response_Handle(Handle handle) : Handle{ handle } {}
-
-handle_type Response_Handle::producer_synchronisation_handle() const {
-    return storage.producer_synchronisation_handle();
-}
 
 Response_Handle *Message_Manager::create_response_handle() {
     lock lock{ mutex };

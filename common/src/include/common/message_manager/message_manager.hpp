@@ -159,6 +159,7 @@ struct Handle {
         std::span<const std::byte> next_read_span();
         void finish_read();
         handle_type producer_synchronisation_handle() const;
+        handle_type consumer_synchronisation_handle() const;
     private:
         // TODO: Make this account for non-interval-aligned tail_byte when writing the head variant.
         std::span<std::byte> get_tail_interval();
@@ -188,16 +189,12 @@ struct Handle {
 
 struct Response_Handle : Handle {
     Response_Handle(Handle handle);
-    handle_type producer_synchronisation_handle() const;
-private:
     Storage storage;
 };
 
 struct Request_Handle : Handle {
     Request_Handle(Handle handle) : Handle{ handle } {}
-
     void buffer_consumed(Packet_Index packet_index);
-private:
     Storage storage;
 };
 
