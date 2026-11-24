@@ -74,7 +74,7 @@ template <typename T, typename... Ts>
 constexpr size_t pack_index = detail::get_pack_index<T, pack<Ts...>>();
 
 template <typename... Ts>
-constexpr size_t pack_size;
+constexpr size_t pack_size = 0;
 
 template <typename T>
 constexpr size_t pack_size<T> = 1;

@@ -168,7 +168,7 @@ struct Handle {
         static constexpr size_t PACKET_COUNT = 64;
         static constexpr size_t INTERVAL_SIZE = PAYLOAD_SIZE;
         static constexpr size_t BUFFER_SIZE = INTERVAL_SIZE * PACKET_COUNT;
-        std::array<Packet_Index, PACKET_COUNT> unacknowledged_packet_indices;
+        std::array<Packet_Index, PACKET_COUNT> unacknowledged_packet_indices; // TODO: Unused
         Packet_Index head = 0;
         Packet_Index tail = 0;
         size_t tail_byte = 0;

@@ -2,6 +2,7 @@
 
 #include <common/serialiser/serialiser.hpp>
 #include <common/meta.hpp>
+#include <common/stream.hpp>
 
 #include "../frame_manager.hpp"
 
