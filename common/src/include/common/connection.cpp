@@ -74,24 +74,7 @@ Message_Received::Message_Received(std::vector<std::byte> &&buffer) : buffer{ st
 
 Connected::Connected(sockaddr_in address) : address{ address } {}
 
-#if defined(_MSC_VER)
-Connection::Synchronisation::Synchronisation(Connection *connection) {
-    using enum Wait_Object;
-    using underlying = std::underlying_type_t<Wait_Object>;
-
-    wait_objects[static_cast<underlying>(Socket)] = connection->socket.synchronisation_handle();
-    wait_objects[static_cast<underlying>(Heartbeat)] = connection->heartbeat_repeater.base();
-    wait_objects[static_cast<underlying>(Peer_Timeout)] = connection->peer_heartbeat_timer.base();
-    wait_objects[static_cast<underlying>(Missing_Packets)] = connection->request_missing_packets_repeater.base();
-    wait_objects[static_cast<underlying>(Stop)] = connection->thread.stop_token();
-    wait_objects[static_cast<underlying>(Message_Manager)] = connection->message_manager.messages_out.synchronisation_handle();
-}
-
-Connection::Wait_Object Connection::Synchronisation::wait() {
-    Wait_Object result = static_cast<Wait_Object>(w32::wait_for_multiple_objects(wait_objects));
-    return result;
-}
-#else
+#if !defined(_MSC_VER)
 Connection::Synchronisation::Synchronisation(Connection *connection, lib::handle_type stop_event_handle) {
     using enum Wait_Object;
     epoll.add(stop_event_handle, EPOLLIN, { .u32 = std::underlying_type_t<Wait_Object>(Stop) });
@@ -133,8 +116,17 @@ Connection_Manager::Init create_connection_manager_init(uint16_t service_port) {
 
 #pragma region Connection
 Connection::Connection(const sockaddr_in &local_address, detail::Interconnection_Events *events) :
-    events{ events },
-    sync{ this } {
+    events{ events } {
+
+    {
+        using enum Wait_Object;
+        wait_pool.add(static_cast<uint32_t>(Socket), socket);
+        wait_pool.add(static_cast<uint32_t>(Heartbeat), heartbeat_repeater);
+        wait_pool.add(static_cast<uint32_t>(Peer_Timeout), peer_heartbeat_timer);
+        wait_pool.add(static_cast<uint32_t>(Missing_Packets), request_missing_packets_repeater);
+        wait_pool.add(static_cast<uint32_t>(Message_Manager), message_manager.messages_out.synchronisation_handle());
+    }
+
     print_debug("Binding connection to local address so we can get a port");
     assert(local_address.sin_port == 0);
     socket.bind(local_address);
@@ -186,7 +178,7 @@ void Connection::disconnect() {
 // TODO: Start thread.
 lib::threads::return_type Connection::thread_entry(lib::threads::argument_type thread_parameter) {
     Connection *connection = reinterpret_cast<Connection *>(thread_parameter);
-    connection->sync.wait_objects[static_cast<std::underlying_type_t<Wait_Object>>(Wait_Object::Stop)] = connection->thread.stop_token();
+    connection->wait_pool.add(static_cast<uint32_t>(Wait_Object::Stop), connection->thread);
     connection->loop();
     return 0;
 }
@@ -247,7 +239,7 @@ void Connection::loop() {
     using enum Wait_Object;
     prime();
     while (true) {
-        Wait_Object wait_index = sync.wait();
+        Wait_Object wait_index = static_cast<Wait_Object>(wait_pool.wait());
         switch (wait_index) {
         case Socket:
             print_verbose("Received on Connection object");

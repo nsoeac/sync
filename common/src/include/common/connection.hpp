@@ -84,16 +84,6 @@ private:
         Message_Manager,
     };
 
-    struct Synchronisation {
-        Synchronisation(Connection *connection);
-        Wait_Object wait();
-#if defined(_MSC_VER)
-        std::array<HANDLE, 6> wait_objects;
-#else
-        ndk::epoll epoll{ 0 };
-#endif
-    };
-
     lib::event receive_event;
     lib::repeater heartbeat_repeater;
     lib::timer peer_heartbeat_timer;
@@ -101,7 +91,7 @@ private:
     std::mutex send_mutex;
     lib::socket socket{ detail::HINTS };
     lib::mm::Message_Manager message_manager;
-    Synchronisation sync;
+    lib::wait_pool<6> wait_pool;
     std::optional<sockaddr_in> peer_address;
     lib::jthread thread;
 
