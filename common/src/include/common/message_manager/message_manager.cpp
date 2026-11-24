@@ -433,24 +433,30 @@ bool Handle::Storage::empty() const {
 
 Handle::Handle(struct Message_Manager *message_manager, Message_Index message_index, size_t message_manager_generation) : message_manager{ message_manager }, message_index{ message_index }, message_manager_generation{ message_manager_generation } {}
 
-handle_type Handle::producer_synchronisation_handle() const {
+Response_Handle::Response_Handle(Handle handle) : Handle{ handle } {}
+
+handle_type Response_Handle::producer_synchronisation_handle() const {
     return storage.producer_synchronisation_handle();
 }
 
-Handle *Message_Manager::create_stream_handle() {
+Response_Handle *Message_Manager::create_response_handle() {
     lock lock{ mutex };
 
     // TODO: This is for producers only for now.
     std::pair<Message_Index, Outbound::Stream &> create_result = outbound.create_stream();
-    auto emplace_result = handles.try_emplace(create_result.first, this, create_result.first, generation.load(std::memory_order_relaxed));
+    auto emplace_result = handles.try_emplace(create_result.first, Handle{ this, create_result.first, generation.load(std::memory_order_relaxed) });
 
     if (!emplace_result.second) {
         throw std::runtime_error("Failed to emplace stream");
     }
 
     auto &it = *emplace_result.first;
-    Handle &handle = it.second;
+    Response_Handle &handle = it.second;
     return &handle;
+}
+
+void Request_Handle::buffer_consumed(Packet_Index packet_index) {
+    this->message_manager->messages_in.push(msg::Stream_Buffer_Consumed{ this->message_index, packet_index });
 }
 
 Message_Manager::Message_Manager() {}
@@ -710,6 +716,9 @@ void Message_Manager::loop() {
         [this](msg::Request_Missing_Packets) {
             request_missing_packets();
         },
+        [this](msg::Stream_Buffer_Consumed &) {
+            throw std::runtime_error("TODO");
+        }
     };
 
     std::array<handle_type, 2> wait_objects;

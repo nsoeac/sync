@@ -12,6 +12,9 @@ namespace lib {
 
 namespace mm {
 
+using Message_Index = uint64_t;
+using Packet_Index = uint64_t;
+
 namespace detail {
 
 #if defined(_MSC_VER)
@@ -36,11 +39,18 @@ struct Buffer {
 
 struct Send : Buffer {};
 
+struct Stream_Buffer_Consumed {
+    Message_Index message_index;
+    Packet_Index packet_index;
+
+    Stream_Buffer_Consumed(Message_Index message_index, Packet_Index packet_index) : message_index{ message_index }, packet_index{ packet_index } {}
+};
+
 struct Receive : Buffer {};
 
 struct Request_Missing_Packets {};
 
-using messages_in = lib::pack<Send, Receive, Request_Missing_Packets>;
+using messages_in = lib::pack<Send, Receive, Request_Missing_Packets, Stream_Buffer_Consumed>;
 using message_in = lib::variant_helper<messages_in>::type;
 
 struct Completed_Message : Buffer {};
@@ -49,9 +59,6 @@ using messages_out = lib::pack<Completed_Message, Send>;
 using message_out = lib::variant_helper<messages_out>::type;
 
 }
-
-using Message_Index = uint64_t;
-using Packet_Index = uint64_t;
 
 enum class Message_Type : uint64_t {
     Null,
@@ -174,12 +181,24 @@ struct Handle {
     };
 
     Handle(struct Message_Manager *message_manager, Message_Index message_index, size_t message_manager_generation);
-    handle_type producer_synchronisation_handle() const;
-private:
-    Storage storage;
     struct Message_Manager *const message_manager;
     const Message_Index message_index;
     const size_t message_manager_generation;
+};
+
+struct Response_Handle : Handle {
+    Response_Handle(Handle handle);
+    handle_type producer_synchronisation_handle() const;
+private:
+    Storage storage;
+};
+
+struct Request_Handle : Handle {
+    Request_Handle(Handle handle) : Handle{ handle } {}
+
+    void buffer_consumed(Packet_Index packet_index);
+private:
+    Storage storage;
 };
 
 struct Message_Manager : detail::Module_Logger_Type {
@@ -188,9 +207,9 @@ struct Message_Manager : detail::Module_Logger_Type {
     Signal_Queue<msg::message_out, 64> messages_out;
     void set();
     void reset();
-    Handle *create_stream_handle();
+    Response_Handle *create_response_handle();
 private:
-    std::map<Message_Index, Handle> handles;
+    std::map<Message_Index, Response_Handle> handles;
     std::atomic<size_t> generation = 0;
     static threads::return_type thread_entry(threads::argument_type argument);
     void send_data(std::span<const std::byte> span);
