@@ -7,6 +7,7 @@
 #include <common/queue.hpp>
 #include <common/thread.hpp>
 #include <common/meta.hpp>
+#include <common/variant_map.hpp>
 
 namespace lib {
 
@@ -158,7 +159,7 @@ struct Stream : Message_Info {
 };
 
 struct State : detail::Module_Logger_Type {
-    std::vector<Burst> messages;
+    variant_map<Message_Index, Burst, Stream> messages;
     Message_Index next_message_index = 0;
     void reset();
     Burst &create(Message_Type type, std::span<const std::byte> payload);

@@ -55,6 +55,10 @@ struct variant_map {
             lib::dispatch<decltype(do_erase), type_count>(maps, key, type_index);
         }
     }
+
+    void clear() {
+        std::ranges::for_each(maps, [](auto &map) { map.clear(); });
+    }
 private:
     std::map<K, size_t> type_indices; // TODO: Since maps have stable pointers, consider storing a pointer-type index pair.
     std::tuple<std::map<K, Ts>...> maps;
