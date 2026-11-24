@@ -107,43 +107,6 @@ private:
 
 inline constexpr size_t STREAM_MAX_PACKET_COUNT = 64;
 
-struct Stream_Map {
-    using payload_type = inplace_vector<std::byte, PAYLOAD_SIZE>;
-
-    void add_packet(Packet_Index packet_index, std::vector<std::byte> &&buffer) {
-        if (buffer.size() > payload_type::capacity()) {
-            throw std::runtime_error("Payload too large");
-        }
-
-        auto packet_index_it = std::ranges::lower_bound(packet_indices, packet_index);
-        if ((packet_index_it == packet_indices.end()) || (*packet_index_it != packet_index)) {
-            assert(packet_indices.size() != packet_indices.capacity()); // There should be an external check to prevent this to begin with.
-            size_t index = std::distance(packet_indices.begin(), packet_index_it);
-            packet_indices.insert(packet_index_it, packet_index);
-            payload_type &payload = payloads[index];
-            payload.assign_range(buffer);
-        } else {
-            if constexpr (DEBUG) {
-                if (*packet_index_it == packet_index) {
-                    assert(std::ranges::equal(payloads[std::distance(packet_indices.begin(), packet_index_it)], buffer));
-                }
-            }
-        }
-    }
-
-    void remove_packet(Packet_Index packet_index) {
-        auto packet_index_it = std::ranges::lower_bound(packet_indices, packet_index);
-        if ((packet_index_it != packet_indices.end()) && (*packet_index_it == packet_index)) {
-            auto payload_it = payloads.begin() + std::distance(packet_indices.begin(), packet_index_it);
-            packet_indices.erase(packet_index_it);
-            payloads.erase(payload_it);
-        }
-    }
-private:
-    inplace_vector<Packet_Index, STREAM_MAX_PACKET_COUNT> packet_indices;
-    inplace_vector<inplace_vector<std::byte, PAYLOAD_SIZE>, STREAM_MAX_PACKET_COUNT> payloads;
-};
-
 namespace Outbound {
 
 struct Burst : Message_Info {
@@ -153,8 +116,17 @@ struct Burst : Message_Info {
 };
 
 struct Stream : Message_Info {
-    Stream_Map storage;
-    std::optional<uint64_t> packet_count = 0; // Add when finished.
+    struct Storage {
+        using payload_type = inplace_vector<std::byte, PAYLOAD_SIZE>;
+        void add_packet(Packet_Index packet_index, std::vector<std::byte> &&buffer);
+        void remove_packet(Packet_Index packet_index);
+    private:
+        inplace_vector<Packet_Index, STREAM_MAX_PACKET_COUNT> packet_indices;
+        inplace_vector<inplace_vector<std::byte, PAYLOAD_SIZE>, STREAM_MAX_PACKET_COUNT> payloads;
+    };
+
+    Storage storage;
+    std::optional<uint64_t> packet_count = 0; // Add when the producer is finished.
     Packet_Index next_packet_index = 0;
 };
 
@@ -163,6 +135,7 @@ struct State : detail::Module_Logger_Type {
     Message_Index next_message_index = 0;
     void reset();
     Burst &create_burst(Message_Type type, std::span<const std::byte> payload);
+    Stream &create_stream(); // Has to be application data.
     Burst &get(Message_Index message_index);
     bool handled(Message_Index message_index) const;
     void handle(Message_Index message_index);

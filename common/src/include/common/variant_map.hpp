@@ -6,20 +6,25 @@ namespace lib {
 
 template <typename K, typename... Ts>
 struct variant_map {
-    template <typename T>
-    auto set(const K &key, T &&object) {
+    template <typename T, typename... Args>
+    auto emplace(const K &key, Args &&...arguments) {
         static_assert((std::is_same_v<T, Ts> || ...));
 
         static constexpr size_t type_index = lib::pack_index<T, Ts...>;
         type_indices[key] = type_index;
         std::map<K, T> &map = std::get<type_index>(maps);
-        auto result = map.emplace(key, std::forward<T>(object));
+        auto result = map.try_emplace(key, std::forward<Args>(arguments)...);
 
         if (!result.second) {
             throw std::runtime_error("Failed to emplace in map");
         }
 
         return result.first;
+    }
+
+    template <typename T>
+    auto set(const K &key, T &&object) {
+        return emplace<T>(key, std::move(object));
     }
 
     auto get(const K &key, auto overloads) -> decltype(auto) {

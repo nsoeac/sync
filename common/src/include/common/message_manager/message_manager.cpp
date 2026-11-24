@@ -264,7 +264,42 @@ Burst &State::create_burst(Message_Type type, std::span<const std::byte> payload
     message.type = type;
     message.packet_count = (payload.size() / PAYLOAD_SIZE) + ((payload.size() % PAYLOAD_SIZE) > 0);
 
-    auto it = messages.set(message.index, std::move(message));
+    auto it = messages.set<Burst>(message.index, std::move(message));
+    return (*it).second;
+}
+
+void Stream::Storage::add_packet(Packet_Index packet_index, std::vector<std::byte> &&buffer) {
+    if (buffer.size() > payload_type::capacity()) {
+        throw std::runtime_error("Payload too large");
+    }
+
+    auto packet_index_it = std::ranges::lower_bound(packet_indices, packet_index);
+    if ((packet_index_it == packet_indices.end()) || (*packet_index_it != packet_index)) {
+        assert(packet_indices.size() != packet_indices.capacity()); // There should be an external check to prevent this to begin with.
+        size_t payload_index = std::distance(packet_indices.begin(), packet_index_it);
+        packet_indices.insert(packet_index_it, packet_index);
+        payload_type &payload = payloads[payload_index];
+        payload.assign_range(buffer);
+    } else {
+        if constexpr (DEBUG) {
+            if (*packet_index_it == packet_index) {
+                assert(std::ranges::equal(payloads[std::distance(packet_indices.begin(), packet_index_it)], buffer));
+            }
+        }
+    }
+}
+
+void Stream::Storage::remove_packet(Packet_Index packet_index) {
+    auto packet_index_it = std::ranges::lower_bound(packet_indices, packet_index);
+    if ((packet_index_it != packet_indices.end()) && (*packet_index_it == packet_index)) {
+        auto payload_it = payloads.begin() + std::distance(packet_indices.begin(), packet_index_it);
+        packet_indices.erase(packet_index_it);
+        payloads.erase(payload_it);
+    }
+}
+
+Stream &State::create_stream() {
+    auto it = messages.emplace<Stream>(next_message_index++);
     return (*it).second;
 }
 
