@@ -58,7 +58,7 @@ struct variant_map {
     }
 
     void clear() {
-        std::ranges::for_each(maps, [](auto &map) { map.clear(); });
+        std::apply([](auto &...maps) { (maps.clear(), ...); }, maps);
     }
 private:
     std::map<K, size_t> type_indices; // TODO: Since maps have stable pointers, consider storing a pointer-type index pair.
