@@ -2,6 +2,38 @@
 
 namespace lib {
 
+#define STAMP_2(index, stamper) \
+    stamper(index);             \
+    stamper(index + 1)
+
+#define STAMP_4(index, stamper) \
+    STAMP_2(index, stamper)     \
+    STAMP_2(index + 2, stamper)
+
+#define STAMP_8(index, stamper) \
+    STAMP_4(index, stamper)     \
+    STAMP_4(index + 4, stamper)
+
+#define STAMP_16(index, stamper) \
+    STAMP_8(index, stamper)      \
+    STAMP_8(index + 8, stamper)
+
+#define STAMP_32(index, stamper) \
+    STAMP_16(index, stamper)     \
+    STAMP_16(index + 16, stamper)
+
+#define STAMP_64(index, stamper) \
+    STAMP_32(index, stamper)     \
+    STAMP_32(index + 32, stamper)
+
+#define STAMP_128(index, stamper) \
+    STAMP_64(index, stamper)      \
+    STAMP_64(index + 64, stamper)
+
+#define STAMP_256(index, stamper) \
+    STAMP_128(index, stamper)     \
+    STAMP_128(index + 128, stamper)
+
 template <typename... Ts>
 struct pack;
 
@@ -57,5 +89,59 @@ struct variant_helper<pack<Ts...>> {
         return (std::is_same_v<std::remove_cvref_t<T>, Ts> || ...);
     }
 };
+
+template <typename F, typename G, size_t N>
+auto dispatch(auto &object, auto &argument, size_t n) -> decltype(auto) {
+#define DISPATCH_STAMPER(index)                                       \
+    case index: {                                                     \
+        if constexpr (index < N) {                                    \
+            return g(f.template operator()<index>(object, argument)); \
+        }                                                             \
+    }
+
+    auto f = F{};
+    auto g = G{};
+
+    // TODO: Conditionally reduce number of cases stamped.
+
+    switch (n) {
+        STAMP_256(0, DISPATCH_STAMPER);
+    }
+
+    // TODO: This silences 'not all control paths return a value' more safely than disabling.
+    // There's probably a better way of handling this.
+    throw std::runtime_error("Invalid state");
+
+#undef DISPATCH_STAMPER
+}
+
+template <typename F, size_t N>
+auto dispatch(auto &object, auto &argument, size_t n) -> decltype(auto) {
+#define DISPATCH_STAMPER(index)                                    \
+    case index: {                                                  \
+        if constexpr (index < N) {                                 \
+            return f.template operator()<index>(object, argument); \
+        }                                                          \
+    }
+
+    auto f = F{};
+
+    switch (n) {
+        STAMP_256(0, DISPATCH_STAMPER);
+    }
+
+    throw std::runtime_error("Invalid state");
+
+#undef DISPATCH_STAMPER
+}
+
+#undef STAMP_2
+#undef STAMP_4
+#undef STAMP_8
+#undef STAMP_16
+#undef STAMP_32
+#undef STAMP_64
+#undef STAMP_128
+#undef STAMP_256
 
 }
