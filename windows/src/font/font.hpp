@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../declaration.hpp"
+
 #include <common/fixed_point.hpp>
 #include <common/stream.hpp>
 

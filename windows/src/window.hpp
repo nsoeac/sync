@@ -1,5 +1,7 @@
 #pragma once
 
+#include "declaration.hpp"
+
 #include <common/queue.hpp>
 #include <common/thread.hpp>
 

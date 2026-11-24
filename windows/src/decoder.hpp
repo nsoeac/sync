@@ -1,5 +1,7 @@
 #pragma once
 
+#include "declaration.hpp"
+
 #include <common/log/log.hpp>
 
 namespace Decoding {

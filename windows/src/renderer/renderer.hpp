@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../declaration.hpp"
 #include "../font/font.hpp"
 
 #include <common/map.hpp>

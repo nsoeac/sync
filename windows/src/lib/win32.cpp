@@ -1,4 +1,8 @@
-#include "../lib/lib.hpp"
+#include "win32.hpp"
+
+#include "lib.hpp"
+
+#include <common/win32/win32.hpp>
 
 void compile_shader(std::string_view source_path, std::string_view entrypoint, std::string_view target, std::string_view output_path) {
     if (!std::filesystem::exists(source_path)) {

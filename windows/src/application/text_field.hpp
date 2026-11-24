@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../declaration.hpp"
+
 struct Text_Field {
     static constexpr int32_t CURSOR_WIDTH = 2;
     std::vector<uint32_t> code_points;

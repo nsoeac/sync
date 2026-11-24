@@ -1,7 +1,11 @@
 #pragma once
 
+#include "../../declaration.hpp"
+
 #include <common/log/log.hpp>
 #include <common/meta.hpp>
+
+using namespace std::literals;
 
 static constexpr Vec4F BLACK{ 0.0f, 0.0f, 0.0f, 1.0f };
 static constexpr Vec4F LIGHT_GREY{ 0.8f, 0.8f, 0.8f, 1.0f };

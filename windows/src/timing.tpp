@@ -1,3 +1,5 @@
+#include <common/win32/win32.hpp>
+
 namespace timing {
 
 template <bool Enabled>
