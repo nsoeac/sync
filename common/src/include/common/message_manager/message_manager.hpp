@@ -142,7 +142,7 @@ struct State : detail::Module_Logger_Type {
     Message_Index next_message_index = 0;
     void reset();
     Burst &create_burst(Message_Type type, std::span<const std::byte> payload);
-    std::pair<Message_Index, Stream &> create_stream(); // Has to be application data.
+    std::pair<Message_Index, std::reference_wrapper<Stream>> create_stream(); // Has to be application data.
     Burst &get(Message_Index message_index);
     bool handled(Message_Index message_index) const;
     void handle(Message_Index message_index);

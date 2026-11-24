@@ -300,9 +300,11 @@ void Stream::Storage::remove_packet(Packet_Index packet_index) {
     }
 }
 
-std::pair<Message_Index, Stream &> State::create_stream() {
+std::pair<Message_Index, std::reference_wrapper<Stream>> State::create_stream() {
     auto it = messages.emplace<Stream>(next_message_index++);
-    return *it;
+    Message_Index message_index = (*it).first;
+    Stream &stream = (*it).second;
+    return std::make_pair<Message_Index, std::reference_wrapper<Stream>>(std::forward<Message_Index>(message_index), stream);
 }
 
 Burst &State::get(Message_Index message_index) {
@@ -716,7 +718,7 @@ void Message_Manager::loop() {
         [this](msg::Request_Missing_Packets) {
             request_missing_packets();
         },
-        [this](msg::Stream_Buffer_Consumed &) {
+        [](msg::Stream_Buffer_Consumed &) {
             throw std::runtime_error("TODO");
         }
     };
@@ -741,7 +743,7 @@ void Message_Manager::loop() {
         }
         }
     }
-FINISHED:
+FINISHED:;
 }
 
 void Message_Manager::set() {
