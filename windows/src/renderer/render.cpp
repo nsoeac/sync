@@ -1,6 +1,6 @@
 #include "renderer.hpp"
 
-#include <common/utility/utility.hpp>
+#include <common/meta.hpp>
 
 namespace renderer {
 
@@ -104,7 +104,7 @@ void Renderer::render() {
         render_state.mask_targeted = false;
     };
 
-    auto draw_overloads = Overloads{
+    auto draw_overloads = lib::overloads{
         [&](NV12_Render_State *drawable) {
             render_nv12(drawable);
         },

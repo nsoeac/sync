@@ -694,7 +694,7 @@ void Message_Manager::handle_acknowledgement(Reader &reader) {
 }
 
 void Message_Manager::loop() {
-    auto overloads = Overloads{
+    auto handlers = overloads{
         [this](msg::Receive &event) {
             print_debug("Received {} bytes of data", event.buffer.size());
             handle_inbound(std::move(event.buffer));
@@ -721,7 +721,7 @@ void Message_Manager::loop() {
         }
         case 1: {
             msg::message_in message_in = messages_in.pop();
-            std::visit(overloads, message_in);
+            std::visit(handlers, message_in);
             break;
         }
         default: {

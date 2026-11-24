@@ -32,18 +32,6 @@ static Config read_config(std::string_view config_path) {
 }
 
 int main(int argc, char *argv[]) {
-    auto overloads = Overloads{
-        [](float &a_float) {
-            std::println("Looked up a float: {}", a_float);
-        },
-        [](int &an_int) {
-            std::println("Looked up an int: {}", an_int);
-        },
-        [](std::string &a_string) {
-            std::println("Looked up a string: {}", a_string);
-        }
-    };
-
     assert(argc == 2);
 
     init_libraries();

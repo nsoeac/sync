@@ -27,12 +27,12 @@ struct variant_map {
         return emplace<T>(key, std::move(object));
     }
 
-    auto get(const K &key, auto overloads) -> decltype(auto) {
+    auto get(const K &key, auto handlers) -> decltype(auto) {
         if constexpr (type_count == 1) {
-            return overloads(std::get<0>(maps)[key]);
+            return handlers(std::get<0>(maps)[key]);
         } else {
             const size_t type_index = type_indices[key];
-            return lib::dispatch<decltype(do_at), decltype(overloads), type_count>(maps, key, type_index);
+            return lib::dispatch<decltype(do_at), decltype(handlers), type_count>(maps, key, type_index);
         }
     }
 
@@ -40,16 +40,16 @@ struct variant_map {
     T &get(const K &key) {
         static_assert((std::is_same_v<T, Ts> || ...));
 
-        auto overloads = Overloads{
+        auto handlers = overloads{
             [](T &value) -> T & { return value; },
             [](auto &) -> T & { throw std::runtime_error("Incorrect type or missing value"); }
         };
 
         if constexpr (type_count == 1) {
-            return overloads(std::get<0>(maps)[key]);
+            return handlers(std::get<0>(maps)[key]);
         } else {
             const size_t type_index = type_indices[key];
-            return lib::dispatch<decltype(do_at), decltype(overloads), type_count>(maps, key, type_index);
+            return lib::dispatch<decltype(do_at), decltype(handlers), type_count>(maps, key, type_index);
         }
     }
 

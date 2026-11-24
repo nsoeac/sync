@@ -266,7 +266,7 @@ void Application::handle_mouse_movement(const Frame_State &frame_state, Vec2I32 
 }
 
 void Application::update_ui(Frame_State &frame_state, layout::Reference element_reference) {
-    auto overloads = Overloads{
+    auto handlers = lib::overloads{
         [this](const Window::Dimensions_Update &) {},
         [this](const Window::Character_Input &) {},
         [&](const Window::Scroll &event) {
@@ -291,7 +291,7 @@ void Application::update_ui(Frame_State &frame_state, layout::Reference element_
     };
 
     for (const Window::Event &variant : ui.events) {
-        std::visit(overloads, variant);
+        std::visit(handlers, variant);
     }
 }
 
@@ -394,13 +394,13 @@ void Application::handle_connection_events() {
 
     auto batch = wrapper->connection_events.pull();
 
-    auto overloads = Overloads{
+    auto handlers = lib::overloads{
         on_message_received,
         on_connected,
         on_disconnected,
     };
 
-    std::ranges::for_each(batch, [this, &overloads](auto &&object) { std::visit(overloads, std::forward<decltype(object)>(object)); });
+    std::ranges::for_each(batch, [this, &handlers](auto &&object) { std::visit(handlers, std::forward<decltype(object)>(object)); });
 }
 
 void Application::send(Application_Header header, std::span<const std::byte> payload) {
@@ -416,7 +416,7 @@ void Application::send(Application_Header header, std::span<const std::byte> pay
 
     std::optional<Window::Dimensions_Update> dimensions_update_opt; // So we don't do multiple dimensions updates in one frame.
 
-    auto overloads = Overloads{
+    auto handlers = lib::overloads{
         [this](Window::Character_Input &character_input) {
             uint32_t code_point = utf::code_point(character_input.leading, character_input.trailing);
             ui.handle_text_input(code_point);
@@ -431,7 +431,7 @@ void Application::send(Application_Header header, std::span<const std::byte> pay
 
     {
         auto window_events = window.events.pull();
-        std::ranges::for_each(window_events, [&overloads](auto &&event) { std::visit(overloads, std::forward<decltype(event)>(event)); });
+        std::ranges::for_each(window_events, [&handlers](auto &&event) { std::visit(handlers, std::forward<decltype(event)>(event)); });
     }
 
     if (dimensions_update_opt) {

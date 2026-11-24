@@ -3,6 +3,7 @@
 #include <common/encoding/encoding.hpp>
 #include <common/log/log.hpp>
 #include <common/wrapper.hpp>
+#include <common/meta.hpp>
 
 using namespace std::chrono_literals;
 
@@ -245,7 +246,7 @@ void Connection::prime() {
 }
 
 void Connection::loop() {
-    auto overloads = Overloads{
+    auto handlers = lib::overloads{
         [this](lib::mm::msg::Send &event) {
             print_debug("Handling {}-byte send request from message manager", event.buffer.size());
             send(event.buffer);
@@ -287,7 +288,7 @@ void Connection::loop() {
         case Message_Manager: {
             auto batch = message_manager.messages_out.pull();
             for (auto &variant : batch) {
-                std::visit(overloads, variant);
+                std::visit(handlers, variant);
             }
             break;
         }
@@ -375,7 +376,7 @@ void Connection_Manager::prime() {
 }
 
 void Connection_Manager::loop() {
-    auto interconnection_event_handlers = Overloads{
+    auto interconnection_event_handlers = lib::overloads{
         [this](const Connected &event) {
             on_connected(event.address);
         },
@@ -431,7 +432,7 @@ void Connection_Manager::loop() {
                     break;
                 }
 
-                auto event_handlers = Overloads{
+                auto event_handlers = lib::overloads{
                     [this](Connection_Settings_Changed &connection_settings_changed) {
                         can_connect_automatically = connection_settings_changed.can_connect_automatically;
                         if (can_connect_automatically) {

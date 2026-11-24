@@ -1,6 +1,7 @@
 #include "application.hpp"
 
 #include <common/serialiser/serialiser.hpp>
+#include <common/meta.hpp>
 
 #include "../frame_manager.hpp"
 
@@ -204,14 +205,14 @@ void Application::thread_function() {
                 print_debug("JVM thread returned from onDisconnected");
             };
 
-            auto overloads = Overloads{
+            auto handlers = lib::overloads{
                 on_connected,
                 on_disconnected,
                 [this](Message_Received &event) { on_message_received(event); },
             };
 
             auto batch = wrapper->connection_events.pull();
-            std::ranges::for_each(batch, [&overloads](auto &&event) { std::visit(overloads, std::forward<decltype(event)>(event)); });
+            std::ranges::for_each(batch, [&handlers](auto &&event) { std::visit(handlers, std::forward<decltype(event)>(event)); });
             break;
         }
         default:

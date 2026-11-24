@@ -1,7 +1,5 @@
 #pragma once
 
-namespace lib {
-
 #define STAMP_2(index, stamper) \
     stamper(index);             \
     stamper(index + 1)
@@ -33,6 +31,13 @@ namespace lib {
 #define STAMP_256(index, stamper) \
     STAMP_128(index, stamper)     \
     STAMP_128(index + 128, stamper)
+
+namespace lib {
+
+template <typename... Ts>
+struct overloads : Ts... {
+    using Ts::operator()...;
+};
 
 template <typename... Ts>
 struct pack;
@@ -135,6 +140,8 @@ auto dispatch(auto &object, auto &argument, size_t n) -> decltype(auto) {
 #undef DISPATCH_STAMPER
 }
 
+}
+
 #undef STAMP_2
 #undef STAMP_4
 #undef STAMP_8
@@ -143,5 +150,3 @@ auto dispatch(auto &object, auto &argument, size_t n) -> decltype(auto) {
 #undef STAMP_64
 #undef STAMP_128
 #undef STAMP_256
-
-}
