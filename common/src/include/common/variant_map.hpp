@@ -42,17 +42,18 @@ struct variant_map {
         }
     }
 
-    void erase(const K &key) {
-        static constexpr auto do_erase = []<size_t I>(auto &tuple, const K &key) {
+    // Returns whether or not an element was removed.
+    bool erase(const K &key) {
+        static constexpr auto do_erase = []<size_t I>(auto &tuple, const K &key) -> bool {
             auto &map = std::get<I>(tuple);
-            map.erase(key);
+            return map.erase(key) == 1;
         };
 
         if constexpr (type_count == 1) {
-            do_erase<0>(maps, key);
+            return do_erase<0>(maps, key);
         } else {
             const size_t type_index = type_indices[key];
-            lib::dispatch<decltype(do_erase), type_count>(maps, key, type_index);
+            return lib::dispatch<decltype(do_erase), type_count>(maps, key, type_index);
         }
     }
 
