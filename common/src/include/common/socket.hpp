@@ -27,8 +27,6 @@ struct receive_state {
 
         address_length = sizeof(from_address);
     }
-#else
-    ndk::event_fd event{ false, 0 };
 #endif
 };
 
@@ -106,7 +104,11 @@ struct socket : base_type {
     }
 
     handle_type synchronisation_handle() const {
+#if defined(_MSC_VER)
         return state.event.base();
+#else
+        return base();
+#endif
     }
 
     void cancel() {

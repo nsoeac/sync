@@ -58,11 +58,11 @@ inline constexpr char CONNECTION_MODULE_NAME[] = "conn";
 inline constexpr char CONNECTION_MANAGER_MODULE_NAME[] = "conn_mgr";
 #endif
 
-inline constexpr Log_Level LOG_LEVEL = Log_Level::Debug;
+inline constexpr Log_Level CONNECTION_MANAGER_LOG_LEVEL = Log_Level::Verbose;
 
 };
 
-struct Connection : Module_Logger<detail::CONNECTION_MODULE_NAME, detail::LOG_LEVEL> {
+struct Connection : Module_Logger<detail::CONNECTION_MODULE_NAME, detail::CONNECTION_MANAGER_LOG_LEVEL> {
     Connection(const sockaddr_in &local_address, detail::Interconnection_Events *events);
     void connect(sockaddr_in peer_address, bool full_connection);
     void disconnect();
@@ -102,7 +102,7 @@ private:
     void send_heartbeat();
 };
 
-struct Connection_Manager : Module_Logger<detail::CONNECTION_MANAGER_MODULE_NAME, detail::LOG_LEVEL> {
+struct Connection_Manager : Module_Logger<detail::CONNECTION_MANAGER_MODULE_NAME, detail::CONNECTION_MANAGER_LOG_LEVEL> {
     struct Init {
         uint16_t service_port;
         sockaddr_in local_address;

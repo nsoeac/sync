@@ -24,9 +24,7 @@ inline constexpr char MODULE_NAME[] = "Message Manager";
 inline constexpr char MODULE_NAME[] = "sync.Message_Manager";
 #endif
 
-inline constexpr Log_Level LOG_LEVEL = Log_Level::Debug;
-
-using Module_Logger_Type = Module_Logger<MODULE_NAME, LOG_LEVEL>;
+using Module_Logger_Type = Module_Logger<MODULE_NAME, Log_Level::Verbose>;
 
 }
 
