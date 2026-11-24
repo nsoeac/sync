@@ -6,6 +6,7 @@
 #include <common/message_manager/message_manager.hpp>
 #include <common/queue.hpp>
 #include <common/networking.hpp>
+#include <common/wait_pool.hpp>
 
 struct Connection_Settings_Changed {
     bool can_connect_automatically;
@@ -126,22 +127,12 @@ public:
     void send_application_data(std::span<const std::byte> buffer);
 private:
     enum class Wait_Object : uint32_t {
-        Receive_Event,
-        Broadcast_Timer,
+        Socket,
+        Broadcast,
         Connection_Cooldown, // Use for disconnecting a connection that hasn't been confirmed.
         Event,
         Interconnection_Event,
-        Stop_Event, // Not owned by this object.
-    };
-
-    struct Synchronisation {
-        Synchronisation(Connection_Manager *connection_manager);
-        Wait_Object wait();
-#if defined(_MSC_VER)
-        std::array<HANDLE, 6> wait_objects;
-#else
-        ndk::epoll epoll{ 0 };
-#endif
+        Stop, // Not owned by this object.
     };
 
     Connection_Events *application_events;
@@ -163,7 +154,7 @@ private:
     lib::repeater broadcast_repeater;
     lib::timer connection_cooldown_timer;
     std::mutex send_mutex;
-    Synchronisation sync;
+    lib::wait_pool<6> wait_pool;
     bool awaiting_connection_confirmation = false;
     Connection connection;
     lib::jthread thread;

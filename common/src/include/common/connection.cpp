@@ -75,20 +75,6 @@ Message_Received::Message_Received(std::vector<std::byte> &&buffer) : buffer{ st
 Connected::Connected(sockaddr_in address) : address{ address } {}
 
 #if defined(_MSC_VER)
-Connection_Manager::Synchronisation::Synchronisation(Connection_Manager *connection_manager) :
-    wait_objects{
-        connection_manager->socket.synchronisation_handle(),
-        connection_manager->broadcast_repeater.base(),
-        connection_manager->connection_cooldown_timer.base(),
-        connection_manager->events.synchronisation_handle(),
-        connection_manager->connection_events.synchronisation_handle(),
-    } {}
-
-Connection_Manager::Wait_Object Connection_Manager::Synchronisation::wait() {
-    Wait_Object result = static_cast<Wait_Object>(w32::wait_for_multiple_objects(wait_objects));
-    return result;
-}
-
 Connection::Synchronisation::Synchronisation(Connection *connection) {
     using enum Wait_Object;
     using underlying = std::underlying_type_t<Wait_Object>;
@@ -394,13 +380,13 @@ void Connection_Manager::loop() {
     using enum Wait_Object;
     prime();
     while (true) {
-        Wait_Object wait_index = sync.wait();
+        Wait_Object wait_index = static_cast<Wait_Object>(wait_pool.wait());
         switch (wait_index) {
-        case Receive_Event:
+        case Socket:
             print_verbose("Connection Manager event triggered");
             prime();
             break;
-        case Broadcast_Timer:
+        case Broadcast:
             print_verbose("Broadcast timer triggered");
             broadcast_repeater.reset();
             do_broadcast();
@@ -453,7 +439,7 @@ void Connection_Manager::loop() {
             throw std::runtime_error("Unexpected UI event on this platform for Connection Manager");
 #endif
         }
-        case Stop_Event:
+        case Stop:
             print_debug("Stop event triggered");
             goto STOP;
         default:
@@ -470,14 +456,22 @@ void Connection_Manager::do_broadcast() {
     send(lib::wrap(broadcast));
 }
 
-Connection_Manager::Connection_Manager(const Init &init, Connection_Events *connection_events) :
-    application_events{ connection_events },
+Connection_Manager::Connection_Manager(const Init &init, Connection_Events *application_events) :
+    application_events{ application_events },
     service_port{ init.service_port },
     local_address{ init.local_address },
     broadcast_address{ init.remote_address },
-    sync{ this },
     connection{ init.local_address, &this->connection_events } {
     print_info("Initialising connection manager");
+
+    {
+        using enum Wait_Object;
+        wait_pool.add(static_cast<uint32_t>(Socket), socket);
+        wait_pool.add(static_cast<uint32_t>(Broadcast), broadcast_repeater);
+        wait_pool.add(static_cast<uint32_t>(Connection_Cooldown), connection_cooldown_timer);
+        wait_pool.add(static_cast<uint32_t>(Event), events.synchronisation_handle());
+        wait_pool.add(static_cast<uint32_t>(Interconnection_Event), connection_events.synchronisation_handle());
+    }
 
     socket.set_broadcast();
     broadcast_repeater.arm(HEARTBEAT_PERIOD);
@@ -500,7 +494,7 @@ Connection_Manager::Connection_Manager(const Init &init, Connection_Events *conn
 
 lib::threads::return_type Connection_Manager::thread_entry_point(lib::threads::argument_type argument) {
     Connection_Manager *connection_manager = reinterpret_cast<Connection_Manager *>(argument);
-    connection_manager->sync.wait_objects[static_cast<std::underlying_type_t<Wait_Object>>(Wait_Object::Stop_Event)] = connection_manager->thread.stop_token();
+    connection_manager->wait_pool.add(static_cast<uint32_t>(Wait_Object::Stop), connection_manager->thread);
     connection_manager->loop();
     print_info("Returning from Connection Manager thread");
     return {};
@@ -538,3 +532,5 @@ void Connection_Manager::send_application_data(std::span<const std::byte> buffer
 }
 
 #pragma endregion
+
+#undef UNDERLYING
