@@ -16,14 +16,13 @@ struct wait_pool {
             print_warn("Replacing wait object at index {}", index);
         }
 
-        if constexpr (std::is_same_v<T, socket>) {
-            wait_objects[index] = wait_object.synchronisation_handle();
-        } else if constexpr (std::is_same_v<T, jthread>) {
-            wait_objects[index] = wait_object.stop_token();
-        } else if constexpr ((std::is_same_v<T, event>) || (std::is_same_v<T, repeater>)) {
-            wait_objects[index] = wait_object.base();
-        }
+        wait_objects[index] = get_handle(wait_object);
 #else
+        if constexpr (std::is_same_v<T, socket>) {
+            epoll.add(get_handle(wait_object), EPOLLIN | EPOLLET, { .u32 = index });
+        } else {
+            epoll.add(get_handle(wait_object), EPOLLIN, { .u32 = index });
+        }
 #endif
     }
 
@@ -32,9 +31,24 @@ struct wait_pool {
         DWORD wait_result = w32::wait_for_multiple_objects({ wait_objects.begin(), count });
         return static_cast<uint32_t>(wait_result);
 #else
+        epoll_event event = epoll.wait();
+        return event.data.u32;
 #endif
     }
 private:
+    template <typename T>
+    handle_type get_handle(const T &wait_object) {
+        if constexpr (std::is_same_v<T, socket>) {
+            return wait_object.synchronisation_handle();
+        } else if constexpr (std::is_same_v<T, jthread>) {
+            return wait_object.stop_token();
+        } else if constexpr ((std::is_same_v<T, event>) || (std::is_same_v<T, repeater>)) {
+            return wait_object.base();
+        } else {
+            static_assert(false, "Unsupported type");
+        }
+    }
+
 #if defined(_MSC_VER)
     uint32_t count = 0; // Always max index + 1.
     std::array<handle_type, N> wait_objects;
