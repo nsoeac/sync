@@ -35,26 +35,6 @@ uint32_t NV12_Render_State::get_width(uint32_t available_height) const {
     return (available_height * dimensions.x) / dimensions.y;
 }
 
-std::array<Texture_Vertex, 6> NV12_Render_State::get_vertices(Vec2U32 window_dimensions, RectF rect) {
-    float left = x_ndc(window_dimensions.x, rect.left);
-    float top = y_ndc(window_dimensions.y, rect.top);
-    float right = x_ndc(window_dimensions.x, rect.right);
-    float bottom = y_ndc(window_dimensions.y, rect.bottom);
-    check_coordinates({ left, top }, { right, bottom });
-    std::array<Texture_Vertex, 6> vertices = texture_vertices(left, top, right, bottom);
-    return vertices;
-}
-
-void NV12_Render_State::check_coordinates(Vector_2D<float> top_left, Vector_2D<float> bottom_right) {
-    if ((top_left.x > 1.0f) || (top_left.y < -1.0f) || (bottom_right.x < -1.0f) || (bottom_right.y > 1.0f)) {
-        throw std::runtime_error("Invalid position (out of bounds)");
-    }
-
-    if ((top_left.x >= bottom_right.x) || (top_left.y <= bottom_right.y)) {
-        throw std::runtime_error("Invalid position (flipped or zero)");
-    }
-}
-
 [[nodiscard]] NV12_Render_State Renderer::create_nv12_render_state(Vec2U32 texture_dimensions) {
     size_t size = get_nv12_texture_size(texture_dimensions);
     ComPtr<ID3D12Resource> buffer;

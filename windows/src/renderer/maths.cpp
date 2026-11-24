@@ -19,26 +19,26 @@ Vec2F point_ndc(uint32_t width, uint32_t height, Vec2F point) {
     return ndc;
 }
 
-std::array<Texture_Vertex, 6> texture_vertices(float left, float top, float right, float bottom) {
+std::array<Texture_Vertex, 6> texture_vertices(RectF ndcs) {
     std::array<Texture_Vertex, 6> vertices{ {
-        { left, bottom, 0.0f, 1.0f },
-        { left, top, 0.0f, 0.0f },
-        { right, top, 1.0f, 0.0f },
-        { left, bottom, 0.0f, 1.0f },
-        { right, top, 1.0f, 0.0f },
-        { right, bottom, 1.0f, 1.0f },
+        { ndcs.left, ndcs.bottom, 0.0f, 1.0f },
+        { ndcs.left, ndcs.top, 0.0f, 0.0f },
+        { ndcs.right, ndcs.top, 1.0f, 0.0f },
+        { ndcs.left, ndcs.bottom, 0.0f, 1.0f },
+        { ndcs.right, ndcs.top, 1.0f, 0.0f },
+        { ndcs.right, ndcs.bottom, 1.0f, 1.0f },
     } };
     return vertices;
 };
 
-std::array<Text_Vertex, 6> text_vertices(float left, float top, float right, float bottom, float r, float g, float b, float a, uint32_t srv_index) {
+std::array<Text_Vertex, 6> text_vertices(RectF ndcs, Vec4F colour, uint32_t srv_index) {
     std::array<Text_Vertex, 6> vertices{ {
-        { left, bottom, r, g, b, a, 0.0f, 1.0f, srv_index },
-        { left, top, r, g, b, a, 0.0f, 0.0f, srv_index },
-        { right, top, r, g, b, a, 1.0f, 0.0f, srv_index },
-        { left, bottom, r, g, b, a, 0.0f, 1.0f, srv_index },
-        { right, top, r, g, b, a, 1.0f, 0.0f, srv_index },
-        { right, bottom, r, g, b, a, 1.0f, 1.0f, srv_index },
+        { ndcs.left, ndcs.bottom, colour.x, colour.y, colour.z, colour.w, 0.0f, 1.0f, srv_index },
+        { ndcs.left, ndcs.top, colour.x, colour.y, colour.z, colour.w, 0.0f, 0.0f, srv_index },
+        { ndcs.right, ndcs.top, colour.x, colour.y, colour.z, colour.w, 1.0f, 0.0f, srv_index },
+        { ndcs.left, ndcs.bottom, colour.x, colour.y, colour.z, colour.w, 0.0f, 1.0f, srv_index },
+        { ndcs.right, ndcs.top, colour.x, colour.y, colour.z, colour.w, 1.0f, 0.0f, srv_index },
+        { ndcs.right, ndcs.bottom, colour.x, colour.y, colour.z, colour.w, 1.0f, 1.0f, srv_index },
     } };
     return vertices;
 };
@@ -51,6 +51,15 @@ RectF offset_rect_for_border(RectF rect, float thickness) {
     result.right += 1.0f;
     result.bottom += 1.0f;
     return result;
+}
+
+RectF Renderer::rect_ndcs(RectF rect) const {
+    RectF ndcs;
+    ndcs.left = x_ndc(window_dimensions.x, rect.left);
+    ndcs.top = y_ndc(window_dimensions.y, rect.top);
+    ndcs.right = x_ndc(window_dimensions.x, rect.right);
+    ndcs.bottom = y_ndc(window_dimensions.y, rect.bottom);
+    return ndcs;
 }
 
 }

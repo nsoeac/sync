@@ -10,8 +10,8 @@ namespace renderer {
 float x_ndc(uint32_t width, float x);
 float y_ndc(uint32_t height, float y);
 Vec2F point_ndc(uint32_t width, uint32_t height, Vec2F point);
-std::array<Texture_Vertex, 6> texture_vertices(float left, float top, float right, float bottom);
-std::array<Text_Vertex, 6> text_vertices(float left, float top, float right, float bottom, float r, float g, float b, float a, uint32_t srv_index);
+std::array<Texture_Vertex, 6> texture_vertices(RectF ndcs);
+std::array<Text_Vertex, 6> text_vertices(RectF ndcs, Vec4F colour, uint32_t srv_index);
 RectF offset_rect_for_border(RectF rect, float thickness);
 
 template <typename T>
@@ -208,6 +208,8 @@ private:
     static void do_vertical_layout(std::span<Glyph_Draw_Descriptor> glyph_descriptors, size_t line_count, RectI32 container, const otf::Metrics &metrics, Alignment alignment);
     static int32_t get_vertical_offset(size_t line_count, RectI32 container, const otf::Metrics &metrics, Alignment alignment);
     static int32_t get_horizontal_offset(int32_t line_width, Alignment alignment, RectI32 container);
+    std::array<Texture_Vertex, 6> nv12_vertices(RectF rect) const;
+    RectF rect_ndcs(RectF rect) const;
     Mask_Resource create_mask_resource(uint32_t rtv_index, const D3D12_CLEAR_VALUE &clear_value);
 
     Text_State text_state;

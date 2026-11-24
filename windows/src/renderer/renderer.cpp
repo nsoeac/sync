@@ -268,20 +268,32 @@ Renderer::Renderer(Wrapper *wrapper) {
     init_pipelines();
 }
 
+std::array<Texture_Vertex, 6> Renderer::nv12_vertices(RectF rect) const {
+    RectF ndcs = rect_ndcs(rect);
+
+    if ((ndcs.left > 1.0f) || (ndcs.top < -1.0f) || (ndcs.right < -1.0f) || (ndcs.bottom > 1.0f)) {
+        throw std::runtime_error("Invalid position (out of bounds)");
+    }
+
+    if ((ndcs.left >= ndcs.right) || (ndcs.top <= ndcs.bottom)) {
+        throw std::runtime_error("Invalid position (flipped or zero)");
+    }
+
+    std::array<Texture_Vertex, 6> vertices = texture_vertices(ndcs);
+    return vertices;
+}
+
 void Renderer::draw_nv12(NV12_Render_State *state, RectF rect) {
     if (!*state) {
         throw std::runtime_error("Invalid NV12 state");
     }
-    texture_pipeline.vertices.buffer.append_range(state->get_vertices(window_dimensions, rect));
+    texture_pipeline.vertices.buffer.append_range(nv12_vertices(rect));
     drawables.push_back(state);
 }
 
 void Renderer::draw_texture(uint32_t srv_index, Vec4F colour, RectI32 rect) {
-    float left = x_ndc(window_dimensions.x, static_cast<float>(rect.left));
-    float right = x_ndc(window_dimensions.x, static_cast<float>(rect.right));
-    float top = y_ndc(window_dimensions.y, static_cast<float>(rect.top));
-    float bottom = y_ndc(window_dimensions.y, static_cast<float>(rect.bottom));
-    std::array<Text_Vertex, 6> vertices = text_vertices(left, top, right, bottom, colour.x, colour.y, colour.z, colour.w, srv_index);
+    RectF ndcs = rect_ndcs(cast<float>(rect));
+    std::array<Text_Vertex, 6> vertices = text_vertices(ndcs, colour, srv_index);
     text_pipeline.vertices.buffer.append_range(vertices);
 
     if (!drawables.empty() && std::holds_alternative<Text_Drawable>(drawables.back())) {
