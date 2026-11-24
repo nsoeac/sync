@@ -56,6 +56,5 @@ private:
     static DWORD thread_entry(LPVOID thread_parameter);
     uint32_t width;
     uint32_t height;
-    void initialise_window();
-    void loop();
+    void thread_function();
 };

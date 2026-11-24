@@ -21,20 +21,16 @@ Window::Window(Wrapper *wrapper, uint32_t width, uint32_t height, std::string cl
     class_name(utf::convert(class_name)),
     window_name(utf::convert(window_name)),
     stop_event(wrapper->stop_event) {
-    Thread_Initialisation_Lock<Window> thread_initialisation_lock{ this };
-    thread = lib::thread{ Window::thread_entry, &thread_initialisation_lock, "Sync Window" };
-    thread_initialisation_lock.wait();
+    thread = lib::thread{ Window::thread_entry, this, "Sync Window" };
 }
 
 DWORD Window::thread_entry(LPVOID thread_parameter) {
-    Thread_Initialisation_Lock<Window> &thread_initialisation_lock = *reinterpret_cast<Thread_Initialisation_Lock<Window> *>(thread_parameter);
-    thread_initialisation_lock.object->initialise_window();
-    thread_initialisation_lock.signal();
-    thread_initialisation_lock.object->loop();
+    Window &object = *reinterpret_cast<Window *>(thread_parameter);
+    object.thread_function();
     return 0;
 }
 
-void Window::initialise_window() {
+void Window::thread_function() {
     std::println("Initialising window");
 
     HINSTANCE instance = (HINSTANCE)w32::module_handle();
@@ -53,9 +49,7 @@ void Window::initialise_window() {
     }
 
     ShowWindow(handle, SW_NORMAL);
-}
 
-void Window::loop() {
     MSG message = {};
     while (GetMessageW(&message, NULL, 0, 0) > 0) {
         TranslateMessage(&message);

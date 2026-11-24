@@ -116,34 +116,6 @@ private:
 
 }
 
-template <typename T>
-struct Thread_Initialisation_Lock {
-    T *object;
-
-    Thread_Initialisation_Lock(T *object) : object{ object } {}
-
-    void signal() {
-        initialised_event.signal();
-    }
-
-    void wait() {
-        initialised_event.wait();
-        initialised_event.~event();
-    }
-
-    ~Thread_Initialisation_Lock() {
-        check_on_destroy();
-    }
-private:
-    void check_on_destroy() {
-        if (initialised_event) {
-            throw std::runtime_error("Wait for thread to signal initialisation");
-        }
-    }
-
-    lib::event initialised_event;
-};
-
 enum class Text_Alignment {
     Left,
     Centre,
