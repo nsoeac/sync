@@ -38,7 +38,9 @@ struct wait_pool {
 private:
     template <typename T>
     handle_type get_handle(const T &wait_object) {
-        if constexpr (std::is_same_v<T, socket>) {
+        if constexpr (std::is_same_v<T, handle_type>) {
+            return wait_object; // TODO: This isn't ideal because on Linux, sockets need EPOLLET.
+        } else if constexpr (std::is_same_v<T, socket>) {
             return wait_object.synchronisation_handle();
         } else if constexpr (std::is_same_v<T, jthread>) {
             return wait_object.stop_token();
