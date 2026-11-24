@@ -74,36 +74,6 @@ Message_Received::Message_Received(std::vector<std::byte> &&buffer) : buffer{ st
 
 Connected::Connected(sockaddr_in address) : address{ address } {}
 
-#if !defined(_MSC_VER)
-Connection::Synchronisation::Synchronisation(Connection *connection, lib::handle_type stop_event_handle) {
-    using enum Wait_Object;
-    epoll.add(stop_event_handle, EPOLLIN, { .u32 = std::underlying_type_t<Wait_Object>(Stop) });
-    epoll.add(connection->socket.base(), EPOLLIN | EPOLLET, { .u32 = std::underlying_type_t<Wait_Object>(Socket) });
-    epoll.add(connection->heartbeat_repeater.base(), EPOLLIN, { .u32 = std::underlying_type_t<Wait_Object>(Heartbeat) });
-    epoll.add(connection->peer_heartbeat_timer.base(), EPOLLIN, { .u32 = std::underlying_type_t<Wait_Object>(Peer_Timeout) });
-    epoll.add(connection->request_missing_packets_repeater.base(), EPOLLIN, { .u32 = std::underlying_type_t<Wait_Object>(Missing_Packets) });
-}
-
-Connection_Manager::Wait_Object Connection_Manager::Synchronisation::wait() {
-    Wait_Object result = static_cast<Wait_Object>(epoll.wait().data.u32);
-    return result;
-}
-
-Connection_Manager::Synchronisation::Synchronisation(Connection_Manager *connection_manager, lib::handle_type stop_event_handle) {
-    using enum Wait_Object;
-    epoll.add(stop_event_handle, EPOLLIN, { .u32 = std::underlying_type_t<Wait_Object>(Stop) });
-    epoll.add(connection_manager->socket.base(), EPOLLIN | EPOLLET, { .u32 = std::underlying_type_t<Wait_Object>(Socket) });
-    epoll.add(connection_manager->broadcast_repeater.base(), EPOLLIN, { .u32 = std::underlying_type_t<Wait_Object>(Broadcast_Timer) });
-    epoll.add(connection_manager->connection_cooldown_timer.base(), EPOLLIN, { .u32 = std::underlying_type_t<Wait_Object>(Connection_Cooldown) });
-    epoll.add(connection_manager->connection_events.synchronisation_handle(), EPOLLIN, { .u32 = std::underlying_type_t<Wait_Object>(Interconnection_Event) });
-}
-
-Connection::Wait_Object Connection::Synchronisation::wait() {
-    Wait_Object result = static_cast<Wait_Object>(epoll.wait().data.u32);
-    return result;
-}
-#endif
-
 Connection_Manager::Init::Init(uint16_t service_port, sockaddr_in local_address, sockaddr_in remote_address) : service_port(service_port), local_address(local_address), remote_address(remote_address) {}
 
 Connection_Manager::Init create_connection_manager_init(uint16_t service_port) {

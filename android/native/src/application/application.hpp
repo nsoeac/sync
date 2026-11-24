@@ -53,7 +53,7 @@ struct Application {
     void stop();
     void send(Application_Header header, std::span<const std::byte> payload);
 
-    ndk::epoll epoll{ 0 };
+    ndk::epoll epoll;
     lib::event stop_event;
 
     void on_initial_video_frames();

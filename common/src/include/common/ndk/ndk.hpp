@@ -161,7 +161,7 @@ struct event_fd : fd {
 };
 
 struct epoll : fd {
-    epoll(int flags);
+    epoll(int flags = 0);
     void add(int source_file_descriptor, uint32_t events, epoll_data_t epoll_data);
     epoll_event wait();
 };
