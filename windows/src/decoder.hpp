@@ -1,5 +1,6 @@
 #pragma once
 
+#include "renderer/renderer.hpp"
 #include "declaration.hpp"
 
 #include <common/log/log.hpp>
