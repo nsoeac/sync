@@ -132,6 +132,7 @@ private:
             }
         }
 
+        wait_handles.push_back(wait_handle{ static_cast<uint8_t>(wait_handles.size()) });
         return std::make_pair(wait_handle{ static_cast<uint8_t>(wait_handles.size()) }, handles.end());
     }
 
