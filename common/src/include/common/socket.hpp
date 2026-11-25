@@ -30,11 +30,9 @@ struct receive_state {
 #endif
 };
 
-// Asynchronous IPv4 only.
+// Asynchronous IPv4 UDP only.
 struct socket : base_type {
-    socket() = default;
-
-    socket(const addrinfo &hints) : base_type{ hints } {}
+    socket() : base_type{ HINTS } {}
 
     socket(socket &&other) {
 #if defined(_MSC_VER)
@@ -130,6 +128,15 @@ struct socket : base_type {
 #endif
     }
 private:
+#if !defined(_MSC_VER)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wmissing-designated-field-initializers"
+#endif
+    static constexpr addrinfo HINTS = { .ai_family = AF_INET, .ai_socktype = SOCK_DGRAM, .ai_protocol = IPPROTO_UDP };
+#if !defined(_MSC_VER)
+#pragma clang diagnostic pop
+#endif
+
     receive_state state;
 #if defined(_MSC_VER)
     bool pending_operation = false;

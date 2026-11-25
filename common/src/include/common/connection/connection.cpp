@@ -12,17 +12,6 @@ static bool same_size(const R &range) {
     return (range.size() * sizeof(R::value_type)) == sizeof(T);
 }
 
-#if !defined(_MSC_VER)
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wmissing-designated-field-initializers"
-#endif
-
-static constexpr addrinfo HINTS = { .ai_family = AF_INET, .ai_socktype = SOCK_DGRAM, .ai_protocol = IPPROTO_UDP };
-
-#if !defined(_MSC_VER)
-#pragma clang diagnostic pop
-#endif
-
 struct Broadcast {
     uint16_t advertised_port;
 
@@ -373,8 +362,7 @@ Connection_Manager::Connection_Manager(const Init &init, Application_Events *eve
     service_port{ init.service_port },
     local_address{ init.local_address },
     broadcast_address{ init.remote_address },
-    events_out{ events_out },
-    socket{ HINTS } {
+    events_out{ events_out } {
     print_info("Initialising connection manager");
 
     {
