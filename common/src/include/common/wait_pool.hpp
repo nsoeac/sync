@@ -105,18 +105,18 @@ struct dynamic_wait_pool {
     }
 
 #if defined(_MSC_VER)
-    wait_handle wait() {
+    [[nodiscard]] wait_handle wait() {
         DWORD wait_object_index = w32::wait_for_multiple_objects({ handles.begin(), handles.size() });
         return wait_handles[wait_object_index];
     }
 #else
-    wait_handle wait() {
+    [[nodiscard]] wait_handle wait() {
         epoll_event event = epoll.wait();
         return wait_handle{ static_cast<uint8_t>(event.data.u32) };
     }
 #endif
 private:
-    std::pair<wait_handle, typename inplace_vector<handle_type, DYNAMIC_WAIT_POOL_LIMIT>::iterator> get_wait_handle_and_handle_insert_iterator() {
+    [[nodiscard]] std::pair<wait_handle, typename inplace_vector<handle_type, DYNAMIC_WAIT_POOL_LIMIT>::iterator> get_wait_handle_and_handle_insert_iterator() {
         for (uint8_t i = 0; i < static_cast<uint8_t>(wait_handles.size()); ++i) {
             if (wait_handles[i].value != i) {
                 assert(wait_handles[i].value > i);
