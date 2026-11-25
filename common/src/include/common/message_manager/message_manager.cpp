@@ -105,11 +105,6 @@ namespace lib {
 
 namespace mm {
 
-void Index_Tracking::reset() {
-    lowest_unhandled = 0;
-    handled.clear();
-}
-
 bool Index_Tracking::is_handled(Message_Index message_index) const {
     if (message_index < lowest_unhandled) {
         return true;
@@ -149,12 +144,6 @@ bool Inbound_Message::complete() const {
 
 size_t Inbound_Message::remaining() const {
     return packet_count - std::ranges::count(packet_statuses, true);
-}
-
-void Inbound_State::reset() {
-    messages.clear();
-    indices.reset();
-    highest_index_encountered_plus_one = 0;
 }
 
 void Inbound_State::mark_seen(Message_Index message_index) {
@@ -237,12 +226,6 @@ std::span<const std::byte> Burst::packet_span(Packet_Index packet_index) const {
     size_t end = is_last_packet ? payload.size() : (start + PAYLOAD_SIZE);
     size_t size = end - start;
     return std::span{ std::next(payload.begin(), start), size };
-}
-
-void State::reset() {
-    messages.clear();
-    indices.reset();
-    next_message_index = 0;
 }
 
 void State::handle(Message_Index message_index) {
@@ -515,19 +498,6 @@ void Message_Manager::write_packet_header(Message_Type message_type) {
     header.packet_count = 1;
     header.packet_index = 0;
     std::ranges::copy(wrap(header), send_buffer.begin());
-}
-
-void Message_Manager::reset() {
-    lock lock{ mutex };
-
-    print_debug("Reset");
-
-    thread.join();
-
-    print_debug("Reset complete");
-
-    inbound.reset();
-    outbound.reset();
 }
 
 void Message_Manager::request_missing_packets() {

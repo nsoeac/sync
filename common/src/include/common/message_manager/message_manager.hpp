@@ -84,7 +84,6 @@ static_assert(sizeof(Packet_Header) == 32);
 struct Index_Tracking {
     Message_Index lowest_unhandled = 0;
     std::vector<Message_Index> handled;
-    void reset();
     bool is_handled(Message_Index message_index) const;
     void handle(Message_Index message_index);
 };
@@ -101,7 +100,6 @@ struct Inbound_State : detail::Module_Logger_Type {
     std::vector<Inbound_Message> messages;
     Index_Tracking indices;
     Message_Index highest_index_encountered_plus_one = 0;
-    void reset();
     void mark_seen(Message_Index message_index);
     bool message_index_not_encountered(Message_Index message_index) const;
     std::vector<Inbound_Message>::iterator get(const Packet_Header &header, std::span<const std::byte> payload);
@@ -138,7 +136,6 @@ struct Stream : Message_Info {
 struct State : detail::Module_Logger_Type {
     variant_map<Message_Index, Burst, Stream> messages;
     Message_Index next_message_index = 0;
-    void reset();
     Burst &create_burst(Message_Type type, std::span<const std::byte> payload);
     std::pair<Message_Index, std::reference_wrapper<Stream>> create_stream(); // Has to be application data.
     Burst &get(Message_Index message_index);
@@ -202,7 +199,6 @@ struct Message_Manager : detail::Module_Logger_Type {
     Unbounded_Signal_Queue<msg::message_in> messages_in;
     Signal_Queue<msg::message_out, 64> messages_out;
     void set();
-    void reset();
     Response_Handle *create_response_handle();
 private:
     std::map<Message_Index, Response_Handle> handles;
@@ -212,14 +208,14 @@ private:
     void handle_outbound(std::span<const std::byte> payload);
     void handle_inbound(std::span<const std::byte> payload);
     void request_missing_packets();
-    mutex mutex;
-    jthread thread;
     std::span<std::byte> get_payload_buffer();
     void write_packet_header(Message_Type message_type);
+    mutex mutex;
     std::vector<std::byte> send_buffer = std::vector<std::byte>(PACKET_SIZE);
     wait_pool<2> wait_pool;
     Inbound_State inbound;
     Outbound::State outbound;
+    jthread thread;
     void loop();
     void acknowledge(Message_Index message_index);
     void handle_missing_packets_request(std::span<const std::byte> payload);
