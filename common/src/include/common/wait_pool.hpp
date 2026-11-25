@@ -22,6 +22,25 @@ handle_type get_handle(const T &wait_object) {
     }
 }
 
+template <typename T>
+std::string stringify_wait_object(const T &wait_object) {
+    if constexpr (std::is_same_v<T, handle_type>) {
+        return std::format("{}", wait_object);
+    } else if constexpr (std::is_same_v<T, socket>) {
+        return std::format("{{ socket: {} }}", wait_object.synchronisation_handle());
+    } else if constexpr (std::is_same_v<T, jthread>) {
+        return std::format("{{ jthread: {} }}", wait_object.stop_token());
+    } else if constexpr (std::is_same_v<T, event>) {
+        return std::format("{{ event: {} }}", wait_object.base());
+    } else if constexpr (std::is_same_v<T, repeater>) {
+        return std::format("{{ repeater: {} }}", wait_object.base());
+    } else if constexpr (std::is_same_v<T, timer>) {
+        return std::format("{{ timer: {} }}", wait_object.base());
+    } else {
+        static_assert(false, "Unsupported type");
+    }
+}
+
 #if !defined(_MSC_VER)
 template <typename T>
 void add_to_epoll(ndk::epoll &epoll, handle_type handle, uint32_t data) {
@@ -95,6 +114,16 @@ struct dynamic_wait_pool {
         handle_type handle = get_handle(wait_object);
         add_inner<T>(handle, wait_handle);
         handles.insert(handle_insert_it, handle);
+
+        if constexpr (DEBUG) {
+            size_t index = std::distance(handles.begin(), handle_insert_it);
+            print_debug("Inserted handle {} into wait pool at index {}; pool is now", stringify_wait_object(wait_object), index);
+
+            for (size_t i = 0; i < handles.size(); i++) {
+                print_debug("Index {}: {}", i, handles[i], wait_handles[i].value);
+            }
+        }
+
         return wait_handle;
     }
 
@@ -114,6 +143,11 @@ struct dynamic_wait_pool {
 #if defined(_MSC_VER)
     [[nodiscard]] wait_handle wait() {
         DWORD wait_object_index = w32::wait_for_multiple_objects({ handles.begin(), handles.size() });
+
+        if constexpr (DEBUG) {
+            print_info("Wait triggered: wait object index is {} which corresponds to wait handle {}", wait_object_index, wait_handles[wait_object_index].value);
+        }
+
         return wait_handles[wait_object_index];
     }
 #else
@@ -132,8 +166,8 @@ private:
             }
         }
 
-        wait_handles.push_back(wait_handle{ static_cast<uint8_t>(wait_handles.size()) });
-        return std::make_pair(wait_handle{ static_cast<uint8_t>(wait_handles.size()) }, handles.end());
+        wait_handle &current_wait_handle = *wait_handles.push_back(wait_handle{ static_cast<uint8_t>(wait_handles.size()) });
+        return std::make_pair(current_wait_handle, handles.end());
     }
 
 #if defined(_MSC_VER)
