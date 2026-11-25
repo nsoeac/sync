@@ -15,6 +15,7 @@ function(add_common_sources)
     "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/stream.cpp"
     "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/application/config.cpp"
     "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/application/request.cpp"
+    "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/application/event.cpp"
     "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/allocator/allocator.cpp"
     "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/networking.cpp"
   )
