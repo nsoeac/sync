@@ -1,7 +1,24 @@
 #pragma once
 
-[[nodiscard]] std::strong_ordering operator<=>(const sockaddr_in &left, const sockaddr_in &right);
-[[nodiscard]] bool operator==(const sockaddr_in &left, const sockaddr_in &right);
+#include <common/base.hpp>
+
+[[nodiscard]] std::strong_ordering operator<=>(const in_addr &, const in_addr &);
+[[nodiscard]] bool operator==(const in_addr &, const in_addr &);
+[[nodiscard]] bool operator==(const sockaddr_in &, const sockaddr_in &);
+[[nodiscard]] sockaddr_in make_sockaddr_in(const in_addr &address, uint16_t port);
+[[nodiscard]] std::array<uint8_t, 4> as_octets(const in_addr &address);
+
+template <>
+struct std::formatter<in_addr> {
+    constexpr auto parse(auto &context) {
+        return context.begin();
+    }
+
+    constexpr auto format(const in_addr &address, auto &context) const {
+        std::array<uint8_t, 4> octets = as_octets(address);
+        return std::format_to(context.out(), "{}.{}.{}.{}", octets[0], octets[1], octets[2], octets[3]);
+    }
+};
 
 template <>
 struct std::formatter<sockaddr_in> {
@@ -9,10 +26,8 @@ struct std::formatter<sockaddr_in> {
         return context.begin();
     }
 
-    auto format(const sockaddr_in &address, auto &context) const {
-        static_assert(sizeof(address.sin_addr) == 4);
-        std::span<const uint8_t> octets{ reinterpret_cast<const uint8_t *>(&address.sin_addr), sizeof(address.sin_addr) };
-        return std::format_to(context.out(), "{}.{}.{}.{}:{}", octets[0], octets[1], octets[2], octets[3], ntohs(address.sin_port));
+    constexpr auto format(const sockaddr_in &socket_address, auto &context) const {
+        return std::format_to(context.out(), "{}:{}", socket_address.sin_addr, ntohs(socket_address.sin_port));
     }
 };
 

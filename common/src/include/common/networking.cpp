@@ -4,20 +4,34 @@
 #include <common/log/log.hpp>
 #include <common/base.hpp>
 
-std::strong_ordering operator<=>(const sockaddr_in &left, const sockaddr_in &right) {
+[[nodiscard]] bool operator==(const in_addr &left, const in_addr &right) {
+    return std::memcmp(&left, &right, sizeof(left)) == 0;
+}
+
+[[nodiscard]] std::strong_ordering operator<=>(const in_addr &left, const in_addr &right) {
     uint32_t left_value;
     uint32_t right_value;
-    std::ranges::copy_backward(lib::wrap(left.sin_addr), lib::writable_wrap(left_value).end());
-    std::ranges::copy_backward(lib::wrap(right.sin_addr), lib::writable_wrap(right_value).end());
+    std::ranges::copy_backward(lib::wrap(left), lib::writable_wrap(left_value).end());
+    std::ranges::copy_backward(lib::wrap(right), lib::writable_wrap(right_value).end());
     return left_value <=> right_value;
 }
 
-bool operator==(const sockaddr_in &left, const sockaddr_in &right) {
-    if ((left.sin_family != AF_INET) || (right.sin_family != AF_INET)) {
-        throw std::runtime_error("Can't compare non-IPv4 sockaddr_in");
-    }
+[[nodiscard]] bool operator==(const sockaddr_in &left, const sockaddr_in &right) {
+    return (left.sin_addr == right.sin_addr) && (left.sin_port == right.sin_port);
+}
 
-    return std::memcmp(&left.sin_addr, &right.sin_addr, sizeof(left.sin_addr)) == 0;
+[[nodiscard]] sockaddr_in make_sockaddr_in(const in_addr &address, uint16_t port) {
+    sockaddr_in socket_address{};
+    socket_address.sin_family = AF_INET;
+    socket_address.sin_port = htons(port);
+    socket_address.sin_addr = address;
+    return socket_address;
+}
+
+[[nodiscard]] std::array<uint8_t, 4> as_octets(const in_addr &address) {
+    std::array<uint8_t, 4> octets;
+    std::memcpy(octets.data(), &address, octets.size());
+    return octets;
 }
 
 Adapter_Info::Adapter_Info(sockaddr_in unicast, sockaddr_in broadcast) : unicast(unicast), broadcast(broadcast) {}
