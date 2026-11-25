@@ -36,6 +36,20 @@ struct socket : base_type {
 
     socket(const addrinfo &hints) : base_type{ hints } {}
 
+    socket(socket &&other) {
+#if defined(_MSC_VER)
+        if (pending_operation) {
+            cancel();
+        }
+        if (other.pending_operation) {
+            other.cancel();
+        }
+#endif
+        *this = std::move(other);
+    }
+
+    socket &operator=(socket &&) = default;
+
     void connect(const sockaddr_in &address) {
         base_type::connect(address);
 #if defined(_MSC_VER)
@@ -84,8 +98,7 @@ struct socket : base_type {
             pending_operation = false;
             return std::make_tuple(state.from_address, buffer);
         } else {
-            auto opt = base_type::receive_from(state);
-            if (opt) {
+            if (auto opt = base_type::receive_from(state)) {
                 pending_operation = false;
                 return std::make_tuple(state.from_address, *opt);
             } else {
@@ -94,8 +107,7 @@ struct socket : base_type {
             }
         }
 #else
-        auto opt = base_type::receive_from(state);
-        if (opt) {
+        if (auto opt = base_type::receive_from(state)) {
             return std::make_tuple(state.from_address, *opt);
         } else {
             return std::nullopt;
