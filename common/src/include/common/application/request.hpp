@@ -1,7 +1,7 @@
 #pragma once
 
 #include <common/thread.hpp>
-#include <common/connection.hpp>
+#include <common/connection/connection.hpp>
 #include <common/serialiser/serialiser.hpp>
 #include <common/message_manager/message_manager.hpp>
 #include <common/queue.hpp>

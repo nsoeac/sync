@@ -92,7 +92,7 @@ struct inplace_vector : private buffer<T, S> {
     constexpr T *emplace(const T *position, Ts &&...arguments) {
         if constexpr (DEBUG) {
             throw_if_full();
-            check_insert_iterator(position);
+            check_iterator(position);
         }
 
         T *location = const_cast<T *>(position);
@@ -106,7 +106,7 @@ struct inplace_vector : private buffer<T, S> {
     constexpr T *insert(const T *position, T_ &&value) {
         if constexpr (DEBUG) {
             throw_if_full();
-            check_insert_iterator(position);
+            check_iterator(position);
         }
 
         T *location = const_cast<T *>(position);
@@ -163,8 +163,8 @@ struct inplace_vector : private buffer<T, S> {
 
     constexpr T *erase(const T *first, const T *last) {
         if constexpr (DEBUG) {
-            check_erase_iterator(first);
-            check_erase_iterator(last);
+            check_iterator(first);
+            check_iterator(last);
 
             if (first > last) {
                 throw std::invalid_argument("Transposed iterators");
@@ -236,15 +236,11 @@ protected:
         }
     }
 
-    constexpr void check_insert_iterator(const T *iterator) const {
+    constexpr void check_iterator(const T *iterator) const {
         size_t index = std::distance(data(), iterator);
         if (index > size_) {
             throw std::invalid_argument("Out-of-range pointer");
         }
-    }
-
-    constexpr void check_erase_iterator(const T *iterator) const {
-        check_index(std::distance(data(), iterator));
     }
 
     size_t size_ = 0;
