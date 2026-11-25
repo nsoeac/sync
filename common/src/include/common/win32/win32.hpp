@@ -98,6 +98,7 @@ private:
 struct socket {
     socket() = default;
     socket(const ADDRINFO &hints);
+    socket(socket &&) = default;
     socket &operator=(socket &&other);
     ~socket();
     void connect(const SOCKADDR_IN &address);

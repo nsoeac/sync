@@ -129,9 +129,14 @@ void close(HANDLE &handle) {
     }
 }
 
+static HANDLE get_current_process_handle() {
+    HANDLE handle = GetCurrentProcess();
+    return handle;
+}
+
 HANDLE duplicate(HANDLE handle) {
     if (handle != NULL) {
-        HANDLE process = GetCurrentProcess();
+        HANDLE process = get_current_process_handle();
         HANDLE new_handle = NULL;
         if (DuplicateHandle(process, handle, process, &new_handle, 0, FALSE, DUPLICATE_SAME_ACCESS) == 0) {
             error("DuplicateHandle");
@@ -422,8 +427,7 @@ socket::~socket() {
 
 socket &socket::operator=(socket &&other) {
     close_socket(socket_);
-    socket_ = other.socket_;
-    other.socket_ = INVALID_SOCKET;
+    std::swap(socket_, other.socket_);
     return *this;
 }
 
