@@ -74,52 +74,27 @@ private:
 #endif
 };
 
+inline constexpr size_t DYNAMIC_WAIT_POOL_LIMIT = 64; // The limit on Windows.
+
 struct wait_handle {
-    wait_handle(uint32_t value) : value{ value } {}
-    uint32_t value;
+    wait_handle(uint8_t value) : value{ value } {}
+    uint8_t value; // Since we can only store 64.
 };
 
-template <uint32_t N>
-#if defined(_MSC_VER)
-    requires(N <= MAXIMUM_WAIT_OBJECTS)
-#else
-    requires(N <= std::numeric_limits<int32_t>::max())
-#endif
 struct dynamic_wait_pool {
-    using handles_buffer = inplace_vector<handle_type, N>;
-
-    std::pair<wait_handle, typename inplace_vector<handle_type, N>::iterator> get_wait_handle_and_handle_insert_iterator() {
-        for (uint32_t i = 0; i < wait_handles.size(); ++i) {
-            if (wait_handles[i].value != i) {
-                assert(wait_handles[i].value > i);
-                wait_handles.insert(wait_handles.begin() + i, i);
-                return std::make_pair(wait_handle{ i }, handles.begin() + i);
-            }
-        }
-
-        return std::make_pair(wait_handle{ wait_handles.size() }, handles.end());
-    }
-
     template <typename T>
     wait_handle add(const T &wait_object) {
         auto [wait_handle, handle_insert_it] = get_wait_handle_and_handle_insert_iterator();
         handle_type handle = get_handle(wait_object);
+        add_inner<T>(handle, wait_handle);
         handles.insert(handle_insert_it, handle);
-
-#if !defined(_MSC_VER)
-        add_to_epoll<T>(epoll, handle, wait_handle.value);
-#endif
-
         return wait_handle;
     }
 
     void remove(wait_handle wait_handle) {
-        for (uint32_t i = 0; i < wait_handles.size(); ++i) {
+        for (uint8_t i = 0; i < static_cast<uint8_t>(wait_handles.size()); ++i) {
             if (wait_handles[i].value == wait_handle.value) {
-#if !defined(_MSC_VER)
-                epoll.del(handles[i], true);
-#endif
-
+                remove_inner(i);
                 wait_handles.erase(wait_handles.begin() + i);
                 handles.erase(handles.begin() + i);
                 return;
@@ -129,18 +104,49 @@ struct dynamic_wait_pool {
         throw std::runtime_error("Handle not found");
     }
 
-    wait_handle wait() {
 #if defined(_MSC_VER)
+    wait_handle wait() {
         DWORD wait_object_index = w32::wait_for_multiple_objects({ handles.begin(), handles.size() });
         return wait_handles[wait_object_index];
-#else
-        epoll_event event = epoll.wait();
-        return event.data.u32;
-#endif
     }
+#else
+    wait_handle wait() {
+        epoll_event event = epoll.wait();
+        return wait_handle{ static_cast<uint8_t>(event.data.u32) };
+    }
+#endif
 private:
-    inplace_vector<handle_type, N> handles;
-    inplace_vector<wait_handle, N> wait_handles;
+    std::pair<wait_handle, typename inplace_vector<handle_type, DYNAMIC_WAIT_POOL_LIMIT>::iterator> get_wait_handle_and_handle_insert_iterator() {
+        for (uint8_t i = 0; i < static_cast<uint8_t>(wait_handles.size()); ++i) {
+            if (wait_handles[i].value != i) {
+                assert(wait_handles[i].value > i);
+                wait_handles.insert(wait_handles.begin() + i, i);
+                return std::make_pair(wait_handle{ static_cast<uint8_t>(i) }, handles.begin() + i);
+            }
+        }
+
+        return std::make_pair(wait_handle{ static_cast<uint8_t>(wait_handles.size()) }, handles.end());
+    }
+
+#if defined(_MSC_VER)
+    template <typename T>
+    void add_inner(handle_type, wait_handle) {}
+
+    void remove_inner(uint8_t) {}
+#else
+    template <typename T>
+    void add_inner(handle_type handle, wait_handle wait_handle) {
+        add_to_epoll<T>(epoll, handle, wait_handle.value);
+    }
+
+    void remove_inner(uint8_t i) {
+        epoll.del(handles[i], true);
+    }
+#endif
+
+    inplace_vector<handle_type, DYNAMIC_WAIT_POOL_LIMIT> handles;
+    inplace_vector<wait_handle, DYNAMIC_WAIT_POOL_LIMIT> wait_handles;
+
 #if !defined(_MSC_VER)
     ndk::epoll epoll;
 #endif

@@ -33,6 +33,8 @@ protected:
 
 template <typename T, size_t S>
 struct inplace_vector : private buffer<T, S> {
+    using iterator = T *;
+
     using base = buffer<T, S>;
     using base::data;
 
