@@ -439,6 +439,7 @@ void Application::send(Application_Header header, std::span<const std::byte> pay
 }
 
 Application::Application(const Config &config) :
+    renderer{ window.handle },
     connection_manager{ Connection_Manager::create_init(config.port), &events } {
     loop();
 

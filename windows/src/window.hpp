@@ -42,9 +42,9 @@ struct Window {
 
     std::wstring class_name;
     std::wstring window_name;
-    
+
     Atomic_Queue<Event, 1'024> events;
-    
+
     std::mutex shutting_down_mutex;
     std::condition_variable shutting_down_condition_variable;
     bool can_finish_shutting_down = false;
@@ -52,9 +52,10 @@ struct Window {
 
     LRESULT handle_message(UINT, WPARAM, LPARAM);
 private:
-    static LRESULT window_procedure(HWND, UINT, WPARAM, LPARAM);
-    static DWORD thread_entry(LPVOID thread_parameter);
     uint32_t width;
     uint32_t height;
+    lib::event initialised_event;
+    static LRESULT window_procedure(HWND, UINT, WPARAM, LPARAM);
+    static DWORD thread_entry(LPVOID thread_parameter);
     void thread_function();
 };

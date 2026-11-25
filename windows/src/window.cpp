@@ -18,6 +18,7 @@ Window::Window(uint32_t width, uint32_t height, std::string class_name, std::str
     class_name(utf::convert(class_name)),
     window_name(utf::convert(window_name)) {
     thread = lib::jthread{ Window::thread_entry, this, "Sync Window" };
+    w32::wait(initialised_event);
 }
 
 DWORD Window::thread_entry(LPVOID thread_parameter) {
@@ -45,6 +46,8 @@ void Window::thread_function() {
     }
 
     ShowWindow(handle, SW_NORMAL);
+
+    initialised_event.signal();
 
     MSG message = {};
     while (GetMessageW(&message, NULL, 0, 0) > 0) {

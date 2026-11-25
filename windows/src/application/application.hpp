@@ -84,7 +84,7 @@ struct Actual_Application {
 
 struct Application {
     Window window;
-    Renderer renderer{ window.handle };
+    Renderer renderer;
     layout::Manager layout_manager{ this };
     layout::References layout = layout::create_main_row(*this);
     Vec2I32 last_mouse_position{ INT32_MIN, INT32_MIN };
