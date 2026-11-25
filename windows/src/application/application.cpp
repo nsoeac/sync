@@ -349,7 +349,7 @@ void Application::handle_change_working_directory_response(std::span<const std::
 }
 
 void Application::handle_connection_events() {
-    auto on_message_received = [this](Message_Received &event) {
+    auto on_message_received = [this](Connection_Data &event) {
         std::vector<std::byte> &buffer = event.buffer;
 
         lib::reader reader{ buffer };
@@ -375,8 +375,9 @@ void Application::handle_connection_events() {
         }
     };
 
-    auto on_connected = [this](Connected &event) {
-        actual_application.connected_address = event.address;
+    auto on_connection_ready = [this](Connection_Ready &event) {
+        connection.emplace(std::move(event), &events);
+        actual_application.connected_address = connection.value().local_address();
         actual_application.connected = true;
 
         print_info("Application is connected");
@@ -386,28 +387,23 @@ void Application::handle_connection_events() {
         send(header, {});
     };
 
-    auto on_disconnected = [this](Disconnected &) {
-        actual_application.connected = false;
-
-        print_warn("Application is disconnected");
-    };
-
-    auto batch = wrapper->connection_events.pull();
+    auto batch = events.pull();
 
     auto handlers = lib::overloads{
         on_message_received,
-        on_connected,
-        on_disconnected,
+        on_connection_ready,
     };
 
     std::ranges::for_each(batch, [this, &handlers](auto &&object) { std::visit(handlers, std::forward<decltype(object)>(object)); });
 }
 
 void Application::send(Application_Header header, std::span<const std::byte> payload) {
-    std::vector<std::byte> buffer{ sizeof(header) + payload.size() };
-    std::memcpy(buffer.data(), &header, sizeof(header));
-    std::memcpy(buffer.data() + sizeof(header), payload.data(), payload.size());
-    wrapper->connection_manager.send_application_data(buffer);
+    if (connection.has_value()) {
+        std::vector<std::byte> buffer{ sizeof(header) + payload.size() };
+        std::memcpy(buffer.data(), &header, sizeof(header));
+        std::memcpy(buffer.data() + sizeof(header), payload.data(), payload.size());
+        connection.value().send(buffer);
+    }
 }
 
 [[nodiscard]] Frame_State Application::handle_window_events() {
@@ -442,7 +438,8 @@ void Application::send(Application_Header header, std::span<const std::byte> pay
     return frame_state;
 }
 
-Application::Application(Wrapper *wrapper) : wrapper{ wrapper } {
+Application::Application(const Config &config) :
+    connection_manager{ Connection_Manager::create_init(config.port), &events } {
     loop();
 
     std::println("Finished waiting for shutdown and connection manager thread exit");
@@ -511,7 +508,7 @@ void Application::process_frame() {
 
 void Application::loop() {
     while (true) {
-        if (DWORD result = WaitForSingleObject(wrapper->stop_event.base(), 0); result == WAIT_TIMEOUT) {
+        if (DWORD result = WaitForSingleObject(window.stop_event.base(), 0); result == WAIT_TIMEOUT) {
             process_frame();
         } else if (result == WAIT_OBJECT_0) {
             break;
@@ -521,8 +518,8 @@ void Application::loop() {
     }
 }
 
-[[nodiscard]] NV12_Render_State Wrapper::create_nv12_render_state(Vec2U32 dimensions, std::string_view name) {
-    NV12_Render_State state = application.renderer.create_nv12_render_state(dimensions);
+[[nodiscard]] NV12_Render_State Application::create_nv12_render_state(Vec2U32 dimensions, std::string_view name) {
+    NV12_Render_State state = renderer.create_nv12_render_state(dimensions);
     if (!name.empty()) {
         set_name(state.buffer, utf::convert(std::format("{} (NV12 Render State ({} x {}) buffer)", name, dimensions.x, dimensions.y)));
         set_name(state.texture, utf::convert(std::format("{} (NV12 Render State ({} x {}) texture)", name, dimensions.x, dimensions.y)));
@@ -534,10 +531,6 @@ void Application::loop() {
     return state;
 }
 
-void Wrapper::destroy_nv12_render_state(NV12_Render_State &&render_state) {
-    application.renderer.destroy_nv12_render_state(std::move(render_state));
+void Application::destroy_nv12_render_state(NV12_Render_State &&render_state) {
+    renderer.destroy_nv12_render_state(std::move(render_state));
 }
-
-Wrapper::Wrapper(Config &config) :
-    application{ this },
-    Wrapper_Base{ create_connection_manager_init(config.port) } {}

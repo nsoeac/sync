@@ -1,0 +1,160 @@
+#include "stub.hpp"
+
+#include <common/networking.hpp>
+#include <common/wait_pool.hpp>
+
+namespace detail {
+
+[[nodiscard]] bool is_heartbeat(std::span<const std::byte> buffer) {
+    return (buffer.size() == 8) && std::ranges::all_of(buffer, [](uint8_t value) { return value == UINT8_MAX; }, [](std::byte byte) { return std::to_integer<uint8_t>(byte); });
+}
+
+void send_heartbeat(lib::socket &socket) {
+    static constexpr uint64_t HEARTBEAT = UINT64_MAX;
+    socket.send(lib::wrap(HEARTBEAT));
+}
+
+}
+
+Stub::Idle_State::Idle_State(uint16_t local_port) : local_port{ local_port } {}
+
+Stub::Awaiting_Peer_State::Awaiting_Peer_State(const sockaddr_in &peer_address) :
+    connected_time{ std::chrono::steady_clock::now() },
+    peer_address{ peer_address } {}
+
+bool Stub::Awaiting_Peer_State::stale() const {
+    auto duration = std::chrono::steady_clock::now() - connected_time;
+    return duration > TIMEOUT_PERIOD;
+}
+
+Stub::Connected_State::Connected_State(sockaddr_in local_socket_address, sockaddr_in peer_socket_address) :
+    local_socket_address{ local_socket_address },
+    peer_socket_address{ peer_socket_address } {}
+
+Stub::Stub(const sockaddr_in &local_address) {
+    socket.bind(local_address);
+    set_idle_state();
+}
+
+void Stub::connect(const sockaddr_in &peer_address) {
+    if (status != Status::Idle) {
+        throw std::runtime_error("Can't connect when not idle");
+    }
+
+    socket.connect(peer_address);
+    state = Awaiting_Peer_State{ peer_address };
+}
+
+void Stub::disconnect() {
+    status = Status::Idle; // We don't need to do anything special - we don't expect sockets to listen while idle.
+    set_idle_state();
+}
+
+bool Stub::stale() const {
+    switch (status) {
+    case Status::Awaiting_Peer: {
+        const Stub::Awaiting_Peer_State &awaiting_peer_state = std::get<Stub::Awaiting_Peer_State>(state);
+        return awaiting_peer_state.stale();
+    }
+    default: {
+        return false;
+    }
+    }
+}
+
+bool Stub::can_connect() const {
+    switch (status) {
+    case Status::Idle: {
+        return true;
+    }
+    case Status::Awaiting_Peer: {
+        const Stub::Awaiting_Peer_State &awaiting_peer_state = std::get<Stub::Awaiting_Peer_State>(state);
+        return awaiting_peer_state.stale();
+    }
+    case Status::Connected: {
+        return false;
+    }
+    default: {
+        throw std::runtime_error("Unexpected status");
+    }
+    }
+}
+
+bool Stub::associated_with(const in_addr &address) const {
+    switch (status) {
+    case Status::Idle: {
+        return false;
+    }
+    case Status::Awaiting_Peer: {
+        const Stub::Awaiting_Peer_State &awaiting_peer_state = std::get<Stub::Awaiting_Peer_State>(state);
+        return awaiting_peer_state.peer_address.sin_addr == address;
+    }
+    case Status::Connected: {
+        const Stub::Awaiting_Peer_State &connected_state = std::get<Stub::Awaiting_Peer_State>(state);
+        return connected_state.peer_address.sin_addr == address;
+    }
+    default: {
+        throw std::runtime_error("Unexpected status");
+    }
+    }
+}
+
+bool Stub::connected_to(const in_addr &address) const {
+    switch (status) {
+    case Status::Idle:
+    case Status::Awaiting_Peer: {
+        return false;
+    }
+    case Status::Connected: {
+        const Stub::Awaiting_Peer_State &connected_state = std::get<Stub::Awaiting_Peer_State>(state);
+        return connected_state.peer_address.sin_addr == address;
+    }
+    default: {
+        throw std::runtime_error("Unexpected status");
+    }
+    }
+}
+
+void Stub::send_heartbeat() {
+    assert(status == Status::Awaiting_Peer);
+    detail::send_heartbeat(socket);
+}
+
+uint16_t Stub::local_port() const {
+    if (status != Status::Idle) {
+        throw std::runtime_error("Invalid status for getting local port");
+    }
+
+    const Idle_State &idle_state = std::get<Idle_State>(state);
+    return idle_state.local_port;
+}
+
+lib::socket Stub::mark_connected_and_get_socket() {
+    status = Status::Connected;
+    state = Connected_State{ socket.local_address(), socket.remote_address() };
+
+    return std::move(socket);
+}
+
+lib::handle_type Stub::socket_synchronisation_handle() {
+    return lib::get_handle(socket);
+}
+
+bool Stub::try_receive() {
+    if (auto opt = socket.receive()) {
+        std::span<const std::byte> payload = opt.value();
+        if (detail::is_heartbeat(payload)) {
+            return true;
+        } else {
+            print_warn("Ignoring {}-byte non-heartbeat payload from {}", payload.size(), socket.remote_address());
+            return false;
+        }
+    } else {
+        return false;
+    }
+}
+
+void Stub::set_idle_state() {
+    uint16_t local_port = ntohs(socket.local_address().sin_port);
+    state = Idle_State{ local_port };
+}

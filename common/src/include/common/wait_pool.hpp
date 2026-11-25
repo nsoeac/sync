@@ -2,6 +2,8 @@
 
 #include <common/synchronisation.hpp>
 #include <common/socket.hpp>
+#include <common/thread.hpp>
+#include <common/container.hpp>
 
 namespace lib {
 
@@ -78,6 +80,11 @@ inline constexpr size_t DYNAMIC_WAIT_POOL_LIMIT = 64; // The limit on Windows.
 
 struct wait_handle {
     wait_handle(uint8_t value) : value{ value } {}
+
+    bool operator<(const wait_handle &other) const {
+        return value < other.value;
+    }
+
     uint8_t value; // Since we can only store 64.
 };
 

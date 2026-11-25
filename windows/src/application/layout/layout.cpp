@@ -123,7 +123,7 @@ References create_main_row(Application &app) {
             checkbox.layout.padding = TEXT_PAD;
             checkbox.on_click = [](Application *app, void *) {
                 app->actual_application.connect_automatically = !app->actual_application.connect_automatically;
-                app->wrapper->connection_manager.events.push(Connection_Settings_Changed{ app->actual_application.connect_automatically });
+                app->connection_manager.events_in.push(Connection_Settings_Changed{ app->actual_application.connect_automatically });
             },
             checkbox.checked = app.actual_application.connect_automatically;
             label.layout.sizing.horizontal = Grow{};

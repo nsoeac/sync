@@ -107,7 +107,9 @@ static void update_buffer(ComPtr<ID3D12Resource> resource, std::span<const std::
 
 }
 
-Decoder::Decoder(Wrapper *wrapper) : wrapper(wrapper), decoder(create_decoder()) {}
+Decoder::Decoder(Application *application) :
+    application{ application },
+    decoder{ create_decoder() } {}
 
 void Decoder::post_message(std::span<const std::byte> buffer) {
     lib::reader reader(buffer);
@@ -194,10 +196,10 @@ void Decoder::create_texture() {
     w32::hresult(MFCreateMemoryBuffer(output_stream_info.cbSize, &media_buffer));
 
     if (render_state) {
-        wrapper->destroy_nv12_render_state(std::move(*render_state));
+        application->destroy_nv12_render_state(std::move(*render_state));
     }
 
-    render_state = wrapper->create_nv12_render_state({ width, height }, "Decoder render state");
+    render_state = application->create_nv12_render_state({ width, height }, "Decoder render state");
 
     if (!output_sample) {
         w32::hresult(MFCreateSample(&output_sample));

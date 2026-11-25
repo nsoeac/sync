@@ -20,7 +20,7 @@ using Vec2U32 = Vector_2D<uint32_t>;
 using Vec2F = Vector_2D<float>;
 using Vec4F = Vector_4D<float>;
 
-struct Wrapper;
+struct Application;
 struct Window;
 
 enum class Text_Alignment {

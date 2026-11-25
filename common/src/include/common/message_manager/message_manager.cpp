@@ -444,7 +444,7 @@ void Request_Handle::buffer_consumed(Packet_Index packet_index) {
     this->message_manager->messages_in.push(msg::Stream_Buffer_Consumed{ this->message_index, packet_index });
 }
 
-Message_Manager::Message_Manager() {}
+Message_Manager::Message_Manager(size_t connection_identifier) : connection_identifier{ connection_identifier } {}
 
 void Message_Manager::send_data(std::span<const std::byte> packet) {
     messages_out.push(msg::Send{ std::vector<std::byte>{ packet.begin(), packet.end() } });

@@ -1,8 +1,5 @@
 #include "window.hpp"
 
-#include "lib/lib.hpp"
-#include "application/application.hpp"
-
 #include <common/encoding/encoding.hpp>
 
 #include <windowsx.h>
@@ -15,13 +12,12 @@ Window::Mouse_Movement::Mouse_Movement(Vec2I32 position) : position{ position } 
 
 Window::Scroll::Scroll(Vec2I32 position, int32_t offset) : position{ position }, offset{ offset } {}
 
-Window::Window(Wrapper *wrapper, uint32_t width, uint32_t height, std::string class_name, std::string window_name) :
+Window::Window(uint32_t width, uint32_t height, std::string class_name, std::string window_name) :
     width(width),
     height(height),
     class_name(utf::convert(class_name)),
-    window_name(utf::convert(window_name)),
-    stop_event(wrapper->stop_event) {
-    thread = lib::thread{ Window::thread_entry, this, "Sync Window" };
+    window_name(utf::convert(window_name)) {
+    thread = lib::jthread{ Window::thread_entry, this, "Sync Window" };
 }
 
 DWORD Window::thread_entry(LPVOID thread_parameter) {

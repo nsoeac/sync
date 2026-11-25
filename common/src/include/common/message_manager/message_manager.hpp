@@ -195,12 +195,13 @@ struct Request_Handle : Handle {
 };
 
 struct Message_Manager : detail::Module_Logger_Type {
-    Message_Manager();
+    Message_Manager(size_t connection_identifier);
     Unbounded_Signal_Queue<msg::message_in> messages_in;
     Signal_Queue<msg::message_out, 64> messages_out;
     void set();
     Response_Handle *create_response_handle();
 private:
+    size_t connection_identifier;
     std::map<Message_Index, Response_Handle> handles;
     std::atomic<size_t> generation = 0;
     static threads::return_type thread_entry(threads::argument_type argument);

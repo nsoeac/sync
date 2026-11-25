@@ -10,10 +10,8 @@
 
 #include <common/base.hpp>
 #include <common/serialiser/serialiser.hpp>
-#include <common/wrapper.hpp>
 #include <common/application/config.hpp>
-#include <common/connection.hpp>
-#include <common/wrapper.hpp>
+#include <common/connection/connection.hpp>
 
 inline constexpr otf::Format FONT_FORMAT{ 12, 96 };
 
@@ -85,28 +83,29 @@ struct Actual_Application {
 };
 
 struct Application {
-    Pool pool;
+    Window window;
+    Renderer renderer{ window.handle };
+    layout::Manager layout_manager{ this };
+    layout::References layout = layout::create_main_row(*this);
     Vec2I32 last_mouse_position{ INT32_MIN, INT32_MIN };
     size_t mouse_down_hash = 0;
     layout::Reference mouse_down_element;
     Actual_Application actual_application;
-
-    // Initialised in order.
-    Wrapper *wrapper;
-    Window window{ wrapper };
-    Renderer renderer{ wrapper };
-    Decoder decoder{ wrapper };
+    Application_Events events;
+    Decoder decoder{ this };
     UI ui;
-    layout::Manager layout_manager{ this };
-    layout::References layout = layout::create_main_row(*this);
-    Application(Wrapper *wrapper);
+    Timing<false> timing;
+    Connection_Manager connection_manager;
+    std::optional<Connection> connection;
+    Application(const Config &config);
     void send(Application_Header header, std::span<const std::byte> payload);
     void handle_click(void *user_data);
     std::string_view get_file_name(void *user_data, size_t index);
     void populate_child_inner_heights(layout::Scrollable_List *scrollable_list, void *user_data);
     bool did_filenames_change(layout::Scrollable_List *scrollable_list, void *user_data);
     void *define_user_data(layout::Scrollable_List *scrollable_list, void *scrollable_list_user_data, size_t index); // For the item at index in scrollable_list.
-private:
+    [[nodiscard]] NV12_Render_State create_nv12_render_state(Vec2U32 dimensions, std::string_view name = "");
+    void destroy_nv12_render_state(NV12_Render_State &&render_state);
     [[nodiscard]] Frame_State handle_window_events();
     void render(const Frame_State &frame_state, layout::Reference element_reference);
     void handle_connection_events();
@@ -115,7 +114,6 @@ private:
     void update_ui(Frame_State &frame_state, layout::Reference element_reference);
     void update_file_list();
     void handle_change_working_directory_response(std::span<const std::byte> payload);
-    Timing<false> timing;
 
     template <layout::Element T>
     void handle_mouse_movement(const Frame_State &frame_state, Vec2I32 mouse_position, T &element, bool &hit_absorbed);
@@ -131,11 +129,4 @@ private:
 
     template <layout::Element T>
     void render(const Frame_State &frame_state, T &element);
-};
-
-struct Wrapper : Wrapper_Base {
-    Application application;
-    [[nodiscard]] NV12_Render_State create_nv12_render_state(Vec2U32 dimensions, std::string_view name = "");
-    void destroy_nv12_render_state(NV12_Render_State &&render_state);
-    Wrapper(Config &config);
 };

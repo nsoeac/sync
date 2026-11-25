@@ -163,7 +163,7 @@ void Renderer::upload_vertices(Pipeline<T> &pipeline) {
     }
 }
 
-Renderer::Renderer(Wrapper *wrapper) {
+Renderer::Renderer(HWND window_handle) {
     std::println("Initialising factory and adapter");
 
     {
@@ -225,7 +225,7 @@ Renderer::Renderer(Wrapper *wrapper) {
         swap_chain_desc.Scaling = DXGI_SCALING_NONE;
 
         ComPtr<IDXGISwapChain1> swap_chain_1;
-        w32::hresult(factory->CreateSwapChainForHwnd(command_queue.Get(), wrapper->application.window.handle, &swap_chain_desc, nullptr, nullptr, &swap_chain_1));
+        w32::hresult(factory->CreateSwapChainForHwnd(command_queue.Get(), window_handle, &swap_chain_desc, nullptr, nullptr, &swap_chain_1));
         w32::hresult(swap_chain_1.As(&swap_chain));
 
         std::println("Creating descriptor heaps");

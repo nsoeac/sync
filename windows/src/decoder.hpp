@@ -25,12 +25,12 @@ inline constexpr Log_Level LOG_LEVEL = Log_Level::Debug;
 }
 
 struct Decoder : Module_Logger<detail::DECODER_MODULE_NAME, detail::LOG_LEVEL> {
-    Decoder(Wrapper *wrapper);
+    Decoder(Application *application);
     void post_message(std::span<const std::byte> buffer);
     void process_messages();
     std::optional<NV12_Render_State> render_state;
 private:
-    Wrapper *wrapper = nullptr;
+    Application *application;
 
     Microsoft::WRL::ComPtr<IMFTransform> decoder;
     MFT_INPUT_STREAM_INFO input_stream_info = {};

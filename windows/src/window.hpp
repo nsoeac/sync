@@ -35,20 +35,20 @@ struct Window {
 
     using Event = std::variant<Dimensions_Update, Character_Input, Mouse_Movement, Left_Button_Down, Left_Button_Up, Scroll>;
 
-    Window(Wrapper *wrapper, uint32_t width = 1280, uint32_t height = 720, std::string class_name = "Window Class", std::string window_name = "Main Window");
+    Window(uint32_t width = 1280, uint32_t height = 720, std::string class_name = "Window Class", std::string window_name = "Main Window");
 
     lib::event stop_event;
     HWND handle;
 
     std::wstring class_name;
     std::wstring window_name;
-    lib::thread thread;
-
+    
     Atomic_Queue<Event, 1'024> events;
-
+    
     std::mutex shutting_down_mutex;
     std::condition_variable shutting_down_condition_variable;
     bool can_finish_shutting_down = false;
+    lib::jthread thread;
 
     LRESULT handle_message(UINT, WPARAM, LPARAM);
 private:

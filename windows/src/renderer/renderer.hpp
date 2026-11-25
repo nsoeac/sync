@@ -174,7 +174,7 @@ struct Pending_Bitmap {
 struct Renderer {
     Vec2U32 window_dimensions{ 1280, 720 };
 
-    Renderer(struct Wrapper *wrapper);
+    Renderer(HWND window_handle);
     void update_dimensions(uint32_t width, uint32_t height);
     void draw_nv12(NV12_Render_State *state, RectF rect);
     void draw_text(std::string_view font, std::string_view text, uint32_t text_size, RectI32 container, Alignment alignment, Vec4F colour);
