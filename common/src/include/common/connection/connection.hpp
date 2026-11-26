@@ -83,7 +83,7 @@ private:
     };
 
     static constexpr std::chrono::milliseconds BROADCAST_PERIOD{ 100 };
-    static constexpr bool FLIP_ADDRESS_CHECKS = true; // Debug only.
+    static constexpr bool FLIP_ADDRESS_CHECKS = false; // For debugging only.
     const uint16_t service_port;
     const sockaddr_in local_address;
     const sockaddr_in broadcast_address;

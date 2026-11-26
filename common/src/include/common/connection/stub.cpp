@@ -100,8 +100,8 @@ bool Stub::associated_with(const in_addr &address) const {
         return awaiting_peer_state.peer_address.sin_addr == address;
     }
     case Status::Connected: {
-        const Stub::Awaiting_Peer_State &connected_state = std::get<Stub::Awaiting_Peer_State>(state);
-        return connected_state.peer_address.sin_addr == address;
+        const Stub::Connected_State &connected_state = std::get<Stub::Connected_State>(state);
+        return connected_state.peer_socket_address.sin_addr == address;
     }
     default: {
         throw std::runtime_error("Unexpected status");
