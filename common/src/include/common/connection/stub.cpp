@@ -144,7 +144,10 @@ const lib::repeater &Stub::get_heartbeat_repeater() const {
 }
 
 void Stub::send_heartbeat() {
+    print_debug("Sending heartbeat");
     assert(status == Status::Awaiting_Peer);
+    auto &current_state = std::get<Awaiting_Peer_State>(state);
+    current_state.heartbeat_repeater.reset();
     detail::send_heartbeat(socket);
 }
 

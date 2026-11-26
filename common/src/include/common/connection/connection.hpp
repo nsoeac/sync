@@ -17,11 +17,13 @@ namespace detail {
 inline constexpr char CONNECTION_MODULE_NAME[] = "Connection";
 inline constexpr char CONNECTION_MANAGER_MODULE_NAME[] = "Connection Manager";
 #else
-inline constexpr char CONNECTION_MODULE_NAME[] = "conn";
-inline constexpr char CONNECTION_MANAGER_MODULE_NAME[] = "conn_mgr";
+inline constexpr char CONNECTION_MODULE_NAME[] = "sync.connection";
+inline constexpr char CONNECTION_MANAGER_MODULE_NAME[] = "sync.connection_manager";
 #endif
 
 inline constexpr Log_Level CONNECTION_MANAGER_LOG_LEVEL = Log_Level::Debug;
+
+inline constexpr std::chrono::milliseconds REQUEST_MISSING_PACKETS_PERIOD{ 100 };
 
 }
 

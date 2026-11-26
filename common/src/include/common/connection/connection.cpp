@@ -58,12 +58,19 @@ Connection::Connection(Connection_Ready &&connection_ready, Application_Events *
     events_out{ events },
     message_manager{ connection_ready.connection_identifier },
     socket{ std::move(connection_ready.socket) } {
+    print_info("Connected to {}", socket.remote_address());
     using enum Wait_Object;
     wait_pool.add(static_cast<uint32_t>(Socket), socket);
     wait_pool.add(static_cast<uint32_t>(Heartbeat), heartbeat_repeater);
     wait_pool.add(static_cast<uint32_t>(Peer_Timeout), peer_heartbeat_timer);
     wait_pool.add(static_cast<uint32_t>(Missing_Packets), request_missing_packets_repeater);
     wait_pool.add(static_cast<uint32_t>(Message_Manager), message_manager.messages_out.synchronisation_handle());
+
+    peer_heartbeat_timer.arm(TIMEOUT_DURATION);
+    heartbeat_repeater.arm(HEARTBEAT_PERIOD);
+    request_missing_packets_repeater.arm(detail::REQUEST_MISSING_PACKETS_PERIOD);
+
+    thread = lib::jthread{ &thread_entry, this, "Sync Conn" };
 }
 
 sockaddr_in Connection::local_address() const {
@@ -141,7 +148,7 @@ void Connection::loop() {
         case Peer_Timeout:
             print_debug("Peer timed out");
             timed_out_ = true;
-            break;
+            goto FINISHED;
         case Missing_Packets:
             request_missing_packets_repeater.reset();
             print_verbose("Request missing packets repeater triggered");
@@ -188,7 +195,7 @@ Connection_Manager::Init Connection_Manager::create_init(uint16_t service_port) 
 }
 
 void Connection_Manager::handle_stale_stub(Stub &stub) {
-    print_debug("{} is stale", stub);
+    print_debug("Stale: {}", stub);
     stub.to_idle();
     remove_stub_wait_objects(stub);
 }
