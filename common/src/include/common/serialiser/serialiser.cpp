@@ -1,6 +1,6 @@
 #include "serialiser.hpp"
 
-#include <common/log/log.hpp>
+#include <common/log.hpp>
 
 Directory_Serialiser::Directory_Serialiser(std::string_view path) : Directory_Serialiser_Base{ path } {}
 

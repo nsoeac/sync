@@ -2,7 +2,7 @@
 
 #include "../lib/lib.hpp"
 
-#include <common/log/log.hpp>
+#include <common/log.hpp>
 
 namespace otf {
 

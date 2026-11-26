@@ -2,9 +2,9 @@
 
 #include "stub.hpp"
 
-#include <common/log/log.hpp>
+#include <common/log.hpp>
 #include <common/thread.hpp>
-#include <common/socket.hpp>
+#include <common/networking.hpp>
 #include <common/message_manager/message_manager.hpp>
 #include <common/queue.hpp>
 #include <common/application/event.hpp>

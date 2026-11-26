@@ -2,7 +2,7 @@
 
 #include "../application/text_field.hpp"
 
-#include <common/encoding/encoding.hpp>
+#include <common/encoding.hpp>
 
 static RectI32 get_glyph_rect(const otf::Glyph_Layout &layout) {
     RectI32 rect{ layout.horizontal_offset, layout.vertical_offset, layout.horizontal_offset + layout.width, layout.vertical_offset + layout.height };

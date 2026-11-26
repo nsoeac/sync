@@ -8,7 +8,6 @@ function(add_common_as_library target)
     "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/message_manager/message_manager.cpp"
     "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/serialiser/serialiser.cpp"
     "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/serialiser/base.cpp"
-    "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/encoding/encoding.cpp"
     "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/thread.cpp"
     "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/synchronisation.cpp"
     "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/connection/connection.cpp"
@@ -24,7 +23,6 @@ function(add_common_as_library target)
   if(ANDROID_BUILD)
     set_multiplatform_compile_options("common")
     target_sources("common" PRIVATE
-      "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/log/ndk.cpp"
       "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/ndk/ndk.cpp"
       "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/serialiser/ndk.cpp"
     )
@@ -32,7 +30,6 @@ function(add_common_as_library target)
     set_multiplatform_compile_options("common")
     set_win32_options("common")
     target_sources("common" PRIVATE
-      "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/log/win32.cpp"
       "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/win32/win32.cpp"
       "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/serialiser/win32.cpp"
     )

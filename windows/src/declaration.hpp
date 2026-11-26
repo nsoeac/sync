@@ -1,6 +1,6 @@
 #pragma once
 
-#include <common/rect.hpp>
+#include <common/geometry.hpp>
 #include <common/synchronisation.hpp>
 
 namespace renderer {

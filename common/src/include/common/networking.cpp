@@ -1,7 +1,7 @@
 #include "networking.hpp"
 
-#include <common/encoding/encoding.hpp>
-#include <common/log/log.hpp>
+#include <common/encoding.hpp>
+#include <common/log.hpp>
 #include <common/base.hpp>
 
 [[nodiscard]] bool operator==(const in_addr &left, const in_addr &right) {

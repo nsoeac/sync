@@ -2,7 +2,7 @@
 
 #include "../../declaration.hpp"
 
-#include <common/log/log.hpp>
+#include <common/log.hpp>
 #include <common/meta.hpp>
 
 using namespace std::literals;

@@ -1,6 +1,6 @@
 #pragma once
 
-#include <common/encoding/encoding.hpp>
+#include <common/encoding.hpp>
 
 void compile_shader(std::string_view source_path, std::string_view entrypoint, std::string_view target, std::string_view output_path);
 Microsoft::WRL::ComPtr<ID3DBlob> load_shader(std::string_view filepath);

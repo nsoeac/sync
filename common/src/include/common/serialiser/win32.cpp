@@ -1,6 +1,6 @@
 #include "serialiser.hpp"
 
-#include <common/encoding/encoding.hpp>
+#include <common/encoding.hpp>
 
 // TODO: Abstract the enum.
 static File_Type get_windows_file_type(DWORD attributes) {

@@ -17,4 +17,4 @@
 #include <variant>
 
 #include <common/win32/win32.hpp>
-#include <common/encoding/encoding.hpp>
+#include <common/encoding.hpp>

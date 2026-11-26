@@ -1,6 +1,6 @@
 #include "window.hpp"
 
-#include <common/encoding/encoding.hpp>
+#include <common/encoding.hpp>
 
 #include <windowsx.h>
 

@@ -1,10 +1,10 @@
 #pragma once
 
 #include <common/synchronisation.hpp>
-#include <common/socket.hpp>
+#include <common/networking.hpp>
 #include <common/thread.hpp>
 #include <common/container.hpp>
-#include <common/log/log.hpp>
+#include <common/log.hpp>
 
 namespace lib {
 

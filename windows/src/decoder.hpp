@@ -3,7 +3,7 @@
 #include "renderer/renderer.hpp"
 #include "declaration.hpp"
 
-#include <common/log/log.hpp>
+#include <common/log.hpp>
 
 namespace Decoding {
 

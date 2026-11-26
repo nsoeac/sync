@@ -1,6 +1,6 @@
 #pragma once
 
-#include <common/socket.hpp>
+#include <common/networking.hpp>
 #include <common/queue.hpp>
 
 struct Connection_Ready {

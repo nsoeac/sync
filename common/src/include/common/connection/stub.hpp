@@ -1,7 +1,7 @@
 #pragma once
 
-#include <common/socket.hpp>
-#include <common/log/log.hpp>
+#include <common/networking.hpp>
+#include <common/log.hpp>
 #include <common/networking.hpp>
 
 namespace detail {

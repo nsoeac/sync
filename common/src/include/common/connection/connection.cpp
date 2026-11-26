@@ -1,6 +1,6 @@
 #include "connection.hpp"
 
-#include <common/log/log.hpp>
+#include <common/log.hpp>
 #include <common/meta.hpp>
 #include <common/networking.hpp>
 

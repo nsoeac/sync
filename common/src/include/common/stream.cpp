@@ -1,7 +1,7 @@
 #include "stream.hpp"
 
 #include <common/meta.hpp>
-#include <common/encoding/encoding.hpp>
+#include <common/encoding.hpp>
 
 namespace lib {
 

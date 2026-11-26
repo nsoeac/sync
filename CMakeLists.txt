@@ -19,11 +19,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 option(ANDROID_BUILD "Build for Android" OFF)
 
-if (NOT ANDROID_BUILD)
-  include("common/common.cmake")
-  project("sync" CXX)
-  add_subdirectory("windows")
-else()
+if (ANDROID_BUILD)
   if (NOT DEFINED ENV{NDK})
     message(FATAL_ERROR "The NDK environment variable should be defined and should point to an appropriate NDK path")
   endif()
@@ -33,8 +29,13 @@ else()
   set(ANDROID_PLATFORM "android-37" CACHE STRING "Android platform")
 
   set(ANDROID_STUDIO_JNI_DIR "${CMAKE_CURRENT_LIST_DIR}/android/managed/app/libs/${ANDROID_ABI}")
+endif()
 
-  include("common/common.cmake")
-  project("sync" CXX)
+include("common/common.cmake")
+project("sync" CXX)
+
+if (NOT ANDROID_BUILD)
+  add_subdirectory("windows")
+else()
   add_subdirectory("android/native")
 endif()
