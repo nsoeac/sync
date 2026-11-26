@@ -18,8 +18,7 @@ add_executable(${CMAKE_PROJECT_NAME}
   "src/renderer/render.cpp"
   "src/timing.cpp"
 )
-set_desktop_compile_options()
-add_common_to_project()
+set_desktop_compile_options(${CMAKE_PROJECT_NAME})
 target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE
   dxva2 evr mf mfplat mfplay mfreadwrite mfuuid # Windows Media Foundation.
   ws2_32 # Windows Sockets 2.
