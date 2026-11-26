@@ -66,6 +66,10 @@ sockaddr_in Connection::local_address() const {
     return socket.local_address();
 }
 
+sockaddr_in Connection::remote_address() const {
+    return socket.remote_address();
+}
+
 lib::threads::return_type Connection::thread_entry(lib::threads::argument_type thread_parameter) {
     Connection *connection = reinterpret_cast<Connection *>(thread_parameter);
     connection->wait_pool.add(static_cast<uint32_t>(Wait_Object::Stop), connection->thread);

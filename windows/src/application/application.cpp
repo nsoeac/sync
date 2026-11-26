@@ -2,6 +2,8 @@
 
 #include "../lib/lib.hpp"
 
+#include <common/networking.hpp>
+
 using Microsoft::WRL::ComPtr;
 
 static constexpr auto PATH_SPLITTER = std::views::split('/') | std::views::filter([](const auto &section) { return !section.empty(); });
@@ -387,11 +389,16 @@ void Application::handle_connection_events() {
         send(header, {});
     };
 
+    auto on_disconnected = [this](const Connection_Timed_Out &) {
+        print_warn("Disconnected from {}", connection.value().remote_address());
+    };
+
     auto batch = events.pull();
 
     auto handlers = lib::overloads{
         on_message_received,
         on_connection_ready,
+        on_disconnected,
     };
 
     std::ranges::for_each(batch, [this, &handlers](auto &&object) { std::visit(handlers, std::forward<decltype(object)>(object)); });
