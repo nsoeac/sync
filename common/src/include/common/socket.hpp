@@ -37,13 +37,6 @@ struct socket : base_type {
     socket() : base_type{ HINTS } {}
 
     socket(socket &&other) {
-#if defined(_MSC_VER)
-        if (pending_operation || other.pending_operation) {
-            print_error("A socket is being moved while it has a pending operation");
-            print_info("This is a Windows-only error as Windows requires stable pointers for OVERLAPPED structures");
-            throw std::runtime_error("State invalidated");
-        }
-#endif
         *this = std::move(other);
     }
 
@@ -68,13 +61,14 @@ struct socket : base_type {
 #if defined(_MSC_VER)
         if (pending_operation) {
             if (!connected) {
-                throw std::runtime_error("receive called while not connected"); // Not an error but doesn't make any sense to do this (for now).
+                // Not an error but doesn't make any sense to do this (for now).
+                throw std::runtime_error("receive called while not connected");
             }
             pending_operation = false;
             print_info("There was a pending operation on the socket");
-            return base_type::get_overlapped_result(state);
+            return base_type::get_overlapped_result(*state);
         } else {
-            auto opt = base_type::receive(state);
+            auto opt = base_type::receive(*state);
             if (opt) {
                 print_info("There was no pending operation on the socket and the receive succeeded");
                 return *opt;
@@ -93,15 +87,15 @@ struct socket : base_type {
 #if defined(_MSC_VER)
         if (pending_operation) {
             if (connected) {
-                throw std::runtime_error("receive_from called while connected"); // Not an error but doesn't make any sense to do this (for now).
+                throw std::runtime_error("receive_from called while connected");
             }
-            std::span<std::byte> buffer = base_type::get_overlapped_result(state);
+            std::span<std::byte> buffer = base_type::get_overlapped_result(*state);
             pending_operation = false;
-            return std::make_tuple(state.from_address, buffer);
+            return std::make_tuple(state->from_address, buffer);
         } else {
-            if (auto opt = base_type::receive_from(state)) {
+            if (auto opt = base_type::receive_from(*state)) {
                 pending_operation = false;
-                return std::make_tuple(state.from_address, *opt);
+                return std::make_tuple(state->from_address, *opt);
             } else {
                 pending_operation = true;
                 return std::nullopt;
@@ -118,7 +112,7 @@ struct socket : base_type {
 
     handle_type synchronisation_handle() const {
 #if defined(_MSC_VER)
-        return state.event.base();
+        return state->event.base();
 #else
         return base();
 #endif
@@ -140,11 +134,14 @@ private:
 #pragma clang diagnostic pop
 #endif
 
-    receive_state state;
 #if defined(_MSC_VER)
+    // So we don't have to worry about moving and cancelling I/O and OVERLAPPED's address.
+    std::unique_ptr<receive_state> state = std::make_unique<receive_state>();
     bool pending_operation = false;
     bool bound = false;
     bool connected = false;
+#else
+    receive_state state;
 #endif
 };
 

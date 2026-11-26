@@ -54,7 +54,9 @@ void Stub::connect(const sockaddr_in &peer_address) {
 }
 
 void Stub::disconnect() {
-    status = Status::Idle; // We don't need to do anything special - we don't expect sockets to listen while idle.
+    // We don't need to do anything special - we don't expect sockets to listen while idle.
+    status = Status::Idle;
+    socket.cancel();
     set_idle_state();
 }
 
