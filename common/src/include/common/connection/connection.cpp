@@ -380,16 +380,12 @@ void Connection_Manager::handle_ui_events() {
 
 void Connection_Manager::handle_stub_socket_event(Stub &stub) {
     if (stub.try_receive()) {
-        print_error("Receive succeeded on {}", stub);
+        print_info("Receive succeeded on {}", stub);
+        handle_stub_connection_established(stub);
     } else {
         print_error("Receive failed on {}", stub);
         throw std::runtime_error("Did not expect receive to fail");
     }
-
-    print_info("Connected successfully to {}", stub.get_socket().remote_address());
-
-    handle_stale_stub(stub);
-    events_out->push(Connection_Ready{ next_connection_identifier++, stub.to_connected() });
 }
 
 void Connection_Manager::handle_stub_heartbeat_event(Stub &stub) {
