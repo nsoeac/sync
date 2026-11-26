@@ -22,11 +22,11 @@ struct std::formatter<in_addr> {
 
 template <>
 struct std::formatter<sockaddr_in> {
-    constexpr auto parse(auto &context) {
+    constexpr std::format_parse_context::const_iterator parse(std::format_parse_context &context) {
         return context.begin();
     }
 
-    constexpr auto format(const sockaddr_in &socket_address, auto &context) const {
+    constexpr std::format_context::iterator format(const sockaddr_in &socket_address, std::format_context &context) const {
         return std::format_to(context.out(), "{}:{}", socket_address.sin_addr, ntohs(socket_address.sin_port));
     }
 };

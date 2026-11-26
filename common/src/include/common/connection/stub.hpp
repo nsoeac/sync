@@ -2,6 +2,7 @@
 
 #include <common/socket.hpp>
 #include <common/log/log.hpp>
+#include <common/networking.hpp>
 
 namespace detail {
 
@@ -63,10 +64,50 @@ struct Stub : Module_Logger<detail::STUB_MODULE_NAME, detail::STUB_LOG_LEVEL> {
     uint16_t local_port() const;
     lib::socket mark_connected_and_get_socket();
     lib::handle_type socket_synchronisation_handle();
+
+    constexpr std::format_context::iterator format(std::format_context &context) const {
+        std::format_to(context.out(), "Stub{{ status: {}, ", stringify_status());
+
+        if (std::holds_alternative<Idle_State>(state)) {
+            const auto &current_state = std::get<Idle_State>(state);
+            std::format_to(context.out(), "Idle{{ local_port: {} }}", current_state.local_port);
+        } else if (std::holds_alternative<Awaiting_Peer_State>(state)) {
+            const auto &current_state = std::get<Awaiting_Peer_State>(state);
+            std::format_to(context.out(), "Awaiting_Peer{{ connected_time: {}, peer_address: {}, local_port: {} }}", current_state.connected_time.time_since_epoch(), current_state.peer_address, current_state.local_port);
+        } else if (std::holds_alternative<Connected_State>(state)) {
+            const auto &current_state = std::get<Connected_State>(state);
+            std::format_to(context.out(), "Connected{{ local_address: {}, remote_address: {} }}", current_state.local_socket_address, current_state.peer_socket_address);
+        } else if (std::holds_alternative<std::monostate>(state)) {
+            std::format_to(context.out(), "INVALID STATE");
+        }
+
+        return std::format_to(context.out(), " }}");
+    }
+
+    constexpr std::string_view stringify_status() const {
+        using enum Status;
+        switch (status) {
+        case Idle: return "Idle";
+        case Awaiting_Peer: return "Awaiting_Peer";
+        case Connected: return "Connected";
+        default: return "UNIDENTIFIED STATUS";
+        }
+    }
 private:
     static constexpr std::chrono::seconds TIMEOUT_PERIOD{ 1 };
     Status status = Status::Idle;
     lib::socket socket;
     std::variant<std::monostate, Idle_State, Awaiting_Peer_State, Connected_State> state;
     void set_idle_state();
+};
+
+template <>
+struct std::formatter<Stub> {
+    constexpr std::format_parse_context::const_iterator parse(std::format_parse_context &context) {
+        return context.begin();
+    }
+
+    constexpr std::format_context::iterator format(const Stub &stub, std::format_context &context) const {
+        return stub.format(context);
+    }
 };

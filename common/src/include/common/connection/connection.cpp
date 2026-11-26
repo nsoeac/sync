@@ -224,6 +224,7 @@ void Connection_Manager::handle_handshake(const sockaddr_in &source_socket_addre
         stub.connect(peer_address);
         stub.send_heartbeat();
         if (stub.try_receive()) {
+            print_info("First receive succeeded on {}", stub);
             events_out->push(Connection_Ready{ next_connection_identifier++, stub.mark_connected_and_get_socket() });
         } else {
             lib::wait_handle wait_handle = wait_pool.add(stub.socket_synchronisation_handle());
@@ -303,7 +304,7 @@ void Connection_Manager::loop() {
                 Wait_Object wait_object = std::get<Wait_Object>(variant);
                 switch (wait_object) {
                 case Socket:
-                    print_verbose("Received on socket");
+                    print_verbose("Received on broadcast socket");
                     prime();
                     break;
                 case Broadcast:
@@ -328,9 +329,14 @@ void Connection_Manager::loop() {
                 }
 
                 Stub &stub = *find_it;
-                if (!stub.try_receive()) {
+                if (stub.try_receive()) {
+                    print_error("Receive succeeded on {}", stub);
+                } else {
+                    print_error("Receive failed on {}", stub);
                     throw std::runtime_error("Did not expect receive to fail");
                 }
+
+                print_info("Connected successfully to {}", stub.remote_address());
 
                 wait_pool.remove(wait_handle);
                 events_out->push(Connection_Ready{ next_connection_identifier++, stub.mark_connected_and_get_socket() });
@@ -365,7 +371,7 @@ Stub &Connection_Manager::get_free_stub() {
 
             map_pair &pair = *it;
 
-            print_warn("Removing stale sub connected to {}", std::get<in_addr>(pair.second));
+            print_warn("Removing stale stub connected to {}", std::get<in_addr>(pair.second));
 
             wait_pool.remove(pair.first);
             wait_map.erase(it);
