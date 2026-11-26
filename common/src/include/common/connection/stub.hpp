@@ -37,7 +37,8 @@ struct Stub : Module_Logger<detail::STUB_MODULE_NAME, detail::STUB_LOG_LEVEL> {
     struct Awaiting_Peer_State {
         std::chrono::steady_clock::time_point connected_time;
         sockaddr_in peer_address;
-        Awaiting_Peer_State(const sockaddr_in &peer_address);
+        uint16_t local_port;
+        Awaiting_Peer_State(const sockaddr_in &peer_address, uint16_t local_port);
         // The provisional connection becomes stale if we don't receive anything after some amount of time.
         bool stale() const;
     };

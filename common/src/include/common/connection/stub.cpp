@@ -18,9 +18,10 @@ void send_heartbeat(lib::socket &socket) {
 
 Stub::Idle_State::Idle_State(uint16_t local_port) : local_port{ local_port } {}
 
-Stub::Awaiting_Peer_State::Awaiting_Peer_State(const sockaddr_in &peer_address) :
+Stub::Awaiting_Peer_State::Awaiting_Peer_State(const sockaddr_in &peer_address, uint16_t local_port) :
     connected_time{ std::chrono::steady_clock::now() },
-    peer_address{ peer_address } {}
+    peer_address{ peer_address },
+    local_port{ local_port } {}
 
 bool Stub::Awaiting_Peer_State::stale() const {
     auto duration = std::chrono::steady_clock::now() - connected_time;
@@ -41,8 +42,11 @@ void Stub::connect(const sockaddr_in &peer_address) {
         throw std::runtime_error("Can't connect when not idle");
     }
 
+    const Idle_State &idle_state = std::get<Idle_State>(state);
+
     socket.connect(peer_address);
-    state = Awaiting_Peer_State{ peer_address };
+    status = Status::Awaiting_Peer;
+    state = Awaiting_Peer_State{ peer_address, idle_state.local_port };
 }
 
 void Stub::disconnect() {
@@ -153,12 +157,20 @@ void Stub::send_heartbeat() {
 }
 
 uint16_t Stub::local_port() const {
-    if (status != Status::Idle) {
+    switch (status) {
+    case Status::Idle: {
+        const Idle_State &current_state = std::get<Idle_State>(state);
+        return current_state.local_port;
+    }
+    case Status::Awaiting_Peer: {
+        const Awaiting_Peer_State &current_state = std::get<Awaiting_Peer_State>(state);
+        return current_state.local_port;
+    }
+    case Status::Connected:
+    default: {
         throw std::runtime_error("Invalid status for getting local port");
     }
-
-    const Idle_State &idle_state = std::get<Idle_State>(state);
-    return idle_state.local_port;
+    }
 }
 
 lib::socket Stub::mark_connected_and_get_socket() {
