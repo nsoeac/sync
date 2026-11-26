@@ -21,7 +21,7 @@ inline constexpr char CONNECTION_MODULE_NAME[] = "conn";
 inline constexpr char CONNECTION_MANAGER_MODULE_NAME[] = "conn_mgr";
 #endif
 
-inline constexpr Log_Level CONNECTION_MANAGER_LOG_LEVEL = Log_Level::Verbose;
+inline constexpr Log_Level CONNECTION_MANAGER_LOG_LEVEL = Log_Level::Debug;
 
 }
 

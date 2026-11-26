@@ -18,7 +18,7 @@ inline constexpr char WAIT_POOL_MODULE_NAME[] = "sync.wait_pool";
 inline constexpr char DYNAMIC_WAIT_POOL_MODULE_NAME[] = "sync.dynamic_wait_pool";
 #endif
 
-inline constexpr Log_Level WAIT_POOL_LOG_LEVEL = Log_Level::Verbose;
+inline constexpr Log_Level WAIT_POOL_LOG_LEVEL = Log_Level::Debug;
 
 }
 
@@ -139,11 +139,8 @@ struct dynamic_wait_pool : Module_Logger<detail::DYNAMIC_WAIT_POOL_MODULE_NAME, 
         add_inner<T>(handle, wait_handle);
         handles.insert(handle_insert_it, handle);
 
-        if constexpr (DEBUG) {
-            size_t index = std::distance(handles.begin(), handle_insert_it);
-            print_debug("Inserted handle {} into wait pool at index {}; pool is now", stringify_wait_object(wait_object), index);
-            print_pool();
-        }
+        size_t index = std::distance(handles.begin(), handle_insert_it);
+        print_verbose("Inserted handle {} into wait pool at index {}", stringify_wait_object(wait_object), index);
 
         return wait_handle;
     }
@@ -151,12 +148,10 @@ struct dynamic_wait_pool : Module_Logger<detail::DYNAMIC_WAIT_POOL_MODULE_NAME, 
     void remove(wait_handle wait_handle) {
         for (uint8_t i = 0; i < static_cast<uint8_t>(wait_handles.size()); ++i) {
             if (wait_handles[i].value == wait_handle.value) {
-                print_warn("Removing wait handle {} from wait pool at index {}", wait_handle.value, i);
+                print_verbose("Removing wait handle {} from wait pool at index {}", wait_handle.value, i);
                 remove_inner(i);
                 wait_handles.erase(wait_handles.begin() + i);
                 handles.erase(handles.begin() + i);
-                print_warn("Pool is now");
-                print_pool();
                 return;
             }
         }
@@ -167,11 +162,7 @@ struct dynamic_wait_pool : Module_Logger<detail::DYNAMIC_WAIT_POOL_MODULE_NAME, 
 #if defined(_MSC_VER)
     [[nodiscard]] wait_handle wait() {
         DWORD wait_object_index = w32::wait_for_multiple_objects({ handles.begin(), handles.size() });
-
-        if constexpr (DEBUG) {
-            print_info("Wait triggered: wait object index is {} which corresponds to wait handle {}", wait_object_index, wait_handles[wait_object_index].value);
-        }
-
+        print_verbose("Wait triggered: wait object index is {} which corresponds to wait handle {}", wait_object_index, wait_handles[wait_object_index].value);
         return wait_handles[wait_object_index];
     }
 #else
@@ -183,7 +174,7 @@ struct dynamic_wait_pool : Module_Logger<detail::DYNAMIC_WAIT_POOL_MODULE_NAME, 
 private:
     void print_pool() {
         for (size_t i = 0; i < handles.size(); i++) {
-            print_debug("Index {}: {}", i, handles[i], wait_handles[i].value);
+            print_error("Index {}: {}", i, handles[i], wait_handles[i].value);
         }
     }
 

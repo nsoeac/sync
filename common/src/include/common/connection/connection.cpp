@@ -210,8 +210,7 @@ void Connection_Manager::add_stub_to_wait_pool(Stub &stub) {
     auto result = wait_map.try_emplace(wait_handle, stub.remote_address().sin_addr);
 
     if (result.second) {
-        print_info("{} added to wait map; map is currently", stub);
-        print_wait_map();
+        print_info("{} added to wait map", stub);
     } else {
         print_error("Tried to add duplicate address {} to wait map", stub.remote_address().sin_addr);
         throw std::runtime_error("Stub is already in wait map");
@@ -398,10 +397,10 @@ void Connection_Manager::print_wait_map() {
             case Stop: string = "Stop"; break;
             default: string = "INVALID";
             }
-            print_info("Wait object {}", string);
+            print_error("Wait object {}", string);
         } else {
             const in_addr &address = std::get<in_addr>(wait_map_entry.second);
-            print_info("Address {} for stub", address);
+            print_error("Address {} for stub", address);
         }
     }
 }
@@ -436,7 +435,7 @@ Stub &Connection_Manager::get_free_stub() {
         }
     };
 
-    print_warn("Removing stale stubs");
+    print_verbose("Removing stale stubs");
     std::ranges::for_each(stubs, remove_stub_if_stale);
 
     auto it = std::ranges::find_if(stubs, [](Stub &stub) { return stub.can_connect(); });

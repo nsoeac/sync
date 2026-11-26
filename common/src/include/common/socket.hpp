@@ -32,8 +32,20 @@ struct receive_state {
 #endif
 };
 
+namespace detail {
+
+#if defined(_MSC_VER)
+inline constexpr char SOCKET_MODULE_NAME[] = "Socket";
+#else
+inline constexpr char SOCKET_MODULE_NAME[] = "sync.socket";
+#endif
+
+inline constexpr Log_Level SOCKET_LOG_LEVEL{ Log_Level::Debug };
+
+}
+
 // Asynchronous IPv4 UDP only.
-struct socket : base_type {
+struct socket : base_type, Module_Logger<detail::SOCKET_MODULE_NAME, detail::SOCKET_LOG_LEVEL> {
     socket() : base_type{ HINTS } {}
 
     socket(socket &&other) {
@@ -65,15 +77,15 @@ struct socket : base_type {
                 throw std::runtime_error("receive called while not connected");
             }
             pending_operation = false;
-            print_info("There was a pending operation on the socket");
+            print_verbose("There was a pending operation on the socket");
             return base_type::get_overlapped_result(*state);
         } else {
             auto opt = base_type::receive(*state);
             if (opt) {
-                print_info("There was no pending operation on the socket and the receive succeeded");
+                print_verbose("There was no pending operation on the socket and the receive succeeded");
                 return *opt;
             } else {
-                print_info("There was no pending operation on the socket and the receive failed");
+                print_verbose("There was no pending operation on the socket and the receive failed");
                 pending_operation = true;
                 return std::nullopt;
             }
