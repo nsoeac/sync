@@ -199,10 +199,17 @@ void Connection_Manager::handle_broadcast(const sockaddr_in &source_socket_addre
 
     sockaddr_in peer_address = broadcast.peer_socket_address(source_socket_address);
     stub.connect(peer_address);
-    add_stub_to_wait_pool(stub);
 
     Handshake handshake{ stub.local_port(), peer_address.sin_addr };
     send(lib::wrap(handshake));
+
+    if (stub.try_receive()) {
+        print_info("First receive succeeded on {}", stub);
+        events_out->push(Connection_Ready{ next_connection_identifier++, stub.mark_connected_and_get_socket() });
+    } else {
+        print_info("First receive did not succeed on {}; adding it to wait pool", stub);
+        add_stub_to_wait_pool(stub);
+    }
 }
 
 void Connection_Manager::add_stub_to_wait_pool(Stub &stub) {
