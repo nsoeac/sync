@@ -106,5 +106,6 @@ private:
     void handle_handshake(const sockaddr_in &source_socket_address, const std::span<const std::byte> &payload);
     void do_broadcast();
     void prime();
+    void print_wait_map();
     static lib::threads::return_type thread_entry_point(lib::threads::argument_type);
 };

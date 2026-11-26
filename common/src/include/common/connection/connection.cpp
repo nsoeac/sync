@@ -199,6 +199,7 @@ void Connection_Manager::handle_broadcast(const sockaddr_in &source_socket_addre
 
     sockaddr_in peer_address = broadcast.peer_socket_address(source_socket_address);
     stub.connect(peer_address);
+    add_stub_to_wait_pool(stub);
 
     Handshake handshake{ stub.local_port(), peer_address.sin_addr };
     send(lib::wrap(handshake));
@@ -208,7 +209,10 @@ void Connection_Manager::add_stub_to_wait_pool(Stub &stub) {
     lib::wait_handle wait_handle = wait_pool.add(stub.socket_synchronisation_handle());
     auto result = wait_map.try_emplace(wait_handle, stub.remote_address().sin_addr);
 
-    if (!result.second) {
+    if (result.second) {
+        print_info("{} added to wait map; map is currently", stub);
+        print_wait_map();
+    } else {
         print_error("Tried to add duplicate address {} to wait map", stub.remote_address().sin_addr);
         throw std::runtime_error("Stub is already in wait map");
     }
@@ -381,6 +385,27 @@ STOP:;
     print_debug("Connection Manager finished");
 }
 
+void Connection_Manager::print_wait_map() {
+    for (auto &wait_map_entry : wait_map) {
+        if (std::holds_alternative<Wait_Object>(wait_map_entry.second)) {
+            const Wait_Object wait_object = std::get<Wait_Object>(wait_map_entry.second);
+            std::string_view string;
+            using enum Wait_Object;
+            switch (wait_object) {
+            case Socket: string = "Socket"; break;
+            case Broadcast: string = "Broadcast"; break;
+            case Event: string = "Event"; break;
+            case Stop: string = "Stop"; break;
+            default: string = "INVALID";
+            }
+            print_info("Wait object {}", string);
+        } else {
+            const in_addr &address = std::get<in_addr>(wait_map_entry.second);
+            print_info("Address {} for stub", address);
+        }
+    }
+}
+
 Stub &Connection_Manager::get_free_stub() {
     auto remove_stub_if_stale = [&](Stub &stub) {
         using map_pair = decltype(wait_map)::value_type;
@@ -401,26 +426,7 @@ Stub &Connection_Manager::get_free_stub() {
 
             if (it == wait_map.end()) {
                 print_error("Stub {} could not be found in wait map; map is currently", stub);
-
-                for (auto &wait_map_entry : wait_map) {
-                    if (std::holds_alternative<Wait_Object>(wait_map_entry.second)) {
-                        const Wait_Object wait_object = std::get<Wait_Object>(wait_map_entry.second);
-                        std::string_view string;
-                        using enum Wait_Object;
-                        switch (wait_object) {
-                        case Socket: string = "Socket"; break;
-                        case Broadcast: string = "Broadcast"; break;
-                        case Event: string = "Event"; break;
-                        case Stop: string = "Stop"; break;
-                        default: string = "INVALID";
-                        }
-                        print_info("Wait object {}", string);
-                    } else {
-                        const in_addr &address = std::get<in_addr>(wait_map_entry.second);
-                        print_info("Address {} for stub", address);
-                    }
-                }
-
+                print_wait_map();
                 throw std::runtime_error("Unexpected missing stub wait handle in wait map");
             }
 
