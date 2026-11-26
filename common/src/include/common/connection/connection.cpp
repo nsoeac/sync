@@ -218,6 +218,8 @@ void Connection_Manager::handle_handshake(const sockaddr_in &source_socket_addre
             return;
         }
 
+        print_info("Received handshake from {} advertising port {}", source_socket_address, handshake.advertised_port);
+
         const sockaddr_in peer_address = make_sockaddr_in(source_socket_address.sin_addr, handshake.advertised_port);
 
         Stub &stub = get_free_stub();
@@ -227,6 +229,7 @@ void Connection_Manager::handle_handshake(const sockaddr_in &source_socket_addre
             print_info("First receive succeeded on {}", stub);
             events_out->push(Connection_Ready{ next_connection_identifier++, stub.mark_connected_and_get_socket() });
         } else {
+            print_info("First receive did not succeed on {}; adding it to wait pool", stub);
             lib::wait_handle wait_handle = wait_pool.add(stub.socket_synchronisation_handle());
             wait_map[wait_handle] = stub.remote_address().sin_addr;
         }
