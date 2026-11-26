@@ -50,10 +50,10 @@ static_assert(sizeof(Broadcast) != sizeof(Handshake));
 
 #pragma region Connection
 Connection::Connection(Connection_Ready &&connection_ready, Application_Events *events) :
-    socket{ std::move(connection_ready.socket) },
+    identifier{ connection_ready.connection_identifier },
     events_out{ events },
     message_manager{ connection_ready.connection_identifier },
-    identifier{ identifier } {
+    socket{ std::move(connection_ready.socket) } {
     using enum Wait_Object;
     wait_pool.add(static_cast<uint32_t>(Socket), socket);
     wait_pool.add(static_cast<uint32_t>(Heartbeat), heartbeat_repeater);

@@ -49,10 +49,10 @@ private:
     lib::timer peer_heartbeat_timer;
     lib::repeater request_missing_packets_repeater;
     std::mutex send_mutex;
-    lib::socket socket;
     lib::mm::Message_Manager message_manager;
     lib::wait_pool<6> wait_pool;
     std::optional<sockaddr_in> peer_address;
+    lib::socket socket;
     lib::jthread thread;
     static lib::threads::return_type thread_entry(lib::threads::argument_type);
     void handle_completed_message(std::vector<std::byte> &&buffer);
