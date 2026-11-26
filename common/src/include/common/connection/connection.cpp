@@ -460,7 +460,7 @@ Stub &Connection_Manager::get_free_stub() {
 
 void Connection_Manager::do_broadcast() {
     Stub &stub = get_free_stub();
-    uint16_t advertised_port = ntohs(stub.local_port());
+    uint16_t advertised_port = stub.local_port();
     Broadcast broadcast{ advertised_port };
     send(lib::wrap(broadcast));
 }
