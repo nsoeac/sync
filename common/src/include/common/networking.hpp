@@ -2,6 +2,7 @@
 
 #include <common/base.hpp>
 #include <common/log.hpp>
+#include <common/container.hpp>
 
 [[nodiscard]] std::strong_ordering operator<=>(const in_addr &, const in_addr &);
 [[nodiscard]] bool operator==(const in_addr &, const in_addr &);
@@ -52,7 +53,7 @@ using base_type = ndk::socket;
 
 struct receive_state {
     sockaddr_in from_address;
-    std::vector<std::byte> buffer = std::vector<std::byte>(PACKET_SIZE);
+    lib::inplace_vector<std::byte, PACKET_SIZE> buffer;
 
 #if defined(_MSC_VER)
     w32::event event{ true, false };

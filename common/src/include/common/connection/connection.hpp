@@ -115,7 +115,7 @@ private:
     void send(std::span<const std::byte> buffer);
     void loop();
     void connect_stub(Stub &stub, const sockaddr_in &socket_address);
-    void handle(const sockaddr_in &address, std::span<const std::byte> buffer);
+    void handle(const sockaddr_in &address, std::span<const std::byte> payload);
     void handle_ui_events();
     void handle_broadcast(const sockaddr_in &source_socket_address, const std::span<const std::byte> &payload);
     void handle_handshake(const sockaddr_in &source_socket_address, const std::span<const std::byte> &payload);

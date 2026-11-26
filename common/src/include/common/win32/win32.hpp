@@ -115,7 +115,6 @@ struct socket {
     [[nodiscard]] SOCKET base() const;
 private:
     static std::nullopt_t handle_async_failure();
-    static WSABUF get_wsabuf(std::span<const std::byte> buffer);
     SOCKET socket_ = INVALID_SOCKET;
 };
 

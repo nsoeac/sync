@@ -45,6 +45,29 @@ std::string get_win32_error_from_code(DWORD error_code) {
     return message;
 }
 
+template <size_t S>
+WSABUF get_wsabuf(const lib::inplace_vector<std::byte, S> &buffer) {
+    if ((buffer.capacity() > std::numeric_limits<ULONG>::max()) || (buffer.capacity() > std::numeric_limits<DWORD>::max())) {
+        throw std::runtime_error("Invalid buffer size");
+    }
+
+    WSABUF wsabuf = {};
+    wsabuf.buf = reinterpret_cast<CHAR *>(const_cast<std::byte *>(buffer.data()));
+    wsabuf.len = static_cast<ULONG>(buffer.capacity());
+    return wsabuf;
+}
+
+WSABUF get_wsabuf(std::span<const std::byte> buffer) {
+    if ((buffer.size() > std::numeric_limits<ULONG>::max()) || (buffer.size() > std::numeric_limits<DWORD>::max())) {
+        throw std::runtime_error("Invalid buffer size");
+    }
+
+    WSABUF wsabuf = {};
+    wsabuf.buf = reinterpret_cast<CHAR *>(const_cast<std::byte *>(buffer.data()));
+    wsabuf.len = static_cast<ULONG>(buffer.size());
+    return wsabuf;
+}
+
 }
 
 [[noreturn]] void error_code(std::string_view function, DWORD error_code) {
@@ -339,7 +362,7 @@ void socket::send_to(std::span<const std::byte> buffer, const SOCKADDR_IN &addre
     resource.reset();
     int result = WSARecv(socket_, &wsabuf, 1, &bytes_received, &flags, &resource.overlapped, NULL);
     if (result == 0) {
-        assert(bytes_received <= resource.buffer.size());
+        assert(bytes_received <= resource.buffer.capacity());
         return std::span{ resource.buffer.begin(), bytes_received };
     } else {
         assert(result == SOCKET_ERROR);
@@ -360,7 +383,7 @@ void socket::send_to(std::span<const std::byte> buffer, const SOCKADDR_IN &addre
         }
 
         if (result == 0) {
-            assert(bytes_received <= resource.buffer.size());
+            assert(bytes_received <= resource.buffer.capacity());
             return std::span{ resource.buffer.begin(), bytes_received };
         } else {
             assert(result == SOCKET_ERROR);
@@ -376,7 +399,7 @@ void socket::send_to(std::span<const std::byte> buffer, const SOCKADDR_IN &addre
         error_wsa("WSAGetOverlappedResult");
     }
 
-    assert(bytes_received <= resource.buffer.size());
+    assert(bytes_received <= resource.buffer.capacity());
     return { resource.buffer.begin(), bytes_received };
 }
 
@@ -442,17 +465,6 @@ std::nullopt_t socket::handle_async_failure() {
     } else {
         error_code("WSARecvFrom", code);
     }
-}
-
-WSABUF socket::get_wsabuf(std::span<const std::byte> buffer) {
-    if ((buffer.size() > std::numeric_limits<ULONG>::max()) || (buffer.size() > std::numeric_limits<DWORD>::max())) {
-        throw std::runtime_error("Invalid buffer size");
-    }
-
-    WSABUF wsabuf = {};
-    wsabuf.buf = reinterpret_cast<CHAR *>(const_cast<std::byte *>(buffer.data()));
-    wsabuf.len = static_cast<ULONG>(buffer.size());
-    return wsabuf;
 }
 
 DWORD wait_for_multiple_objects(std::span<const HANDLE> handles) {

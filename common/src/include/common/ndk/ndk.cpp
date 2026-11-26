@@ -324,10 +324,10 @@ static std::optional<std::span<std::byte>> handle_receive(std::string_view funct
             error(function_name);
         }
     } else if (bytes_received >= 0) {
-        if (bytes_received <= resource.buffer.size()) {
+        if (bytes_received <= resource.buffer.capacity()) {
             return std::span{ resource.buffer.begin(), bytes_received };
         } else {
-            throw std::runtime_error(std::format("Received too much: {} (expected at most {})", bytes_received, resource.buffer.size()));
+            throw std::runtime_error(std::format("Received too much: {} (expected at most {})", bytes_received, resource.buffer.capacity()));
         }
     } else {
         unexpected("recv", bytes_received);
@@ -335,13 +335,13 @@ static std::optional<std::span<std::byte>> handle_receive(std::string_view funct
 }
 
 [[nodiscard]] std::optional<std::span<std::byte>> socket::receive(lib::networking::receive_state &resource) {
-    size_t bytes_received = recv(this->fd_, resource.buffer.data(), resource.buffer.size(), 0);
+    size_t bytes_received = recv(this->fd_, resource.buffer.data(), resource.buffer.capacity(), 0);
     return handle_receive("recv", resource, bytes_received);
 }
 
 [[nodiscard]] std::optional<std::span<std::byte>> socket::receive_from(lib::networking::receive_state &resource) {
     socklen_t address_length = sizeof(resource.from_address);
-    size_t bytes_received = recvfrom(this->fd_, resource.buffer.data(), resource.buffer.size(), 0, reinterpret_cast<sockaddr *>(&resource.from_address), &address_length);
+    size_t bytes_received = recvfrom(this->fd_, resource.buffer.data(), resource.buffer.capacity(), 0, reinterpret_cast<sockaddr *>(&resource.from_address), &address_length);
 
     if (address_length != sizeof(resource.from_address)) {
         throw std::runtime_error(std::format("Address length changed: {} (expected {})", address_length, sizeof(resource.from_address)));

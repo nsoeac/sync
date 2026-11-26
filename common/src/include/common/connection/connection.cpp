@@ -321,18 +321,18 @@ void Connection_Manager::handle_handshake(const sockaddr_in &source_socket_addre
     }
 }
 
-void Connection_Manager::handle(const sockaddr_in &address, std::span<const std::byte> buffer) {
+void Connection_Manager::handle(const sockaddr_in &address, std::span<const std::byte> payload) {
     if (address.sin_addr == local_address.sin_addr) {
-        print_verbose("Ignoring {}-byte from this node ({})", buffer.size(), local_address.sin_addr);
+        print_verbose("Ignoring {}-byte from this node ({})", payload.size(), local_address.sin_addr);
         return;
     }
 
-    if (same_size<Broadcast>(buffer)) {
-        handle_broadcast(address, buffer);
-    } else if (same_size<Handshake>(buffer)) {
-        handle_handshake(address, buffer);
+    if (same_size<Broadcast>(payload)) {
+        handle_broadcast(address, payload);
+    } else if (same_size<Handshake>(payload)) {
+        handle_handshake(address, payload);
     } else {
-        throw std::runtime_error(std::format("Unexpected handshake received from {} ({} bytes)", address, buffer.size()));
+        throw std::runtime_error(std::format("Unexpected payload received from {} ({} bytes)", address, payload.size()));
     }
 }
 
