@@ -12,6 +12,10 @@ static bool same_size(const R &range) {
     return (range.size() * sizeof(typename R::value_type)) == sizeof(T);
 }
 
+Connection_Manager::Stub_Socket_Event::Stub_Socket_Event(Stub *stub) : stub{ stub } {}
+
+Connection_Manager::Stub_Heartbeat_Event::Stub_Heartbeat_Event(Stub *stub) : stub{ stub } {}
+
 struct Broadcast {
     uint16_t advertised_port;
 
@@ -183,38 +187,62 @@ Connection_Manager::Init Connection_Manager::create_init(uint16_t service_port) 
     return init;
 }
 
-void Connection_Manager::add_stub_to_wait_pool(Stub &stub) {
-    lib::wait_handle wait_handle = wait_pool.add(stub.socket_synchronisation_handle());
-    auto result = wait_map.try_emplace(wait_handle, stub.remote_address().sin_addr);
-
-    if (result.second) {
-        print_info("{} added to wait map", stub);
-    } else {
-        print_error("Tried to add duplicate address {} to wait map", stub.remote_address().sin_addr);
-        throw std::runtime_error("Stub is already in wait map");
-    }
+void Connection_Manager::handle_stale_stub(Stub &stub) {
+    print_debug("{} is stale", stub);
+    stub.to_idle();
+    remove_stub_wait_objects(stub);
 }
 
-void Connection_Manager::remove_stub_from_wait_pool(lib::wait_handle wait_handle, Stub &stub) {
-    print_info("Removing {} from wait pool", stub);
+void Connection_Manager::remove_stub_wait_objects(Stub &stub) {
+    auto is_heartbeat_event = lib::overloads{
+        [&](const Stub_Heartbeat_Event &event) { return event.stub == &stub; },
+        [](const auto &) { return false; }
+    };
 
-    wait_pool.remove(wait_handle);
-    auto it = wait_map.find(wait_handle);
+    auto is_socket_event = lib::overloads{
+        [&](const Stub_Socket_Event &event) { return event.stub == &stub; },
+        [](const auto &) { return false; }
+    };
 
-    if (it == wait_map.end()) {
-        print_error("Tried to remove stub {} from wait map but it wasn't there", stub);
-        throw std::runtime_error("Invalid state");
-    }
+    auto remove_handle = [&](decltype(wait_map)::iterator &it) {
+        if (it == wait_map.end()) {
+            print_error("Missing wait handle for {}", stub);
+            throw std::runtime_error("Invalid state");
+        }
 
-    auto &pair = *it;
-    in_addr address = std::get<in_addr>(pair.second);
+        const lib::wait_handle handle = (*it).first;
+        wait_pool.remove(handle);
+        wait_map.erase(it);
+    };
 
-    if (address != stub.remote_address().sin_addr) {
-        print_error("Bad mapping in wait map; address {} returned for stub {}", address, stub);
-        throw std::runtime_error("Invalid state");
-    }
+    auto heartbeat_it = std::ranges::find_if(wait_map, [&](auto &variant) { return std::visit(is_heartbeat_event, variant); }, &decltype(wait_map)::value_type::second);
+    remove_handle(heartbeat_it);
+    auto socket_it = std::ranges::find_if(wait_map, [&](auto &variant) { return std::visit(is_socket_event, variant); }, &decltype(wait_map)::value_type::second);
+    remove_handle(socket_it);
+}
 
-    wait_map.erase(it);
+void Connection_Manager::connect_stub(Stub &stub, const sockaddr_in &socket_address) {
+    print_debug("Connecting {} to {}", stub, socket_address);
+
+    stub.to_awaiting_peer(socket_address);
+
+    auto add_synchronisation_object = [&]<typename T>(const auto &object) {
+        const lib::wait_handle wait_handle = wait_pool.add(object);
+        if (!wait_map.try_emplace(wait_handle, T{ &stub }).second) {
+            print_error("Failed to emplace synchronisation handle for {} in wait map", stub);
+            throw std::runtime_error("Invalid state");
+        }
+    };
+
+    const lib::repeater &heartbeat_repeater = stub.get_heartbeat_repeater();
+    add_synchronisation_object.template operator()<Stub_Heartbeat_Event>(heartbeat_repeater);
+    const lib::handle_type socket_handle = stub.get_socket_synchronisation_handle();
+    add_synchronisation_object.template operator()<Stub_Socket_Event>(socket_handle);
+}
+
+void Connection_Manager::handle_stub_connection_established(Stub &stub) {
+    events_out->push(Connection_Ready{ next_connection_identifier++, stub.to_connected() });
+    remove_stub_wait_objects(stub);
 }
 
 void Connection_Manager::handle_broadcast(const sockaddr_in &source_socket_address, const std::span<const std::byte> &payload) {
@@ -236,20 +264,16 @@ void Connection_Manager::handle_broadcast(const sockaddr_in &source_socket_addre
     }
 
     Broadcast broadcast{ payload };
-    Stub &stub = get_free_stub();
+    Stub &stub = get_idle_stub();
 
     sockaddr_in peer_address = broadcast.peer_socket_address(source_socket_address);
-    stub.connect(peer_address);
+    connect_stub(stub, peer_address);
 
     Handshake handshake{ stub.local_port(), peer_address.sin_addr };
     send(lib::wrap(handshake));
 
     if (stub.try_receive()) {
-        print_info("First receive succeeded on {}", stub);
-        events_out->push(Connection_Ready{ next_connection_identifier++, stub.mark_connected_and_get_socket() });
-    } else {
-        print_info("First receive did not succeed on {}; adding it to wait pool", stub);
-        add_stub_to_wait_pool(stub);
+        handle_stub_connection_established(stub);
     }
 }
 
@@ -271,24 +295,22 @@ void Connection_Manager::handle_handshake(const sockaddr_in &source_socket_addre
 
     const Handshake handshake{ payload };
 
-    if (handshake.target_address != local_address.sin_addr) {
+    if (handshake.target_address == local_address.sin_addr) {
+        print_info("Received handshake from {} advertising port {}", source_socket_address, handshake.advertised_port);
+    } else {
         print_verbose("Handshake for {} was not meant for this node ({})", handshake.target_address, local_address);
         return;
     }
 
-    print_info("Received handshake from {} advertising port {}", source_socket_address, handshake.advertised_port);
+    Stub &stub = get_idle_stub();
 
     const sockaddr_in peer_address = make_sockaddr_in(source_socket_address.sin_addr, handshake.advertised_port);
+    connect_stub(stub, peer_address);
 
-    Stub &stub = get_free_stub();
-    stub.connect(peer_address);
     stub.send_heartbeat();
+
     if (stub.try_receive()) {
-        print_info("First receive succeeded on {}", stub);
-        events_out->push(Connection_Ready{ next_connection_identifier++, stub.mark_connected_and_get_socket() });
-    } else {
-        print_info("First receive did not succeed on {}; adding it to wait pool", stub);
-        add_stub_to_wait_pool(stub);
+        handle_stub_connection_established(stub);
     }
 }
 
@@ -349,6 +371,28 @@ void Connection_Manager::handle_ui_events() {
 #endif
 }
 
+void Connection_Manager::handle_stub_socket_event(Stub &stub) {
+    if (stub.try_receive()) {
+        print_error("Receive succeeded on {}", stub);
+    } else {
+        print_error("Receive failed on {}", stub);
+        throw std::runtime_error("Did not expect receive to fail");
+    }
+
+    print_info("Connected successfully to {}", stub.get_socket().remote_address());
+
+    handle_stale_stub(stub);
+    events_out->push(Connection_Ready{ next_connection_identifier++, stub.to_connected() });
+}
+
+void Connection_Manager::handle_stub_heartbeat_event(Stub &stub) {
+    if (!stub.stale()) {
+        stub.send_heartbeat();
+    } else {
+        handle_stale_stub(stub);
+    }
+}
+
 void Connection_Manager::loop() {
     using enum Wait_Object;
 
@@ -377,26 +421,12 @@ void Connection_Manager::loop() {
                 default:
                     throw std::runtime_error("Unexpected wait result");
                 }
-            } else if (std::holds_alternative<in_addr>(variant)) {
-                const in_addr &address = std::get<in_addr>(variant);
-                auto find_it = std::ranges::find_if(stubs, [&](const Stub &stub) { return stub.associated_with(address); });
-
-                if (find_it == stubs.end()) {
-                    throw std::runtime_error("Invalid state");
-                }
-
-                Stub &stub = *find_it;
-                if (stub.try_receive()) {
-                    print_error("Receive succeeded on {}", stub);
-                } else {
-                    print_error("Receive failed on {}", stub);
-                    throw std::runtime_error("Did not expect receive to fail");
-                }
-
-                print_info("Connected successfully to {}", stub.remote_address());
-
-                remove_stub_from_wait_pool(wait_handle, stub);
-                events_out->push(Connection_Ready{ next_connection_identifier++, stub.mark_connected_and_get_socket() });
+            } else if (std::holds_alternative<Stub_Heartbeat_Event>(variant)) {
+                Stub &stub = *std::get<Stub_Heartbeat_Event>(variant).stub;
+                handle_stub_heartbeat_event(stub);
+            } else if (std::holds_alternative<Stub_Socket_Event>(variant)) {
+                Stub &stub = *std::get<Stub_Socket_Event>(variant).stub;
+                handle_stub_socket_event(stub);
             }
         }
     }
@@ -406,8 +436,9 @@ STOP:;
 
 void Connection_Manager::print_wait_map() {
     for (auto &wait_map_entry : wait_map) {
-        if (std::holds_alternative<Wait_Object>(wait_map_entry.second)) {
-            const Wait_Object wait_object = std::get<Wait_Object>(wait_map_entry.second);
+        auto &variant = wait_map_entry.second;
+        if (std::holds_alternative<Wait_Object>(variant)) {
+            const Wait_Object wait_object = std::get<Wait_Object>(variant);
             std::string_view string;
             using enum Wait_Object;
             switch (wait_object) {
@@ -418,61 +449,34 @@ void Connection_Manager::print_wait_map() {
             default: string = "INVALID";
             }
             print_error("Wait object {}", string);
+        } else if (std::holds_alternative<Stub_Socket_Event>(variant)) {
+            const auto &event = std::get<Stub_Socket_Event>(variant);
+            print_error("Stub socket event for {}", *event.stub);
+        } else if (std::holds_alternative<Stub_Heartbeat_Event>(variant)) {
+            const auto &event = std::get<Stub_Heartbeat_Event>(variant);
+            print_error("Stub heartbeat event for {}", *event.stub);
         } else {
-            const in_addr &address = std::get<in_addr>(wait_map_entry.second);
-            print_error("Address {} for stub", address);
+            throw std::runtime_error("Unrecognised variant");
         }
     }
 }
 
-Stub &Connection_Manager::get_free_stub() {
-    auto remove_stub_if_stale = [&](Stub &stub) {
-        using map_pair = decltype(wait_map)::value_type;
-
-        auto is_stub_wait_handle = [&](map_pair &pair) {
-            if (std::holds_alternative<in_addr>(pair.second)) {
-                const in_addr &address = std::get<in_addr>(pair.second);
-                if (address == stub.remote_address().sin_addr) {
-                    return true;
-                }
-            }
-
-            return false;
-        };
-
-        if (stub.stale()) {
-            auto it = std::ranges::find_if(wait_map, is_stub_wait_handle);
-
-            if (it == wait_map.end()) {
-                print_error("Stub {} could not be found in wait map; map is currently", stub);
-                print_wait_map();
-                throw std::runtime_error("Unexpected missing stub wait handle in wait map");
-            }
-
-            map_pair &pair = *it;
-            remove_stub_from_wait_pool(pair.first, stub);
-            stub.disconnect();
-        }
-    };
-
-    print_verbose("Removing stale stubs");
-    std::ranges::for_each(stubs, remove_stub_if_stale);
-
-    auto it = std::ranges::find_if(stubs, [](Stub &stub) { return stub.can_connect(); });
+Stub &Connection_Manager::get_idle_stub() {
+    auto it = std::ranges::find_if(stubs, [](Stub &stub) { return stub.idle(); });
 
     if (it != stubs.end()) {
         Stub &stub = *it;
-        print_verbose("Free stub bound to {} found; returning it", stub.local_address());
-        return *it;
+        print_verbose("Found idle stub: {}", stub);
+        return stub;
     }
 
     Stub &stub = stubs.emplace_back(local_address);
-    assert(stub.can_connect());
+    assert(stub.idle());
     return stub;
 }
 
 void Connection_Manager::do_broadcast() {
-    Stub &stub = get_free_stub();
+    Stub &stub = get_idle_stub();
     uint16_t advertised_port = stub.local_port();
     Broadcast broadcast{ advertised_port };
     send(lib::wrap(broadcast));

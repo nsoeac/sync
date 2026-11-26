@@ -3,6 +3,7 @@
 #include <common/networking.hpp>
 #include <common/log.hpp>
 #include <common/networking.hpp>
+#include <common/synchronisation.hpp>
 
 namespace detail {
 
@@ -19,14 +20,22 @@ void send_heartbeat(lib::socket &socket);
 
 }
 
+static constexpr std::chrono::milliseconds HEARTBEAT_PERIOD{ 100 };
+static constexpr std::chrono::seconds TIMEOUT_DURATION{ 1 };
+
 struct Stub : Module_Logger<detail::STUB_MODULE_NAME, detail::STUB_LOG_LEVEL> {
     enum class Status {
+        // All nodes send Broadcast packets advertising the local port for Idle Stubs.
         Idle,
-        // This node has a higher IP address than peer_address and has connected socket to a peer's socket and notified the peer.
-        // The peer responds by sending a packet to this socket. On receipt, this connection is no longer a stub.
+        // If this node's IP address is higher than the peer's, then this node has received a Broadcast and has responded with a Handshake packet.
+        // A Handshake contains the peer's address and an Awaiting_Peer Stub's local port.
+        // If this node's IP address is lower, then a Stub transitions to Awaiting_Peer if requested by a Handshake.
+        // While Awaiting_Peer, Stubs send Heartbeat packets to one another.
+        // An Awaiting_Peer Stub becomes Idle if TIMEOUT_DURATION passes without receiving anything.
         Awaiting_Peer,
-        // The socket is connected to another socket which is connected to it. Its handle has been duplicated and given to a consumer.
-        // The socket is invalid in this state and its local and peer socket addresses are stored in state.
+        // When a Heartbeat is received for a Stub, it transitions to Connected and is handed to the consumer.
+        // Connected Stubs are used to prevent making a connection to the same node multiple times.
+        // TODO: When a Connection is destroyed, the Stub is transitioned back to Idle.
         Connected,
     };
 
@@ -37,6 +46,7 @@ struct Stub : Module_Logger<detail::STUB_MODULE_NAME, detail::STUB_LOG_LEVEL> {
 
     struct Awaiting_Peer_State {
         std::chrono::steady_clock::time_point connected_time;
+        lib::repeater heartbeat_repeater;
         sockaddr_in peer_address;
         uint16_t local_port;
         Awaiting_Peer_State(const sockaddr_in &peer_address, uint16_t local_port);
@@ -51,19 +61,19 @@ struct Stub : Module_Logger<detail::STUB_MODULE_NAME, detail::STUB_LOG_LEVEL> {
     };
 
     Stub(const sockaddr_in &local_address);
-    void connect(const sockaddr_in &peer_address);
-    void disconnect();
-    bool stale() const;
-    bool can_connect() const;
-    bool associated_with(const in_addr &address) const;
-    bool connected_to(const in_addr &address) const;
-    sockaddr_in local_address() const;
-    sockaddr_in remote_address() const;
+    void to_awaiting_peer(const sockaddr_in &peer_address);
+    void to_idle();
+    lib::socket to_connected();
     void send_heartbeat();
     bool try_receive();
+    bool stale() const;
+    bool idle() const;
+    bool associated_with(const in_addr &address) const;
+    bool connected_to(const in_addr &address) const;
+    const lib::socket &get_socket() const;
+    const lib::repeater &get_heartbeat_repeater() const;
     uint16_t local_port() const;
-    lib::socket mark_connected_and_get_socket();
-    lib::handle_type socket_synchronisation_handle();
+    lib::handle_type get_socket_synchronisation_handle() const;
 
     constexpr std::format_context::iterator format(std::format_context &context) const {
         std::format_to(context.out(), "Stub{{ status: {}, ", stringify_status());
@@ -94,7 +104,6 @@ struct Stub : Module_Logger<detail::STUB_MODULE_NAME, detail::STUB_LOG_LEVEL> {
         }
     }
 private:
-    static constexpr std::chrono::seconds TIMEOUT_PERIOD{ 1 };
     Status status = Status::Idle;
     lib::socket socket;
     std::variant<std::monostate, Idle_State, Awaiting_Peer_State, Connected_State> state;

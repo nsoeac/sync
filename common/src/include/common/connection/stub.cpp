@@ -21,11 +21,13 @@ Stub::Idle_State::Idle_State(uint16_t local_port) : local_port{ local_port } {}
 Stub::Awaiting_Peer_State::Awaiting_Peer_State(const sockaddr_in &peer_address, uint16_t local_port) :
     connected_time{ std::chrono::steady_clock::now() },
     peer_address{ peer_address },
-    local_port{ local_port } {}
+    local_port{ local_port } {
+    heartbeat_repeater.arm(HEARTBEAT_PERIOD);
+}
 
 bool Stub::Awaiting_Peer_State::stale() const {
     auto duration = std::chrono::steady_clock::now() - connected_time;
-    return duration > TIMEOUT_PERIOD;
+    return duration > TIMEOUT_DURATION;
 }
 
 Stub::Connected_State::Connected_State(sockaddr_in local_socket_address, sockaddr_in peer_socket_address) :
@@ -38,7 +40,7 @@ Stub::Stub(const sockaddr_in &local_address) {
     set_idle_state();
 }
 
-void Stub::connect(const sockaddr_in &peer_address) {
+void Stub::to_awaiting_peer(const sockaddr_in &peer_address) {
     if (status != Status::Idle) {
         throw std::runtime_error("Can't connect when not idle");
     }
@@ -53,7 +55,7 @@ void Stub::connect(const sockaddr_in &peer_address) {
     state = Awaiting_Peer_State{ peer_address, idle_state.local_port };
 }
 
-void Stub::disconnect() {
+void Stub::to_idle() {
     // We don't need to do anything special - we don't expect sockets to listen while idle.
     status = Status::Idle;
     socket.cancel();
@@ -72,18 +74,13 @@ bool Stub::stale() const {
     }
 }
 
-bool Stub::can_connect() const {
+bool Stub::idle() const {
     switch (status) {
-    case Status::Idle: {
+    case Status::Idle:
         return true;
-    }
-    case Status::Awaiting_Peer: {
-        const Stub::Awaiting_Peer_State &awaiting_peer_state = std::get<Stub::Awaiting_Peer_State>(state);
-        return awaiting_peer_state.stale();
-    }
-    case Status::Connected: {
+    case Status::Awaiting_Peer:
+    case Status::Connected:
         return false;
-    }
     default: {
         throw std::runtime_error("Unexpected status");
     }
@@ -125,14 +122,14 @@ bool Stub::connected_to(const in_addr &address) const {
     }
 }
 
-sockaddr_in Stub::local_address() const {
+const lib::socket &Stub::get_socket() const {
     switch (status) {
     case Status::Idle: {
     case Status::Awaiting_Peer: {
-        return socket.local_address();
+        return socket;
     }
     case Status::Connected: {
-        throw std::runtime_error("Can't get address for connected stub");
+        throw std::runtime_error("Can't get socket for connected stub");
     }
     default: {
         throw std::runtime_error("Unexpected status");
@@ -141,20 +138,9 @@ sockaddr_in Stub::local_address() const {
     }
 }
 
-sockaddr_in Stub::remote_address() const {
-    switch (status) {
-    case Status::Idle: {
-    case Status::Awaiting_Peer: {
-        return socket.remote_address();
-    }
-    case Status::Connected: {
-        throw std::runtime_error("Can't get address for connected stub");
-    }
-    default: {
-        throw std::runtime_error("Unexpected status");
-    }
-    }
-    }
+const lib::repeater &Stub::get_heartbeat_repeater() const {
+    const auto &current_state = std::get<Awaiting_Peer_State>(state);
+    return current_state.heartbeat_repeater;
 }
 
 void Stub::send_heartbeat() {
@@ -179,14 +165,14 @@ uint16_t Stub::local_port() const {
     }
 }
 
-lib::socket Stub::mark_connected_and_get_socket() {
+lib::socket Stub::to_connected() {
     status = Status::Connected;
-    state = Connected_State{ socket.local_address(), socket.remote_address() };
+    state = Connected_State{ socket.local_address(), socket.remote_address() }; // Disables the heartbeat timer.
 
     return std::move(socket);
 }
 
-lib::handle_type Stub::socket_synchronisation_handle() {
+lib::handle_type Stub::get_socket_synchronisation_handle() const {
     return lib::get_handle(socket);
 }
 

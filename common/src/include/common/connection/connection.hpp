@@ -41,8 +41,6 @@ private:
         Message_Manager,
     };
 
-    static constexpr std::chrono::milliseconds HEARTBEAT_PERIOD{ 100 };
-    static constexpr std::chrono::seconds TIMEOUT_DURATION{ 1 };
     size_t identifier;
     Application_Events *events_out;
     bool timed_out_ = false;
@@ -75,6 +73,16 @@ struct Connection_Manager : Module_Logger<detail::CONNECTION_MANAGER_MODULE_NAME
     Connection_Manager(const Init &init, Application_Events *events_out);
     static Init create_init(uint16_t service_port);
 private:
+    struct Stub_Heartbeat_Event {
+        Stub *stub;
+        explicit Stub_Heartbeat_Event(Stub *stub);
+    };
+
+    struct Stub_Socket_Event {
+        Stub *stub;
+        explicit Stub_Socket_Event(Stub *stub);
+    };
+
     enum class Wait_Object : uint32_t {
         Socket,
         Broadcast,
@@ -89,18 +97,22 @@ private:
     const sockaddr_in broadcast_address;
     size_t next_connection_identifier = 0;
     std::list<Stub> stubs;
-    std::map<lib::wait_handle, std::variant<Wait_Object, in_addr>> wait_map;
+    std::map<lib::wait_handle, std::variant<Wait_Object, Stub_Heartbeat_Event, Stub_Socket_Event>> wait_map;
     lib::socket socket;
     lib::repeater broadcast_repeater;
     lib::dynamic_wait_pool wait_pool;
     Application_Events *events_out;
     lib::jthread thread;
     bool can_connect_automatically = false; // From UI.
-    Stub &get_free_stub();
-    void add_stub_to_wait_pool(Stub &stub);
-    void remove_stub_from_wait_pool(lib::wait_handle wait_handle, Stub &stub);
+    Stub &get_idle_stub();
+    void handle_stale_stub(Stub &stub);
+    void handle_stub_socket_event(Stub &stub);
+    void handle_stub_heartbeat_event(Stub &stub);
+    void handle_stub_connection_established(Stub &stub);
+    void remove_stub_wait_objects(Stub &stub);
     void send(std::span<const std::byte> buffer);
     void loop();
+    void connect_stub(Stub &stub, const sockaddr_in &socket_address);
     void handle(const sockaddr_in &address, std::span<const std::byte> buffer);
     void handle_ui_events();
     void handle_broadcast(const sockaddr_in &source_socket_address, const std::span<const std::byte> &payload);
