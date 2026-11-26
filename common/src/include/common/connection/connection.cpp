@@ -9,7 +9,7 @@ static_assert(!std::movable<Connection_Manager>);
 
 template <typename T, std::ranges::sized_range R>
 static bool same_size(const R &range) {
-    return (range.size() * sizeof(R::value_type)) == sizeof(T);
+    return (range.size() * sizeof(typename R::value_type)) == sizeof(T);
 }
 
 struct Broadcast {

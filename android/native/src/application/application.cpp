@@ -6,16 +6,16 @@
 
 #include "../frame_manager.hpp"
 
-[[nodiscard]] static Wrapper *get_wrapper(JNIEnv *env, jobject &sync_application) {
+[[nodiscard]] static Application *get_application(JNIEnv *env, jobject &sync_application) {
     jclass sync_application_class = env->GetObjectClass(sync_application);
     jfieldID wrapper_pointer_field_id = env->GetFieldID(sync_application_class, "wrapperPointer", "J");
-    Wrapper *wrapper = reinterpret_cast<Wrapper *>(env->GetLongField(sync_application, wrapper_pointer_field_id));
+    Application *application = reinterpret_cast<Application *>(env->GetLongField(sync_application, wrapper_pointer_field_id));
 
-    if (wrapper == nullptr) {
-        throw std::runtime_error("Wrapper is null");
+    if (application == nullptr) {
+        throw std::runtime_error("Application is null");
     }
 
-    return wrapper;
+    return application;
 }
 
 [[nodiscard]] static Config read_config(JNIEnv *env, jobject application) {
@@ -73,12 +73,12 @@ Application_Parameters::Application_Parameters(int width, int height, int dpi) :
     }
 }
 
-Application::Application(Wrapper *wrapper, JNIEnv *env, jobject sync_application_, jobject application_, Application_Parameters parameters_, const char *external_storage_path_) :
-    wrapper(wrapper),
-    parameters(parameters_),
-    external_storage_path(external_storage_path_) {
+Application::Application(JNIEnv *env, jobject sync_application_, jobject application_, Application_Parameters parameters_, const Config &config, const char *external_storage_path_) :
+    parameters{ parameters_ },
+    external_storage_path(external_storage_path_),
+    connection_manager{ Connection_Manager::create_init(config.port), &events } {
     epoll.add(stop_event.base(), EPOLLIN, { .u32 = static_cast<std::underlying_type_t<Event>>(Event::Shutdown) });
-    epoll.add(wrapper->connection_events.synchronisation_handle(), EPOLLIN, { .u32 = static_cast<std::underlying_type_t<Event>>(Event::Connection) });
+    epoll.add(events.synchronisation_handle(), EPOLLIN, { .u32 = static_cast<std::underlying_type_t<Event>>(Event::Connection) });
 
     java_vm = ndk::get_java_vm(env);
     sync_application = env->NewGlobalRef(sync_application_);
@@ -126,7 +126,7 @@ void Application::send_directory_contents(std::string_view path, Message_Type me
     send(header, payload);
 }
 
-void Application::on_message_received(Message_Received &event) {
+void Application::on_message_received(Connection_Data &event) {
     std::vector<std::byte> &buffer = event.buffer;
 
     print_info("Application received payload of {} bytes", buffer.size());
@@ -187,20 +187,22 @@ void Application::thread_function() {
             print_debug("Shutdown triggered on JVM thread");
             goto SHUTDOWN;
         case Event::Connection: {
-            auto on_connected = [this, &env, &on_connected_method](const Connected &) {
+            auto on_connected = [this, &env, &on_connected_method](Connection_Ready &event) {
+                connection.emplace(std::move(event), &events);
+
                 print_debug("JVM thread calling onConnected");
                 env->CallVoidMethod(sync_application, on_connected_method);
                 print_debug("JVM thread returned from onConnected");
 
-                wrapper->frame_manager.reset();
-                if (wrapper->frame_manager.has_config_and_video_frame()) {
-                    wrapper->frame_manager.send_initial_frames();
+                frame_manager.reset();
+                if (frame_manager.has_config_and_video_frame()) {
+                    frame_manager.send_initial_frames();
                 } else {
                     print_warn("Application::on_connect: Called but no config or video frames; these should be sent when they arrive");
                 }
             };
 
-            auto on_disconnected = [this, &env, &on_disconnected_method](const Disconnected &) {
+            auto on_disconnected = [this, &env, &on_disconnected_method](const Connection_Timed_Out &) {
                 print_debug("JVM thread calling onDisconnected");
                 env->CallVoidMethod(sync_application, on_disconnected_method);
                 print_debug("JVM thread returned from onDisconnected");
@@ -209,10 +211,10 @@ void Application::thread_function() {
             auto handlers = lib::overloads{
                 on_connected,
                 on_disconnected,
-                [this](Message_Received &event) { on_message_received(event); },
+                [this](Connection_Data &event) { on_message_received(event); },
             };
 
-            auto batch = wrapper->connection_events.pull();
+            auto batch = events.pull();
             std::ranges::for_each(batch, [&handlers](auto &&event) { std::visit(handlers, std::forward<decltype(event)>(event)); });
             break;
         }
@@ -245,25 +247,25 @@ void Application::send(Application_Header header, std::span<const std::byte> pay
     std::vector<std::byte> buffer{ payload.size() + sizeof(header) };
     std::memcpy(buffer.data(), &header, sizeof(header));
     std::memcpy(buffer.data() + sizeof(header), payload.data(), payload.size());
-    wrapper->connection_manager.send_application_data(buffer);
+    connection.value().send(buffer);
 }
 
 void Application::on_initial_video_frames() {
-    wrapper->frame_manager.send_initial_frames();
+    frame_manager.send_initial_frames();
 }
 
 extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_handleConfigFrame(JNIEnv *env, jobject sync_application, jobject byte_buffer, jint offset, jint size) {
     std::byte *buffer = (std::byte *)env->GetDirectBufferAddress(byte_buffer);
-    Wrapper *wrapper = get_wrapper(env, sync_application);
+    Application *application = get_application(env, sync_application);
     std::vector<std::byte> bytes = { buffer + offset, buffer + offset + size };
-    wrapper->frame_manager.handle_config_frame(std::move(bytes));
+    application->frame_manager.handle_config_frame(std::move(bytes));
 }
 
 extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_handleVideoFrame(JNIEnv *env, jobject sync_application, jobject byte_buffer, jint offset, jint size) {
     std::byte *buffer = (std::byte *)env->GetDirectBufferAddress(byte_buffer);
-    Wrapper *wrapper = get_wrapper(env, sync_application);
+    Application *application = get_application(env, sync_application);
     std::vector<std::byte> bytes = { buffer + offset, buffer + offset + size };
-    wrapper->frame_manager.handle_video_frame(std::move(bytes));
+    application->frame_manager.handle_video_frame(std::move(bytes));
 }
 
 extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_initialise(JNIEnv *env, jobject sync_application, jint width, jint height, jint dpi, jstring external_storage_path_string) {
@@ -271,26 +273,26 @@ extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_initialise(JNIE
 
     jclass sync_application_class = env->GetObjectClass(sync_application);
     jfieldID application_field = env->GetFieldID(sync_application_class, "application", "Landroid/app/Application;");
-    jobject application = env->GetObjectField(sync_application, application_field);
+    jobject application_object = env->GetObjectField(sync_application, application_field);
     const char *external_storage_path = env->GetStringUTFChars(external_storage_path_string, nullptr);
     Application_Parameters parameters(width, height, dpi);
 
-    Config config = read_config(env, application);
-    Wrapper *wrapper = new Wrapper{ env, sync_application, application, parameters, config, external_storage_path };
+    Config config = read_config(env, application_object);
+    Application *application = new Application{ env, sync_application, application_object, parameters, config, external_storage_path };
 
     env->ReleaseStringUTFChars(external_storage_path_string, external_storage_path);
 
     jfieldID wrapper_pointer_field_id = env->GetFieldID(sync_application_class, "wrapperPointer", "J");
-    env->SetLongField(sync_application, wrapper_pointer_field_id, reinterpret_cast<jlong>(wrapper));
+    env->SetLongField(sync_application, wrapper_pointer_field_id, reinterpret_cast<jlong>(application));
     jfieldID video_frame_handler_pointer_field_id = env->GetFieldID(sync_application_class, "videoFrameHandlerPointer", "J");
-    env->SetLongField(sync_application, video_frame_handler_pointer_field_id, reinterpret_cast<jlong>(&wrapper->frame_manager));
+    env->SetLongField(sync_application, video_frame_handler_pointer_field_id, reinterpret_cast<jlong>(&application->frame_manager));
 }
 
 extern "C" JNIEXPORT void JNICALL Java_sync_sync_SyncApplication_handleShutdown(JNIEnv *env, jobject sync_application) {
     print_info("Doing graceful shutdown for native resources");
 
-    Wrapper *wrapper = get_wrapper(env, sync_application);
-    delete wrapper;
+    Application *application = get_application(env, sync_application);
+    delete application;
 
     print_info("Finished graceful shutdown for native resources");
 }

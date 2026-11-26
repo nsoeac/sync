@@ -15,12 +15,16 @@ struct Connection_Data {
     Connection_Data(size_t connection_identifier, std::vector<std::byte> &&buffer);
 };
 
-using Application_Event = std::variant<Connection_Ready, Connection_Data>;
+struct Connection_Timed_Out {
+    size_t connection_identifier;
+    Connection_Timed_Out(size_t connection_identifier);
+};
+
+using Application_Event = std::variant<Connection_Ready, Connection_Data, Connection_Timed_Out>;
 
 #if defined(_MSC_VER)
 using Application_Events = Atomic_Queue<Application_Event, 256>;
 #else
-template <typename T, size_t S>
 using Application_Events = Signal_Queue<Application_Event, 256>;
 #endif
 

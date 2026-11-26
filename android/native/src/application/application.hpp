@@ -1,9 +1,8 @@
 #pragma once
 
-#include <common/wrapper.hpp>
 #include <common/application/config.hpp>
 #include <common/queue.hpp>
-#include <common/connection.hpp>
+#include <common/connection/connection.hpp>
 
 #include "../frame_manager.hpp"
 #include "../declaration.hpp"
@@ -35,7 +34,7 @@ struct Application_Header {
 };
 
 struct Application {
-    Wrapper *wrapper = nullptr;
+    Application_Events events;
     Application_Parameters parameters;
 
     // These objects are given global references.
@@ -45,9 +44,12 @@ struct Application {
 
     std::string external_storage_path;
     JavaVM *java_vm = nullptr;
+    Frame_Manager frame_manager{ this };
+    Connection_Manager connection_manager;
+    std::optional<Connection> connection;
     std::thread thread;
 
-    Application(Wrapper *wrapper, JNIEnv *env, jobject sync_application, jobject application, Application_Parameters parameters, const char *external_storage_path);
+    Application(JNIEnv *env, jobject sync_application, jobject application, Application_Parameters parameters, const Config &config, const char *external_storage_path);
     ~Application();
     void thread_function();
     void stop();
@@ -58,21 +60,11 @@ struct Application {
 
     void on_initial_video_frames();
 private:
-    void on_message_received(Message_Received &event);
+    void on_message_received(Connection_Data &event);
     void send_directory_contents(std::string_view path, Message_Type message_type);
 
     enum class Event {
         Shutdown,
         Connection,
     };
-};
-
-struct Wrapper : Wrapper_Base {
-    Application application;
-    Frame_Manager frame_manager;
-
-    Wrapper(JNIEnv *env, jobject sync_application, jobject application_object, Application_Parameters parameters, Config config, const char *external_storage_path) :
-        Wrapper_Base{ create_connection_manager_init(config.port) },
-        application(this, env, sync_application, application_object, parameters, external_storage_path),
-        frame_manager(&application) {}
 };
