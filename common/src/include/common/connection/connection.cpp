@@ -214,7 +214,9 @@ void Connection_Manager::add_stub_to_wait_pool(Stub &stub) {
     }
 }
 
-void Connection_Manager::remove_stub_from_wait_pool(lib::wait_handle &wait_handle, Stub &stub) {
+void Connection_Manager::remove_stub_from_wait_pool(lib::wait_handle wait_handle, Stub &stub) {
+    print_info("Removing {} from wait pool", stub);
+
     wait_pool.remove(wait_handle);
     auto it = wait_map.find(wait_handle);
 
@@ -398,19 +400,37 @@ Stub &Connection_Manager::get_free_stub() {
             auto it = std::ranges::find_if(wait_map, is_stub_wait_handle);
 
             if (it == wait_map.end()) {
+                print_error("Stub {} could not be found in wait map; map is currently", stub);
+
+                for (auto &wait_map_entry : wait_map) {
+                    if (std::holds_alternative<Wait_Object>(wait_map_entry.second)) {
+                        const Wait_Object wait_object = std::get<Wait_Object>(wait_map_entry.second);
+                        std::string_view string;
+                        using enum Wait_Object;
+                        switch (wait_object) {
+                        case Socket: string = "Socket"; break;
+                        case Broadcast: string = "Broadcast"; break;
+                        case Event: string = "Event"; break;
+                        case Stop: string = "Stop"; break;
+                        default: string = "INVALID";
+                        }
+                        print_info("Wait object {}", string);
+                    } else {
+                        const in_addr &address = std::get<in_addr>(wait_map_entry.second);
+                        print_info("Address {} for stub", address);
+                    }
+                }
+
                 throw std::runtime_error("Unexpected missing stub wait handle in wait map");
             }
 
             map_pair &pair = *it;
-
-            print_warn("Removing stale stub connected to {}", std::get<in_addr>(pair.second));
-
-            wait_pool.remove(pair.first);
-            wait_map.erase(it);
+            remove_stub_from_wait_pool(pair.first, stub);
             stub.disconnect();
         }
     };
 
+    print_warn("Removing stale stubs");
     std::ranges::for_each(stubs, remove_stub_if_stale);
 
     auto it = std::ranges::find_if(stubs, [](Stub &stub) { return stub.can_connect(); });

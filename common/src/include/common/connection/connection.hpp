@@ -97,7 +97,7 @@ private:
     bool can_connect_automatically = false; // From UI.
     Stub &get_free_stub();
     void add_stub_to_wait_pool(Stub &stub);
-    void remove_stub_from_wait_pool(lib::wait_handle &wait_handle, Stub &stub);
+    void remove_stub_from_wait_pool(lib::wait_handle wait_handle, Stub &stub);
     void send(std::span<const std::byte> buffer);
     void loop();
     void handle(const sockaddr_in &address, std::span<const std::byte> buffer);
