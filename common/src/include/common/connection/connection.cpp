@@ -347,6 +347,8 @@ Stub &Connection_Manager::get_free_stub() {
     auto it = std::ranges::find_if(stubs, [](Stub &stub) { return stub.can_connect(); });
 
     if (it != stubs.end()) {
+        Stub &stub = *it;
+        print_verbose("Free stub bound to {} found; returning it", stub.local_address());
         return *it;
     }
 
@@ -380,7 +382,7 @@ Connection_Manager::Connection_Manager(const Init &init, Application_Events *eve
     broadcast_repeater.arm(BROADCAST_PERIOD);
 
     {
-        sockaddr_in listen_address = make_sockaddr_in({ INADDR_ANY }, htons(service_port));
+        sockaddr_in listen_address = make_sockaddr_in({ INADDR_ANY }, service_port);
         print_debug("Binding connection manager to {}", listen_address);
         socket.bind(listen_address);
     }

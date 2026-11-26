@@ -55,6 +55,8 @@ struct Stub : Module_Logger<detail::STUB_MODULE_NAME, detail::STUB_LOG_LEVEL> {
     bool can_connect() const;
     bool associated_with(const in_addr &address) const;
     bool connected_to(const in_addr &address) const;
+    sockaddr_in local_address() const;
+    sockaddr_in remote_address() const;
     void send_heartbeat();
     bool try_receive();
     uint16_t local_port() const;

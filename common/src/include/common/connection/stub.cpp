@@ -115,6 +115,38 @@ bool Stub::connected_to(const in_addr &address) const {
     }
 }
 
+sockaddr_in Stub::local_address() const {
+    switch (status) {
+    case Status::Idle: {
+    case Status::Awaiting_Peer: {
+        return socket.local_address();
+    }
+    case Status::Connected: {
+        throw std::runtime_error("Can't get address for connected stub");
+    }
+    default: {
+        throw std::runtime_error("Unexpected status");
+    }
+    }
+    }
+}
+
+sockaddr_in Stub::remote_address() const {
+    switch (status) {
+    case Status::Idle: {
+    case Status::Awaiting_Peer: {
+        return socket.remote_address();
+    }
+    case Status::Connected: {
+        throw std::runtime_error("Can't get address for connected stub");
+    }
+    default: {
+        throw std::runtime_error("Unexpected status");
+    }
+    }
+    }
+}
+
 void Stub::send_heartbeat() {
     assert(status == Status::Awaiting_Peer);
     detail::send_heartbeat(socket);
