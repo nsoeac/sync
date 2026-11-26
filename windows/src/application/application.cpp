@@ -410,6 +410,8 @@ void Application::send(Application_Header header, std::span<const std::byte> pay
         std::memcpy(buffer.data(), &header, sizeof(header));
         std::memcpy(buffer.data() + sizeof(header), payload.data(), payload.size());
         connection.value().send(buffer);
+    } else {
+        print_warn("Could not send a {}-byte payload as the connection is invalid", payload.size());
     }
 }
 

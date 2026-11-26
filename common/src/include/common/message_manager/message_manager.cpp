@@ -444,7 +444,10 @@ void Request_Handle::buffer_consumed(Packet_Index packet_index) {
     this->message_manager->messages_in.push(msg::Stream_Buffer_Consumed{ this->message_index, packet_index });
 }
 
-Message_Manager::Message_Manager(size_t connection_identifier) : connection_identifier{ connection_identifier } {}
+Message_Manager::Message_Manager(size_t connection_identifier) : connection_identifier{ connection_identifier } {
+    print_debug("Starting");
+    thread = jthread{ &Message_Manager::thread_entry, this, "Msg Mgr" };
+}
 
 void Message_Manager::send_data(std::span<const std::byte> packet) {
     messages_out.push(msg::Send{ std::vector<std::byte>{ packet.begin(), packet.end() } });
@@ -716,12 +719,6 @@ void Message_Manager::loop() {
         }
     }
 FINISHED:;
-}
-
-void Message_Manager::set() {
-    lock lock{ mutex };
-    print_debug("Set");
-    thread = jthread{ &Message_Manager::thread_entry, this, "Msg Mgr" };
 }
 
 threads::return_type Message_Manager::thread_entry(threads::argument_type argument) {

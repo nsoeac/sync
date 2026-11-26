@@ -93,7 +93,7 @@ void Connection::handle_completed_message(std::vector<std::byte> &&buffer) {
 }
 
 void Connection::send_connection_data(std::span<const std::byte> buffer) {
-    print_verbose("Sending {}-byte message to other client", buffer.size());
+    print_debug("Sending {}-byte message to other client", buffer.size());
     std::scoped_lock lock{ send_mutex };
     socket.send(buffer);
 }
