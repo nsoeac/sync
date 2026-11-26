@@ -29,7 +29,7 @@ function(add_common_as_library target)
       "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/serialiser/ndk.cpp"
     )
   else()
-    set_desktop_compile_options("common")
+    set_multiplatform_compile_options("common")
     set_win32_options("common")
     target_sources("common" PRIVATE
       "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/log/win32.cpp"

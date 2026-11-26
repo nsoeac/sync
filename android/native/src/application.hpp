@@ -4,8 +4,7 @@
 #include <common/queue.hpp>
 #include <common/connection/connection.hpp>
 
-#include "../frame_manager.hpp"
-#include "../declaration.hpp"
+#include "frame_manager.hpp"
 
 static constexpr const char *CONFIG_ASSET_PATH = "config.txt";
 

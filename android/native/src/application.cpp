@@ -4,7 +4,7 @@
 #include <common/meta.hpp>
 #include <common/stream.hpp>
 
-#include "../frame_manager.hpp"
+#include "frame_manager.hpp"
 
 [[nodiscard]] static Application *get_application(JNIEnv *env, jobject &sync_application) {
     jclass sync_application_class = env->GetObjectClass(sync_application);
