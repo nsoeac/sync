@@ -136,9 +136,12 @@ struct dynamic_wait_pool {
     void remove(wait_handle wait_handle) {
         for (uint8_t i = 0; i < static_cast<uint8_t>(wait_handles.size()); ++i) {
             if (wait_handles[i].value == wait_handle.value) {
+                print_warn("Removing wait handle {} from wait pool at index {}", wait_handle.value, i);
                 remove_inner(i);
                 wait_handles.erase(wait_handles.begin() + i);
                 handles.erase(handles.begin() + i);
+                print_warn("Pool is now");
+                print_pool();
                 return;
             }
         }

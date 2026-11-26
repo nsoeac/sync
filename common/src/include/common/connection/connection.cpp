@@ -226,7 +226,8 @@ void Connection_Manager::handle_handshake(const sockaddr_in &source_socket_addre
         if (stub.try_receive()) {
             events_out->push(Connection_Ready{ next_connection_identifier++, stub.mark_connected_and_get_socket() });
         } else {
-            wait_pool.add(stub.socket_synchronisation_handle());
+            lib::wait_handle wait_handle = wait_pool.add(stub.socket_synchronisation_handle());
+            wait_map[wait_handle] = stub.remote_address().sin_addr;
         }
     } else {
         throw std::runtime_error(std::format("Unexpected handshake packet from {} whose address is lower than this node's ({})", source_socket_address.sin_addr, local_address.sin_addr));
@@ -341,7 +342,38 @@ STOP:;
 }
 
 Stub &Connection_Manager::get_free_stub() {
-    std::ranges::for_each(stubs, [](Stub &stub) { if (stub.stale()) stub.disconnect(); });
+    auto remove_stub_if_stale = [&](Stub &stub) {
+        using map_pair = decltype(wait_map)::value_type;
+
+        auto is_stub_wait_handle = [&](map_pair &pair) {
+            if (std::holds_alternative<in_addr>(pair.second)) {
+                const in_addr &address = std::get<in_addr>(pair.second);
+                if (address == stub.remote_address().sin_addr) {
+                    return true;
+                }
+            }
+
+            return false;
+        };
+
+        if (stub.stale()) {
+            auto it = std::ranges::find_if(wait_map, is_stub_wait_handle);
+
+            if (it == wait_map.end()) {
+                throw std::runtime_error("Unexpected missing stub wait handle in wait map");
+            }
+
+            map_pair &pair = *it;
+
+            print_warn("Removing stale sub connected to {}", std::get<in_addr>(pair.second));
+
+            wait_pool.remove(pair.first);
+            wait_map.erase(it);
+            stub.disconnect();
+        }
+    };
+
+    std::ranges::for_each(stubs, remove_stub_if_stale);
 
     auto it = std::ranges::find_if(stubs, [](Stub &stub) { return stub.can_connect(); });
 
