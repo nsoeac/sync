@@ -2,6 +2,8 @@
 
 #include "base.hpp"
 
+#include <common/log/log.hpp>
+
 namespace lib {
 
 namespace networking {
@@ -70,13 +72,15 @@ struct socket : base_type {
                 throw std::runtime_error("receive called while not connected"); // Not an error but doesn't make any sense to do this (for now).
             }
             pending_operation = false;
+            print_info("There was a pending operation on the socket");
             return base_type::get_overlapped_result(state);
         } else {
             auto opt = base_type::receive(state);
             if (opt) {
-                pending_operation = false;
+                print_info("There was no pending operation on the socket and the receive succeeded");
                 return *opt;
             } else {
+                print_info("There was no pending operation on the socket and the receive failed");
                 pending_operation = true;
                 return std::nullopt;
             }
