@@ -38,11 +38,10 @@ struct socket : base_type {
 
     socket(socket &&other) {
 #if defined(_MSC_VER)
-        if (pending_operation) {
-            cancel();
-        }
-        if (other.pending_operation) {
-            other.cancel();
+        if (pending_operation || other.pending_operation) {
+            print_error("A socket is being moved while it has a pending operation");
+            print_info("This is a Windows-only error as Windows requires stable pointers for OVERLAPPED structures");
+            throw std::runtime_error("State invalidated");
         }
 #endif
         *this = std::move(other);
