@@ -183,35 +183,6 @@ Connection_Manager::Init Connection_Manager::create_init(uint16_t service_port) 
     return init;
 }
 
-void Connection_Manager::handle_broadcast(const sockaddr_in &source_socket_address, const std::span<const std::byte> &payload) {
-    if (source_socket_address.sin_addr >= local_address.sin_addr) {
-        print_verbose("Not connecting to {} as their address is higher (ours is {})", source_socket_address.sin_addr, local_address.sin_addr);
-        return;
-    }
-
-    if (std::ranges::any_of(stubs, [&](const Stub &stub) { return stub.associated_with(source_socket_address.sin_addr); })) {
-        print_verbose("Already have a stub associated with {}", source_socket_address.sin_addr);
-        return;
-    }
-
-    Broadcast broadcast{ payload };
-    Stub &stub = get_free_stub();
-
-    sockaddr_in peer_address = broadcast.peer_socket_address(source_socket_address);
-    stub.connect(peer_address);
-
-    Handshake handshake{ stub.local_port(), peer_address.sin_addr };
-    send(lib::wrap(handshake));
-
-    if (stub.try_receive()) {
-        print_info("First receive succeeded on {}", stub);
-        events_out->push(Connection_Ready{ next_connection_identifier++, stub.mark_connected_and_get_socket() });
-    } else {
-        print_info("First receive did not succeed on {}; adding it to wait pool", stub);
-        add_stub_to_wait_pool(stub);
-    }
-}
-
 void Connection_Manager::add_stub_to_wait_pool(Stub &stub) {
     lib::wait_handle wait_handle = wait_pool.add(stub.socket_synchronisation_handle());
     auto result = wait_map.try_emplace(wait_handle, stub.remote_address().sin_addr);
@@ -246,36 +217,78 @@ void Connection_Manager::remove_stub_from_wait_pool(lib::wait_handle wait_handle
     wait_map.erase(it);
 }
 
-void Connection_Manager::handle_handshake(const sockaddr_in &source_socket_address, const std::span<const std::byte> &payload) {
-    if (source_socket_address.sin_addr > local_address.sin_addr) {
-        if (std::ranges::any_of(stubs, [&](const Stub &stub) { return stub.associated_with(source_socket_address.sin_addr); })) {
-            print_verbose("Already associated with {}", source_socket_address.sin_addr);
+void Connection_Manager::handle_broadcast(const sockaddr_in &source_socket_address, const std::span<const std::byte> &payload) {
+    if constexpr (!FLIP_ADDRESS_CHECKS) {
+        if (source_socket_address.sin_addr >= local_address.sin_addr) {
+            print_verbose("Not connecting to {} as their address is higher (ours is {})", source_socket_address.sin_addr, local_address.sin_addr);
             return;
-        }
-
-        const Handshake handshake{ payload };
-
-        if (handshake.target_address != local_address.sin_addr) {
-            print_verbose("Handshake for {} was not meant for this node ({})", handshake.target_address, local_address);
-            return;
-        }
-
-        print_info("Received handshake from {} advertising port {}", source_socket_address, handshake.advertised_port);
-
-        const sockaddr_in peer_address = make_sockaddr_in(source_socket_address.sin_addr, handshake.advertised_port);
-
-        Stub &stub = get_free_stub();
-        stub.connect(peer_address);
-        stub.send_heartbeat();
-        if (stub.try_receive()) {
-            print_info("First receive succeeded on {}", stub);
-            events_out->push(Connection_Ready{ next_connection_identifier++, stub.mark_connected_and_get_socket() });
-        } else {
-            print_info("First receive did not succeed on {}; adding it to wait pool", stub);
-            add_stub_to_wait_pool(stub);
         }
     } else {
-        throw std::runtime_error(std::format("Unexpected handshake packet from {} whose address is lower than this node's ({})", source_socket_address.sin_addr, local_address.sin_addr));
+        if (source_socket_address.sin_addr < local_address.sin_addr) {
+            print_warn("Not connecting to {} as their address is lower (ours is {}) (FLIP_ADDRESS_CHECKS is on)", source_socket_address.sin_addr, local_address.sin_addr);
+            return;
+        }
+    }
+
+    if (std::ranges::any_of(stubs, [&](const Stub &stub) { return stub.associated_with(source_socket_address.sin_addr); })) {
+        print_verbose("Already have a stub associated with {}", source_socket_address.sin_addr);
+        return;
+    }
+
+    Broadcast broadcast{ payload };
+    Stub &stub = get_free_stub();
+
+    sockaddr_in peer_address = broadcast.peer_socket_address(source_socket_address);
+    stub.connect(peer_address);
+
+    Handshake handshake{ stub.local_port(), peer_address.sin_addr };
+    send(lib::wrap(handshake));
+
+    if (stub.try_receive()) {
+        print_info("First receive succeeded on {}", stub);
+        events_out->push(Connection_Ready{ next_connection_identifier++, stub.mark_connected_and_get_socket() });
+    } else {
+        print_info("First receive did not succeed on {}; adding it to wait pool", stub);
+        add_stub_to_wait_pool(stub);
+    }
+}
+
+void Connection_Manager::handle_handshake(const sockaddr_in &source_socket_address, const std::span<const std::byte> &payload) {
+    if constexpr (!FLIP_ADDRESS_CHECKS) {
+        if (source_socket_address.sin_addr < local_address.sin_addr) {
+            throw std::runtime_error(std::format("Unexpected handshake packet from {} whose address is lower than this node's ({})", source_socket_address.sin_addr, local_address.sin_addr));
+        }
+    } else {
+        if (source_socket_address.sin_addr >= local_address.sin_addr) {
+            throw std::runtime_error(std::format("Unexpected handshake packet from {} whose address is higher than this node's ({}) (FLIP_ADDRESS_CHECKS is on)", source_socket_address.sin_addr, local_address.sin_addr));
+        }
+    }
+
+    if (std::ranges::any_of(stubs, [&](const Stub &stub) { return stub.associated_with(source_socket_address.sin_addr); })) {
+        print_verbose("Already associated with {}", source_socket_address.sin_addr);
+        return;
+    }
+
+    const Handshake handshake{ payload };
+
+    if (handshake.target_address != local_address.sin_addr) {
+        print_verbose("Handshake for {} was not meant for this node ({})", handshake.target_address, local_address);
+        return;
+    }
+
+    print_info("Received handshake from {} advertising port {}", source_socket_address, handshake.advertised_port);
+
+    const sockaddr_in peer_address = make_sockaddr_in(source_socket_address.sin_addr, handshake.advertised_port);
+
+    Stub &stub = get_free_stub();
+    stub.connect(peer_address);
+    stub.send_heartbeat();
+    if (stub.try_receive()) {
+        print_info("First receive succeeded on {}", stub);
+        events_out->push(Connection_Ready{ next_connection_identifier++, stub.mark_connected_and_get_socket() });
+    } else {
+        print_info("First receive did not succeed on {}; adding it to wait pool", stub);
+        add_stub_to_wait_pool(stub);
     }
 }
 
@@ -470,6 +483,10 @@ Connection_Manager::Connection_Manager(const Init &init, Application_Events *eve
     local_address{ init.local_address },
     broadcast_address{ init.remote_address },
     events_out{ events_out } {
+    if constexpr (FLIP_ADDRESS_CHECKS) {
+        print_error("FLIP_ADDRESS_CHECKS is enabled");
+    }
+
     print_info("Initialising connection manager");
 
     {
