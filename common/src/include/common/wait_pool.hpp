@@ -4,8 +4,23 @@
 #include <common/socket.hpp>
 #include <common/thread.hpp>
 #include <common/container.hpp>
+#include <common/log/log.hpp>
 
 namespace lib {
+
+namespace detail {
+
+#if defined(_MSC_VER)
+inline constexpr char WAIT_POOL_MODULE_NAME[] = "Wait Pool";
+inline constexpr char DYNAMIC_WAIT_POOL_MODULE_NAME[] = "Dynamic Wait Pool";
+#else
+inline constexpr char WAIT_POOL_MODULE_NAME[] = "sync.wait_pool";
+inline constexpr char DYNAMIC_WAIT_POOL_MODULE_NAME[] = "sync.dynamic_wait_pool";
+#endif
+
+inline constexpr Log_Level WAIT_POOL_LOG_LEVEL = Log_Level::Verbose;
+
+}
 
 template <typename T>
 handle_type get_handle(const T &wait_object) {
@@ -54,7 +69,7 @@ void add_to_epoll(ndk::epoll &epoll, handle_type handle, uint32_t data) {
 
 template <uint32_t N>
     requires(N <= std::numeric_limits<int32_t>::max())
-struct wait_pool {
+struct wait_pool : Module_Logger<detail::WAIT_POOL_MODULE_NAME, detail::WAIT_POOL_LOG_LEVEL> {
 #if !defined(_MSC_VER)
     wait_pool() {
         std::ranges::fill(wait_objects, handle{});
@@ -107,7 +122,7 @@ struct wait_handle {
     uint8_t value; // Since we can only store 64.
 };
 
-struct dynamic_wait_pool {
+struct dynamic_wait_pool : Module_Logger<detail::DYNAMIC_WAIT_POOL_MODULE_NAME, detail::WAIT_POOL_LOG_LEVEL> {
     template <typename T>
     wait_handle add(const T &wait_object) {
         auto [wait_handle, handle_insert_it] = get_wait_handle_and_handle_insert_iterator();

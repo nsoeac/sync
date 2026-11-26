@@ -303,7 +303,7 @@ void Connection_Manager::loop() {
                 Wait_Object wait_object = std::get<Wait_Object>(variant);
                 switch (wait_object) {
                 case Socket:
-                    print_verbose("Connection Manager event triggered");
+                    print_verbose("Received on socket");
                     prime();
                     break;
                 case Broadcast:
