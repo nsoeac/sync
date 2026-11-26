@@ -204,6 +204,36 @@ void Connection_Manager::handle_broadcast(const sockaddr_in &source_socket_addre
     send(lib::wrap(handshake));
 }
 
+void Connection_Manager::add_stub_to_wait_pool(Stub &stub) {
+    lib::wait_handle wait_handle = wait_pool.add(stub.socket_synchronisation_handle());
+    auto result = wait_map.try_emplace(wait_handle, stub.remote_address().sin_addr);
+
+    if (!result.second) {
+        print_error("Tried to add duplicate address {} to wait map", stub.remote_address().sin_addr);
+        throw std::runtime_error("Stub is already in wait map");
+    }
+}
+
+void Connection_Manager::remove_stub_from_wait_pool(lib::wait_handle &wait_handle, Stub &stub) {
+    wait_pool.remove(wait_handle);
+    auto it = wait_map.find(wait_handle);
+
+    if (it == wait_map.end()) {
+        print_error("Tried to remove stub {} from wait map but it wasn't there", stub);
+        throw std::runtime_error("Invalid state");
+    }
+
+    auto &pair = *it;
+    in_addr address = std::get<in_addr>(pair.second);
+
+    if (address != stub.remote_address().sin_addr) {
+        print_error("Bad mapping in wait map; address {} returned for stub {}", address, stub);
+        throw std::runtime_error("Invalid state");
+    }
+
+    wait_map.erase(it);
+}
+
 void Connection_Manager::handle_handshake(const sockaddr_in &source_socket_address, const std::span<const std::byte> &payload) {
     if (source_socket_address.sin_addr > local_address.sin_addr) {
         if (std::ranges::any_of(stubs, [&](const Stub &stub) { return stub.associated_with(source_socket_address.sin_addr); })) {
@@ -230,8 +260,7 @@ void Connection_Manager::handle_handshake(const sockaddr_in &source_socket_addre
             events_out->push(Connection_Ready{ next_connection_identifier++, stub.mark_connected_and_get_socket() });
         } else {
             print_info("First receive did not succeed on {}; adding it to wait pool", stub);
-            lib::wait_handle wait_handle = wait_pool.add(stub.socket_synchronisation_handle());
-            wait_map[wait_handle] = stub.remote_address().sin_addr;
+            add_stub_to_wait_pool(stub);
         }
     } else {
         throw std::runtime_error(std::format("Unexpected handshake packet from {} whose address is lower than this node's ({})", source_socket_address.sin_addr, local_address.sin_addr));
@@ -240,7 +269,7 @@ void Connection_Manager::handle_handshake(const sockaddr_in &source_socket_addre
 
 void Connection_Manager::handle(const sockaddr_in &address, std::span<const std::byte> buffer) {
     if (address.sin_addr == local_address.sin_addr) {
-        print_verbose("Ignoring {}-byte from this node ({})", local_address.sin_addr, local_address.sin_addr);
+        print_verbose("Ignoring {}-byte from this node ({})", buffer.size(), local_address.sin_addr);
         return;
     }
 
@@ -341,7 +370,7 @@ void Connection_Manager::loop() {
 
                 print_info("Connected successfully to {}", stub.remote_address());
 
-                wait_pool.remove(wait_handle);
+                remove_stub_from_wait_pool(wait_handle, stub);
                 events_out->push(Connection_Ready{ next_connection_identifier++, stub.mark_connected_and_get_socket() });
             }
         }
