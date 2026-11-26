@@ -34,6 +34,7 @@ Stub::Connected_State::Connected_State(sockaddr_in local_socket_address, sockadd
 
 Stub::Stub(const sockaddr_in &local_address) {
     socket.bind(local_address);
+    print_warn("Stub created and bound to {}", socket.local_address());
     set_idle_state();
 }
 
@@ -45,6 +46,9 @@ void Stub::connect(const sockaddr_in &peer_address) {
     const Idle_State &idle_state = std::get<Idle_State>(state);
 
     socket.connect(peer_address);
+
+    print_warn("Stub connected to {} and awaiting peer", socket.remote_address());
+
     status = Status::Awaiting_Peer;
     state = Awaiting_Peer_State{ peer_address, idle_state.local_port };
 }

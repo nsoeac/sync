@@ -306,7 +306,6 @@ void Connection_Manager::loop() {
                     prime();
                     break;
                 case Broadcast:
-                    print_verbose("Broadcast timer triggered");
                     broadcast_repeater.reset();
                     do_broadcast();
                     break;

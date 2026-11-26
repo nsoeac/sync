@@ -112,16 +112,22 @@ struct dynamic_wait_pool {
     wait_handle add(const T &wait_object) {
         auto [wait_handle, handle_insert_it] = get_wait_handle_and_handle_insert_iterator();
         handle_type handle = get_handle(wait_object);
+
+        if constexpr (DEBUG) {
+            if (std::ranges::find(handles, handle) != handles.end()) {
+                print_error("Attempted to insert handle {} for {} into wait pool but it's already there; pool is", wait_handle.value, stringify_wait_object(wait_object));
+                print_pool();
+                throw std::runtime_error("Duplicate handle in wait pool");
+            }
+        }
+
         add_inner<T>(handle, wait_handle);
         handles.insert(handle_insert_it, handle);
 
         if constexpr (DEBUG) {
             size_t index = std::distance(handles.begin(), handle_insert_it);
             print_debug("Inserted handle {} into wait pool at index {}; pool is now", stringify_wait_object(wait_object), index);
-
-            for (size_t i = 0; i < handles.size(); i++) {
-                print_debug("Index {}: {}", i, handles[i], wait_handles[i].value);
-            }
+            print_pool();
         }
 
         return wait_handle;
@@ -157,6 +163,12 @@ struct dynamic_wait_pool {
     }
 #endif
 private:
+    void print_pool() {
+        for (size_t i = 0; i < handles.size(); i++) {
+            print_debug("Index {}: {}", i, handles[i], wait_handles[i].value);
+        }
+    }
+
     [[nodiscard]] std::pair<wait_handle, typename inplace_vector<handle_type, DYNAMIC_WAIT_POOL_LIMIT>::iterator> get_wait_handle_and_handle_insert_iterator() {
         for (uint8_t i = 0; i < static_cast<uint8_t>(wait_handles.size()); ++i) {
             if (wait_handles[i].value != i) {
