@@ -174,15 +174,6 @@ struct socket : base_type, Module_Logger<detail::SOCKET_MODULE_NAME, detail::SOC
 #endif
     }
 private:
-#if !defined(_MSC_VER)
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wmissing-designated-field-initializers"
-#endif
-    static constexpr addrinfo HINTS = { .ai_family = AF_INET, .ai_socktype = SOCK_DGRAM, .ai_protocol = IPPROTO_UDP };
-#if !defined(_MSC_VER)
-#pragma clang diagnostic pop
-#endif
-
 #if defined(_MSC_VER)
     // So we don't have to worry about moving and cancelling I/O and OVERLAPPED's address.
     std::unique_ptr<receive_state> state = std::make_unique<receive_state>();

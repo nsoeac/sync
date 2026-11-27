@@ -10,12 +10,12 @@ namespace ndk {
 
 template <typename T>
 [[noreturn]] void unexpected(std::string_view function_name, const T &return_value) {
-    throw std::runtime_error(std::format("{} returned an expected value: {}", function_name, return_value));
+    throw std::runtime_error(std::format("{} returned an unexpected value: {}", function_name, return_value));
 }
 
 template <typename T>
 [[noreturn]] void unexpected(std::string_view function_name, const T &return_value, const T &expected_value) {
-    throw std::runtime_error(std::format("{} returned an expected value: {} (expected {})", function_name, return_value, expected_value));
+    throw std::runtime_error(std::format("{} returned an unexpected value: {} (expected {})", function_name, return_value, expected_value));
 }
 
 void error_jni(JNIEnv *env, std::string_view function_name);

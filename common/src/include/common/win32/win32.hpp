@@ -1,14 +1,6 @@
 #pragma once
 
-namespace lib {
-namespace networking {
-struct receive_state;
-}
-}
-
 namespace w32 {
-
-struct timer;
 
 namespace detail {
 
@@ -24,7 +16,6 @@ template <typename T, typename U>
     return count;
 }
 
-[[nodiscard]] std::string format_address(const SOCKADDR_IN &address);
 [[nodiscard]] bool is_signaled(const HANDLE &handle);
 
 }
@@ -94,28 +85,33 @@ private:
     void arm_implementation(const LARGE_INTEGER &due, const LONG &period);
 };
 
-// TODO: Only supports IPv4 and overlapped for now. At least one reason is broadcasts.
+// IPv4 UDP with synchronous send and asynchronous receive with Overlapped I/O.
 struct socket {
-    socket() = default;
-    socket(const ADDRINFO &hints);
+    socket();
     socket(socket &&) = default;
     socket &operator=(socket &&other);
     ~socket();
     void connect(const SOCKADDR_IN &address);
     void bind(const SOCKADDR_IN &address);
-    void send(std::span<const std::byte> buffer);
-    void send_to(std::span<const std::byte> buffer, const SOCKADDR_IN &address);
+    void send(std::span<std::byte> buffer);
+    void send_to(std::span<std::byte> buffer, const SOCKADDR_IN &address);
     void cancel();
     void set_broadcast();
-    [[nodiscard]] std::optional<std::span<std::byte>> receive(lib::networking::receive_state &resource);
-    [[nodiscard]] std::optional<std::span<std::byte>> receive_from(lib::networking::receive_state &resource);
-    [[nodiscard]] std::span<std::byte> get_overlapped_result(lib::networking::receive_state &resource);
+    // Reference should remain stable for the duration of the operation.
+    [[nodiscard]] std::optional<std::span<std::byte>> receive(std::span<std::byte> buffer, OVERLAPPED &overlapped);
+    // References should remain stable for the duration of the operation.
+    [[nodiscard]] std::optional<std::span<std::byte>> receive_from(std::span<std::byte> buffer, OVERLAPPED &overlapped, SOCKADDR_IN &address, INT &address_length);
+    [[nodiscard]] std::span<std::byte> get_overlapped_result(std::span<std::byte> buffer, OVERLAPPED &overlapped);
     [[nodiscard]] SOCKADDR_IN local_address() const;
     [[nodiscard]] SOCKADDR_IN remote_address() const;
     [[nodiscard]] SOCKET base() const;
 private:
-    static std::nullopt_t handle_async_failure();
-    SOCKET socket_ = INVALID_SOCKET;
+    void close();
+    static std::span<std::byte> get_subspan(const DWORD &bytes_received, const std::span<std::byte> &buffer);
+    [[noreturn]] static void socket_error(std::string_view function, int result);
+    [[noreturn]] static void socket_error_code(std::string_view function, int result, int code);
+    [[noreturn]] static void bool_error(std::string_view function, BOOL result);
+    SOCKET handle = INVALID_SOCKET;
 };
 
 struct mutex : handle {
@@ -126,14 +122,13 @@ struct mutex : handle {
 
 [[noreturn]] void error_code(std::string_view function, DWORD error_code);
 [[noreturn]] void error(std::string_view function);
-[[noreturn]] void error_wsa(std::string_view function);
+[[noreturn]] void wsa_error(std::string_view function);
 [[nodiscard]] HANDLE module_handle();
 [[nodiscard]] std::string cwd();
 [[nodiscard]] HANDLE duplicate(HANDLE handle);
 void close(HANDLE &handle);
 void hresult(HRESULT result);
 void wait(const handle &handle);
-void close_socket(SOCKET &socket);
 DWORD wait_for_multiple_objects(std::span<const HANDLE> handles);
 
 }

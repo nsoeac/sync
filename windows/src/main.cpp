@@ -20,7 +20,7 @@ static void init_libraries() {
 
         WSADATA wsa_data = {};
         if (WSAStartup(MAKEWORD(2, 2), &wsa_data) != 0) {
-            w32::error_wsa("WSAStartup");
+            w32::wsa_error("WSAStartup");
         }
     }
 }
@@ -44,7 +44,7 @@ int main(int argc, char *argv[]) {
 
     std::println("Calling WSACleanup");
     if (WSACleanup() == SOCKET_ERROR) {
-        w32::error_wsa("WSACleanup");
+        w32::wsa_error("WSACleanup");
     }
 
     CoUninitialize();
