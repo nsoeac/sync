@@ -346,6 +346,10 @@ socket::socket() {
     }
 }
 
+socket::socket(socket &&other) {
+    std::swap(handle, other.handle);
+}
+
 socket &socket::operator=(socket &&other) {
     close();
     std::swap(handle, other.handle);

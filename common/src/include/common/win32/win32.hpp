@@ -101,7 +101,7 @@ private:
 // IPv4 UDP with synchronous send and asynchronous receive with Overlapped I/O.
 struct socket {
     socket();
-    socket(socket &&) = default;
+    socket(socket &&other);
     socket &operator=(socket &&other);
     ~socket();
     void connect(const SOCKADDR_IN &address);
