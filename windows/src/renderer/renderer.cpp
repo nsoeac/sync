@@ -8,6 +8,9 @@ using Microsoft::WRL::ComPtr;
 
 namespace renderer {
 
+// So we can keep a pointer to it in NV12_Render_State and free the references and so we can destroy other references later on.
+static_assert(!std::movable<Renderer>);
+
 Heap_Reference::Heap_Reference(Heap_Reference &&other) : index_{ other.index_ } {
     other.index_ = UINT32_MAX;
 }
@@ -284,9 +287,6 @@ std::array<Texture_Vertex, 6> Renderer::nv12_vertices(RectF rect) const {
 }
 
 void Renderer::draw_nv12(NV12_Render_State *state, RectF rect) {
-    if (!*state) {
-        throw std::runtime_error("Invalid NV12 state");
-    }
     texture_pipeline.vertices.buffer.append_range(nv12_vertices(rect));
     drawables.push_back(state);
 }
@@ -533,6 +533,10 @@ void Renderer::target_mask() {
 
 void Renderer::untarget_mask() {
     drawables.push_back(Untarget_Mask{});
+}
+
+void Renderer::destroy_reference(Heap_Reference &&reference) {
+    cbv_srv_uav_heap.destroy_reference(std::move(reference));
 }
 
 }

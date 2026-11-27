@@ -195,11 +195,7 @@ void Decoder::create_texture() {
     media_buffer = nullptr;
     w32::hresult(MFCreateMemoryBuffer(output_stream_info.cbSize, &media_buffer));
 
-    if (render_state) {
-        application->destroy_nv12_render_state(std::move(*render_state));
-    }
-
-    render_state = application->create_nv12_render_state({ width, height }, "Decoder render state");
+    render_state.emplace(application->create_nv12_render_state({ width, height }, "Decoder render state"));
 
     if (!output_sample) {
         w32::hresult(MFCreateSample(&output_sample));

@@ -202,7 +202,7 @@ void Application::thread_function() {
                 }
             };
 
-            auto on_disconnected = [this, &env, &on_disconnected_method](const Connection_Timed_Out &) {
+            auto on_disconnected = [this, &env, &on_disconnected_method](const Disconnected &) {
                 print_debug("JVM thread calling onDisconnected");
                 env->CallVoidMethod(sync_application, on_disconnected_method);
                 print_debug("JVM thread returned from onDisconnected");

@@ -19,7 +19,7 @@ NV12_Render_State::NV12_Render_State(
     Heap_Reference &&srv,
     Heap_Reference &&uav,
     Vec2U32 dimensions,
-    Renderer *renderer) :
+    Renderer &renderer) :
     buffer{ std::move(buffer) },
     texture{ std::move(texture) },
     srv{ std::move(srv) },
@@ -27,8 +27,17 @@ NV12_Render_State::NV12_Render_State(
     dimensions{ dimensions },
     renderer{ renderer } {}
 
-NV12_Render_State::operator bool() const {
-    return texture != nullptr;
+NV12_Render_State::NV12_Render_State(NV12_Render_State &&other) :
+    buffer{ std::move(other.buffer) },
+    texture{ std::move(other.texture) },
+    srv{ std::move(other.srv) },
+    uav{ std::move(other.uav) },
+    dimensions{ other.dimensions },
+    renderer{ other.renderer } {}
+
+NV12_Render_State::~NV12_Render_State() {
+    renderer.destroy_reference(std::move(srv));
+    renderer.destroy_reference(std::move(uav));
 }
 
 uint32_t NV12_Render_State::get_width(uint32_t available_height) const {
@@ -62,12 +71,7 @@ uint32_t NV12_Render_State::get_width(uint32_t available_height) const {
 
     std::println("Returning render state");
 
-    return NV12_Render_State{ std::move(buffer), std::move(texture), std::move(srv), std::move(uav), texture_dimensions, this };
-}
-
-void Renderer::destroy_nv12_render_state(NV12_Render_State &&render_state_) {
-    cbv_srv_uav_heap.destroy_reference(std::move(render_state_.srv));
-    cbv_srv_uav_heap.destroy_reference(std::move(render_state_.uav));
+    return NV12_Render_State{ std::move(buffer), std::move(texture), std::move(srv), std::move(uav), texture_dimensions, *this };
 }
 
 }

@@ -33,9 +33,9 @@ struct Stub : Module_Logger<detail::STUB_MODULE_NAME, detail::STUB_LOG_LEVEL> {
         // While Awaiting_Peer, Stubs send Heartbeat packets to one another.
         // An Awaiting_Peer Stub becomes Idle if TIMEOUT_DURATION passes without receiving anything.
         Awaiting_Peer,
-        // When a Heartbeat is received for a Stub, it transitions to Connected and is handed to the consumer.
+        // When a Heartbeat is received for a Stub, it transitions to Connected and the socket is handed to the consumer.
         // Connected Stubs are used to prevent making a connection to the same node multiple times.
-        // TODO: When a Connection is destroyed, the Stub is transitioned back to Idle.
+        // When a Connection is destroyed, the Stub is transitioned back to Idle and the socket is returned.
         Connected,
     };
 
@@ -62,7 +62,8 @@ struct Stub : Module_Logger<detail::STUB_MODULE_NAME, detail::STUB_LOG_LEVEL> {
 
     Stub(const sockaddr_in &local_address);
     void to_awaiting_peer(const sockaddr_in &peer_address);
-    void to_idle();
+    void to_idle_from_awaiting_peer();
+    void to_idle_from_connected(lib::socket &&socket);
     lib::socket to_connected();
     void send_heartbeat();
     bool try_receive();

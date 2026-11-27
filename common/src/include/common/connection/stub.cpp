@@ -55,9 +55,27 @@ void Stub::to_awaiting_peer(const sockaddr_in &peer_address) {
     state = Awaiting_Peer_State{ peer_address, idle_state.local_port };
 }
 
-void Stub::to_idle() {
+void Stub::to_idle_from_awaiting_peer() {
+    if (status != Status::Awaiting_Peer) {
+        throw std::runtime_error("Invalid state for going to idle from Awaiting_Peer");
+    }
+
+    print_debug("Setting status to idle from Awaiting_Peer: {}", *this);
+
     // We don't need to do anything special - we don't expect sockets to listen while idle.
     status = Status::Idle;
+    set_idle_state();
+}
+
+void Stub::to_idle_from_connected(lib::socket &&returned_socket) {
+    if (status != Status::Connected) {
+        throw std::runtime_error("Invalid state for going to idle from Connected");
+    }
+
+    print_debug("Setting status to idle from Connected: {}", *this);
+
+    status = Status::Idle;
+    socket = std::move(returned_socket);
     set_idle_state();
 }
 
@@ -112,8 +130,8 @@ bool Stub::connected_to(const in_addr &address) const {
         return false;
     }
     case Status::Connected: {
-        const Stub::Awaiting_Peer_State &connected_state = std::get<Stub::Awaiting_Peer_State>(state);
-        return connected_state.peer_address.sin_addr == address;
+        const Stub::Connected_State &connected_state = std::get<Stub::Connected_State>(state);
+        return connected_state.peer_socket_address.sin_addr == address;
     }
     default: {
         throw std::runtime_error("Unexpected status");

@@ -4,9 +4,10 @@
 #include <common/queue.hpp>
 
 struct Connection_Ready {
+    struct Connection_Manager &manager;
     size_t connection_identifier;
     lib::socket socket;
-    Connection_Ready(size_t connection_identifier, lib::socket &&socket);
+    Connection_Ready(struct Connection_Manager &manager, size_t connection_identifier, lib::socket &&socket);
 };
 
 struct Connection_Data {
@@ -15,12 +16,18 @@ struct Connection_Data {
     Connection_Data(size_t connection_identifier, std::vector<std::byte> &&buffer);
 };
 
-struct Connection_Timed_Out {
+struct Disconnected_Internal {
     size_t connection_identifier;
-    Connection_Timed_Out(size_t connection_identifier);
+    lib::socket socket;
+    Disconnected_Internal(size_t connection_identifier, lib::socket &&socket);
 };
 
-using Application_Event = std::variant<Connection_Ready, Connection_Data, Connection_Timed_Out>;
+struct Disconnected {
+    size_t connection_identifier;
+    Disconnected(size_t connection_identifier);
+};
+
+using Application_Event = std::variant<Connection_Ready, Connection_Data, Disconnected>;
 
 #if defined(_MSC_VER)
 using Application_Events = Atomic_Queue<Application_Event, 256>;
@@ -33,4 +40,4 @@ struct Connection_Settings_Changed {
     Connection_Settings_Changed(bool can_connect_automatically);
 };
 
-using Connection_UI_Event = std::variant<Connection_Settings_Changed>; // TODO: Rename this.
+using Connection_Manager_Events = std::variant<Connection_Settings_Changed, Disconnected_Internal>; // TODO: Rename this.

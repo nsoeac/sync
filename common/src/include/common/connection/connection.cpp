@@ -54,6 +54,7 @@ static_assert(sizeof(Broadcast) != sizeof(Handshake));
 
 #pragma region Connection
 Connection::Connection(Connection_Ready &&connection_ready, Application_Events *events) :
+    manager{ connection_ready.manager },
     identifier{ connection_ready.connection_identifier },
     events_out{ events },
     message_manager{ connection_ready.connection_identifier },
@@ -168,6 +169,7 @@ void Connection::loop() {
         }
     }
 FINISHED:;
+    manager.events_in.push(Disconnected_Internal{ identifier, std::move(socket) });
 }
 
 void Connection::send(std::span<const std::byte> buffer) {
@@ -195,7 +197,7 @@ Connection_Manager::Init Connection_Manager::create_init(uint16_t service_port) 
 
 void Connection_Manager::handle_stale_stub(Stub &stub) {
     print_debug("Stale: {}", stub);
-    stub.to_idle();
+    stub.to_idle_from_awaiting_peer();
     remove_stub_wait_objects(stub);
 }
 
@@ -247,7 +249,7 @@ void Connection_Manager::connect_stub(Stub &stub, const sockaddr_in &socket_addr
 }
 
 void Connection_Manager::handle_stub_connection_established(Stub &stub) {
-    events_out->push(Connection_Ready{ next_connection_identifier++, stub.to_connected() });
+    events_out->push(Connection_Ready{ *this, next_connection_identifier++, stub.to_connected() });
     remove_stub_wait_objects(stub);
 }
 
@@ -347,7 +349,6 @@ void Connection_Manager::prime() {
 }
 
 void Connection_Manager::handle_ui_events() {
-#if defined(_MSC_VER)
     print_debug("Connection event received (desktop only)");
     while (true) {
         auto batch = events_in.pull();
@@ -360,21 +361,25 @@ void Connection_Manager::handle_ui_events() {
             [this](Connection_Settings_Changed &connection_settings_changed) {
                 can_connect_automatically = connection_settings_changed.can_connect_automatically;
                 if (can_connect_automatically) {
-                    std::println("Can connect automatically");
+                    print_info("Can connect automatically");
                 } else {
-                    std::println("Can't connect automatically");
+                    print_info("Can't connect automatically");
                 }
             },
-            [](auto &) {
-                throw std::runtime_error("Unhandled event");
+            [this](Disconnected_Internal &disconnected) {
+                sockaddr_in peer_address = disconnected.socket.remote_address();
+                if (auto it = std::ranges::find_if(stubs, [&](Stub &stub) { return stub.connected_to(peer_address.sin_addr); }); it != stubs.end()) {
+                    Stub &stub = *it;
+                    stub.to_idle_from_connected(std::move(disconnected.socket));
+                    events_out->push(Disconnected{ disconnected.connection_identifier });
+                } else {
+                    throw std::runtime_error("Could not find a stub that matches the socket in a Disconnected event");
+                }
             }
         };
 
         std::ranges::for_each(batch, [&event_handlers](auto &&event) { std::visit(event_handlers, std::forward<decltype(event)>(event)); });
     }
-#else
-    throw std::runtime_error("Unexpected UI event on this platform for Connection Manager");
-#endif
 }
 
 void Connection_Manager::handle_stub_socket_event(Stub &stub) {

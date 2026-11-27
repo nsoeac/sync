@@ -105,7 +105,6 @@ struct Application {
     bool did_filenames_change(layout::Scrollable_List *scrollable_list, void *user_data);
     void *define_user_data(layout::Scrollable_List *scrollable_list, void *scrollable_list_user_data, size_t index); // For the item at index in scrollable_list.
     [[nodiscard]] NV12_Render_State create_nv12_render_state(Vec2U32 dimensions, std::string_view name = "");
-    void destroy_nv12_render_state(NV12_Render_State &&render_state);
     [[nodiscard]] Frame_State handle_window_events();
     void render(const Frame_State &frame_state, layout::Reference element_reference);
     void handle_connection_events();
@@ -114,6 +113,7 @@ struct Application {
     void update_ui(Frame_State &frame_state, layout::Reference element_reference);
     void update_file_list();
     void handle_change_working_directory_response(std::span<const std::byte> payload);
+    void clear_file_list_and_path();
 
     template <layout::Element T>
     void handle_mouse_movement(const Frame_State &frame_state, Vec2I32 mouse_position, T &element, bool &hit_absorbed);

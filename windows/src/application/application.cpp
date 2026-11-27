@@ -54,10 +54,13 @@ void Application::populate_child_inner_heights(layout::Scrollable_List *scrollab
     assert(!scrollable_list->layout.dirty_width());
 
     scrollable_list->child_inner_heights.clear();
-    scrollable_list->child_inner_heights.reserve(std::ranges::size(actual_application.directory_entries));
-    for (const Directory_Entry &entry : actual_application.directory_entries) {
-        // TODO: Make sure this doesn't go out of sync with how button heights are calculated.
-        scrollable_list->child_inner_heights.push_back(renderer.get_text_height(FONT_NAME, entry.name, FONT_FORMAT.point_size, scrollable_list->layout.width()));
+
+    if (actual_application.directory_entries_received) {
+        scrollable_list->child_inner_heights.reserve(std::ranges::size(actual_application.directory_entries));
+        for (const Directory_Entry &entry : actual_application.directory_entries) {
+            // TODO: Make sure this doesn't go out of sync with how button heights are calculated.
+            scrollable_list->child_inner_heights.push_back(renderer.get_text_height(FONT_NAME, entry.name, FONT_FORMAT.point_size, scrollable_list->layout.width()));
+        }
     }
 }
 
@@ -310,6 +313,13 @@ void UI::handle_text_input(uint32_t code_point) {
     text_field.add_character(code_point);
 }
 
+void Application::clear_file_list_and_path() {
+    layout_manager.remove_children(layout.file_list); // TODO: Handle this in layout object.
+    layout_manager.remove_children(layout.path);
+
+    actual_application.directory_entries_received = false; // TODO: Make the state a std::optional.
+}
+
 void Application::update_file_list() {
     assert(actual_application.directory_entries_received);
 
@@ -389,8 +399,11 @@ void Application::handle_connection_events() {
         send(header, {});
     };
 
-    auto on_disconnected = [this](const Connection_Timed_Out &) {
-        print_warn("Disconnected from {}", connection.value().remote_address());
+    auto on_disconnected = [this](const Disconnected &) {
+        connection = std::nullopt;
+        print_warn("Disconnected");
+        clear_file_list_and_path();
+        decoder.render_state = std::nullopt;
     };
 
     auto batch = events.pull();
@@ -539,8 +552,4 @@ void Application::loop() {
     }
     std::println("Returning render state to decoder");
     return state;
-}
-
-void Application::destroy_nv12_render_state(NV12_Render_State &&render_state) {
-    renderer.destroy_nv12_render_state(std::move(render_state));
 }

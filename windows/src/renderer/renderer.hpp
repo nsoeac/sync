@@ -87,9 +87,10 @@ struct NV12_Render_State {
     Heap_Reference srv;
     Heap_Reference uav;
     Vec2U32 dimensions{};
-    renderer::Renderer *renderer = nullptr; // For reference counting. Assumes the renderer doesn't go out of scope before this does and that the renderer pointer is stable.
-    NV12_Render_State(Microsoft::WRL::ComPtr<ID3D12Resource> &&buffer, Microsoft::WRL::ComPtr<ID3D12Resource> &&texture, Heap_Reference &&srv, Heap_Reference &&uav, Vec2U32 dimensions, renderer::Renderer *renderer);
-    operator bool() const;
+    renderer::Renderer &renderer;
+    NV12_Render_State(Microsoft::WRL::ComPtr<ID3D12Resource> &&buffer, Microsoft::WRL::ComPtr<ID3D12Resource> &&texture, Heap_Reference &&srv, Heap_Reference &&uav, Vec2U32 dimensions, renderer::Renderer &renderer);
+    NV12_Render_State(NV12_Render_State && other);
+    ~NV12_Render_State();
     uint32_t get_width(uint32_t available_height) const;
 };
 
@@ -191,8 +192,8 @@ struct Renderer {
     void clear_mask();
     void target_mask();
     void untarget_mask();
+    void destroy_reference(Heap_Reference &&reference);
     [[nodiscard]] NV12_Render_State create_nv12_render_state(Vec2U32 texture_dimensions);
-    void destroy_nv12_render_state(NV12_Render_State &&render_state);
     [[nodiscard]] Heap_Reference upload_bitmap(std::vector<std::byte> &&data, uint32_t width, uint32_t height);
     void render();
 private:
