@@ -403,7 +403,8 @@ void Application::handle_connection_events() {
         connection = std::nullopt;
         print_warn("Disconnected");
         clear_file_list_and_path();
-        decoder.render_state = std::nullopt;
+        std::destroy_at(&decoder);
+        std::construct_at(&decoder, this);
     };
 
     auto batch = events.pull();
