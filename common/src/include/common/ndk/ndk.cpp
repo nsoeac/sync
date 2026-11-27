@@ -371,7 +371,7 @@ void socket::bind(const sockaddr_in &address) {
         if (result == -1) {
             error_or_zero_success("bind", result);
         } else {
-            unexpected("connect", result);
+            unexpected("bind", result);
         }
     }
 }
@@ -382,7 +382,18 @@ bool socket::handle_send(std::span<const std::byte> &buffer, size_t result) {
         return true;
     } else if (result == static_cast<size_t>(-1)) {
         if (errno == EWOULDBLOCK) {
-            return false;
+            pollfd pollfd{};
+            pollfd.fd = this->fd_;
+            pollfd.events = POLLOUT;
+            while (true) {
+                if (int poll_result = poll(&pollfd, 1, -1); poll_result == 1) {
+                    return false; // This means we can send again, not that the send succeeded.
+                } else if (poll_result == -1 && errno != EINTR) {
+                    error("poll");
+                } else {
+                    unexpected("poll", poll_result);
+                }
+            }
         } else {
             error(Function);
         }
