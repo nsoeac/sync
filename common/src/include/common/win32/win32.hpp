@@ -124,6 +124,8 @@ private:
     [[noreturn]] static void socket_error(std::string_view function, int result);
     [[noreturn]] static void socket_error_code(std::string_view function, int result, int code);
     [[noreturn]] static void bool_error(std::string_view function, BOOL result);
+    template <const char Function[]>
+    static bool check_receive_result(int result);
     SOCKET handle = INVALID_SOCKET;
 };
 
@@ -181,6 +183,7 @@ struct wrapped_socket : private socket {
                 return *opt;
             } else {
                 pending_operation = true;
+                pending_operation_is_recvfrom = false;
                 return std::nullopt;
             }
         }
@@ -202,6 +205,7 @@ struct wrapped_socket : private socket {
                 return std::make_pair(*opt, storage->address);
             } else {
                 pending_operation = true;
+                pending_operation_is_recvfrom = true;
                 return std::nullopt;
             }
         }

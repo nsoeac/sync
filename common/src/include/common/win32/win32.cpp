@@ -323,6 +323,23 @@ void mutex::release() const {
 
 #pragma region socket
 
+template <const char Function[]>
+bool socket::check_receive_result(int result) {
+    if (result == 0) {
+        return true;
+    } else {
+        if (result == SOCKET_ERROR) {
+            if (int code = WSAGetLastError(); code == WSA_IO_PENDING) {
+                return false;
+            } else {
+                wsa_error(Function);
+            }
+        } else {
+            socket_error(Function, result);
+        }
+    }
+}
+
 socket::socket() {
     if (handle = WSASocketW(AF_INET, SOCK_DGRAM, IPPROTO_UDP, NULL, 0, WSA_FLAG_OVERLAPPED); handle == INVALID_SOCKET) {
         wsa_error("WSASocketW");
@@ -398,31 +415,25 @@ std::span<std::byte> socket::get_subspan(const DWORD &bytes_received, const std:
 }
 
 [[nodiscard]] std::optional<std::span<std::byte>> socket::receive(std::span<std::byte> buffer, OVERLAPPED &overlapped) {
+    static constexpr char FUNCTION_NAME[] = "WSARecv";
     WSABUF wsabuf = get_wsabuf(buffer);
     DWORD bytes_received;
-    DWORD flags;
-    if (int result = WSARecv(handle, &wsabuf, 1, &bytes_received, &flags, &overlapped, NULL); result != 0) {
-        if (int code = WSAGetLastError(); code == WSA_IO_PENDING) {
-            return std::nullopt;
-        } else {
-            socket_error_code("WSARecv", result, code);
-        }
+    DWORD flags = 0;
+    if (!check_receive_result<FUNCTION_NAME>(WSARecv(handle, &wsabuf, 1, &bytes_received, &flags, &overlapped, NULL))) {
+        return std::nullopt;
     }
 
     return get_subspan(bytes_received, buffer);
 }
 
 [[nodiscard]] std::optional<std::span<std::byte>> socket::receive_from(std::span<std::byte> buffer, OVERLAPPED &overlapped, SOCKADDR_IN &address, INT &address_length) {
+    static constexpr char FUNCTION_NAME[] = "WSARecvFrom";
     WSABUF wsabuf = get_wsabuf(buffer);
     DWORD bytes_received;
-    DWORD flags;
+    DWORD flags = 0;
     address_length = sizeof(address);
-    if (int result = WSARecvFrom(handle, &wsabuf, 1, &bytes_received, &flags, reinterpret_cast<SOCKADDR *>(&address), &address_length, &overlapped, NULL); result != 0) {
-        if (int code = WSAGetLastError(); code == WSA_IO_PENDING) {
-            return std::nullopt;
-        } else {
-            socket_error_code("WSARecvFrom", result, code);
-        }
+    if (!check_receive_result<FUNCTION_NAME>(WSARecvFrom(handle, &wsabuf, 1, &bytes_received, &flags, reinterpret_cast<SOCKADDR *>(&address), &address_length, &overlapped, NULL))) {
+        return std::nullopt;
     }
 
     if (address_length != sizeof(address)) {
