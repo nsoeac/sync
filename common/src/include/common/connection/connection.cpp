@@ -339,7 +339,7 @@ void Connection_Manager::handle(const sockaddr_in &address, std::span<const std:
 void Connection_Manager::prime() {
     while (true) {
         if (auto opt = socket.receive_from()) {
-            auto &[address, buffer] = *opt;
+            auto &[buffer, address] = *opt;
             handle(address, buffer);
         } else {
             break;

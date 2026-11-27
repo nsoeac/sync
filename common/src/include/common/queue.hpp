@@ -1,5 +1,6 @@
 #pragma once
 
+#include <common/base.hpp>
 #include <common/container.hpp>
 #include <common/synchronisation.hpp>
 

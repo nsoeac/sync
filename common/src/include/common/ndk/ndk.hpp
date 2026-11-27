@@ -1,5 +1,32 @@
 #pragma once
 
+#include <common/container.hpp>
+
+namespace ndk {
+
+struct fd {
+    fd() = default;
+    explicit fd(int file_descriptor);
+    ~fd();
+    fd(const fd &);
+    fd &operator=(const fd &);
+    fd(fd &&);
+    fd &operator=(fd &&);
+    int base() const;
+    operator bool() const;
+protected:
+    int fd_ = -1;
+};
+
+}
+
+namespace lib {
+
+using handle_type = int;
+using handle = ndk::fd;
+
+}
+
 namespace ndk {
 
 template <typename T>
@@ -92,22 +119,6 @@ bool read_discard_nonblocking(int file_descriptor) {
 
 }
 
-struct fd {
-    fd() = default;
-    explicit fd(int file_descriptor);
-    ~fd();
-    fd(const fd &);
-    fd &operator=(const fd &);
-    fd(fd &&);
-    fd &operator=(fd &&);
-    int base() const;
-    operator bool() const;
-protected:
-    int fd_ = -1;
-};
-
-static_assert(sizeof(fd) == sizeof(int));
-
 struct timer_fd : fd {
     timer_fd() = default;
     timer_fd(const clockid_t &clock, int flags);
@@ -179,7 +190,7 @@ private:
     template <const char Function[]>
     static std::optional<std::span<std::byte>> handle_receive(std::span<std::byte> &buffer, size_t bytes_received);
     template <const char Function[]>
-    static bool handle_send(std::span<const std::byte> &buffer, size_t result);
+    bool handle_send(std::span<const std::byte> &buffer, size_t result);
 };
 
 struct thread {
@@ -203,6 +214,31 @@ struct mutex {
     ~mutex();
 protected:
     pthread_mutex_t handle;
+};
+
+template <size_t S>
+struct wrapped_socket : private socket {
+    using socket::connect;
+    using socket::bind;
+    using socket::local_address;
+    using socket::remote_address;
+    using socket::send;
+    using socket::send_to;
+    using socket::set_broadcast;
+
+    [[nodiscard]] std::optional<std::span<std::byte>> receive() {
+        return socket::receive({ buffer.data(), buffer.capacity() });
+    }
+
+    [[nodiscard]] std::optional<std::tuple<std::span<std::byte>, sockaddr_in>> receive_from() {
+        return socket::receive_from({ buffer.data(), buffer.capacity() });
+    }
+
+    lib::handle_type synchronisation_handle() const {
+        return socket::base();
+    }
+private:
+    lib::inplace_vector<std::byte, S> buffer;
 };
 
 }

@@ -4,6 +4,8 @@
 
 namespace ndk {
 
+static_assert(sizeof(fd) == sizeof(int));
+
 namespace detail {
 
 int validate_fd(std::string_view function_name, int file_descriptor) {
@@ -435,7 +437,7 @@ void socket::set_broadcast() {
     socklen_t address_length = sizeof(address);
     size_t bytes_received = recvfrom(this->fd_, buffer.data(), buffer.size(), 0, reinterpret_cast<sockaddr *>(&address), &address_length);
     if (auto opt = handle_receive<FUNCTION_NAME>(buffer, bytes_received); opt.has_value()) {
-        std::make_tuple(*opt, address);
+        return std::make_tuple(*opt, address);
     } else {
         return std::nullopt;
     }

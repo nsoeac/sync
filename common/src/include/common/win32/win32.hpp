@@ -1,5 +1,32 @@
 #pragma once
 
+#include <common/container.hpp>
+
+namespace w32 {
+
+struct handle {
+    handle() = default;
+    explicit handle(HANDLE handle);
+    ~handle();
+    handle(const handle &);
+    handle &operator=(const handle &);
+    handle(handle &&);
+    handle &operator=(handle &&);
+    HANDLE base() const;
+    operator bool() const;
+protected:
+    HANDLE handle_ = NULL;
+};
+
+}
+
+namespace lib {
+
+using handle_type = HANDLE;
+using handle = w32::handle;
+
+}
+
 namespace w32 {
 
 namespace detail {
@@ -19,20 +46,6 @@ template <typename T, typename U>
 [[nodiscard]] bool is_signaled(const HANDLE &handle);
 
 }
-
-struct handle {
-    handle() = default;
-    explicit handle(HANDLE handle);
-    ~handle();
-    handle(const handle &);
-    handle &operator=(const handle &);
-    handle(handle &&);
-    handle &operator=(handle &&);
-    HANDLE base() const;
-    operator bool() const;
-protected:
-    HANDLE handle_ = NULL;
-};
 
 static_assert(sizeof(handle) == sizeof(HANDLE));
 
@@ -130,5 +143,88 @@ void close(HANDLE &handle);
 void hresult(HRESULT result);
 void wait(const handle &handle);
 DWORD wait_for_multiple_objects(std::span<const HANDLE> handles);
+
+#pragma region wrapped_socket
+
+template <size_t S>
+struct wrapped_socket : private socket {
+    using socket::connect;
+    using socket::bind;
+    using socket::local_address;
+    using socket::remote_address;
+    using socket::base;
+    using socket::set_broadcast;
+
+    void send(std::span<const std::byte> buffer) {
+        std::span<std::byte> coerced{ const_cast<std::byte *>(buffer.data()), buffer.size() };
+        socket::send(coerced);
+    }
+
+    void send_to(std::span<const std::byte> buffer, const sockaddr_in &address) {
+        std::span<std::byte> coerced{ const_cast<std::byte *>(buffer.data()), buffer.size() };
+        socket::send_to(coerced, address);
+    }
+
+    [[nodiscard]] std::optional<std::span<std::byte>> receive() {
+        if (pending_operation) {
+            if (pending_operation_is_recvfrom) {
+                throw std::runtime_error("Mismatched call to receive after calling receive_from and not getting a result");
+            }
+
+            std::span<std::byte> result = socket::get_overlapped_result({ storage->buffer.data(), storage->buffer.capacity() }, storage->overlapped);
+            pending_operation = false;
+            return result;
+        } else {
+            storage->overlapped = {};
+            storage->overlapped.hEvent = storage->overlapped_event.base();
+            if (auto opt = socket::receive({ storage->buffer.data(), storage->buffer.capacity() }, storage->overlapped); opt.has_value()) {
+                return *opt;
+            } else {
+                pending_operation = true;
+                return std::nullopt;
+            }
+        }
+    }
+
+    [[nodiscard]] std::optional<std::tuple<std::span<std::byte>, sockaddr_in>> receive_from() {
+        if (pending_operation) {
+            if (!pending_operation_is_recvfrom) {
+                throw std::runtime_error("Mismatched call to receive_from after calling receive and not getting a result");
+            }
+
+            std::span<std::byte> result = socket::get_overlapped_result({ storage->buffer.data(), storage->buffer.capacity() }, storage->overlapped);
+            pending_operation = false;
+            return std::make_pair(result, storage->address);
+        } else {
+            storage->overlapped = {};
+            storage->overlapped.hEvent = storage->overlapped_event.base();
+            if (auto opt = socket::receive_from({ storage->buffer.data(), storage->buffer.capacity() }, storage->overlapped, storage->address, storage->address_length); opt.has_value()) {
+                return std::make_pair(*opt, storage->address);
+            } else {
+                pending_operation = true;
+                return std::nullopt;
+            }
+        }
+    }
+
+    lib::handle_type synchronisation_handle() const {
+        return storage->overlapped_event.base();
+    }
+private:
+    // Everything in this struct needs to have a stable pointer because of WSARecv and WSARecvFrom with Overlapped I/O.
+    struct Storage {
+        event overlapped_event{ true, false };
+        OVERLAPPED overlapped;
+        sockaddr_in address;
+        INT address_length;
+        lib::inplace_vector<std::byte, S> buffer;
+    };
+
+    std::unique_ptr<Storage> storage = std::make_unique<Storage>();
+    bool pending_operation = false;
+    bool pending_operation_is_recvfrom = false;
+};
+
+#pragma endregion
 
 }
