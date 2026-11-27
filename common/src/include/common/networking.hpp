@@ -83,7 +83,7 @@ inline constexpr Log_Level SOCKET_LOG_LEVEL{ Log_Level::Debug };
 
 // Asynchronous IPv4 UDP only.
 struct socket : base_type, Module_Logger<detail::SOCKET_MODULE_NAME, detail::SOCKET_LOG_LEVEL> {
-    socket() : base_type{ HINTS } {}
+    socket() : base_type{} {}
 
     socket(socket &&other) {
         *this = std::move(other);

@@ -53,20 +53,11 @@ int duplicate_fd(int file_descriptor) {
     return validate_fd("dup", duplicated_file_descriptor);
 }
 
-int create_nonblocking_socket(const addrinfo &hints) {
-    int file_descriptor = ::socket(hints.ai_family, hints.ai_socktype | SOCK_NONBLOCK, hints.ai_protocol);
-    if (file_descriptor != -1) {
-        return file_descriptor;
-    } else {
-        error("socket");
-    }
-}
-
 }
 
 namespace {
 
-static jclass get_runtime_exception_class(JNIEnv *env) {
+jclass get_runtime_exception_class(JNIEnv *env) {
     jclass clazz = env->FindClass("java/lang/RuntimeException");
 
     if (clazz == jclass{}) {
@@ -264,118 +255,6 @@ epoll_event epoll::wait() {
     }
 }
 
-socket::socket(const addrinfo &hints) : fd{ detail::create_nonblocking_socket(hints) } {}
-
-void socket::connect(const sockaddr_in &address) {
-    int result = ::connect(this->fd_, reinterpret_cast<const sockaddr *>(&address), sizeof(address));
-    error_or_zero_success("connect", result);
-}
-
-void socket::bind(const sockaddr_in &address) {
-    int result = ::bind(this->fd_, reinterpret_cast<const sockaddr *>(&address), sizeof(address));
-    error_or_zero_success("bind", result);
-}
-
-void socket::send(std::span<const std::byte> buffer) {
-    while (true) {
-        size_t result = ::send(this->fd_, buffer.data(), buffer.size(), 0);
-        if (result == static_cast<size_t>(-1)) {
-            if (errno != EWOULDBLOCK) {
-                error("send");
-            } else {
-                print_warn("Non-blocking send would block");
-            }
-        } else if (result == buffer.size()) {
-            return;
-        } else {
-            unexpected("send", result, buffer.size());
-        }
-    }
-}
-
-void socket::send_to(std::span<const std::byte> buffer, const sockaddr_in &address) {
-    while (true) {
-        size_t result = sendto(this->fd_, buffer.data(), buffer.size(), 0, reinterpret_cast<const sockaddr *>(&address), sizeof(address));
-        if (result == static_cast<size_t>(-1)) {
-            if (errno != EWOULDBLOCK) {
-                error("sendto");
-            } else {
-                print_warn("Non-blocking send would block");
-            }
-        } else if (result == buffer.size()) {
-            return;
-        } else {
-            unexpected("sendto", result, buffer.size());
-        }
-    }
-}
-
-void socket::set_broadcast() {
-    constexpr int OPTION = 1;
-    int result = setsockopt(this->fd_, SOL_SOCKET, SO_BROADCAST, &OPTION, sizeof(OPTION));
-    error_or_zero_success("setsockopt", result);
-}
-
-static std::optional<std::span<std::byte>> handle_receive(std::string_view function_name, lib::networking::receive_state &resource, size_t bytes_received) {
-    if (bytes_received == static_cast<size_t>(-1)) {
-        if (errno == EWOULDBLOCK) {
-            return std::nullopt;
-        } else {
-            error(function_name);
-        }
-    } else if (bytes_received >= 0) {
-        if (bytes_received <= resource.buffer.capacity()) {
-            return std::span{ resource.buffer.begin(), bytes_received };
-        } else {
-            throw std::runtime_error(std::format("Received too much: {} (expected at most {})", bytes_received, resource.buffer.capacity()));
-        }
-    } else {
-        unexpected("recv", bytes_received);
-    }
-}
-
-[[nodiscard]] std::optional<std::span<std::byte>> socket::receive(lib::networking::receive_state &resource) {
-    size_t bytes_received = recv(this->fd_, resource.buffer.data(), resource.buffer.capacity(), 0);
-    return handle_receive("recv", resource, bytes_received);
-}
-
-[[nodiscard]] std::optional<std::span<std::byte>> socket::receive_from(lib::networking::receive_state &resource) {
-    socklen_t address_length = sizeof(resource.from_address);
-    size_t bytes_received = recvfrom(this->fd_, resource.buffer.data(), resource.buffer.capacity(), 0, reinterpret_cast<sockaddr *>(&resource.from_address), &address_length);
-
-    if (address_length != sizeof(resource.from_address)) {
-        throw std::runtime_error(std::format("Address length changed: {} (expected {})", address_length, sizeof(resource.from_address)));
-    }
-
-    return handle_receive("recv", resource, bytes_received);
-}
-
-[[nodiscard]] sockaddr_in socket::local_address() const {
-    sockaddr_in address;
-    socklen_t address_length = sizeof(address);
-    int result = getsockname(this->fd_, reinterpret_cast<sockaddr *>(&address), &address_length);
-
-    if (address_length != sizeof(address)) {
-        throw std::runtime_error(std::format("getsockname changed address length: {} (expected {})", address_length, sizeof(address)));
-    }
-
-    error_or_zero_success("getsockname", result);
-    return address;
-}
-
-[[nodiscard]] sockaddr_in socket::remote_address() const {
-    sockaddr_in address;
-    socklen_t address_length = sizeof(address);
-    int result = getpeername(this->fd_, reinterpret_cast<sockaddr *>(&address), &address_length);
-
-    if (address_length != sizeof(address)) {
-        throw std::runtime_error(std::format("getpeername changed address length: {} (expected {})", address_length, sizeof(address)));
-    }
-
-    error_or_zero_success("getpeername", result);
-    return address;
-}
-
 thread::thread(pthread_t handle) : thread_(handle) {}
 
 thread::thread(pthread_t handle, std::string_view thread_name) : thread_(handle) {
@@ -449,6 +328,133 @@ mutex::~mutex() {
         error("pthread_mutex_destroy", result);
     }
 }
+
+#pragma region socket
+
+template <const char Function[]>
+std::optional<std::span<std::byte>> socket::handle_receive(std::span<std::byte> &buffer, size_t bytes_received) {
+    if (bytes_received == static_cast<size_t>(-1)) {
+        if (errno == EWOULDBLOCK) {
+            return std::nullopt;
+        } else {
+            error(Function);
+        }
+    } else if (bytes_received >= 0) {
+        if (bytes_received <= buffer.size()) {
+            return buffer.subspan(0, bytes_received);
+        } else {
+            throw std::runtime_error(std::format("Received too much: {} (expected at most {})", bytes_received, buffer.size()));
+        }
+    } else {
+        unexpected(Function, bytes_received);
+    }
+}
+
+socket::socket() {
+    if (this->fd_ = ::socket(AF_INET, SOCK_DGRAM | SOCK_NONBLOCK, IPPROTO_UDP); this->fd_ == -1) {
+        error("socket");
+    }
+}
+
+void socket::connect(const sockaddr_in &address) {
+    if (int result = ::connect(this->fd_, reinterpret_cast<const sockaddr *>(&address), sizeof(address)); result != 0) {
+        if (result == -1) {
+            error_or_zero_success("connect", result);
+        } else {
+            unexpected("connect", result);
+        }
+    }
+}
+
+void socket::bind(const sockaddr_in &address) {
+    if (int result = ::bind(this->fd_, reinterpret_cast<const sockaddr *>(&address), sizeof(address)); result != 0) {
+        if (result == -1) {
+            error_or_zero_success("bind", result);
+        } else {
+            unexpected("connect", result);
+        }
+    }
+}
+
+template <const char Function[]>
+bool socket::handle_send(std::span<const std::byte> &buffer, size_t result) {
+    if (result == buffer.size()) {
+        return true;
+    } else if (result == static_cast<size_t>(-1)) {
+        if (errno == EWOULDBLOCK) {
+            return false;
+        } else {
+            error(Function);
+        }
+    } else {
+        unexpected(Function, result, buffer.size());
+    }
+}
+
+void socket::send(std::span<const std::byte> buffer) {
+    static constexpr char FUNCTION_NAME[] = "send";
+    while (!handle_send<FUNCTION_NAME>(buffer, ::send(this->fd_, buffer.data(), buffer.size(), 0))) {}
+}
+
+void socket::send_to(std::span<const std::byte> buffer, const sockaddr_in &address) {
+    static constexpr char FUNCTION_NAME[] = "sendto";
+    while (!handle_send<FUNCTION_NAME>(buffer, sendto(this->fd_, buffer.data(), buffer.size(), 0, reinterpret_cast<const sockaddr *>(&address), sizeof(address)))) {}
+}
+
+void socket::set_broadcast() {
+    static constexpr int OPTION = 1;
+    if (int result = setsockopt(this->fd_, SOL_SOCKET, SO_BROADCAST, &OPTION, sizeof(OPTION)); result != 0) {
+        if (result == -1) {
+            error("setsockopt");
+        } else {
+            unexpected("setsockopt", result);
+        }
+    }
+}
+
+[[nodiscard]] std::optional<std::span<std::byte>> socket::receive(std::span<std::byte> buffer) {
+    static constexpr char FUNCTION_NAME[] = "recv";
+    size_t bytes_received = recv(this->fd_, buffer.data(), buffer.size(), 0);
+    return handle_receive<FUNCTION_NAME>(buffer, bytes_received);
+}
+
+[[nodiscard]] std::optional<std::tuple<std::span<std::byte>, sockaddr_in>> socket::receive_from(std::span<std::byte> buffer) {
+    static constexpr char FUNCTION_NAME[] = "recvfrom";
+    sockaddr_in address;
+    socklen_t address_length = sizeof(address);
+    size_t bytes_received = recvfrom(this->fd_, buffer.data(), buffer.size(), 0, reinterpret_cast<sockaddr *>(&address), &address_length);
+    if (auto opt = handle_receive<FUNCTION_NAME>(buffer, bytes_received); opt.has_value()) {
+        std::make_tuple(*opt, address);
+    } else {
+        return std::nullopt;
+    }
+}
+
+[[nodiscard]] sockaddr_in socket::local_address() const {
+    sockaddr_in address;
+    socklen_t address_length = sizeof(address);
+    error_or_zero_success("getsockname", getsockname(this->fd_, reinterpret_cast<sockaddr *>(&address), &address_length));
+
+    if (address_length != sizeof(address)) {
+        throw std::runtime_error(std::format("getsockname changed address length: {} (expected {})", address_length, sizeof(address)));
+    }
+
+    return address;
+}
+
+[[nodiscard]] sockaddr_in socket::remote_address() const {
+    sockaddr_in address;
+    socklen_t address_length = sizeof(address);
+    error_or_zero_success("getpeername", getpeername(this->fd_, reinterpret_cast<sockaddr *>(&address), &address_length));
+
+    if (address_length != sizeof(address)) {
+        throw std::runtime_error(std::format("getpeername changed address length: {} (expected {})", address_length, sizeof(address)));
+    }
+
+    return address;
+}
+
+#pragma endregion
 
 }
 

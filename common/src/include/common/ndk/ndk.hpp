@@ -1,11 +1,5 @@
 #pragma once
 
-namespace lib {
-namespace networking {
-struct receive_state;
-}
-}
-
 namespace ndk {
 
 template <typename T>
@@ -33,7 +27,6 @@ int create_eventfd(int initial_value, int flags);
 int create_epoll(int flags);
 void close_fd(int &file_descriptor);
 int duplicate_fd(int file_descriptor);
-int create_nonblocking_socket(const addrinfo &hints);
 
 template <typename T, typename U>
 timespec get_timespec(std::chrono::duration<T, U> duration) {
@@ -170,27 +163,23 @@ struct epoll : fd {
     epoll_event wait();
 };
 
-struct Receive_Resource {
-    static constexpr size_t PACKET_SIZE = 1'384;
-    sockaddr_in address = {};
-private:
-    friend struct socket;
-    std::vector<std::byte> buffer = std::vector<std::byte>(PACKET_SIZE);
-};
-
-// Non-blocking IPv4 only.
+// IPv4 UDP with synchronous send and asynchronous receive with Overlapped I/O.
 struct socket : fd {
-    socket() = default;
-    socket(const addrinfo &hints);
+    socket();
     void connect(const sockaddr_in &address);
     void bind(const sockaddr_in &address);
     void send(std::span<const std::byte> buffer);
     void send_to(std::span<const std::byte> buffer, const sockaddr_in &address);
     void set_broadcast();
-    [[nodiscard]] std::optional<std::span<std::byte>> receive(lib::networking::receive_state &resource);
-    [[nodiscard]] std::optional<std::span<std::byte>> receive_from(lib::networking::receive_state &resource);
+    [[nodiscard]] std::optional<std::span<std::byte>> receive(std::span<std::byte> buffer);
+    [[nodiscard]] std::optional<std::tuple<std::span<std::byte>, sockaddr_in>> receive_from(std::span<std::byte> buffer);
     [[nodiscard]] sockaddr_in local_address() const;
     [[nodiscard]] sockaddr_in remote_address() const;
+private:
+    template <const char Function[]>
+    static std::optional<std::span<std::byte>> handle_receive(std::span<std::byte> &buffer, size_t bytes_received);
+    template <const char Function[]>
+    static bool handle_send(std::span<const std::byte> &buffer, size_t result);
 };
 
 struct thread {
