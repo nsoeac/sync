@@ -49,7 +49,6 @@ private:
     lib::repeater heartbeat_repeater;
     lib::timer peer_heartbeat_timer;
     lib::repeater request_missing_packets_repeater;
-    std::mutex send_mutex;
     lib::mm::Message_Manager message_manager;
     lib::wait_pool<6> wait_pool;
     std::optional<sockaddr_in> peer_address;
