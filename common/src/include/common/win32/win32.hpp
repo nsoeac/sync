@@ -150,12 +150,20 @@ DWORD wait_for_multiple_objects(std::span<const HANDLE> handles);
 
 template <size_t S>
 struct wrapped_socket : private socket {
-    using socket::connect;
     using socket::bind;
     using socket::local_address;
     using socket::remote_address;
     using socket::base;
     using socket::set_broadcast;
+
+    void connect(const sockaddr_in &address) {
+        if (pending_operation) {
+            socket::cancel();
+            pending_operation = false;
+        }
+
+        socket::connect(address);
+    }
 
     void send(std::span<const std::byte> buffer) {
         std::span<std::byte> coerced{ const_cast<std::byte *>(buffer.data()), buffer.size() };
