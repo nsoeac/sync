@@ -6,6 +6,9 @@ namespace lib {
 
 template <typename K, typename... Ts>
 struct variant_map {
+    using iterator = std::variant<typename std::map<K, Ts>::iterator...>;
+    using iterator_option = std::optional<iterator>;
+
     template <typename T, typename... Args>
     auto emplace(const K &key, Args &&...arguments) {
         static_assert((std::is_same_v<T, Ts> || ...));
@@ -27,12 +30,12 @@ struct variant_map {
         return emplace<T>(key, std::move(object));
     }
 
-    auto get(const K &key, auto handlers) -> decltype(auto) {
+    auto get(const K &key, auto &&overloads) -> decltype(auto) {
         if constexpr (type_count == 1) {
-            return handlers(std::get<0>(maps)[key]);
+            return overloads(std::get<0>(maps)[key]);
         } else {
             const size_t type_index = type_indices[key];
-            return lib::dispatch<decltype(do_at), decltype(handlers), type_count>(maps, key, type_index);
+            return lib::dispatch<decltype(do_at), decltype(overloads), type_count>(maps, key, type_index);
         }
     }
 
@@ -40,23 +43,16 @@ struct variant_map {
         return type_indices.find(key) != type_indices.end();
     }
 
-    std::optional<std::variant<std::reference_wrapper<Ts>...>> find(const K &key) {
+    iterator_option find(const K &key) {
         auto type_index_it = type_indices.find(key);
         if (type_index_it == type_indices.end()) {
             return std::nullopt;
         }
 
-        using optional_variant = std::optional<std::variant<std::reference_wrapper<Ts>...>>;
-
-        auto do_find = []<size_t I>(auto &tuple, const K &key) -> optional_variant {
+        auto do_find = []<size_t I>(auto &tuple, const K &key) -> iterator_option {
             auto &map = std::get<I>(tuple);
             auto it = map.find(key);
-            if (it != map.end()) {
-                auto &value = (*it).second;
-                return optional_variant{ std::reference_wrapper(value) };
-            } else {
-                return std::nullopt;
-            }
+            return (it != map.end()) ? iterator_option{ it } : std::nullopt;
         };
 
         const size_t type_index = type_index_it->second;
@@ -79,6 +75,21 @@ struct variant_map {
             const size_t type_index = type_indices[key];
             return lib::dispatch<decltype(do_at), decltype(handlers), type_count>(maps, key, type_index);
         }
+    }
+
+    void for_each(auto &&overloads) {
+        auto for_each_iterator = [&](auto &it) { overloads(it.second); };
+        auto for_each_map = [&](auto &...maps) { (std::ranges::for_each(maps, for_each_iterator), ...); };
+        std::apply(for_each_map, maps);
+    }
+
+    template <typename T>
+        requires(std::is_same_v<T, Ts> || ...)
+    std::map<K, T>::iterator erase(std::map<K, T>::iterator it) {
+        static constexpr size_t type_index = lib::pack_index<T, Ts...>;
+        std::map<K, T> &map = std::get<type_index>(maps);
+        auto erase_result = map.erase(it);
+        return erase_result;
     }
 
     // Returns whether or not an element was removed.

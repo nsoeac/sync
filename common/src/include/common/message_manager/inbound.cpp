@@ -6,6 +6,44 @@ namespace mm {
 
 namespace Inbound {
 
+void Stream::Storage::add_packet_count(uint64_t packet_count) {
+    packet_count_ = packet_count;
+}
+
+const std::optional<uint64_t> &Stream::Storage::packet_count() const {
+    return packet_count_;
+}
+
+void Stream::Storage::add_payload(std::span<const std::byte> buffer, Packet_Index packet_index) {
+    if (payloads.size() == payloads.capacity()) {
+        throw std::runtime_error("Shouldn't add payload when full");
+    }
+
+    auto packet_index_insert_it = binary_find(packet_indices, packet_index);
+    packet_indices.insert(packet_index_insert_it, packet_index);
+    auto payload_insert_it = payloads.begin() + std::distance(packet_indices.begin(), packet_index_insert_it);
+    payload_type &payload = *payloads.emplace(payload_insert_it);
+    payload.resize(buffer.size());
+    std::ranges::copy(buffer, payload.begin());
+}
+
+[[nodiscard]] payload_type Stream::Storage::get_payload(Packet_Index packet_index) {
+    auto packet_index_it = binary_find(packet_indices, packet_index);
+    assert(packet_index_it != packet_indices.end());
+    size_t index = std::distance(packet_indices.begin(), packet_index_it);
+    return payloads[index];
+}
+
+void Stream::Storage::handle_payload_index(Packet_Index packet_index) {
+    // TODO: It would be faster to return the iterator from get_payload and then pass it into this function, or wrap it and add a destructor.
+    auto packet_index_it = binary_find(packet_indices, packet_index);
+    assert(packet_index_it != packet_indices.end()); // Unlike Outbound messages, we don't expect to 'consume' the same payload twice.
+    auto payload_it = payloads.begin() + std::distance(packet_indices.begin(), packet_index_it);
+    assert(payload_it != payloads.end());
+    packet_indices.erase(packet_index_it);
+    payloads.erase(payload_it);
+}
+
 bool Burst::complete() const {
     return std::ranges::all_of(packet_statuses, std::identity());
 }
@@ -25,7 +63,7 @@ bool State::message_index_not_encountered(Message_ID message_index) const {
         return false;
     }
 
-    return !std::ranges::binary_search(messages, message_index, {}, &Burst::index);
+    return messages.contains(message_index);
 }
 
 Burst State::create_inbound(const Packet_Header &header) {
@@ -64,26 +102,57 @@ void State::put_packet(Burst &message, const Packet_Header &header, std::span<co
     std::ranges::copy(payload, message.payload.begin() + write_start);
 }
 
-std::vector<Burst>::iterator State::get(const Packet_Header &header, std::span<const std::byte> payload) {
+messages_type::iterator_option State::get(const Packet_Header &header, std::span<const std::byte> payload) {
     if (indices.is_handled(header.message.index)) {
-        return messages.end();
+        return std::nullopt;
     }
 
-    auto it = binary_find(messages, header.message.index, &Burst::index);
-
-    if (it == messages.end()) {
-        if (header.packet_count == 0) {
-            throw std::runtime_error("Expected non-zero packet count");
+    auto it_opt = messages.find(header.message.index);
+    if (it_opt.has_value()) {
+        auto handlers = overloads{
+            [&](Stream &stream) {
+                stream.storage.add_payload(payload, header.packet_index);
+                if (header.packet_count != 0) {
+                    stream.storage.add_packet_count(header.packet_count);
+                }
+            },
+            [&](Burst &burst) {
+                put_packet(burst, header, payload);
+                print_verbose("Inbound Burst: {} ({} bytes)", burst, burst.payload.size());
+            }
+        };
+        messages_type::iterator &iterator = it_opt.value();
+        std::visit([&](auto &iterator) { handlers(iterator->second); }, iterator);
+        return it_opt;
+    } else {
+        switch (header.message.type) {
+        case Message_Type::Application_Stream: {
+            auto it = messages.emplace<Stream>(header.message.index);
+            Stream &stream = it->second;
+            stream.storage.add_payload(payload, header.packet_index);
+            if (header.packet_count != 0) {
+                stream.storage.add_packet_count(header.packet_count);
+            }
+            return it;
         }
-
-        Burst message = create_inbound(header);
-        it = std::ranges::lower_bound(messages, header.message.index, {}, &Burst::index);
-        it = messages.insert(it, std::move(message));
+        case Message_Type::Application_Data:
+        case Message_Type::Acknowledgement:
+        case Message_Type::Request_Missing_Packets: {
+            auto it = messages.emplace<Burst>(header.message.index);
+            Burst &burst = it->second;
+            static_cast<Message_Info &>(burst) = header.message;
+            burst.packet_count = header.packet_count;
+            burst.payload.resize(header.packet_count * PAYLOAD_SIZE);
+            burst.packet_statuses.resize(header.packet_count);
+            put_packet(burst, header, payload);
+            print_verbose("Inbound Burst: {} ({} bytes)", burst, burst.payload.size());
+            return it;
+        }
+        default: {
+            throw std::runtime_error("Invalid message type");
+        }
+        }
     }
-
-    Burst &message = *it;
-    put_packet(message, header, payload);
-    return it;
 }
 
 }

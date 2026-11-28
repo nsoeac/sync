@@ -174,7 +174,12 @@ void Message_Manager::request_missing_packets() {
     auto completely_missing_messages = std::ranges::iota_view(inbound.indices.lowest_unhandled, inbound.highest_index_encountered_plus_one) | std::views::filter(message_completely_missing);
     std::ranges::for_each(completely_missing_messages, request_completely_missing_message);
 
-    std::ranges::for_each(inbound.messages, request_partially_missing_message);
+    auto partially_missing_handlers = overloads{
+        request_partially_missing_message,
+        [](Inbound::Stream &) { throw std::runtime_error("TODO"); }
+    };
+
+    inbound.messages.for_each(partially_missing_handlers);
 
     if (writer.position() != 0) {
         writer.drain(drain_func);
@@ -269,21 +274,26 @@ void Message_Manager::handle_application_stream(const Packet_Header &header, std
 }
 
 void Message_Manager::handle_application_data(const Packet_Header &header, std::span<const std::byte> payload) {
-    auto it = inbound.get(header, payload);
+    auto it_opt = inbound.get(header, payload);
 
-    if (it == inbound.messages.end()) {
+    if (!it_opt.has_value()) {
         print_verbose("Already handled message index {}", header.message.index);
         return;
     }
 
-    Inbound::Burst &message = *it;
-    if (message.complete()) {
-        print_verbose("Completion of{}", message);
-        acknowledge(message.index);
-        messages_out.push(msg::Completed_Message{ std::move(message.payload) });
-        inbound.messages.erase(it);
-    } else {
-        print_verbose("{} packets remain for message index {}", message.remaining(), message.index);
+    using burst_iterator = std::map<Message_ID, Inbound::Burst>::iterator;
+
+    if (std::holds_alternative<burst_iterator>(it_opt.value())) {
+        burst_iterator it = std::get<burst_iterator>(it_opt.value());
+        Inbound::Burst &message = it->second;
+        if (message.complete()) {
+            print_verbose("Completion of {}", message);
+            acknowledge(message.index);
+            messages_out.push(msg::Completed_Message{ std::move(message.payload) });
+            inbound.messages.erase<Inbound::Burst>(it);
+        } else {
+            print_verbose("{} packets remain for message index {}", message.remaining(), message.index);
+        }
     }
 }
 
