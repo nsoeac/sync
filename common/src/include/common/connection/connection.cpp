@@ -180,8 +180,8 @@ bool Connection::timed_out() const {
     return timed_out_;
 }
 
-[[nodiscard]] lib::mm::Response_Handle &Connection::get_response_stream_handle() {
-    return message_manager.create_response_handle();
+[[nodiscard]] lib::mm::Outbound_Handle &Connection::create_outbound_handle() {
+    return message_manager.create_outbound_handle();
 }
 
 #pragma endregion

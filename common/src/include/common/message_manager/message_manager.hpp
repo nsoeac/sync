@@ -36,16 +36,16 @@ using message_out = lib::variant_helper<messages_out>::type;
 
 }
 
-struct Response_Handle {
-    Response_Handle(struct Message_Manager &manager, Outbound::Stream &message);
+struct Outbound_Handle {
+    Outbound_Handle(struct Message_Manager &manager, Outbound::Stream &message);
     void add_payload(std::span<const std::byte> buffer, bool finished);
     const lib::event &write_event() const;
     struct Message_Manager &manager;
     Outbound::Stream &message;
 };
 
-struct Request_Handle {
-    Request_Handle(struct Message_Manager &manager, Inbound::Stream &message);
+struct Inbound_Handle {
+    Inbound_Handle(struct Message_Manager &manager, Inbound::Stream &message);
     payload_type take_payload();
     const lib::event &read_event() const;
     struct Message_Manager &manager;
@@ -56,11 +56,11 @@ struct Message_Manager : detail::Module_Logger_Type {
     Message_Manager(Connection_ID id);
     Unbounded_Signal_Queue<msg::message_in> messages_in;
     Signal_Queue<msg::message_out, 64> messages_out;
-    Response_Handle &create_response_handle();
+    Outbound_Handle &create_outbound_handle();
     Connection_ID id() const;
 private:
     Connection_ID id_;
-    std::map<Message_ID, Response_Handle> handles;
+    std::map<Message_ID, Outbound_Handle> handles;
     static threads::return_type thread_entry(threads::argument_type argument);
     void send_data(std::span<const std::byte> span);
     void send_burst(std::span<const std::byte> payload);

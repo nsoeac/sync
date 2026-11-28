@@ -35,30 +35,28 @@ namespace mm {
 
 msg::Buffer::Buffer(std::vector<std::byte> &&buffer) : buffer{ std::move(buffer) } {}
 
-Response_Handle::Response_Handle(struct Message_Manager &manager, Outbound::Stream &message) :
+Outbound_Handle::Outbound_Handle(struct Message_Manager &manager, Outbound::Stream &message) :
     manager{ manager },
     message{ message } {}
 
-void Response_Handle::add_payload(std::span<const std::byte> buffer, bool finished) {
+void Outbound_Handle::add_payload(std::span<const std::byte> buffer, bool finished) {
     Packet_Index packet_index = message.add_payload(buffer, finished);
-    // TODO: We can remove connection ID from this because it's always associated with a specific Message_Manager.
-    // TODO: We can return a reference to the message itself so the Message_Manager doesn't have to do a lookup.
     manager.messages_in.push(Stream::Updated{ manager.id(), message.index, message.packet_count().value_or(0), packet_index });
 }
 
-const lib::event &Response_Handle::write_event() const {
+const lib::event &Outbound_Handle::write_event() const {
     return message.write_event();
 }
 
-Request_Handle::Request_Handle(struct Message_Manager &manager, Inbound::Stream &message) :
+Inbound_Handle::Inbound_Handle(struct Message_Manager &manager, Inbound::Stream &message) :
     manager{ manager },
     message{ message } {}
 
-payload_type Request_Handle::take_payload() {
+payload_type Inbound_Handle::take_payload() {
     return message.get_payload();
 }
 
-const lib::event &Request_Handle::read_event() const {
+const lib::event &Inbound_Handle::read_event() const {
     return message.read_event();
 }
 
@@ -66,19 +64,19 @@ Connection_ID Message_Manager::id() const {
     return id_;
 }
 
-Response_Handle &Message_Manager::create_response_handle() {
+Outbound_Handle &Message_Manager::create_outbound_handle() {
     lock lock{ mutex };
 
     // TODO: This is for producers only for now.
     std::pair<Message_ID, Outbound::Stream &> create_result = outbound.create_stream();
-    auto emplace_result = handles.try_emplace(create_result.first, Response_Handle{ *this, create_result.second });
+    auto emplace_result = handles.try_emplace(create_result.first, Outbound_Handle{ *this, create_result.second });
 
     if (!emplace_result.second) {
         throw std::runtime_error("Failed to emplace stream");
     }
 
     auto &it = *emplace_result.first;
-    Response_Handle &handle = it.second;
+    Outbound_Handle &handle = it.second;
     return handle;
 }
 

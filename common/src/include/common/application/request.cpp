@@ -1,6 +1,6 @@
 #include "request.hpp"
 
-Directory_Listing_Response::Directory_Listing_Response(lib::mm::Response_Handle &sink, Application_Events &events_out, std::string_view path) :
+Directory_Listing_Response::Directory_Listing_Response(lib::mm::Outbound_Handle &sink, Application_Events &events_out, std::string_view path) :
     sink{ sink },
     application_events{ events_out },
     serialiser{ path } {
@@ -46,7 +46,7 @@ lib::threads::return_type Directory_Listing_Response::thread_entry(lib::threads:
     return {};
 }
 
-Directory_Listing_Request::Directory_Listing_Request(lib::mm::Request_Handle &source, Application_Events &events_out) :
+Directory_Listing_Request::Directory_Listing_Request(lib::mm::Inbound_Handle &source, Application_Events &events_out) :
     source{ source },
     application_events{ events_out } {
     thread = lib::jthread{ &Directory_Listing_Request::thread_entry, this };
