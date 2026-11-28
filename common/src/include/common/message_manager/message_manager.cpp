@@ -420,7 +420,7 @@ bool Handle::Storage::empty() const {
     return tail == head;
 }
 
-Handle::Handle(struct Message_Manager *message_manager, Message_Index message_index, size_t message_manager_generation) : message_manager{ message_manager }, message_index{ message_index }, message_manager_generation{ message_manager_generation } {}
+Handle::Handle(struct Message_Manager *message_manager, Message_Index message_index) : message_manager{ message_manager }, message_index{ message_index } {}
 
 Response_Handle::Response_Handle(Handle handle) : Handle{ handle } {}
 
@@ -429,7 +429,7 @@ Response_Handle *Message_Manager::create_response_handle() {
 
     // TODO: This is for producers only for now.
     std::pair<Message_Index, Outbound::Stream &> create_result = outbound.create_stream();
-    auto emplace_result = handles.try_emplace(create_result.first, Handle{ this, create_result.first, generation.load(std::memory_order_relaxed) });
+    auto emplace_result = handles.try_emplace(create_result.first, Handle{ this, create_result.first });
 
     if (!emplace_result.second) {
         throw std::runtime_error("Failed to emplace stream");

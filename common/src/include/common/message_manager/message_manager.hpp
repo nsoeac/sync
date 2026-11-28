@@ -177,10 +177,9 @@ struct Handle {
         bool non_interval_sized_span_returned = false;
     };
 
-    Handle(struct Message_Manager *message_manager, Message_Index message_index, size_t message_manager_generation);
+    Handle(struct Message_Manager *message_manager, Message_Index message_index);
     struct Message_Manager *const message_manager;
     const Message_Index message_index;
-    const size_t message_manager_generation;
 };
 
 struct Response_Handle : Handle {
@@ -202,7 +201,6 @@ struct Message_Manager : detail::Module_Logger_Type {
 private:
     size_t connection_identifier;
     std::map<Message_Index, Response_Handle> handles;
-    std::atomic<size_t> generation = 0;
     static threads::return_type thread_entry(threads::argument_type argument);
     void send_data(std::span<const std::byte> span);
     void handle_outbound(std::span<const std::byte> payload);
