@@ -105,39 +105,6 @@ namespace lib {
 
 namespace mm {
 
-bool Index_Tracking::is_handled(Message_ID message_index) const {
-    if (message_index < lowest_unhandled) {
-        return true;
-    }
-
-    return std::ranges::binary_search(handled, message_index);
-}
-
-void Index_Tracking::handle(Message_ID index) {
-    if (is_handled(index)) {
-        return;
-    }
-
-    if (index == lowest_unhandled) {
-        lowest_unhandled++;
-    } else {
-        auto it = std::ranges::lower_bound(handled, index);
-        handled.insert(it, index);
-    }
-
-    auto it = std::ranges::find_if(handled, [this](auto index) {
-        if (index == lowest_unhandled) {
-            lowest_unhandled++;
-            return true;
-        } else {
-            return false;
-        }
-    });
-
-    auto right_subrange = std::ranges::rotate(handled, it);
-    handled.resize(std::distance(handled.begin(), right_subrange.begin()));
-}
-
 bool Inbound_Message::complete() const {
     return std::ranges::all_of(packet_statuses, std::identity());
 }
@@ -253,41 +220,28 @@ Burst &State::create_burst(Message_Type type, std::span<const std::byte> payload
     return (*it).second;
 }
 
-void Stream::Storage::add_packet(Packet_Index packet_index, std::vector<std::byte> &&buffer) {
-    if (buffer.size() > payload_type::capacity()) {
-        throw std::runtime_error("Payload too large");
+void Stream::Storage::add_payload(const payload_type &buffer) {
+    lib::lock lock{ mutex };
+
+    if (payloads.size() == payloads.capacity()) {
+        throw std::runtime_error("Shouldn't add payload when full");
     }
 
-    auto packet_index_it = std::ranges::lower_bound(packet_indices, packet_index);
-    if ((packet_index_it == packet_indices.end()) || (*packet_index_it != packet_index)) {
-        assert(packet_indices.size() != packet_indices.capacity()); // There should be an external check to prevent this to begin with.
-        size_t payload_index = std::distance(packet_indices.begin(), packet_index_it);
-        packet_indices.insert(packet_index_it, packet_index);
-        payload_type &payload = payloads[payload_index];
-        payload.assign_range(buffer);
-    } else {
-        if constexpr (DEBUG) {
-            if (*packet_index_it == packet_index) {
-                assert(std::ranges::equal(payloads[std::distance(packet_indices.begin(), packet_index_it)], buffer));
-            }
-        }
-    }
+    payloads.push_back(buffer);
+    packet_indices.push_back(next_packet_index++);
 }
 
-void Stream::Storage::remove_packet(Packet_Index packet_index) {
-    auto packet_index_it = std::ranges::lower_bound(packet_indices, packet_index);
-    if ((packet_index_it != packet_indices.end()) && (*packet_index_it == packet_index)) {
-        auto payload_it = payloads.begin() + std::distance(packet_indices.begin(), packet_index_it);
-        packet_indices.erase(packet_index_it);
-        payloads.erase(payload_it);
-    }
+[[nodiscard]] Stream::payload_type Stream::Storage::get_payload(Packet_Index packet_index) {
+    auto packet_index_it = binary_find(packet_indices, packet_index);
+    size_t index = std::distance(packet_indices.begin(), packet_index_it);
+    return payloads[index];
 }
 
 std::pair<Message_ID, std::reference_wrapper<Stream>> State::create_stream() {
-    auto it = messages.emplace<Stream>(next_message_index++);
-    Message_ID message_index = (*it).first;
+    Message_ID message_id = next_message_index++;
+    auto it = messages.emplace<Stream>(message_id, message_id);
     Stream &stream = (*it).second;
-    return std::make_pair<Message_ID, std::reference_wrapper<Stream>>(std::forward<Message_ID>(message_index), stream);
+    return std::forward_as_tuple(message_id, stream);
 }
 
 template <typename T>
@@ -434,8 +388,8 @@ Handle::Handle(struct Message_Manager *message_manager, Message_ID message_index
 
 Response_Handle::Response_Handle(Handle handle) : Handle{ handle } {}
 
-size_t Message_Manager::connection_identifier() const {
-    return connection_identifier_;
+Connection_ID Message_Manager::id() const {
+    return id_;
 }
 
 Response_Handle &Message_Manager::create_response_handle() {
@@ -456,10 +410,10 @@ Response_Handle &Message_Manager::create_response_handle() {
 
 void Request_Handle::buffer_consumed(Packet_Index packet_index) {
     std::ignore = packet_index; // TODO.
-    this->message_manager->messages_in.push(Stream::Updated{ message_manager->connection_identifier(), message_index });
+    this->message_manager->messages_in.push(Stream::Updated{ message_manager->id(), message_index });
 }
 
-Message_Manager::Message_Manager(size_t connection_identifier) : connection_identifier_{ connection_identifier } {
+Message_Manager::Message_Manager(Connection_ID id) : id_{ id } {
     print_debug("Starting");
     thread = jthread{ &Message_Manager::thread_entry, this, "Msg Mgr" };
 }
@@ -468,7 +422,7 @@ void Message_Manager::send_data(std::span<const std::byte> packet) {
     messages_out.push(msg::Send{ std::vector<std::byte>{ packet.begin(), packet.end() } });
 }
 
-void Message_Manager::handle_outbound(std::span<const std::byte> payload) {
+void Message_Manager::send_burst(std::span<const std::byte> payload) {
     print_verbose("Sending {}-byte payload", payload.size());
 
     Outbound::Burst &message = outbound.create_burst(Message_Type::Application_Data, payload);
@@ -695,6 +649,14 @@ void Message_Manager::handle_acknowledgement(std::span<const std::byte> payload)
     return packet;
 }
 
+void Message_Manager::handle_stream_update(const Stream::Updated &event) {
+    if (event.connection_id != id_) {
+        throw std::runtime_error("Stream update is not for this message manager");
+    }
+
+    Outbound::Stream &stream = outbound.get<Outbound::Stream>(event.message_id);
+}
+
 void Message_Manager::loop() {
     auto handlers = overloads{
         [this](msg::Receive &event) {
@@ -703,14 +665,10 @@ void Message_Manager::loop() {
         },
         [this](msg::Send &event) {
             print_debug("Sending {} bytes of application data", event.buffer.size());
-            handle_outbound(std::move(event.buffer));
+            send_burst(std::move(event.buffer));
         },
-        [this](msg::Request_Missing_Packets) {
-            request_missing_packets();
-        },
-        [](Stream::Updated &) {
-            throw std::runtime_error("TODO");
-        }
+        [this](msg::Request_Missing_Packets) { request_missing_packets(); },
+        [this](Stream::Updated &event) { handle_stream_update(event); }
     };
 
     wait_pool.add(0, thread);

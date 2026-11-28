@@ -6,6 +6,8 @@ namespace lib {
 
 template <typename T, size_t S>
 struct buffer {
+    using value_type = T;
+
     constexpr const T *data() const noexcept { return reinterpret_cast<const T *>(buffer_); }
     constexpr T *data() noexcept { return reinterpret_cast<T *>(buffer_); }
 
@@ -37,6 +39,7 @@ struct inplace_vector : private buffer<T, S> {
 
     using base = buffer<T, S>;
     using base::data;
+    using value_type = base::value_type;
 
     using base::begin;
     using base::cbegin;

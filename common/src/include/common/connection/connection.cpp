@@ -55,9 +55,9 @@ static_assert(sizeof(Broadcast) != sizeof(Handshake));
 #pragma region Connection
 Connection::Connection(Connection_Ready &&connection_ready, Application_Events *events) :
     manager{ connection_ready.manager },
-    identifier{ connection_ready.connection_identifier },
+    id{ connection_ready.id },
     events_out{ events },
-    message_manager{ connection_ready.connection_identifier },
+    message_manager{ connection_ready.id },
     socket{ std::move(connection_ready.socket) } {
     print_info("Connected to {}", socket.remote_address());
     using enum Wait_Object;
@@ -90,7 +90,7 @@ lib::threads::return_type Connection::thread_entry(lib::threads::argument_type t
 }
 
 void Connection::handle_completed_message(std::vector<std::byte> &&buffer) {
-    events_out->push(Connection_Data{ identifier, std::move(buffer) });
+    events_out->push(Connection_Data{ id, std::move(buffer) });
 }
 
 void Connection::send_connection_data(std::span<const std::byte> buffer) {
@@ -169,7 +169,7 @@ void Connection::loop() {
         }
     }
 FINISHED:;
-    manager.events_in.push(Disconnected_Internal{ identifier, std::move(socket) });
+    manager.events_in.push(Disconnected_Internal{ id, std::move(socket) });
 }
 
 void Connection::send(std::span<const std::byte> buffer) {
@@ -376,7 +376,7 @@ void Connection_Manager::handle_ui_events() {
                 if (auto it = std::ranges::find_if(stubs, [&](Stub &stub) { return stub.connected_to(peer_address.sin_addr); }); it != stubs.end()) {
                     Stub &stub = *it;
                     stub.to_idle_from_connected(std::move(disconnected.socket));
-                    events_out->push(Disconnected{ disconnected.connection_identifier });
+                    events_out->push(Disconnected{ disconnected.id });
                 } else {
                     throw std::runtime_error("Could not find a stub that matches the socket in a Disconnected event");
                 }

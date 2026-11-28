@@ -15,7 +15,7 @@ void Directory_Listing_Response::loop() {
         uint32_t wait_result = wait_pool.wait();
         switch (wait_result) {
         case 0: {
-            events_out.push(Stream::Cancelled{ sink.message_manager->connection_identifier(), sink.message_index });
+            events_out.push(Stream::Cancelled{ sink.message_manager->id(), sink.message_index });
             return;
         }
         case 1: {
@@ -27,7 +27,7 @@ void Directory_Listing_Response::loop() {
             sink.storage.finish_write(state.bytes_written, completed);
 
             if (completed) {
-                events_out.push(Stream::Completed{ sink.message_manager->connection_identifier(), sink.message_index });
+                events_out.push(Stream::Completed{ sink.message_manager->id(), sink.message_index });
                 return;
             }
 
@@ -60,7 +60,7 @@ void Directory_Listing_Request::loop() {
         uint32_t wait_result = wait_pool.wait();
         switch (wait_result) {
         case 0: {
-            events_out.push(Stream::Cancelled{ source.message_manager->connection_identifier(), source.message_index });
+            events_out.push(Stream::Cancelled{ source.message_manager->id(), source.message_index });
             return;
         }
         case 1: {

@@ -107,7 +107,7 @@ private:
     };
 
     Connection_Manager &manager;
-    size_t identifier;
+    Connection_ID id;
     Application_Events *events_out;
     bool timed_out_ = false;
     lib::repeater heartbeat_repeater;

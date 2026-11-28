@@ -4,51 +4,54 @@
 #include <common/networking.hpp>
 #include <common/queue.hpp>
 
+struct Connection_ID {
+    const size_t id;
+    Connection_ID(size_t id) : id{ id } {}
+    bool operator==(const Connection_ID &) const = default;
+};
+
 struct Connection_Ready {
     struct Connection_Manager &manager;
-    size_t connection_identifier;
+    Connection_ID id;
     lib::socket socket;
-    Connection_Ready(struct Connection_Manager &manager, size_t connection_identifier, lib::socket &&socket);
+    Connection_Ready(struct Connection_Manager &manager, Connection_ID id, lib::socket &&socket);
 };
 
 struct Connection_Data {
-    size_t connection_identifier;
+    Connection_ID id;
     std::vector<std::byte> buffer;
-    Connection_Data(size_t connection_identifier, std::vector<std::byte> &&buffer);
+    Connection_Data(Connection_ID id, std::vector<std::byte> &&buffer);
 };
 
 struct Disconnected_Internal {
-    size_t connection_identifier;
+    Connection_ID id;
     lib::socket socket;
-    Disconnected_Internal(size_t connection_identifier, lib::socket &&socket);
+    Disconnected_Internal(Connection_ID id, lib::socket &&socket);
 };
 
-struct Disconnected {
-    size_t connection_identifier;
-    Disconnected(size_t connection_identifier);
-};
+struct Disconnected : Connection_ID {};
 
 namespace Stream {
 
 struct Descriptor {
-    const size_t connection_id;
+    const Connection_ID connection_id;
     const lib::mm::Message_ID message_id;
-    Descriptor(size_t connection_id, lib::mm::Message_ID message_id) :
+    Descriptor(Connection_ID connection_id, lib::mm::Message_ID message_id) :
         connection_id{ connection_id },
         message_id{ message_id } {}
 };
 
 struct Completed : Descriptor {
-    Completed(size_t connection_id, lib::mm::Message_ID message_id) : Descriptor{ connection_id, message_id } {}
+    using Descriptor::Descriptor;
 };
 
 struct Cancelled : Descriptor {
-    Cancelled(size_t connection_id, lib::mm::Message_ID message_id) : Descriptor{ connection_id, message_id } {}
+    using Descriptor::Descriptor;
 };
 
 // This is exclusively sent by producers/consumers of streams to the Message_Manager object.
 struct Updated : Descriptor {
-    Updated(size_t connection_id, lib::mm::Message_ID message_id) : Descriptor{ connection_id, message_id } {}
+    using Descriptor::Descriptor;
 };
 
 }
