@@ -1,5 +1,6 @@
 #pragma once
 
+#include <common/application/event.hpp>
 #include <common/base.hpp>
 #include <common/log.hpp>
 #include <common/synchronisation.hpp>
@@ -35,18 +36,11 @@ struct Buffer {
 
 struct Send : Buffer {};
 
-struct Stream_Buffer_Consumed {
-    Message_ID message_index;
-    Packet_Index packet_index;
-
-    Stream_Buffer_Consumed(Message_ID message_index, Packet_Index packet_index) : message_index{ message_index }, packet_index{ packet_index } {}
-};
-
 struct Receive : Buffer {};
 
 struct Request_Missing_Packets {};
 
-using messages_in = lib::pack<Send, Receive, Request_Missing_Packets, Stream_Buffer_Consumed>;
+using messages_in = lib::pack<Send, Receive, Request_Missing_Packets, Stream::Updated>;
 using message_in = lib::variant_helper<messages_in>::type;
 
 struct Completed_Message : Buffer {};

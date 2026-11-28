@@ -30,20 +30,25 @@ struct Disconnected {
 
 namespace Stream {
 
-struct Completed {
+struct Descriptor {
     const size_t connection_id;
     const lib::mm::Message_ID message_id;
-    Completed(size_t connection_id, lib::mm::Message_ID message_id) :
+    Descriptor(size_t connection_id, lib::mm::Message_ID message_id) :
         connection_id{ connection_id },
         message_id{ message_id } {}
 };
 
-struct Cancelled {
-    const size_t connection_id;
-    const lib::mm::Message_ID message_id;
-    Cancelled(size_t connection_id, lib::mm::Message_ID message_id) :
-        connection_id{ connection_id },
-        message_id{ message_id } {}
+struct Completed : Descriptor {
+    Completed(size_t connection_id, lib::mm::Message_ID message_id) : Descriptor{ connection_id, message_id } {}
+};
+
+struct Cancelled : Descriptor {
+    Cancelled(size_t connection_id, lib::mm::Message_ID message_id) : Descriptor{ connection_id, message_id } {}
+};
+
+// This is exclusively sent by producers/consumers of streams to the Message_Manager object.
+struct Updated : Descriptor {
+    Updated(size_t connection_id, lib::mm::Message_ID message_id) : Descriptor{ connection_id, message_id } {}
 };
 
 }

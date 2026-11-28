@@ -455,7 +455,8 @@ Response_Handle &Message_Manager::create_response_handle() {
 }
 
 void Request_Handle::buffer_consumed(Packet_Index packet_index) {
-    this->message_manager->messages_in.push(msg::Stream_Buffer_Consumed{ this->message_index, packet_index });
+    std::ignore = packet_index; // TODO.
+    this->message_manager->messages_in.push(Stream::Updated{ message_manager->connection_identifier(), message_index });
 }
 
 Message_Manager::Message_Manager(size_t connection_identifier) : connection_identifier_{ connection_identifier } {
@@ -707,7 +708,7 @@ void Message_Manager::loop() {
         [this](msg::Request_Missing_Packets) {
             request_missing_packets();
         },
-        [](msg::Stream_Buffer_Consumed &) {
+        [](Stream::Updated &) {
             throw std::runtime_error("TODO");
         }
     };
