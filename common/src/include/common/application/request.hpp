@@ -16,13 +16,13 @@ struct Directory_Listing_Response {
     static lib::threads::return_type thread_entry(lib::threads::argument_type argument);
 };
 
-// struct Directory_Listing_Request {
-//     lib::mm::Request_Handle &source;
-//     Application_Events &events_out;
-//     Directory_Deserialiser deserialiser;
-//     lib::jthread thread;
-//     lib::wait_pool<2> wait_pool;
-//     Directory_Listing_Request(lib::mm::Request_Handle &source, Application_Events &events_out);
-//     void loop();
-//     static lib::threads::return_type thread_entry(lib::threads::argument_type argument);
-// };
+struct Directory_Listing_Request {
+    lib::mm::Request_Handle &source;
+    Application_Events &application_events;
+    Directory_Deserialiser deserialiser;
+    lib::wait_pool<2> wait_pool;
+    lib::jthread thread;
+    Directory_Listing_Request(lib::mm::Request_Handle &source, Application_Events &events_out);
+    void loop();
+    static lib::threads::return_type thread_entry(lib::threads::argument_type argument);
+};
