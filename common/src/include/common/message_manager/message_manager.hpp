@@ -93,7 +93,7 @@ struct Stream : Message_Info {
 
     struct Storage {
         // Returns true if there's space for another.
-        [[nodiscard]] bool add_payload(const payload_type &buffer);
+        [[nodiscard]] bool add_payload(std::span<const std::byte> buffer);
         // Returns true if there's space for a payload afterwards.
         [[nodiscard]] bool handle_payload_index(Packet_Index packet_index);
         [[nodiscard]] payload_type get_payload(Packet_Index packet_index);
@@ -107,11 +107,17 @@ struct Stream : Message_Info {
         not_full_event.signal();
     }
 
-    void add_payload(const payload_type &buffer) {
+    void add_payload(std::span<const std::byte> buffer, bool finished) {
+        if (this->finished) {
+            throw std::runtime_error("Can't add more payloads when finished");
+        }
+
         lock lock{ mutex };
         if (!storage.add_payload(buffer)) {
             not_full_event.reset();
         }
+
+        this->finished = finished;
     }
 
     [[nodiscard]] payload_type get_payload(Packet_Index packet_index) {
@@ -128,11 +134,12 @@ struct Stream : Message_Info {
         }
     }
 
-    const lib::event &synchronisation_handle() const {
+    const lib::event &write_event() const {
         // This is only used by the consumer, so it doesn't need to be synchronised.
         return not_full_event;
     }
 private:
+    bool finished = false;
     Storage storage;
     index_tracking_type indices;
     lib::mutex mutex;
@@ -155,52 +162,12 @@ private:
 
 }
 
-struct Handle {
-    struct Storage {
-        Storage();
-        [[nodiscard]] std::span<std::byte> next_write_span();
-        void finish_write(size_t bytes_written, bool complete);
-        [[nodiscard]] std::span<const std::byte> next_read_span();
-        void finish_read();
-        [[nodiscard]] handle_type producer_synchronisation_handle() const;
-        [[nodiscard]] handle_type consumer_synchronisation_handle() const;
-        [[nodiscard]] bool complete() const;
-    private:
-        // TODO: Make this account for non-interval-aligned tail_byte when writing the head variant.
-        std::span<std::byte> get_tail_interval();
-        bool full() const;
-        bool empty() const;
-        static constexpr size_t PACKET_COUNT = 64;
-        static constexpr size_t INTERVAL_SIZE = PAYLOAD_SIZE;
-        static constexpr size_t BUFFER_SIZE = INTERVAL_SIZE * PACKET_COUNT;
-        std::array<Packet_Index, PACKET_COUNT> unacknowledged_packet_indices; // TODO: Unused
-        Packet_Index head = 0;
-        Packet_Index tail = 0;
-        size_t tail_byte = 0;
-        std::array<std::byte, BUFFER_SIZE> buffer;
-        mutex mutex;
-        event not_empty_event;
-        event not_full_event;
-        bool pending_write = false;
-        bool pending_read = false;
-        bool complete_ = false;
-        bool non_interval_sized_span_returned = false;
-    };
-
-    Handle(struct Message_Manager *message_manager, Message_ID message_index);
-    struct Message_Manager *const message_manager;
-    const Message_ID message_index;
-};
-
-struct Response_Handle : Handle {
-    Response_Handle(Handle handle);
-    Storage storage;
-};
-
-struct Request_Handle : Handle {
-    Request_Handle(Handle handle) : Handle{ handle } {}
-    void buffer_consumed(Packet_Index packet_index);
-    Storage storage;
+struct Response_Handle {
+    Response_Handle(struct Message_Manager &manager, Outbound::Stream &message);
+    void add_payload(std::span<const std::byte> buffer, bool finished);
+    const lib::event &write_event() const;
+    struct Message_Manager &manager;
+    Outbound::Stream &message;
 };
 
 struct Message_Manager : detail::Module_Logger_Type {

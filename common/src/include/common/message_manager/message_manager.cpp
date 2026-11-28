@@ -220,12 +220,14 @@ Burst &State::create_burst(Message_Type type, std::span<const std::byte> payload
     return (*it).second;
 }
 
-[[nodiscard]] bool Stream::Storage::add_payload(const payload_type &buffer) {
+[[nodiscard]] bool Stream::Storage::add_payload(std::span<const std::byte> buffer) {
     if (payloads.size() == payloads.capacity()) {
         throw std::runtime_error("Shouldn't add payload when full");
     }
 
-    payloads.push_back(buffer);
+    payload_type &payload = *payloads.emplace_back();
+    payload.resize(buffer.size());
+    std::ranges::copy(buffer, payload.begin());
     packet_indices.push_back(next_packet_index++);
     return payloads.size() != payloads.capacity();
 }
@@ -268,137 +270,20 @@ bool State::handled(Message_ID message_index) const {
 
 }
 
-Handle::Storage::Storage() {
-    not_full_event.signal();
+Response_Handle::Response_Handle(struct Message_Manager &manager, Outbound::Stream &message) :
+    manager{ manager },
+    message{ message } {}
+
+void Response_Handle::add_payload(std::span<const std::byte> buffer, bool finished) {
+    message.add_payload(buffer, finished);
+    // TODO: We can remove connection ID from this because it's always associated with a specific Message_Manager.
+    // TODO: We can return a reference to the message itself so the Message_Manager doesn't have to do a lookup.
+    manager.messages_in.push(Stream::Updated{ manager.id(), message.index });
 }
 
-[[nodiscard]] std::span<std::byte> Handle::Storage::next_write_span() {
-    lock lock{ mutex };
-
-    if (full()) {
-        throw std::runtime_error("Next write span requeted while queue is full");
-    }
-
-    if (pending_write) {
-        throw std::runtime_error("Pending write");
-    }
-
-    if (non_interval_sized_span_returned) {
-        throw std::runtime_error("The last write was not the size of a full interval - should this handle have finished?");
-    }
-
-    pending_write = true;
-
-    std::span<std::byte> interval = get_tail_interval();
-    return interval;
+const lib::event &Response_Handle::write_event() const {
+    return message.write_event();
 }
-
-void Handle::Storage::finish_write(size_t bytes_written, bool complete) {
-    lock lock{ mutex };
-
-    if (complete_) {
-        throw std::runtime_error("Already completed");
-    }
-
-    complete_ |= complete;
-
-    if (!pending_write) {
-        throw std::runtime_error("No write was pending");
-    }
-
-    if (bytes_written > INTERVAL_SIZE) {
-        throw std::invalid_argument(std::format("Invalid number of bytes written ({} is greater than interval size {})", bytes_written, INTERVAL_SIZE));
-    }
-
-    if (bytes_written < INTERVAL_SIZE) {
-        non_interval_sized_span_returned = true;
-    }
-
-    pending_write = false;
-
-    if (empty()) {
-        not_empty_event.signal();
-    }
-
-    ++tail;
-    tail_byte += bytes_written;
-
-    if (full()) {
-        not_full_event.reset();
-    }
-}
-
-[[nodiscard]] std::span<const std::byte> Handle::Storage::next_read_span() {
-    lock lock{ mutex };
-
-    if (empty()) {
-        throw std::runtime_error("Can't get read span while empty");
-    }
-
-    if (pending_read) {
-        throw std::runtime_error("Pending read");
-    }
-
-    size_t start = (head * INTERVAL_SIZE) % BUFFER_SIZE;
-    size_t end = std::min(start + INTERVAL_SIZE, tail_byte) % BUFFER_SIZE;
-
-    size_t bytes_read = end - start;
-    if (bytes_read > INTERVAL_SIZE) {
-        throw std::runtime_error("Invalid state");
-    }
-
-    return std::span<const std::byte>{ buffer.begin() + start, buffer.begin() + end };
-}
-
-void Handle::Storage::finish_read() {
-    lock lock{ mutex };
-
-    if (!pending_read) {
-        throw std::runtime_error("No read was pending");
-    }
-
-    if (full()) {
-        not_full_event.signal();
-    }
-
-    pending_read = false;
-    ++head;
-
-    if (empty()) {
-        not_empty_event.reset();
-    }
-}
-
-[[nodiscard]] handle_type Handle::Storage::producer_synchronisation_handle() const {
-    return not_full_event.base();
-}
-
-[[nodiscard]] handle_type Handle::Storage::consumer_synchronisation_handle() const {
-    return not_empty_event.base();
-}
-
-[[nodiscard]] bool Handle::Storage::complete() const {
-    return complete_;
-}
-
-std::span<std::byte> Handle::Storage::get_tail_interval() {
-    static_assert(even<PACKET_COUNT>);
-    size_t interval_index = tail & (PACKET_COUNT - 1);
-    std::span<std::byte> interval{ buffer.begin() + INTERVAL_SIZE * interval_index, INTERVAL_SIZE };
-    return interval;
-}
-
-bool Handle::Storage::full() const {
-    return (tail - head) == PACKET_COUNT;
-}
-
-bool Handle::Storage::empty() const {
-    return tail == head;
-}
-
-Handle::Handle(struct Message_Manager *message_manager, Message_ID message_index) : message_manager{ message_manager }, message_index{ message_index } {}
-
-Response_Handle::Response_Handle(Handle handle) : Handle{ handle } {}
 
 Connection_ID Message_Manager::id() const {
     return id_;
@@ -409,7 +294,7 @@ Response_Handle &Message_Manager::create_response_handle() {
 
     // TODO: This is for producers only for now.
     std::pair<Message_ID, Outbound::Stream &> create_result = outbound.create_stream();
-    auto emplace_result = handles.try_emplace(create_result.first, Handle{ this, create_result.first });
+    auto emplace_result = handles.try_emplace(create_result.first, Response_Handle{ *this, create_result.second });
 
     if (!emplace_result.second) {
         throw std::runtime_error("Failed to emplace stream");
@@ -418,11 +303,6 @@ Response_Handle &Message_Manager::create_response_handle() {
     auto &it = *emplace_result.first;
     Response_Handle &handle = it.second;
     return handle;
-}
-
-void Request_Handle::buffer_consumed(Packet_Index packet_index) {
-    std::ignore = packet_index; // TODO.
-    this->message_manager->messages_in.push(Stream::Updated{ message_manager->id(), message_index });
 }
 
 Message_Manager::Message_Manager(Connection_ID id) : id_{ id } {
