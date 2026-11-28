@@ -1,8 +1,8 @@
 #pragma once
 
-#include "base.hpp"
 #include "index_tracking.hpp"
 
+#include <common/synchronisation.hpp>
 #include <common/variant_map.hpp>
 
 namespace lib {
@@ -21,17 +21,29 @@ struct Burst : Message_Info {
 
 struct Stream : Message_Info {
     struct Storage {
-        void add_packet_count(uint64_t packet_count);
-        const std::optional<uint64_t>& packet_count() const;
         void add_payload(std::span<const std::byte> buffer, Packet_Index packet_index);
         void handle_payload_index(Packet_Index packet_index);
         [[nodiscard]] payload_type get_payload(Packet_Index packet_index);
+        [[nodiscard]] Packet_Index highest_packet_index() const;
     private:
-        std::optional<uint64_t> packet_count_;
+        Packet_Index highest_packet_index_ = 0;
         inplace_vector<Packet_Index, STREAM_MAX_PACKET_COUNT> packet_indices;
         inplace_vector<inplace_vector<std::byte, PAYLOAD_SIZE>, STREAM_MAX_PACKET_COUNT> payloads;
     };
 
+    void add_payload(std::span<const std::byte> buffer, Packet_Index packet_index);
+    [[nodiscard]] payload_type get_payload(Packet_Index packet_index);
+    void handle_payload_index(Packet_Index packet_index);
+    [[nodiscard]] bool finished() const;
+    [[nodiscard]] const std::optional<uint64_t> &packet_count() const;
+    void add_packet_count(uint64_t packet_count);
+    Stream(Message_ID message_id);
+private:
+    std::optional<uint64_t> packet_count_;
+    bool finished_ = false;
+    mutex mutex;
+    event not_empty_event;
+    stream_index_tracking indices;
     Storage storage;
 };
 

@@ -6,11 +6,13 @@ namespace mm {
 
 namespace Inbound {
 
-void Stream::Storage::add_packet_count(uint64_t packet_count) {
+void Stream::add_packet_count(uint64_t packet_count) {
     packet_count_ = packet_count;
 }
 
-const std::optional<uint64_t> &Stream::Storage::packet_count() const {
+Stream::Stream(Message_ID message_id) : Message_Info{ message_id, Message_Type::Application_Stream } {}
+
+[[nodiscard]] const std::optional<uint64_t> &Stream::packet_count() const {
     return packet_count_;
 }
 
@@ -18,6 +20,8 @@ void Stream::Storage::add_payload(std::span<const std::byte> buffer, Packet_Inde
     if (payloads.size() == payloads.capacity()) {
         throw std::runtime_error("Shouldn't add payload when full");
     }
+
+    highest_packet_index_ = std::max(packet_index, highest_packet_index_);
 
     auto packet_index_insert_it = binary_find(packet_indices, packet_index);
     packet_indices.insert(packet_index_insert_it, packet_index);
@@ -32,6 +36,35 @@ void Stream::Storage::add_payload(std::span<const std::byte> buffer, Packet_Inde
     assert(packet_index_it != packet_indices.end());
     size_t index = std::distance(packet_indices.begin(), packet_index_it);
     return payloads[index];
+}
+
+[[nodiscard]] Packet_Index Stream::Storage::highest_packet_index() const {
+    return highest_packet_index_;
+}
+
+[[nodiscard]] payload_type Stream::get_payload(Packet_Index packet_index) {
+    lock lock{ mutex };
+    return storage.get_payload(packet_index);
+}
+
+void Stream::add_payload(std::span<const std::byte> buffer, Packet_Index packet_index) {
+    lock lock{ mutex };
+    storage.add_payload(buffer, packet_index);
+}
+
+void Stream::handle_payload_index(Packet_Index packet_index) {
+    storage.handle_payload_index(packet_index);
+
+    if (packet_count_.has_value()) {
+        assert(packet_count_.value() > storage.highest_packet_index());
+        if (packet_count_.value() == (storage.highest_packet_index() + 1)) {
+            finished_ = true;
+        }
+    }
+}
+
+[[nodiscard]] bool Stream::finished() const {
+    return finished_;
 }
 
 void Stream::Storage::handle_payload_index(Packet_Index packet_index) {
@@ -111,9 +144,9 @@ messages_type::iterator_option State::get(const Packet_Header &header, std::span
     if (it_opt.has_value()) {
         auto handlers = overloads{
             [&](Stream &stream) {
-                stream.storage.add_payload(payload, header.packet_index);
+                stream.add_payload(payload, header.packet_index);
                 if (header.packet_count != 0) {
-                    stream.storage.add_packet_count(header.packet_count);
+                    stream.add_packet_count(header.packet_count);
                 }
             },
             [&](Burst &burst) {
@@ -127,11 +160,11 @@ messages_type::iterator_option State::get(const Packet_Header &header, std::span
     } else {
         switch (header.message.type) {
         case Message_Type::Application_Stream: {
-            auto it = messages.emplace<Stream>(header.message.index);
+            auto it = messages.emplace<Stream>(header.message.index, header.message.index);
             Stream &stream = it->second;
-            stream.storage.add_payload(payload, header.packet_index);
+            stream.add_payload(payload, header.packet_index);
             if (header.packet_count != 0) {
-                stream.storage.add_packet_count(header.packet_count);
+                stream.add_packet_count(header.packet_count);
             }
             return it;
         }

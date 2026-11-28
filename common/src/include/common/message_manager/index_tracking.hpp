@@ -1,5 +1,7 @@
 #pragma once
 
+#include "base.hpp"
+
 namespace lib {
 
 namespace mm {
@@ -43,6 +45,8 @@ struct Index_Tracking {
         handled.resize(std::distance(handled.begin(), right_subrange.begin()));
     }
 };
+
+using stream_index_tracking = Index_Tracking<Packet_Index, inplace_vector<Packet_Index, STREAM_MAX_PACKET_COUNT>>;
 
 }
 

@@ -1,6 +1,5 @@
 #pragma once
 
-#include "base.hpp"
 #include "index_tracking.hpp"
 
 #include <common/synchronisation.hpp>
@@ -19,8 +18,6 @@ struct Burst : Message_Info {
 };
 
 struct Stream : Message_Info {
-    using index_tracking_type = Index_Tracking<Packet_Index, inplace_vector<Packet_Index, STREAM_MAX_PACKET_COUNT>>;
-
     struct Storage {
         // Returns true if there's space for another.
         [[nodiscard]] std::pair<Packet_Index, bool> add_payload(std::span<const std::byte> buffer);
@@ -42,7 +39,7 @@ struct Stream : Message_Info {
 private:
     bool finished = false;
     Storage storage;
-    index_tracking_type indices;
+    stream_index_tracking indices;
     mutex mutex;
     event not_full_event;
     std::optional<uint64_t> packet_count_;
