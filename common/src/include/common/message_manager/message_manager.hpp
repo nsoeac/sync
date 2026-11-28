@@ -197,7 +197,7 @@ struct Message_Manager : detail::Module_Logger_Type {
     Message_Manager(size_t connection_identifier);
     Unbounded_Signal_Queue<msg::message_in> messages_in;
     Signal_Queue<msg::message_out, 64> messages_out;
-    Response_Handle *create_response_handle();
+    Response_Handle &create_response_handle();
 private:
     size_t connection_identifier;
     std::map<Message_Index, Response_Handle> handles;

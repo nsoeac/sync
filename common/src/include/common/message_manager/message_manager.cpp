@@ -424,7 +424,7 @@ Handle::Handle(struct Message_Manager *message_manager, Message_Index message_in
 
 Response_Handle::Response_Handle(Handle handle) : Handle{ handle } {}
 
-Response_Handle *Message_Manager::create_response_handle() {
+Response_Handle &Message_Manager::create_response_handle() {
     lock lock{ mutex };
 
     // TODO: This is for producers only for now.
@@ -437,7 +437,7 @@ Response_Handle *Message_Manager::create_response_handle() {
 
     auto &it = *emplace_result.first;
     Response_Handle &handle = it.second;
-    return &handle;
+    return handle;
 }
 
 void Request_Handle::buffer_consumed(Packet_Index packet_index) {

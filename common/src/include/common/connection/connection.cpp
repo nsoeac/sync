@@ -179,6 +179,11 @@ void Connection::send(std::span<const std::byte> buffer) {
 bool Connection::timed_out() const {
     return timed_out_;
 }
+
+[[nodiscard]] lib::mm::Response_Handle &Connection::get_response_stream_handle() {
+    return message_manager.create_response_handle();
+}
+
 #pragma endregion
 
 #pragma region Connection_Manager

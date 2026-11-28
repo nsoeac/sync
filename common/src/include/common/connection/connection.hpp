@@ -95,6 +95,7 @@ struct Connection : Module_Logger<detail::CONNECTION_MODULE_NAME, detail::CONNEC
     sockaddr_in local_address() const;
     sockaddr_in remote_address() const;
     bool timed_out() const;
+    [[nodiscard]] lib::mm::Response_Handle &get_response_stream_handle();
 private:
     enum class Wait_Object : uint32_t {
         Socket,
