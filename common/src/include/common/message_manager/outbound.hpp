@@ -37,7 +37,7 @@ struct Stream : Message_Info {
     const event &write_event() const;
     std::optional<uint64_t> packet_count() const;
 private:
-    bool finished = false;
+    bool finished_ = false;
     Storage storage;
     stream_index_tracking indices;
     mutex mutex;

@@ -99,8 +99,6 @@ Application::~Application() {
 }
 
 void Application::send_directory_contents(std::string_view path, Message_Type message_type) {
-    lib::mm::Response_Handle &response_handle = connection.value().get_response_stream_handle();
-
     static constexpr size_t BUFFER_SIZE_INCREMENT = 4'096;
 
     print_info("Sending contents of directory: {}", path);

@@ -56,8 +56,8 @@ Burst &State::create_burst(Message_Type type, std::span<const std::byte> payload
 [[nodiscard]] payload_type Stream::Storage::get_payload(Packet_Index packet_index) {
     auto packet_index_it = binary_find(packet_indices, packet_index);
     assert(packet_index_it != packet_indices.end());
-    size_t index = std::distance(packet_indices.begin(), packet_index_it);
-    return payloads[index];
+    size_t array_index = std::distance(packet_indices.begin(), packet_index_it);
+    return payloads[array_index];
 }
 
 [[nodiscard]] bool Stream::Storage::handle_payload_index(Packet_Index packet_index) {
@@ -88,7 +88,7 @@ Stream::Stream(Message_ID message_id) : Message_Info{ message_id, Message_Type::
 }
 
 [[nodiscard]] Packet_Index Stream::add_payload(std::span<const std::byte> buffer, bool finished) {
-    if (this->finished) {
+    if (finished_) {
         throw std::runtime_error("Can't add more payloads when finished");
     }
 
@@ -99,7 +99,7 @@ Stream::Stream(Message_ID message_id) : Message_Info{ message_id, Message_Type::
     }
 
     if (finished) {
-        this->finished = true;
+        finished_ = true;
         packet_count_ = packet_index + 1;
     }
 
