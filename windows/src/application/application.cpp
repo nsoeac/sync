@@ -84,9 +84,7 @@ void Application::handle_click(void *raw_user_data) {
             throw std::runtime_error("Path is longer than supported maximum");
         }
 
-        Application_Header header;
-        header.service = SERVICE_FILES;
-        header.message_type = static_cast<Message_Type>(MESSAGE_TYPE_REQUEST | FILES_FLAG_CHANGE_WORKING_DIRECTORY);
+        Application_Header header{ Application_Header::Service::Change_Working_Directory, Application_Header::Flags::Request };
         std::span<std::byte> payload{ buffer.begin(), serialisation_state.bytes_written };
 
         std::println("Sending {}-byte payload to peer to change working directory to {}", payload.size(), new_path);
@@ -367,21 +365,18 @@ void Application::handle_connection_events() {
         lib::reader reader{ buffer };
         Application_Header header;
         reader.read(&header);
+        using enum Application_Header::Service;
         switch (header.service) {
-        case SERVICE_VIDEO:
+        case Video: {
             decoder.post_message(reader.remaining_span());
             break;
-        case SERVICE_FILES:
-            if (header.message_type & MESSAGE_TYPE_RESPONSE) {
-                if (header.message_type & (FILES_FLAG_HOME_DIRECTORY | FILES_FLAG_CHANGE_WORKING_DIRECTORY)) {
-                    handle_change_working_directory_response(reader.remaining_span());
-                } else {
-                    throw std::runtime_error("Unexpected flag");
-                }
-            } else {
-                throw std::runtime_error("Unexpected flag");
-            }
+        }
+        case Home_Directory:
+        case Change_Working_Directory: {
+            assert(header.flags & Application_Header::Flags::Response);
+            handle_change_working_directory_response(reader.remaining_span());
             break;
+        }
         default:
             throw std::runtime_error("Unexpected service");
         }
@@ -393,9 +388,7 @@ void Application::handle_connection_events() {
         actual_application.connected = true;
 
         print_info("Application is connected");
-        Application_Header header;
-        header.service = SERVICE_FILES;
-        header.message_type = static_cast<Message_Type>(MESSAGE_TYPE_REQUEST | FILES_FLAG_HOME_DIRECTORY);
+        Application_Header header{ Application_Header::Service::Home_Directory, Application_Header::Flags::Request };
         send(header, {});
     };
 

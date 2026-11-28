@@ -8,24 +8,12 @@
 #include "text_field.hpp"
 #include "../timing.hpp"
 
-#include <common/base.hpp>
 #include <common/serialiser/serialiser.hpp>
 #include <common/application/config.hpp>
 #include <common/connection/connection.hpp>
+#include <common/application/header.hpp>
 
 inline constexpr otf::Format FONT_FORMAT{ 12, 96 };
-
-enum Service : uint8_t {
-    SERVICE_VIDEO = 1,
-    SERVICE_FILES = 2,
-};
-
-enum Message_Type : uint8_t {
-    MESSAGE_TYPE_REQUEST = 0x1,
-    MESSAGE_TYPE_RESPONSE = 0x2,
-    FILES_FLAG_HOME_DIRECTORY = 0x4,
-    FILES_FLAG_CHANGE_WORKING_DIRECTORY = 0x8,
-};
 
 struct UI_User_Data {
     enum class Type : uint32_t {
@@ -53,11 +41,6 @@ void add_user_data(T &element, UI_User_Data::Type type, uint32_t data) {
     static_assert(sizeof(element.user_data) == sizeof(user_data));
     std::memcpy(&element.user_data, &user_data, sizeof(UI_User_Data));
 }
-
-struct Application_Header {
-    Service service;
-    Message_Type message_type;
-};
 
 struct Frame_State {
     Vec2I32 mouse_position;
