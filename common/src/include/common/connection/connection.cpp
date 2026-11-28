@@ -55,7 +55,7 @@ static_assert(sizeof(Broadcast) != sizeof(Handshake));
 #pragma region Connection
 Connection::Connection(Connection_Ready &&connection_ready, Application_Events *events) :
     manager{ connection_ready.manager },
-    id{ connection_ready.id },
+    id_{ connection_ready.id },
     events_out{ events },
     message_manager{ connection_ready.id },
     socket{ std::move(connection_ready.socket) } {
@@ -90,7 +90,7 @@ lib::threads::return_type Connection::thread_entry(lib::threads::argument_type t
 }
 
 void Connection::handle_completed_message(std::vector<std::byte> &&buffer) {
-    events_out->push(Connection_Data{ id, std::move(buffer) });
+    events_out->push(Connection_Data{ id_, std::move(buffer) });
 }
 
 void Connection::send_connection_data(std::span<const std::byte> buffer) {
@@ -169,7 +169,7 @@ void Connection::loop() {
         }
     }
 FINISHED:;
-    manager.events_in.push(Disconnected_Internal{ id, std::move(socket) });
+    manager.events_in.push(Disconnected_Internal{ id_, std::move(socket) });
 }
 
 void Connection::send(std::span<const std::byte> buffer) {
@@ -182,6 +182,10 @@ bool Connection::timed_out() const {
 
 [[nodiscard]] lib::mm::Outbound_Handle &Connection::create_outbound_handle() {
     return message_manager.create_outbound_handle();
+}
+
+Connection_ID Connection::id() const {
+    return id_;
 }
 
 #pragma endregion

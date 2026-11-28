@@ -39,6 +39,15 @@ struct Descriptor {
     Descriptor(Connection_ID connection_id, lib::mm::Message_ID message_id) :
         connection_id{ connection_id },
         message_id{ message_id } {}
+    std::strong_ordering operator<=>(const Descriptor &other) const {
+        if (connection_id.id < other.connection_id.id) {
+            return std::strong_ordering::less;
+        } else if (connection_id.id == other.connection_id.id) {
+            return message_id <=> other.message_id;
+        } else {
+            return std::strong_ordering::greater;
+        }
+    }
 };
 
 struct Completed : Descriptor {

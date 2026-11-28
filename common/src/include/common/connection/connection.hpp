@@ -96,6 +96,7 @@ struct Connection : Module_Logger<detail::CONNECTION_MODULE_NAME, detail::CONNEC
     sockaddr_in remote_address() const;
     bool timed_out() const;
     [[nodiscard]] lib::mm::Outbound_Handle &create_outbound_handle();
+    Connection_ID id() const;
 private:
     enum class Wait_Object : uint32_t {
         Socket,
@@ -107,7 +108,7 @@ private:
     };
 
     Connection_Manager &manager;
-    Connection_ID id;
+    Connection_ID id_;
     Application_Events *events_out;
     bool timed_out_ = false;
     lib::repeater heartbeat_repeater;
