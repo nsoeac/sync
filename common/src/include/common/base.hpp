@@ -2,10 +2,34 @@
 
 namespace lib {
 
+inline constexpr size_t PACKET_SIZE = 1'384;
+
 namespace mm {
 
 using Message_ID = uint64_t;
 using Packet_Index = uint64_t;
+
+enum class Message_Type : uint64_t {
+    Null,
+    Application_Data,
+    Acknowledgement,
+    Request_Missing_Packets,
+    Application_Stream,
+};
+
+struct Message_Info {
+    Message_ID index = 0;
+    Message_Type type = Message_Type::Null;
+};
+
+struct Packet_Header {
+    Message_Info message;
+    Packet_Index packet_index = 0;
+    uint64_t packet_count = 0;
+};
+
+static constexpr size_t PAYLOAD_SIZE = PACKET_SIZE - sizeof(Packet_Header);
+static_assert(sizeof(Packet_Header) == 32);
 
 }
 
@@ -37,7 +61,7 @@ auto binary_find(Range &range, const Value_Type &value, Projection projection) -
     }
 }
 
-template <typename Range, typename Value_Type, typename Projection>
+template <typename Range, typename Value_Type>
 auto binary_find(Range &range, const Value_Type &value) -> std::ranges::iterator_t<Range> {
     auto it = std::ranges::lower_bound(range, value);
 

@@ -8,6 +8,4 @@ inline constexpr bool DEBUG = true;
 inline constexpr bool DEBUG = false;
 #endif
 
-inline constexpr size_t PACKET_SIZE = 1'384;
-
 }
