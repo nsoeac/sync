@@ -424,6 +424,10 @@ Handle::Handle(struct Message_Manager *message_manager, Message_Index message_in
 
 Response_Handle::Response_Handle(Handle handle) : Handle{ handle } {}
 
+size_t Message_Manager::connection_identifier() const {
+    return connection_identifier_;
+}
+
 Response_Handle &Message_Manager::create_response_handle() {
     lock lock{ mutex };
 
@@ -444,7 +448,7 @@ void Request_Handle::buffer_consumed(Packet_Index packet_index) {
     this->message_manager->messages_in.push(msg::Stream_Buffer_Consumed{ this->message_index, packet_index });
 }
 
-Message_Manager::Message_Manager(size_t connection_identifier) : connection_identifier{ connection_identifier } {
+Message_Manager::Message_Manager(size_t connection_identifier) : connection_identifier_{ connection_identifier } {
     print_debug("Starting");
     thread = jthread{ &Message_Manager::thread_entry, this, "Msg Mgr" };
 }

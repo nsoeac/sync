@@ -198,8 +198,9 @@ struct Message_Manager : detail::Module_Logger_Type {
     Unbounded_Signal_Queue<msg::message_in> messages_in;
     Signal_Queue<msg::message_out, 64> messages_out;
     Response_Handle &create_response_handle();
+    size_t connection_identifier() const;
 private:
-    size_t connection_identifier;
+    size_t connection_identifier_;
     std::map<Message_Index, Response_Handle> handles;
     static threads::return_type thread_entry(threads::argument_type argument);
     void send_data(std::span<const std::byte> span);

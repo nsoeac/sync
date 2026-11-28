@@ -1,20 +1,22 @@
 #include "request.hpp"
 
-Stream_Base::Stream_Base(size_t id) : id{ id } {}
+Stream_Base::Stream_Base(size_t connection_identifier, lib::mm::Message_Index message_index) :
+    connection_identifier{ connection_identifier },
+    message_index{ message_index } {}
 
-Directory_Listing_Response::Directory_Listing_Response(size_t id, std::string_view path, Stream_Event_Queue *events_out, lib::mm::Response_Handle *sink) : Stream_Base{ id }, serialiser{ path }, sink{ sink }, events_out{ events_out } {
+Directory_Listing_Response::Directory_Listing_Response(lib::mm::Response_Handle &sink, std::string_view path, Stream_Event_Queue *events_out) : sink{ sink }, serialiser{ path }, events_out{ events_out } {
     thread = { &Directory_Listing_Response::thread_entry, this, "Dir List Req" };
 }
 
 void Directory_Listing_Response::loop() {
     wait_pool.add(0, thread);
-    wait_pool.add(1, sink->storage.producer_synchronisation_handle());
+    wait_pool.add(1, sink.storage.producer_synchronisation_handle());
 
     while (!serialiser.complete) {
         uint32_t wait_result = wait_pool.wait();
         switch (wait_result) {
         case 0: {
-            events_out->push(Stopped{ static_cast<Stream_Base &>(*this) });
+            events_out->push(Stopped{ { sink.message_manager->connection_identifier(), sink.message_index } });
             return;
         }
         case 1: {
@@ -23,7 +25,7 @@ void Directory_Listing_Response::loop() {
             serialiser.write(state);
 
             if (serialiser.complete) {
-                events_out->push(Complete{ static_cast<Stream_Base &>(*this) });
+                events_out->push(Complete{ { sink.message_manager->connection_identifier(), sink.message_index } });
                 return;
             }
 
@@ -42,13 +44,16 @@ lib::threads::return_type Directory_Listing_Response::thread_entry(lib::threads:
     return {};
 }
 
-Directory_Listing_Request::Directory_Listing_Request(size_t id, Stream_Event_Queue *events_out, lib::mm::Request_Handle *source) : Stream_Base{ id }, source{ source }, events_out{ events_out } {
+Directory_Listing_Request::Directory_Listing_Request(lib::mm::Request_Handle &source, Stream_Event_Queue *events_out) :
+    Stream_Base{ source.message_manager->connection_identifier(), source.message_index },
+    source{ source },
+    events_out{ events_out } {
     thread = lib::jthread{ &Directory_Listing_Request::thread_entry, this };
 }
 
 void Directory_Listing_Request::loop() {
     wait_pool.add(0, thread);
-    wait_pool.add(1, source->storage.consumer_synchronisation_handle());
+    wait_pool.add(1, source.storage.consumer_synchronisation_handle());
 
     while (true) {
         uint32_t wait_result = wait_pool.wait();
@@ -58,7 +63,7 @@ void Directory_Listing_Request::loop() {
             return;
         }
         case 1: {
-            std::span<const std::byte> payload = source->storage.next_read_span();
+            std::span<const std::byte> payload = source.storage.next_read_span();
             Deserialisation_State state{ payload };
             deserialiser.read(state);
             break;
