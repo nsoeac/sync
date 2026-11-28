@@ -44,6 +44,14 @@ struct Response_Handle {
     Outbound::Stream &message;
 };
 
+struct Request_Handle {
+    Request_Handle(struct Message_Manager &manager, Inbound::Stream &message);
+    payload_type take_payload();
+    const lib::event &read_event() const;
+    struct Message_Manager &manager;
+    Inbound::Stream &message;
+};
+
 struct Message_Manager : detail::Module_Logger_Type {
     Message_Manager(Connection_ID id);
     Unbounded_Signal_Queue<msg::message_in> messages_in;

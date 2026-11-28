@@ -16,7 +16,7 @@ Stream::Stream(Message_ID message_id) : Message_Info{ message_id, Message_Type::
     return packet_count_;
 }
 
-void Stream::Storage::add_payload(std::span<const std::byte> buffer, Packet_Index packet_index) {
+[[nodiscard]] bool Stream::Storage::add_payload(std::span<const std::byte> buffer, Packet_Index packet_index) {
     if (payloads.size() == payloads.capacity()) {
         throw std::runtime_error("Shouldn't add payload when full");
     }
@@ -29,52 +29,50 @@ void Stream::Storage::add_payload(std::span<const std::byte> buffer, Packet_Inde
     payload_type &payload = *payloads.emplace(payload_insert_it);
     payload.resize(buffer.size());
     std::ranges::copy(buffer, payload.begin());
+    return packet_index == next_packet_index;
 }
 
-[[nodiscard]] payload_type Stream::Storage::get_payload(Packet_Index packet_index) {
-    auto packet_index_it = binary_find(packet_indices, packet_index);
+[[nodiscard]] std::pair<payload_type, bool> Stream::Storage::get_payload() {
+    auto packet_index_it = binary_find(packet_indices, next_packet_index++);
     assert(packet_index_it != packet_indices.end());
-    size_t index = std::distance(packet_indices.begin(), packet_index_it);
-    return payloads[index];
+
+    auto payload_it = payloads.begin() + std::distance(packet_indices.begin(), packet_index_it);
+    assert(payload_it != payloads.end());
+
+    payload_type payload = *payload_it;
+
+    packet_indices.erase(packet_index_it);
+    payloads.erase(payload_it);
+
+    bool next_is_available = binary_find(packet_indices, next_packet_index) != packet_indices.end();
+    return std::forward_as_tuple(payload, next_is_available);
+}
+
+[[nodiscard]] const event &Stream::read_event() const {
+    return next_payload_available_event;
 }
 
 [[nodiscard]] Packet_Index Stream::Storage::highest_packet_index() const {
     return highest_packet_index_;
 }
 
-[[nodiscard]] payload_type Stream::get_payload(Packet_Index packet_index) {
+[[nodiscard]] payload_type Stream::get_payload() {
     lock lock{ mutex };
-    return storage.get_payload(packet_index);
+    auto [payload, next_is_available] = storage.get_payload();
+    if (!next_is_available) {
+        next_payload_available_event.reset();
+    }
 }
 
 void Stream::add_payload(std::span<const std::byte> buffer, Packet_Index packet_index) {
     lock lock{ mutex };
-    storage.add_payload(buffer, packet_index);
-}
-
-void Stream::handle_payload_index(Packet_Index packet_index) {
-    storage.handle_payload_index(packet_index);
-
-    if (packet_count_.has_value()) {
-        assert(packet_count_.value() > storage.highest_packet_index());
-        if (packet_count_.value() == (storage.highest_packet_index() + 1)) {
-            finished_ = true;
-        }
+    if (storage.add_payload(buffer, packet_index)) {
+        next_payload_available_event.signal();
     }
 }
 
 [[nodiscard]] bool Stream::finished() const {
     return finished_;
-}
-
-void Stream::Storage::handle_payload_index(Packet_Index packet_index) {
-    // TODO: It would be faster to return the iterator from get_payload and then pass it into this function, or wrap it and add a destructor.
-    auto packet_index_it = binary_find(packet_indices, packet_index);
-    assert(packet_index_it != packet_indices.end()); // Unlike Outbound messages, we don't expect to 'consume' the same payload twice.
-    auto payload_it = payloads.begin() + std::distance(packet_indices.begin(), packet_index_it);
-    assert(payload_it != payloads.end());
-    packet_indices.erase(packet_index_it);
-    payloads.erase(payload_it);
 }
 
 bool Burst::complete() const {

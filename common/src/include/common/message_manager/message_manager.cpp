@@ -50,6 +50,18 @@ const lib::event &Response_Handle::write_event() const {
     return message.write_event();
 }
 
+Request_Handle::Request_Handle(struct Message_Manager &manager, Inbound::Stream &message) :
+    manager{ manager },
+    message{ message } {}
+
+payload_type Request_Handle::take_payload() {
+    return message.get_payload();
+}
+
+const lib::event &Request_Handle::read_event() const {
+    return message.read_event();
+}
+
 Connection_ID Message_Manager::id() const {
     return id_;
 }
