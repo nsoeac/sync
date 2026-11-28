@@ -6,6 +6,7 @@ endfunction()
 function(add_common_as_library target)
   add_library("common" STATIC
     "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/message_manager/message_manager.cpp"
+    "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/message_manager/outbound.cpp"
     "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/serialiser/serialiser.cpp"
     "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/serialiser/base.cpp"
     "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/thread.cpp"
