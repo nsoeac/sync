@@ -306,7 +306,7 @@ Handle::Storage::Storage() {
     not_full_event.signal();
 }
 
-std::span<std::byte> Handle::Storage::next_write_span() {
+[[nodiscard]] std::span<std::byte> Handle::Storage::next_write_span() {
     lock lock{ mutex };
 
     if (full()) {
@@ -356,7 +356,7 @@ void Handle::Storage::finish_write(size_t bytes_written) {
     }
 }
 
-std::span<const std::byte> Handle::Storage::next_read_span() {
+[[nodiscard]] std::span<const std::byte> Handle::Storage::next_read_span() {
     lock lock{ mutex };
 
     if (empty()) {
@@ -397,11 +397,11 @@ void Handle::Storage::finish_read() {
     }
 }
 
-handle_type Handle::Storage::producer_synchronisation_handle() const {
+[[nodiscard]] handle_type Handle::Storage::producer_synchronisation_handle() const {
     return not_full_event.base();
 }
 
-handle_type Handle::Storage::consumer_synchronisation_handle() const {
+[[nodiscard]] handle_type Handle::Storage::consumer_synchronisation_handle() const {
     return not_empty_event.base();
 }
 
