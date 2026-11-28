@@ -2,6 +2,12 @@
 
 namespace lib {
 
+namespace mm {
+
+using Message_ID = uint64_t;
+
+}
+
 template <size_t N>
 concept even = std::has_single_bit(N);
 

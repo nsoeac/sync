@@ -105,7 +105,7 @@ namespace lib {
 
 namespace mm {
 
-bool Index_Tracking::is_handled(Message_Index message_index) const {
+bool Index_Tracking::is_handled(Message_ID message_index) const {
     if (message_index < lowest_unhandled) {
         return true;
     }
@@ -113,7 +113,7 @@ bool Index_Tracking::is_handled(Message_Index message_index) const {
     return std::ranges::binary_search(handled, message_index);
 }
 
-void Index_Tracking::handle(Message_Index index) {
+void Index_Tracking::handle(Message_ID index) {
     if (is_handled(index)) {
         return;
     }
@@ -146,13 +146,13 @@ size_t Inbound_Message::remaining() const {
     return packet_count - std::ranges::count(packet_statuses, true);
 }
 
-void Inbound_State::mark_seen(Message_Index message_index) {
+void Inbound_State::mark_seen(Message_ID message_index) {
     if (message_index >= highest_index_encountered_plus_one) {
         highest_index_encountered_plus_one = message_index + 1;
     }
 }
 
-bool Inbound_State::message_index_not_encountered(Message_Index message_index) const {
+bool Inbound_State::message_index_not_encountered(Message_ID message_index) const {
     if (indices.is_handled(message_index)) {
         return false;
     }
@@ -228,7 +228,7 @@ std::span<const std::byte> Burst::packet_span(Packet_Index packet_index) const {
     return std::span{ std::next(payload.begin(), start), size };
 }
 
-void State::handle(Message_Index message_index) {
+void State::handle(Message_ID message_index) {
     indices.handle(message_index);
 
     if (messages.erase(message_index)) {
@@ -283,20 +283,20 @@ void Stream::Storage::remove_packet(Packet_Index packet_index) {
     }
 }
 
-std::pair<Message_Index, std::reference_wrapper<Stream>> State::create_stream() {
+std::pair<Message_ID, std::reference_wrapper<Stream>> State::create_stream() {
     auto it = messages.emplace<Stream>(next_message_index++);
-    Message_Index message_index = (*it).first;
+    Message_ID message_index = (*it).first;
     Stream &stream = (*it).second;
-    return std::make_pair<Message_Index, std::reference_wrapper<Stream>>(std::forward<Message_Index>(message_index), stream);
+    return std::make_pair<Message_ID, std::reference_wrapper<Stream>>(std::forward<Message_ID>(message_index), stream);
 }
 
-Burst &State::get(Message_Index message_index) {
+Burst &State::get(Message_ID message_index) {
     // TODO: Make this work for streams as well.
     Burst &message = messages.get<Burst>(message_index);
     return message;
 }
 
-bool State::handled(Message_Index message_index) const {
+bool State::handled(Message_ID message_index) const {
     return indices.is_handled(message_index);
 }
 
@@ -420,7 +420,7 @@ bool Handle::Storage::empty() const {
     return tail == head;
 }
 
-Handle::Handle(struct Message_Manager *message_manager, Message_Index message_index) : message_manager{ message_manager }, message_index{ message_index } {}
+Handle::Handle(struct Message_Manager *message_manager, Message_ID message_index) : message_manager{ message_manager }, message_index{ message_index } {}
 
 Response_Handle::Response_Handle(Handle handle) : Handle{ handle } {}
 
@@ -432,7 +432,7 @@ Response_Handle &Message_Manager::create_response_handle() {
     lock lock{ mutex };
 
     // TODO: This is for producers only for now.
-    std::pair<Message_Index, Outbound::Stream &> create_result = outbound.create_stream();
+    std::pair<Message_ID, Outbound::Stream &> create_result = outbound.create_stream();
     auto emplace_result = handles.try_emplace(create_result.first, Handle{ this, create_result.first });
 
     if (!emplace_result.second) {
@@ -516,18 +516,18 @@ void Message_Manager::request_missing_packets() {
 
     Packet_Writer writer{ get_payload_buffer() };
 
-    auto message_completely_missing = [&](Message_Index message_index) {
+    auto message_completely_missing = [&](Message_ID message_index) {
         return inbound.message_index_not_encountered(message_index);
     };
-    auto request_completely_missing_message = [&](Message_Index message_index) {
-        static constexpr size_t SIZE_REQUIRED = sizeof(Message_Index) + sizeof(uint64_t); // Message index and packet index count (-1).
+    auto request_completely_missing_message = [&](Message_ID message_index) {
+        static constexpr size_t SIZE_REQUIRED = sizeof(Message_ID) + sizeof(uint64_t); // Message index and packet index count (-1).
         writer.ensure_can_put(SIZE_REQUIRED, drain_func);
         writer.put(message_index);
         writer.put(static_cast<uint64_t>(-1));
         print_debug("Requesting entirety of message index {}", message_index);
     };
     auto request_partially_missing_message = [&](Inbound_Message &message) {
-        static constexpr size_t SIZE_REQUIRED = sizeof(Message_Index) + sizeof(uint64_t) + sizeof(Packet_Index); // Message index and packet index count of at least 1 and packet indices.
+        static constexpr size_t SIZE_REQUIRED = sizeof(Message_ID) + sizeof(uint64_t) + sizeof(Packet_Index); // Message index and packet index count of at least 1 and packet indices.
         uint64_t indices_remaining = std::ranges::count(message.packet_statuses, false);
         uint64_t indices_remaining_this_packet = 0;
         auto missing_packet_indices = std::ranges::iota_view(0llu, message.packet_count) | std::views::filter([&message](Packet_Index packet_index) { return !message.packet_statuses[packet_index]; });
@@ -560,16 +560,16 @@ void Message_Manager::request_missing_packets() {
     }
 }
 
-void Message_Manager::acknowledge(Message_Index message_index) {
+void Message_Manager::acknowledge(Message_ID message_index) {
     auto drain_func = [&](size_t payload_byte_count) {
         write_packet_header(Message_Type::Acknowledgement);
         std::span<const std::byte> packet{ send_buffer.begin(), sizeof(Packet_Header) + payload_byte_count };
         send_data(packet);
     };
 
-    Message_Index start_index = inbound.indices.lowest_unhandled;
+    Message_ID start_index = inbound.indices.lowest_unhandled;
     inbound.indices.handle(message_index);
-    Message_Index end_index = inbound.indices.lowest_unhandled;
+    Message_ID end_index = inbound.indices.lowest_unhandled;
 
     if (start_index == end_index) {
         print_verbose("Can't acknowledge message index {} because the next unacknowledged message index is {}", message_index, inbound.indices.lowest_unhandled);
@@ -580,8 +580,8 @@ void Message_Manager::acknowledge(Message_Index message_index) {
 
     Packet_Writer writer(get_payload_buffer());
 
-    for (Message_Index current_message_index : std::ranges::iota_view(start_index, end_index)) {
-        writer.ensure_can_put(sizeof(Message_Index), drain_func);
+    for (Message_ID current_message_index : std::ranges::iota_view(start_index, end_index)) {
+        writer.ensure_can_put(sizeof(Message_ID), drain_func);
         writer.put(current_message_index);
     }
 
@@ -595,9 +595,9 @@ void Message_Manager::acknowledge(Message_Index message_index) {
 void Message_Manager::handle_missing_packets_request(std::span<const std::byte> payload) {
     reader reader{ payload };
     while (reader.remaining() > 0) {
-        reader.ensure_can_read(sizeof(Message_Index) + sizeof(uint64_t), "Failed while reading message index and packet index count");
+        reader.ensure_can_read(sizeof(Message_ID) + sizeof(uint64_t), "Failed while reading message index and packet index count");
 
-        Message_Index message_index = reader.get<Message_Index>();
+        Message_ID message_index = reader.get<Message_ID>();
         uint64_t packet_index_count = reader.get<uint64_t>();
 
         bool resend_entire_message = packet_index_count == static_cast<uint64_t>(-1);
@@ -659,8 +659,8 @@ void Message_Manager::handle_application_data(const Packet_Header &header, std::
 void Message_Manager::handle_acknowledgement(std::span<const std::byte> payload) {
     reader reader{ payload };
     while (reader.remaining() > 0) {
-        reader.ensure_can_read(sizeof(Message_Index), "No message index");
-        Message_Index message_index = reader.get<Message_Index>();
+        reader.ensure_can_read(sizeof(Message_ID), "No message index");
+        Message_ID message_index = reader.get<Message_ID>();
         outbound.handle(message_index);
     }
 }

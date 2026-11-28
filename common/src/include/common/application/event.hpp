@@ -1,5 +1,6 @@
 #pragma once
 
+#include <common/base.hpp>
 #include <common/networking.hpp>
 #include <common/queue.hpp>
 
@@ -27,7 +28,27 @@ struct Disconnected {
     Disconnected(size_t connection_identifier);
 };
 
-using Application_Event = std::variant<Connection_Ready, Connection_Data, Disconnected>;
+namespace Stream {
+
+struct Completed {
+    const size_t connection_id;
+    const lib::mm::Message_ID message_id;
+    Completed(size_t connection_id, lib::mm::Message_ID message_id) :
+        connection_id{ connection_id },
+        message_id{ message_id } {}
+};
+
+struct Cancelled {
+    const size_t connection_id;
+    const lib::mm::Message_ID message_id;
+    Cancelled(size_t connection_id, lib::mm::Message_ID message_id) :
+        connection_id{ connection_id },
+        message_id{ message_id } {}
+};
+
+}
+
+using Application_Event = std::variant<Connection_Ready, Connection_Data, Disconnected, Stream::Completed, Stream::Cancelled>;
 
 #if defined(_MSC_VER)
 using Application_Events = Atomic_Queue<Application_Event, 256>;
@@ -40,4 +61,4 @@ struct Connection_Settings_Changed {
     Connection_Settings_Changed(bool can_connect_automatically);
 };
 
-using Connection_Manager_Events = std::variant<Connection_Settings_Changed, Disconnected_Internal>; // TODO: Rename this.
+using Connection_Manager_Events = std::variant<Connection_Settings_Changed, Disconnected_Internal>;

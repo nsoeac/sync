@@ -13,7 +13,6 @@ namespace lib {
 
 namespace mm {
 
-using Message_Index = uint64_t;
 using Packet_Index = uint64_t;
 
 namespace detail {
@@ -39,10 +38,10 @@ struct Buffer {
 struct Send : Buffer {};
 
 struct Stream_Buffer_Consumed {
-    Message_Index message_index;
+    Message_ID message_index;
     Packet_Index packet_index;
 
-    Stream_Buffer_Consumed(Message_Index message_index, Packet_Index packet_index) : message_index{ message_index }, packet_index{ packet_index } {}
+    Stream_Buffer_Consumed(Message_ID message_index, Packet_Index packet_index) : message_index{ message_index }, packet_index{ packet_index } {}
 };
 
 struct Receive : Buffer {};
@@ -68,7 +67,7 @@ enum class Message_Type : uint64_t {
 };
 
 struct Message_Info {
-    Message_Index index = 0;
+    Message_ID index = 0;
     Message_Type type = Message_Type::Null;
 };
 
@@ -82,10 +81,10 @@ static constexpr size_t PAYLOAD_SIZE = PACKET_SIZE - sizeof(Packet_Header);
 static_assert(sizeof(Packet_Header) == 32);
 
 struct Index_Tracking {
-    Message_Index lowest_unhandled = 0;
-    std::vector<Message_Index> handled;
-    bool is_handled(Message_Index message_index) const;
-    void handle(Message_Index message_index);
+    Message_ID lowest_unhandled = 0;
+    std::vector<Message_ID> handled;
+    bool is_handled(Message_ID message_index) const;
+    void handle(Message_ID message_index);
 };
 
 struct Inbound_Message : Message_Info {
@@ -99,9 +98,9 @@ struct Inbound_Message : Message_Info {
 struct Inbound_State : detail::Module_Logger_Type {
     std::vector<Inbound_Message> messages;
     Index_Tracking indices;
-    Message_Index highest_index_encountered_plus_one = 0;
-    void mark_seen(Message_Index message_index);
-    bool message_index_not_encountered(Message_Index message_index) const;
+    Message_ID highest_index_encountered_plus_one = 0;
+    void mark_seen(Message_ID message_index);
+    bool message_index_not_encountered(Message_ID message_index) const;
     std::vector<Inbound_Message>::iterator get(const Packet_Header &header, std::span<const std::byte> payload);
 private:
     static void put_packet(Inbound_Message &message, const Packet_Header &header, std::span<const std::byte> payload);
@@ -134,13 +133,13 @@ struct Stream : Message_Info {
 };
 
 struct State : detail::Module_Logger_Type {
-    variant_map<Message_Index, Burst, Stream> messages;
-    Message_Index next_message_index = 0;
+    variant_map<Message_ID, Burst, Stream> messages;
+    Message_ID next_message_index = 0;
     Burst &create_burst(Message_Type type, std::span<const std::byte> payload);
-    std::pair<Message_Index, std::reference_wrapper<Stream>> create_stream(); // Has to be application data.
-    Burst &get(Message_Index message_index);
-    bool handled(Message_Index message_index) const;
-    void handle(Message_Index message_index);
+    std::pair<Message_ID, std::reference_wrapper<Stream>> create_stream(); // Has to be application data.
+    Burst &get(Message_ID message_index);
+    bool handled(Message_ID message_index) const;
+    void handle(Message_ID message_index);
 private:
     Index_Tracking indices;
 };
@@ -177,9 +176,9 @@ struct Handle {
         bool non_interval_sized_span_returned = false;
     };
 
-    Handle(struct Message_Manager *message_manager, Message_Index message_index);
+    Handle(struct Message_Manager *message_manager, Message_ID message_index);
     struct Message_Manager *const message_manager;
-    const Message_Index message_index;
+    const Message_ID message_index;
 };
 
 struct Response_Handle : Handle {
@@ -201,7 +200,7 @@ struct Message_Manager : detail::Module_Logger_Type {
     size_t connection_identifier() const;
 private:
     size_t connection_identifier_;
-    std::map<Message_Index, Response_Handle> handles;
+    std::map<Message_ID, Response_Handle> handles;
     static threads::return_type thread_entry(threads::argument_type argument);
     void send_data(std::span<const std::byte> span);
     void handle_outbound(std::span<const std::byte> payload);
@@ -216,7 +215,7 @@ private:
     Outbound::State outbound;
     jthread thread;
     void loop();
-    void acknowledge(Message_Index message_index);
+    void acknowledge(Message_ID message_index);
     void handle_missing_packets_request(std::span<const std::byte> payload);
     void handle_application_data(const Packet_Header &header, std::span<const std::byte> payload);
     void handle_acknowledgement(std::span<const std::byte> payload);

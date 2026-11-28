@@ -214,6 +214,8 @@ void Application::thread_function() {
                 on_connected,
                 on_disconnected,
                 [this](Connection_Data &event) { on_message_received(event); },
+                [&](const Stream::Completed &) { throw std::runtime_error("TODO: Handle Stream::Completed"); },
+                [&](const Stream::Cancelled &) { throw std::runtime_error("TODO: Handle Stream::Cancelled"); }
             };
 
             auto batch = events.pull();

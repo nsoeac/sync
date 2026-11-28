@@ -1,10 +1,9 @@
 #include "request.hpp"
 
-Stream_Base::Stream_Base(size_t connection_identifier, lib::mm::Message_Index message_index) :
-    connection_identifier{ connection_identifier },
-    message_index{ message_index } {}
-
-Directory_Listing_Response::Directory_Listing_Response(lib::mm::Response_Handle &sink, std::string_view path, Stream_Event_Queue *events_out) : sink{ sink }, serialiser{ path }, events_out{ events_out } {
+Directory_Listing_Response::Directory_Listing_Response(lib::mm::Response_Handle &sink, Application_Events &events_out, std::string_view path) :
+    sink{ sink },
+    events_out{ events_out },
+    serialiser{ path } {
     thread = { &Directory_Listing_Response::thread_entry, this, "Dir List Req" };
 }
 
@@ -16,7 +15,7 @@ void Directory_Listing_Response::loop() {
         uint32_t wait_result = wait_pool.wait();
         switch (wait_result) {
         case 0: {
-            events_out->push(Stopped{ { sink.message_manager->connection_identifier(), sink.message_index } });
+            events_out.push(Stream::Cancelled{ sink.message_manager->connection_identifier(), sink.message_index });
             return;
         }
         case 1: {
@@ -25,7 +24,7 @@ void Directory_Listing_Response::loop() {
             serialiser.write(state);
 
             if (serialiser.complete) {
-                events_out->push(Complete{ { sink.message_manager->connection_identifier(), sink.message_index } });
+                events_out.push(Stream::Completed{ sink.message_manager->connection_identifier(), sink.message_index });
                 return;
             }
 
@@ -44,8 +43,7 @@ lib::threads::return_type Directory_Listing_Response::thread_entry(lib::threads:
     return {};
 }
 
-Directory_Listing_Request::Directory_Listing_Request(lib::mm::Request_Handle &source, Stream_Event_Queue *events_out) :
-    Stream_Base{ source.message_manager->connection_identifier(), source.message_index },
+Directory_Listing_Request::Directory_Listing_Request(lib::mm::Request_Handle &source, Application_Events &events_out) :
     source{ source },
     events_out{ events_out } {
     thread = lib::jthread{ &Directory_Listing_Request::thread_entry, this };
@@ -59,7 +57,7 @@ void Directory_Listing_Request::loop() {
         uint32_t wait_result = wait_pool.wait();
         switch (wait_result) {
         case 0: {
-            events_out->push(Stopped{ static_cast<Stream_Base &>(*this) });
+            events_out.push(Stream::Cancelled{ source.message_manager->connection_identifier(), source.message_index });
             return;
         }
         case 1: {
