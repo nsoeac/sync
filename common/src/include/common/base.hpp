@@ -5,6 +5,7 @@ namespace lib {
 namespace mm {
 
 using Message_ID = uint64_t;
+using Packet_Index = uint64_t;
 
 }
 

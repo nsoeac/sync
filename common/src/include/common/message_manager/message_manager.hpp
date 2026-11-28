@@ -13,8 +13,6 @@ namespace lib {
 
 namespace mm {
 
-using Packet_Index = uint64_t;
-
 namespace detail {
 
 #if defined(_MSC_VER)
@@ -137,9 +135,11 @@ struct State : detail::Module_Logger_Type {
     Message_ID next_message_index = 0;
     Burst &create_burst(Message_Type type, std::span<const std::byte> payload);
     std::pair<Message_ID, std::reference_wrapper<Stream>> create_stream(); // Has to be application data.
-    Burst &get(Message_ID message_index);
     bool handled(Message_ID message_index) const;
     void handle(Message_ID message_index);
+
+    template <typename T>
+    T &get(Message_ID message_index);
 private:
     Index_Tracking indices;
 };

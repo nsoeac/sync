@@ -290,9 +290,9 @@ std::pair<Message_ID, std::reference_wrapper<Stream>> State::create_stream() {
     return std::make_pair<Message_ID, std::reference_wrapper<Stream>>(std::forward<Message_ID>(message_index), stream);
 }
 
-Burst &State::get(Message_ID message_index) {
-    // TODO: Make this work for streams as well.
-    Burst &message = messages.get<Burst>(message_index);
+template <typename T>
+T &State::get(Message_ID message_index) {
+    T &message = messages.get<T>(message_index);
     return message;
 }
 
@@ -618,7 +618,7 @@ void Message_Manager::handle_missing_packets_request(std::span<const std::byte> 
                 continue;
             }
 
-            Outbound::Burst &message = outbound.get(message_index);
+            Outbound::Burst &message = outbound.get<Outbound::Burst>(message_index); // TODO: Handle streams.
             for (Packet_Index packet_index : std::ranges::iota_view(0llu, message.packet_count)) {
                 std::span<const std::byte> packet = get_packet(message, packet_index);
                 send_data(packet);
@@ -635,7 +635,7 @@ void Message_Manager::handle_missing_packets_request(std::span<const std::byte> 
                 continue;
             }
 
-            Outbound::Burst &message = outbound.get(message_index);
+            Outbound::Burst &message = outbound.get<Outbound::Burst>(message_index); // TODO: Handle streams.
             for (uint64_t i = 0; i < packet_index_count; ++i) {
                 Packet_Index packet_index = reader.get<Packet_Index>();
                 std::span<const std::byte> packet = get_packet(message, packet_index);
