@@ -11,7 +11,7 @@ void Directory_Listing_Response::loop() {
     wait_pool.add(0, thread);
     wait_pool.add(1, sink.storage.producer_synchronisation_handle());
 
-    while (!serialiser.complete) {
+    while (!serialiser.complete()) {
         uint32_t wait_result = wait_pool.wait();
         switch (wait_result) {
         case 0: {
@@ -23,7 +23,7 @@ void Directory_Listing_Response::loop() {
             Serialisation_State state{ payload };
             serialiser.write(state);
 
-            if (serialiser.complete) {
+            if (serialiser.complete()) {
                 events_out.push(Stream::Completed{ sink.message_manager->connection_identifier(), sink.message_index });
                 return;
             }

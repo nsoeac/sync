@@ -126,8 +126,10 @@ struct Directory_Serialiser_State {
     std::string path;
     String_Serialiser path_serialiser;
     std::optional<Directory_Entry_Serialiser> entry_opt;
-    bool complete = false;
+    bool complete() const;
     Directory_Serialiser_State(std::string_view path);
+protected:
+    bool complete_ = false;
 };
 
 struct Directory_Serialiser_Base : Directory_Serialiser_State {

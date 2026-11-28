@@ -5,7 +5,7 @@
 Directory_Serialiser::Directory_Serialiser(std::string_view path) : Directory_Serialiser_Base{ path } {}
 
 void Directory_Serialiser::write(Serialisation_State &state) {
-    if (complete) {
+    if (complete()) {
         throw std::runtime_error("Can't write from directory serialiser while complete");
     }
 
@@ -17,11 +17,11 @@ void Directory_Serialiser::write(Serialisation_State &state) {
         }
 
         if (entry_opt == std::nullopt) {
-            complete = true;
+            complete_ = true;
         }
     }
 
-    while (!complete) {
+    while (!complete()) {
         if (entry_opt == std::nullopt) {
             throw std::logic_error("Invalid state");
         }

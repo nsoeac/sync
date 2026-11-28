@@ -108,7 +108,7 @@ void Application::send_directory_contents(std::string_view path, Message_Type me
     Directory_Serialiser path_serialiser{ path };
     std::vector<std::byte> buffer{ BUFFER_SIZE_INCREMENT };
     size_t bytes_written = 0;
-    while (!path_serialiser.complete) {
+    while (!path_serialiser.complete()) {
         print_debug("Doing iteration in path serialiser");
 
         if (bytes_written == buffer.size()) {

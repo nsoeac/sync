@@ -27,7 +27,7 @@ void Directory_Serialiser_Base::next_entry() {
             if (errno == 0) {
                 close();
                 if (path_serialiser.complete()) {
-                    complete = true;
+                    complete_ = true;
                 }
                 return;
             } else {

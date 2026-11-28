@@ -87,7 +87,7 @@ void Directory_Serialiser_Base::next_entry() {
             if (error_code == ERROR_NO_MORE_FILES) {
                 close();
                 if (path_serialiser.complete()) {
-                    complete = true;
+                    complete_ = true;
                 }
                 return;
             } else {
