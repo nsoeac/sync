@@ -92,10 +92,12 @@ struct Stream : Message_Info {
     using index_tracking_type = Index_Tracking<Packet_Index, inplace_vector<Packet_Index, STREAM_MAX_PACKET_COUNT>>;
 
     struct Storage {
-        void add_payload(const payload_type &buffer);
+        // Returns true if there's space for another.
+        [[nodiscard]] bool add_payload(const payload_type &buffer);
+        // Returns true if there's space for a payload afterwards.
+        [[nodiscard]] bool handle_payload_index(Packet_Index packet_index);
         [[nodiscard]] payload_type get_payload(Packet_Index packet_index);
     private:
-        lib::mutex mutex;
         Packet_Index next_packet_index = 0;
         inplace_vector<Packet_Index, STREAM_MAX_PACKET_COUNT> packet_indices;
         inplace_vector<inplace_vector<std::byte, PAYLOAD_SIZE>, STREAM_MAX_PACKET_COUNT> payloads;
@@ -106,17 +108,35 @@ struct Stream : Message_Info {
     }
 
     void add_payload(const payload_type &buffer) {
-        storage.add_payload(buffer);
+        lock lock{ mutex };
+        if (!storage.add_payload(buffer)) {
+            not_full_event.reset();
+        }
     }
 
     [[nodiscard]] payload_type get_payload(Packet_Index packet_index) {
+        lock lock{ mutex };
         return storage.get_payload(packet_index);
     }
 
-    lib::event not_full_event;
-    index_tracking_type indices;
+    void mark_payload_received(Packet_Index packet_index) {
+        // This is only used by Message_Manager, so it doesn't need to be synchronised.
+        indices.handle(packet_index);
+        lock lock{ mutex };
+        if (storage.handle_payload_index(packet_index)) {
+            not_full_event.signal();
+        }
+    }
+
+    const lib::event &synchronisation_handle() const {
+        // This is only used by the consumer, so it doesn't need to be synchronised.
+        return not_full_event;
+    }
+private:
     Storage storage;
-    std::optional<uint64_t> packet_count = 0; // Add when the producer is finished.
+    index_tracking_type indices;
+    lib::mutex mutex;
+    lib::event not_full_event;
 };
 
 struct State : detail::Module_Logger_Type {

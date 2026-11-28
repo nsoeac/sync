@@ -220,21 +220,33 @@ Burst &State::create_burst(Message_Type type, std::span<const std::byte> payload
     return (*it).second;
 }
 
-void Stream::Storage::add_payload(const payload_type &buffer) {
-    lib::lock lock{ mutex };
-
+[[nodiscard]] bool Stream::Storage::add_payload(const payload_type &buffer) {
     if (payloads.size() == payloads.capacity()) {
         throw std::runtime_error("Shouldn't add payload when full");
     }
 
     payloads.push_back(buffer);
     packet_indices.push_back(next_packet_index++);
+    return payloads.size() != payloads.capacity();
 }
 
 [[nodiscard]] Stream::payload_type Stream::Storage::get_payload(Packet_Index packet_index) {
     auto packet_index_it = binary_find(packet_indices, packet_index);
+    assert(packet_index_it != packet_indices.end());
     size_t index = std::distance(packet_indices.begin(), packet_index_it);
     return payloads[index];
+}
+
+[[nodiscard]] bool Stream::Storage::handle_payload_index(Packet_Index packet_index) {
+    auto packet_index_it = binary_find(packet_indices, packet_index);
+    // Assume we can get multiple acknowledgements for the same packet for now.
+    if (packet_index_it != packet_indices.end()) {
+        auto payload_it = payloads.begin() + std::distance(packet_indices.begin(), packet_index_it);
+        assert(payload_it != payloads.end());
+        packet_indices.erase(packet_index_it);
+        payloads.erase(payload_it);
+    }
+    return payloads.size() != payloads.capacity();
 }
 
 std::pair<Message_ID, std::reference_wrapper<Stream>> State::create_stream() {
