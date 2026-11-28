@@ -16,6 +16,18 @@ namespace lib {
 
 namespace mm {
 
+using packet_type = inplace_vector<std::byte, PACKET_SIZE>;
+using payload_type = inplace_vector<std::byte, PAYLOAD_SIZE>;
+
+template <std::ranges::contiguous_range R>
+packet_type write_packet(Message_ID id, Message_Type type, uint64_t packet_count, Packet_Index packet_index, const R &payload) {
+    Packet_Header header{ { id, type }, packet_count, packet_index };
+    packet_type packet;
+    std::ranges::copy(lib::wrap(header), std::back_inserter(packet));
+    std::ranges::copy(payload, std::back_inserter(packet));
+    return packet;
+}
+
 namespace detail {
 
 #if defined(_MSC_VER)
@@ -88,12 +100,11 @@ struct Burst : Message_Info {
 };
 
 struct Stream : Message_Info {
-    using payload_type = inplace_vector<std::byte, PAYLOAD_SIZE>;
     using index_tracking_type = Index_Tracking<Packet_Index, inplace_vector<Packet_Index, STREAM_MAX_PACKET_COUNT>>;
 
     struct Storage {
         // Returns true if there's space for another.
-        [[nodiscard]] bool add_payload(std::span<const std::byte> buffer);
+        [[nodiscard]] std::pair<Packet_Index, bool> add_payload(std::span<const std::byte> buffer);
         // Returns true if there's space for a payload afterwards.
         [[nodiscard]] bool handle_payload_index(Packet_Index packet_index);
         [[nodiscard]] payload_type get_payload(Packet_Index packet_index);
@@ -107,17 +118,23 @@ struct Stream : Message_Info {
         not_full_event.signal();
     }
 
-    void add_payload(std::span<const std::byte> buffer, bool finished) {
+    [[nodiscard]] Packet_Index add_payload(std::span<const std::byte> buffer, bool finished) {
         if (this->finished) {
             throw std::runtime_error("Can't add more payloads when finished");
         }
 
         lock lock{ mutex };
-        if (!storage.add_payload(buffer)) {
+        auto [packet_index, can_add_another] = storage.add_payload(buffer);
+        if (!can_add_another) {
             not_full_event.reset();
         }
 
-        this->finished = finished;
+        if (finished) {
+            this->finished = true;
+            packet_count_ = packet_index + 1;
+        }
+
+        return packet_index;
     }
 
     [[nodiscard]] payload_type get_payload(Packet_Index packet_index) {
@@ -138,12 +155,17 @@ struct Stream : Message_Info {
         // This is only used by the consumer, so it doesn't need to be synchronised.
         return not_full_event;
     }
+
+    std::optional<uint64_t> packet_count() const {
+        return packet_count_;
+    }
 private:
     bool finished = false;
     Storage storage;
     index_tracking_type indices;
     lib::mutex mutex;
     lib::event not_full_event;
+    std::optional<uint64_t> packet_count_;
 };
 
 struct State : detail::Module_Logger_Type {
@@ -185,7 +207,7 @@ private:
     void handle_inbound(std::span<const std::byte> payload);
     void request_missing_packets();
     std::span<std::byte> get_payload_buffer();
-    void write_packet_header(Message_Type message_type);
+    void write_single_shot_packet_header(Message_Type message_type);
     mutex mutex;
     std::vector<std::byte> send_buffer = std::vector<std::byte>(PACKET_SIZE);
     wait_pool<2> wait_pool;

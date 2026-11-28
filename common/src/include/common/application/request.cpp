@@ -19,7 +19,7 @@ void Directory_Listing_Response::loop() {
             return;
         }
         case 1: {
-            lib::mm::Outbound::Stream::payload_type buffer; // TODO: Type.
+            lib::mm::payload_type buffer; // TODO: Type.
             Serialisation_State state{ buffer };
             serialiser.write(state);
 

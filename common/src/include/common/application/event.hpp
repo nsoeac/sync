@@ -51,7 +51,12 @@ struct Cancelled : Descriptor {
 
 // This is exclusively sent by producers/consumers of streams to the Message_Manager object.
 struct Updated : Descriptor {
-    using Descriptor::Descriptor;
+    const uint64_t packet_count;
+    const lib::mm::Packet_Index packet_index;
+    Updated(Connection_ID connection_id, lib::mm::Message_ID message_id, uint64_t packet_count, lib::mm::Packet_Index packet_index) :
+        Descriptor{ connection_id, message_id },
+        packet_count{ packet_count },
+        packet_index{ packet_index } {}
 };
 
 }

@@ -220,7 +220,7 @@ Burst &State::create_burst(Message_Type type, std::span<const std::byte> payload
     return (*it).second;
 }
 
-[[nodiscard]] bool Stream::Storage::add_payload(std::span<const std::byte> buffer) {
+[[nodiscard]] std::pair<Packet_Index, bool> Stream::Storage::add_payload(std::span<const std::byte> buffer) {
     if (payloads.size() == payloads.capacity()) {
         throw std::runtime_error("Shouldn't add payload when full");
     }
@@ -228,11 +228,13 @@ Burst &State::create_burst(Message_Type type, std::span<const std::byte> payload
     payload_type &payload = *payloads.emplace_back();
     payload.resize(buffer.size());
     std::ranges::copy(buffer, payload.begin());
-    packet_indices.push_back(next_packet_index++);
-    return payloads.size() != payloads.capacity();
+    Packet_Index packet_index = next_packet_index++;
+    packet_indices.push_back(packet_index);
+    bool can_add_another = payloads.size() != payloads.capacity();
+    return std::forward_as_tuple(packet_index, can_add_another);
 }
 
-[[nodiscard]] Stream::payload_type Stream::Storage::get_payload(Packet_Index packet_index) {
+[[nodiscard]] payload_type Stream::Storage::get_payload(Packet_Index packet_index) {
     auto packet_index_it = binary_find(packet_indices, packet_index);
     assert(packet_index_it != packet_indices.end());
     size_t index = std::distance(packet_indices.begin(), packet_index_it);
@@ -275,10 +277,10 @@ Response_Handle::Response_Handle(struct Message_Manager &manager, Outbound::Stre
     message{ message } {}
 
 void Response_Handle::add_payload(std::span<const std::byte> buffer, bool finished) {
-    message.add_payload(buffer, finished);
+    Packet_Index packet_index = message.add_payload(buffer, finished);
     // TODO: We can remove connection ID from this because it's always associated with a specific Message_Manager.
     // TODO: We can return a reference to the message itself so the Message_Manager doesn't have to do a lookup.
-    manager.messages_in.push(Stream::Updated{ manager.id(), message.index });
+    manager.messages_in.push(Stream::Updated{ manager.id(), message.index, message.packet_count().value_or(0), packet_index });
 }
 
 const lib::event &Response_Handle::write_event() const {
@@ -355,7 +357,7 @@ std::span<std::byte> Message_Manager::get_payload_buffer() {
     return std::span{ std::next(send_buffer.begin(), sizeof(Packet_Header)), send_buffer.end() };
 }
 
-void Message_Manager::write_packet_header(Message_Type message_type) {
+void Message_Manager::write_single_shot_packet_header(Message_Type message_type) {
     Packet_Header header;
     header.message.index = outbound.next_message_index++;
     header.message.type = message_type;
@@ -366,7 +368,7 @@ void Message_Manager::write_packet_header(Message_Type message_type) {
 
 void Message_Manager::request_missing_packets() {
     auto drain_func = [&](size_t payload_byte_count) {
-        write_packet_header(Message_Type::Request_Missing_Packets);
+        write_single_shot_packet_header(Message_Type::Request_Missing_Packets);
         std::span<const std::byte> packet{ send_buffer.begin(), sizeof(Packet_Header) + payload_byte_count };
         send_data(packet);
     };
@@ -419,7 +421,7 @@ void Message_Manager::request_missing_packets() {
 
 void Message_Manager::acknowledge(Message_ID message_index) {
     auto drain_func = [&](size_t payload_byte_count) {
-        write_packet_header(Message_Type::Acknowledgement);
+        write_single_shot_packet_header(Message_Type::Acknowledgement);
         std::span<const std::byte> packet{ send_buffer.begin(), sizeof(Packet_Header) + payload_byte_count };
         send_data(packet);
     };
@@ -547,6 +549,9 @@ void Message_Manager::handle_stream_update(const Stream::Updated &event) {
     }
 
     Outbound::Stream &stream = outbound.get<Outbound::Stream>(event.message_id);
+    payload_type payload = stream.get_payload(event.packet_index);
+    packet_type packet = write_packet(stream.index, stream.type, stream.packet_count().value_or(0), event.packet_index, payload);
+    send_data(packet);
 }
 
 void Message_Manager::loop() {
