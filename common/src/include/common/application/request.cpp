@@ -19,11 +19,14 @@ void Directory_Listing_Response::loop() {
             return;
         }
         case 1: {
-            lib::inplace_vector<std::byte, lib::mm::PAYLOAD_SIZE> payload;
-            Serialisation_State state{ payload };
+            std::span<std::byte> write_span = sink.storage.next_write_span();
+            Serialisation_State state{ write_span };
             serialiser.write(state);
 
-            if (serialiser.complete()) {
+            bool completed = serialiser.complete();
+            sink.storage.finish_write(state.bytes_written, completed);
+
+            if (completed) {
                 events_out.push(Stream::Completed{ sink.message_manager->connection_identifier(), sink.message_index });
                 return;
             }

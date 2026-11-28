@@ -150,11 +150,12 @@ struct Handle {
     struct Storage {
         Storage();
         [[nodiscard]] std::span<std::byte> next_write_span();
-        void finish_write(size_t bytes_written);
+        void finish_write(size_t bytes_written, bool complete);
         [[nodiscard]] std::span<const std::byte> next_read_span();
         void finish_read();
         [[nodiscard]] handle_type producer_synchronisation_handle() const;
         [[nodiscard]] handle_type consumer_synchronisation_handle() const;
+        [[nodiscard]] bool complete() const;
     private:
         // TODO: Make this account for non-interval-aligned tail_byte when writing the head variant.
         std::span<std::byte> get_tail_interval();
@@ -173,6 +174,7 @@ struct Handle {
         event not_full_event;
         bool pending_write = false;
         bool pending_read = false;
+        bool complete_ = false;
         bool non_interval_sized_span_returned = false;
     };
 

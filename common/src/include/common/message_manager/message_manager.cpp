@@ -327,8 +327,14 @@ Handle::Storage::Storage() {
     return interval;
 }
 
-void Handle::Storage::finish_write(size_t bytes_written) {
+void Handle::Storage::finish_write(size_t bytes_written, bool complete) {
     lock lock{ mutex };
+
+    if (complete_) {
+        throw std::runtime_error("Already completed");
+    }
+
+    complete_ |= complete;
 
     if (!pending_write) {
         throw std::runtime_error("No write was pending");
@@ -403,6 +409,10 @@ void Handle::Storage::finish_read() {
 
 [[nodiscard]] handle_type Handle::Storage::consumer_synchronisation_handle() const {
     return not_empty_event.base();
+}
+
+[[nodiscard]] bool Handle::Storage::complete() const {
+    return complete_;
 }
 
 std::span<std::byte> Handle::Storage::get_tail_interval() {
