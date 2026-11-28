@@ -6,11 +6,11 @@ namespace mm {
 
 namespace Inbound {
 
-bool Message::complete() const {
+bool Burst::complete() const {
     return std::ranges::all_of(packet_statuses, std::identity());
 }
 
-size_t Message::remaining() const {
+size_t Burst::remaining() const {
     return packet_count - std::ranges::count(packet_statuses, true);
 }
 
@@ -25,15 +25,15 @@ bool State::message_index_not_encountered(Message_ID message_index) const {
         return false;
     }
 
-    return !std::ranges::binary_search(messages, message_index, {}, &Message::index);
+    return !std::ranges::binary_search(messages, message_index, {}, &Burst::index);
 }
 
-Message State::create_inbound(const Packet_Header &header) {
+Burst State::create_inbound(const Packet_Header &header) {
     if (header.packet_count == 0) {
         throw std::runtime_error("Expected non-zero packet count");
     }
 
-    Message message;
+    Burst message;
     static_cast<Message_Info &>(message) = header.message;
     message.packet_count = header.packet_count;
     message.payload.resize(header.packet_count * PAYLOAD_SIZE);
@@ -42,7 +42,7 @@ Message State::create_inbound(const Packet_Header &header) {
     return message;
 }
 
-void State::put_packet(Message &message, const Packet_Header &header, std::span<const std::byte> payload) {
+void State::put_packet(Burst &message, const Packet_Header &header, std::span<const std::byte> payload) {
     if (header.packet_index >= message.packet_count) {
         throw std::runtime_error(std::format("Message::put_packet: Packet index {} is greater or equal to packet count {}", header.packet_index, message.packet_count));
     }
@@ -64,24 +64,24 @@ void State::put_packet(Message &message, const Packet_Header &header, std::span<
     std::ranges::copy(payload, message.payload.begin() + write_start);
 }
 
-std::vector<Message>::iterator State::get(const Packet_Header &header, std::span<const std::byte> payload) {
+std::vector<Burst>::iterator State::get(const Packet_Header &header, std::span<const std::byte> payload) {
     if (indices.is_handled(header.message.index)) {
         return messages.end();
     }
 
-    auto it = binary_find(messages, header.message.index, &Message::index);
+    auto it = binary_find(messages, header.message.index, &Burst::index);
 
     if (it == messages.end()) {
         if (header.packet_count == 0) {
             throw std::runtime_error("Expected non-zero packet count");
         }
 
-        Message message = create_inbound(header);
-        it = std::ranges::lower_bound(messages, header.message.index, {}, &Message::index);
+        Burst message = create_inbound(header);
+        it = std::ranges::lower_bound(messages, header.message.index, {}, &Burst::index);
         it = messages.insert(it, std::move(message));
     }
 
-    Message &message = *it;
+    Burst &message = *it;
     put_packet(message, header, payload);
     return it;
 }

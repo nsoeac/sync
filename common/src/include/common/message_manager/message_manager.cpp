@@ -151,7 +151,7 @@ void Message_Manager::request_missing_packets() {
         writer.put(static_cast<uint64_t>(-1));
         print_debug("Requesting entirety of message index {}", message_index);
     };
-    auto request_partially_missing_message = [&](Inbound::Message &message) {
+    auto request_partially_missing_message = [&](Inbound::Burst &message) {
         static constexpr size_t SIZE_REQUIRED = sizeof(Message_ID) + sizeof(uint64_t) + sizeof(Packet_Index); // Message index and packet index count of at least 1 and packet indices.
         uint64_t indices_remaining = std::ranges::count(message.packet_statuses, false);
         uint64_t indices_remaining_this_packet = 0;
@@ -276,7 +276,7 @@ void Message_Manager::handle_application_data(const Packet_Header &header, std::
         return;
     }
 
-    Inbound::Message &message = *it;
+    Inbound::Burst &message = *it;
     if (message.complete()) {
         print_verbose("Completion of{}", message);
         acknowledge(message.index);
