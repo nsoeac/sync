@@ -67,3 +67,14 @@ private:
 }
 
 }
+
+template <>
+struct std::formatter<lib::mm::Outbound::Burst> {
+    constexpr auto parse(auto &context) {
+        return context.begin();
+    }
+
+    constexpr auto format(const lib::mm::Outbound::Burst &message, auto &context) const {
+        return std::format_to(context.out(), "{}", static_cast<const lib::mm::Message_Info &>(message));
+    }
+};

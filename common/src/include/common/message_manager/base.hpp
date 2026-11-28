@@ -37,3 +37,49 @@ packet_type write_packet(Message_ID id, Message_Type type, uint64_t packet_count
 }
 
 }
+
+template <>
+struct std::formatter<lib::mm::Message_Type> {
+    constexpr auto parse(auto &context) {
+        return context.begin();
+    }
+
+    auto format(lib::mm::Message_Type message_type, auto &context) const {
+        return std::format_to(context.out(), "{}", stringify(message_type));
+    }
+private:
+    static std::string_view stringify(lib::mm::Message_Type message_type) {
+        using enum lib::mm::Message_Type;
+        switch (message_type) {
+        case Null: return "Null";
+        case Application_Data: return "Application Data";
+        case Acknowledgement: return "Acknowledgement";
+        case Request_Missing_Packets: return "Request Missing Packets";
+        default: {
+            throw std::runtime_error(std::format("Attempting to stringify unexpected message type {}", static_cast<std::underlying_type_t<lib::mm::Message_Type>>(message_type)));
+        }
+        }
+    }
+};
+
+template <>
+struct std::formatter<lib::mm::Message_Info> {
+    constexpr auto parse(auto &context) {
+        return context.begin();
+    }
+
+    constexpr auto format(const lib::mm::Message_Info &message_info, auto &context) const {
+        return std::format_to(context.out(), "{{ message_index: {}, message_type: {} }}", message_info.index, message_info.type);
+    }
+};
+
+template <>
+struct std::formatter<lib::mm::Packet_Header> {
+    constexpr auto parse(auto &context) {
+        return context.begin();
+    }
+
+    constexpr auto format(const lib::mm::Packet_Header &header, auto &context) const {
+        return std::format_to(context.out(), "{{ message: {}, packet_index: {}, packet_count: {} }}", header.message, header.packet_index, header.packet_count);
+    }
+};

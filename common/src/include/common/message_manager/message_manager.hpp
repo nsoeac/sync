@@ -1,8 +1,8 @@
 #pragma once
 
 #include "base.hpp"
-#include "index_tracking.hpp"
 #include "outbound.hpp"
+#include "inbound.hpp"
 
 #include <common/application/event.hpp>
 #include <common/base.hpp>
@@ -36,26 +36,6 @@ using message_out = lib::variant_helper<messages_out>::type;
 
 }
 
-struct Inbound_Message : Message_Info {
-    std::vector<std::byte> payload;
-    std::vector<bool> packet_statuses;
-    uint64_t packet_count = 0;
-    bool complete() const;
-    size_t remaining() const;
-};
-
-struct Inbound_State : detail::Module_Logger_Type {
-    std::vector<Inbound_Message> messages;
-    Index_Tracking<Message_ID, std::vector<Message_ID>> indices;
-    Message_ID highest_index_encountered_plus_one = 0;
-    void mark_seen(Message_ID message_index);
-    bool message_index_not_encountered(Message_ID message_index) const;
-    std::vector<Inbound_Message>::iterator get(const Packet_Header &header, std::span<const std::byte> payload);
-private:
-    static void put_packet(Inbound_Message &message, const Packet_Header &header, std::span<const std::byte> payload);
-    Inbound_Message create_inbound(const Packet_Header &header);
-};
-
 struct Response_Handle {
     Response_Handle(struct Message_Manager &manager, Outbound::Stream &message);
     void add_payload(std::span<const std::byte> buffer, bool finished);
@@ -83,7 +63,7 @@ private:
     mutex mutex;
     std::vector<std::byte> send_buffer = std::vector<std::byte>(PACKET_SIZE);
     wait_pool<2> wait_pool;
-    Inbound_State inbound;
+    Inbound::State inbound;
     Outbound::State outbound;
     jthread thread;
     void loop();
