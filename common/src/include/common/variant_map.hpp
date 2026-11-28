@@ -36,6 +36,34 @@ struct variant_map {
         }
     }
 
+    bool contains(const K &key) const {
+        return type_indices.find(key) != type_indices.end();
+    }
+
+    std::optional<std::variant<std::reference_wrapper<Ts>...>> find(const K &key) {
+        auto type_index_it = type_indices.find(key);
+        if (type_index_it == type_indices.end()) {
+            return std::nullopt;
+        }
+
+        using optional_variant = std::optional<std::variant<std::reference_wrapper<Ts>...>>;
+
+        auto do_find = []<size_t I>(auto &tuple, const K &key) -> optional_variant {
+            auto &map = std::get<I>(tuple);
+            auto it = map.find(key);
+            if (it != map.end()) {
+                auto &value = (*it).second;
+                return optional_variant{ std::reference_wrapper(value) };
+            } else {
+                return std::nullopt;
+            }
+        };
+
+        const size_t type_index = type_index_it->second;
+        auto result = lib::dispatch<decltype(do_find), type_count>(maps, key, type_index);
+        return result;
+    }
+
     template <typename T>
     T &get(const K &key) {
         static_assert((std::is_same_v<T, Ts> || ...));
