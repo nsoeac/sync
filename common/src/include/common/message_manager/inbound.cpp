@@ -62,6 +62,7 @@ Stream::Stream(Message_ID message_id) : Message_Info{ message_id, Message_Type::
     if (!next_is_available) {
         next_payload_available_event.reset();
     }
+    return payload;
 }
 
 void Stream::add_payload(std::span<const std::byte> buffer, Packet_Index packet_index) {
