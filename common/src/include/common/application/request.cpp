@@ -61,6 +61,8 @@ void Directory_Listing_Request::loop() {
         switch (wait_result) {
         case 0: {
             application_events.push(Stream::Cancelled{ source.manager.id(), source.message.index });
+            // TODO: Make sure the message resources (not the handle) get cleaned up in Message_Manager.
+            source.manager.remove_inbound_handle(source.manager.id(), source.message.index);
             return;
         }
         case 1: {
@@ -70,6 +72,7 @@ void Directory_Listing_Request::loop() {
 
             if (source.message.finished()) {
                 application_events.push(Stream::Completed{ source.manager.id(), source.message.index });
+                source.manager.remove_inbound_handle(source.manager.id(), source.message.index);
                 return;
             }
 
