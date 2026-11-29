@@ -56,8 +56,8 @@ Stream::Stream(Message_ID message_id) : Message_Info{ message_id, Message_Type::
     return std::forward_as_tuple(payload, next_is_available);
 }
 
-[[nodiscard]] Stream::packet_indices_type Stream::Storage::get_missing_packet_indices() const {
-    packet_indices_type indices;
+[[nodiscard]] stream_indices_type Stream::Storage::get_missing_packet_indices() const {
+    stream_indices_type indices;
     throw std::runtime_error("TODO");
 }
 
@@ -90,6 +90,8 @@ void Stream::add_payload(std::span<const std::byte> buffer, Packet_Index packet_
             throw std::runtime_error("Invalid state");
         }
     }
+
+    indices.handle(packet_index);
 
     if (storage.add_payload(buffer, packet_index)) {
         next_payload_available_event.signal();

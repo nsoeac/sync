@@ -56,7 +56,7 @@ struct State : detail::Module_Logger_Type {
     template <typename T>
     T &get(Message_ID message_index) { return messages.get<T>(message_index); }
 private:
-    Index_Tracking<Message_ID, std::vector<Message_ID>> indices;
+    Index_Tracking<std::vector<Message_ID>> indices;
 };
 
 }

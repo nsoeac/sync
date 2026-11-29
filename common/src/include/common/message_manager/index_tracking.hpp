@@ -6,9 +6,9 @@ namespace lib {
 
 namespace mm {
 
-template <typename T, std::ranges::contiguous_range Container>
-    requires(std::same_as<T, typename Container::value_type>)
+template <std::ranges::contiguous_range Container>
 struct Index_Tracking {
+    using T = Container::value_type;
     T lowest_unhandled = 0;
     Container handled;
 
@@ -46,7 +46,8 @@ struct Index_Tracking {
     }
 };
 
-using stream_index_tracking = Index_Tracking<Packet_Index, inplace_vector<Packet_Index, STREAM_MAX_PACKET_COUNT>>;
+using stream_indices_type = inplace_vector<Packet_Index, STREAM_MAX_PACKET_COUNT>;
+using stream_index_tracking = Index_Tracking<stream_indices_type>;
 
 }
 

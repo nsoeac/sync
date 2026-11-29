@@ -20,8 +20,6 @@ struct Burst : Message_Info {
 };
 
 struct Stream : Message_Info {
-    using packet_indices_type = inplace_vector<Packet_Index, STREAM_MAX_PACKET_COUNT>;
-
     struct Storage {
         // Returns if this payload was the next packet index.
         [[nodiscard]] bool add_payload(std::span<const std::byte> buffer, Packet_Index packet_index);
@@ -30,11 +28,11 @@ struct Stream : Message_Info {
         [[nodiscard]] Packet_Index highest_packet_index() const;
         void set_highest_packet_index(Packet_Index index);
         // Up to the highest packet index only.
-        [[nodiscard]] packet_indices_type get_missing_packet_indices() const;
+        [[nodiscard]] stream_indices_type get_missing_packet_indices() const;
     private:
         Packet_Index next_packet_index = 0;
         Packet_Index highest_packet_index_ = 0;
-        packet_indices_type packet_indices;
+        stream_indices_type packet_indices;
         inplace_vector<inplace_vector<std::byte, PAYLOAD_SIZE>, STREAM_MAX_PACKET_COUNT> payloads;
     };
 
@@ -58,7 +56,7 @@ using messages_type = variant_map<Message_ID, Burst, Stream>;
 
 struct State : detail::Module_Logger_Type {
     messages_type messages;
-    Index_Tracking<Message_ID, std::vector<Message_ID>> indices;
+    Index_Tracking<std::vector<Message_ID>> indices;
     Message_ID highest_index_encountered_plus_one = 0;
     void mark_seen(Message_ID message_index);
     bool message_index_not_encountered(Message_ID message_index) const;

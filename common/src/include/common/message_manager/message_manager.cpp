@@ -170,8 +170,8 @@ void Message_Manager::request_partially_missing_stream(Packet_Writer<Drain_Funct
 
         lock lock{ message.mutex }; // TODO: This lock the message after packet count locks it.
 
-        writer.put<Message_ID>(message.index);
-        writer.put<uint64_t>(message.packet_count());
+        writer.template put<Message_ID>(message.index);
+        writer.template put<uint64_t>(message.packet_count());
         throw std::runtime_error("TODO");
     } else {
         static constexpr size_t SIZE_REQUIRED = sizeof(Message_ID) + sizeof(uint64_t) + sizeof(uint64_t) + sizeof(uint64_t) + sizeof(Packet_Index);
