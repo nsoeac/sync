@@ -59,6 +59,7 @@ struct Message_Manager : detail::Module_Logger_Type {
     Outbound_Handle &create_outbound_handle();
     Connection_ID id() const;
 private:
+    std::map<Stream::Descriptor, Inbound_Handle> inbound_handles;
     Connection_ID id_;
     std::map<Message_ID, Outbound_Handle> handles;
     static threads::return_type thread_entry(threads::argument_type argument);

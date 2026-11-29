@@ -10,6 +10,8 @@ namespace Inbound {
 struct Stream;
 }
 
+struct Inbound_Handle;
+
 using Message_ID = uint64_t;
 using Packet_Index = uint64_t;
 

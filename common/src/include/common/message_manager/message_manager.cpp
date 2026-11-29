@@ -291,7 +291,13 @@ void Message_Manager::handle_application_stream(const Packet_Header &header, std
 
     if (first_packet) {
         Inbound::Stream &stream = inbound.messages.unwrap_iterator<Inbound::Stream>(it_opt.value());
-        application_events.push(Stream::Inbound{ id_, stream.index, stream });
+        auto emplace_result = inbound_handles.emplace(std::piecewise_construct, std::forward_as_tuple(id_, stream.index), std::forward_as_tuple(*this, stream));
+
+        if (!emplace_result.second) {
+            throw std::runtime_error("Failed to emplace inbound stream");
+        }
+
+        application_events.push(Stream::Inbound{ id_, stream.index, emplace_result.first->second });
     }
 }
 

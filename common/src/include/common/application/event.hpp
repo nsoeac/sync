@@ -56,8 +56,8 @@ struct Updated : Descriptor {
 };
 
 struct Inbound : Descriptor {
-    lib::mm::Inbound::Stream &stream;
-    Inbound(Connection_ID connection_id, lib::mm::Message_ID message_id, lib::mm::Inbound::Stream &stream);
+    lib::mm::Inbound_Handle &handle;
+    Inbound(Connection_ID connection_id, lib::mm::Message_ID message_id, lib::mm::Inbound_Handle &handle);
 };
 
 }

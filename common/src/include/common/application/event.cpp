@@ -38,8 +38,8 @@ Updated::Updated(Connection_ID connection_id, lib::mm::Message_ID message_id, ui
     packet_count{ packet_count },
     packet_index{ packet_index } {}
 
-Inbound::Inbound(Connection_ID connection_id, lib::mm::Message_ID message_id, lib::mm::Inbound::Stream &stream) :
+Inbound::Inbound(Connection_ID connection_id, lib::mm::Message_ID message_id, lib::mm::Inbound_Handle &handle) :
     Descriptor{ connection_id, message_id },
-    stream{ stream } {}
+    handle{ handle } {}
 
 }
