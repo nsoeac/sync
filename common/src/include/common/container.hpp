@@ -207,7 +207,7 @@ struct inplace_vectors : buffer<Ts, S>... {
             index{ static_cast<ptrdiff_t>(index) } {}
 
         constexpr std::tuple<Ts &...> operator*() const {
-            return std::make_tuple(*(container->data() + index)...);
+            return std::make_tuple(*(buffer<Ts, S>::begin() + index)...);
         }
 
         constexpr iterator operator+(ptrdiff_t count) const noexcept {
