@@ -4,24 +4,36 @@
 #include <common/container.hpp>
 #include <common/log.hpp>
 
+namespace detail {
+
+#if defined(_MSC_VER)
+inline constexpr char SERIALISATION_STATE_MODULE_NAME[] = "Serialisation State";
+inline constexpr char DESERIALISATION_STATE_MODULE_NAME[] = "Serialisation State";
+#else
+inline constexpr char SERIALISATION_STATE_MODULE_NAME[] = "sync.serialisation_state";
+inline constexpr char DESERIALISATION_STATE_MODULE_NAME[] = "sync.deserialisation_state";
+#endif
+
+inline constexpr Log_Level SERIALISATION_LOG_LEVEL = Log_Level::Debug;
+
+}
+
 template <typename T>
 concept Arithmetic_Not_Bool = std::is_arithmetic_v<T> && !std::is_same_v<T, bool>;
 
-struct Serialisation_State {
+struct Serialisation_State : Module_Logger<detail::SERIALISATION_STATE_MODULE_NAME, detail::SERIALISATION_LOG_LEVEL> {
     size_t bytes_written = 0;
     std::span<std::byte> span;
 
     template <size_t S>
-    Serialisation_State(lib::inplace_vector<std::byte, S> &inplace_vector) : span{ inplace_vector.begin(), inplace_vector.capacity() } {
-        print_info("Created serialisation state with a span of {} bytes from an inplace_vector", span.size());
-    }
+    Serialisation_State(lib::inplace_vector<std::byte, S> &inplace_vector) : span{ inplace_vector.begin(), inplace_vector.capacity() } {}
 
     Serialisation_State(std::span<std::byte> span);
     size_t copy(const std::byte *copy_src, size_t copy_src_remaining);
     bool complete() const;
 };
 
-struct Deserialisation_State {
+struct Deserialisation_State : Module_Logger<detail::DESERIALISATION_STATE_MODULE_NAME, detail::SERIALISATION_LOG_LEVEL> {
     size_t bytes_read = 0;
     std::span<const std::byte> span;
     Deserialisation_State(std::span<const std::byte> span);
