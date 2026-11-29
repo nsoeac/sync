@@ -27,7 +27,7 @@ inline constexpr size_t STREAM_MAX_PACKET_COUNT = 64;
 
 template <std::ranges::contiguous_range R>
 packet_type write_packet(Message_ID id, Message_Type type, uint64_t packet_count, Packet_Index packet_index, const R &payload) {
-    Packet_Header header{ { id, type }, packet_count, packet_index };
+    Packet_Header header{ { id, type }, packet_index, packet_count };
     packet_type packet;
     std::ranges::copy(lib::wrap(header), std::back_inserter(packet));
     std::ranges::copy(payload, std::back_inserter(packet));

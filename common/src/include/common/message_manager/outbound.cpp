@@ -101,6 +101,9 @@ Stream::Stream(Message_ID message_id) : Message_Info{ message_id, Message_Type::
     if (finished) {
         finished_ = true;
         packet_count_ = packet_index + 1;
+        print_debug("Outbound stream is finished with {} packets", packet_count_.value());
+    } else {
+        print_debug("Outbound stream is ongoing with {} packets so far", packet_index + 1);
     }
 
     return packet_index;

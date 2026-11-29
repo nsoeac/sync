@@ -15,10 +15,13 @@ void Directory_Listing_Response::loop() {
         uint32_t wait_result = wait_pool.wait();
         switch (wait_result) {
         case 0: {
+            print_warn("Stop token triggered; pushing cancelled event to application");
             application_events.push(Stream::Cancelled{ sink.manager.id(), sink.message.index });
+            print_info("Handled stop token; returning from thread");
             return;
         }
         case 1: {
+            print_warn("Write event is signaled; writing payload");
             lib::mm::payload_type buffer; // TODO: Type.
             Serialisation_State state{ buffer };
             serialiser.write(state);
@@ -27,8 +30,12 @@ void Directory_Listing_Response::loop() {
             sink.add_payload({ buffer.begin(), state.bytes_written }, finished);
 
             if (finished) {
+                print_info("Finished serialising; posting stream completed message to application");
                 application_events.push(Stream::Completed{ sink.manager.id(), sink.message.index });
+                print_info("Finished serialising; returning from thread");
                 return;
+            } else {
+                print_info("Serialiseda payload but there is more to go");
             }
 
             break;
@@ -60,20 +67,28 @@ void Directory_Listing_Request::loop() {
         uint32_t wait_result = wait_pool.wait();
         switch (wait_result) {
         case 0: {
+            print_warn("Stop token triggered; pushing cancelled event to application and removing inbound handle");
             application_events.push(Stream::Cancelled{ source.manager.id(), source.message.index });
             // TODO: Make sure the message resources (not the handle) get cleaned up in Message_Manager.
             source.manager.remove_inbound_handle(source.manager.id(), source.message.index);
+            print_info("Handled stop token; returning from thread");
             return;
         }
         case 1: {
+            print_warn("Read event is signaled; reading payload");
+
             lib::mm::payload_type payload = source.take_payload();
             Deserialisation_State state{ payload };
             deserialiser.read(state);
 
             if (source.message.finished()) {
+                print_info("Finished deserialising; posting stream completed message to application");
                 application_events.push(Stream::Completed{ source.manager.id(), source.message.index });
                 source.manager.remove_inbound_handle(source.manager.id(), source.message.index);
+                print_info("Finished deserialising; returning from thread");
                 return;
+            } else {
+                print_info("Deserialised {} bytes of data but there is more to go", state.bytes_read);
             }
 
             break;

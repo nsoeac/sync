@@ -430,6 +430,11 @@ void Message_Manager::handle_stream_update(const Stream::Updated &event) {
 
     Outbound::Stream &stream = outbound.get<Outbound::Stream>(event.message_id);
     payload_type payload = stream.get_payload(event.packet_index);
+    if (stream.packet_count().has_value()) {
+        print_debug("Stream packet has a packet count of {}", stream.packet_count().value());
+    } else {
+        print_warn("Stream has no packet count");
+    }
     packet_type packet = write_packet(stream.index, stream.type, stream.packet_count().value_or(0), event.packet_index, payload);
     send_data(packet);
 }
@@ -437,7 +442,6 @@ void Message_Manager::handle_stream_update(const Stream::Updated &event) {
 void Message_Manager::loop() {
     auto handlers = overloads{
         [this](msg::Receive &event) {
-            print_debug("Received {} bytes of data", event.buffer.size());
             handle_inbound(std::move(event.buffer));
         },
         [this](msg::Send &event) {

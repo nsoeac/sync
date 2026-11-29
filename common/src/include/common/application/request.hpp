@@ -5,7 +5,21 @@
 #include <common/serialiser/serialiser.hpp>
 #include <common/message_manager/message_manager.hpp>
 
-struct Directory_Listing_Response {
+namespace detail {
+
+#if defined(_MSC_VER)
+inline constexpr char DIRECTORY_LISTING_RESPONSE_MODULE_NAME[] = "Directory Listing Response";
+inline constexpr char DIRECTORY_LISTING_REQUEST_MODULE_NAME[] = "Directory Listing Request";
+#else
+inline constexpr char DIRECTORY_LISTING_RESPONSE_MODULE_NAME[] = "sync.directory_listing_response";
+inline constexpr char DIRECTORY_LISTING_REQUEST_MODULE_NAME[] = "sync.directory_listing_request";
+#endif
+
+inline constexpr Log_Level DIRECTORY_LISTING_LOG_LEVEL = Log_Level::Verbose;
+
+}
+
+struct Directory_Listing_Response : Module_Logger<detail::DIRECTORY_LISTING_RESPONSE_MODULE_NAME, detail::DIRECTORY_LISTING_LOG_LEVEL> {
     lib::mm::Outbound_Handle &sink;
     Application_Events &application_events;
     Directory_Serialiser serialiser;
@@ -16,7 +30,7 @@ struct Directory_Listing_Response {
     static lib::threads::return_type thread_entry(lib::threads::argument_type argument);
 };
 
-struct Directory_Listing_Request {
+struct Directory_Listing_Request : Module_Logger<detail::DIRECTORY_LISTING_REQUEST_MODULE_NAME, detail::DIRECTORY_LISTING_LOG_LEVEL> {
     lib::mm::Inbound_Handle &source;
     Application_Events &application_events;
     Directory_Deserialiser deserialiser;
