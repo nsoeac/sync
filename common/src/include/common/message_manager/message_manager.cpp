@@ -116,6 +116,28 @@ void Message_Manager::write_single_shot_packet_header(Message_Type message_type)
 }
 
 template <typename Drain_Function>
+void Message_Manager::request_completely_missing_messages(Packet_Writer<Drain_Function> &writer) {
+    auto message_completely_missing = [&](Message_ID message_index) {
+        return inbound.message_index_not_encountered(message_index);
+    };
+
+    auto request_completely_missing_message = [&](Message_ID message_index) {
+        // Message index and packet index count (-1).
+        static constexpr size_t SIZE_REQUIRED = sizeof(Message_ID) + sizeof(uint64_t);
+        writer.ensure_can_put(SIZE_REQUIRED);
+        writer.put(message_index);
+        writer.put(static_cast<uint64_t>(-1));
+        print_debug("Requesting entirety of message index {}", message_index);
+    };
+
+    auto completely_missing_messages
+        = std::ranges::iota_view(inbound.indices.lowest_unhandled, inbound.highest_index_encountered_plus_one)
+        | std::views::filter(message_completely_missing);
+
+    std::ranges::for_each(completely_missing_messages, request_completely_missing_message);
+}
+
+template <typename Drain_Function>
 void Message_Manager::request_partially_missing_burst(Packet_Writer<Drain_Function> &writer, Inbound::Burst &message) {
     static constexpr size_t SIZE_REQUIRED = sizeof(Message_ID) + sizeof(uint64_t) + sizeof(Packet_Index); // Message index and packet index count of at least 1 and packet indices.
     uint64_t indices_remaining = std::ranges::count(message.packet_statuses, false);
@@ -136,21 +158,28 @@ void Message_Manager::request_partially_missing_burst(Packet_Writer<Drain_Functi
     }
 }
 
+// Write message ID then...
+// - If packet count is available, write packet count followed by missing packet index count in message followed by that many missing packet indices.
+// - Otherwise, write a 0 followed by the highest encountered packet index and the missing packet index count in the message followed by that many missing packet indices.
+// Each set should contain at least one packet index.
 template <typename Drain_Function>
-void Message_Manager::request_completely_missing_messages(Packet_Writer<Drain_Function> &writer) {
-    auto message_completely_missing = [&](Message_ID message_index) {
-        return inbound.message_index_not_encountered(message_index);
-    };
-    auto request_completely_missing_message = [&](Message_ID message_index) {
-        static constexpr size_t SIZE_REQUIRED = sizeof(Message_ID) + sizeof(uint64_t); // Message index and packet index count (-1).
+void Message_Manager::request_partially_missing_stream(Packet_Writer<Drain_Function> &writer, Inbound::Stream &message) {
+    if (message.packet_count().has_value()) {
+        static constexpr size_t SIZE_REQUIRED = sizeof(Message_ID) + sizeof(uint64_t) + sizeof(uint64_t) + sizeof(Packet_Index);
         writer.ensure_can_put(SIZE_REQUIRED);
-        writer.put(message_index);
-        writer.put(static_cast<uint64_t>(-1));
-        print_debug("Requesting entirety of message index {}", message_index);
-    };
 
-    auto completely_missing_messages = std::ranges::iota_view(inbound.indices.lowest_unhandled, inbound.highest_index_encountered_plus_one) | std::views::filter(message_completely_missing);
-    std::ranges::for_each(completely_missing_messages, request_completely_missing_message);
+        lock lock{ message.mutex }; // TODO: This lock the message after packet count locks it.
+
+        writer.put<Message_ID>(message.index);
+        writer.put<uint64_t>(message.packet_count());
+        throw std::runtime_error("TODO");
+    } else {
+        static constexpr size_t SIZE_REQUIRED = sizeof(Message_ID) + sizeof(uint64_t) + sizeof(uint64_t) + sizeof(uint64_t) + sizeof(Packet_Index);
+        writer.ensure_can_put(SIZE_REQUIRED);
+
+        lock lock{ message.mutex };
+        throw std::runtime_error("TODO");
+    }
 }
 
 void Message_Manager::request_missing_packets() {

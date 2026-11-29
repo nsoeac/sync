@@ -20,30 +20,35 @@ struct Burst : Message_Info {
 };
 
 struct Stream : Message_Info {
+    using packet_indices_type = inplace_vector<Packet_Index, STREAM_MAX_PACKET_COUNT>;
+
     struct Storage {
         // Returns if this payload was the next packet index.
         [[nodiscard]] bool add_payload(std::span<const std::byte> buffer, Packet_Index packet_index);
         // The bool is true if the next payload is the next packet index.
         [[nodiscard]] std::pair<payload_type, bool> get_payload();
         [[nodiscard]] Packet_Index highest_packet_index() const;
+        void set_highest_packet_index(Packet_Index index);
+        // Up to the highest packet index only.
+        [[nodiscard]] packet_indices_type get_missing_packet_indices() const;
     private:
         Packet_Index next_packet_index = 0;
         Packet_Index highest_packet_index_ = 0;
-        inplace_vector<Packet_Index, STREAM_MAX_PACKET_COUNT> packet_indices;
+        packet_indices_type packet_indices;
         inplace_vector<inplace_vector<std::byte, PAYLOAD_SIZE>, STREAM_MAX_PACKET_COUNT> payloads;
     };
 
     void add_payload(std::span<const std::byte> buffer, Packet_Index packet_index);
     [[nodiscard]] payload_type get_payload(); // Always gets the next packet index.
     [[nodiscard]] bool finished() const;
-    [[nodiscard]] const std::optional<uint64_t> &packet_count() const;
+    [[nodiscard]] std::optional<uint64_t> packet_count() const;
     void add_packet_count(uint64_t packet_count);
     Stream(Message_ID message_id);
     const event &read_event() const;
+    mutex mutex;
 private:
     std::optional<uint64_t> packet_count_;
     bool finished_ = false;
-    mutex mutex;
     event next_payload_available_event;
     stream_index_tracking indices;
     Storage storage;

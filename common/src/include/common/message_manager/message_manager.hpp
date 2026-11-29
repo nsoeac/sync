@@ -116,6 +116,9 @@ private:
     void request_partially_missing_burst(Packet_Writer<Drain_Function> &writer, Inbound::Burst &message);
 
     template <typename Drain_Function>
+    void request_partially_missing_stream(Packet_Writer<Drain_Function> &writer, Inbound::Stream &message);
+
+    template <typename Drain_Function>
     void request_completely_missing_messages(Packet_Writer<Drain_Function> &writer);
 };
 

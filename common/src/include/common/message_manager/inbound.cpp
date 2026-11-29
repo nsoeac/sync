@@ -7,12 +7,20 @@ namespace mm {
 namespace Inbound {
 
 void Stream::add_packet_count(uint64_t packet_count) {
+    lock lock{ mutex };
+
+    if (packet_count == 0) {
+        throw std::invalid_argument("Invalid packet count of zero");
+    }
+
+    storage.set_highest_packet_index(packet_count - 1);
     packet_count_ = packet_count;
 }
 
 Stream::Stream(Message_ID message_id) : Message_Info{ message_id, Message_Type::Application_Stream } {}
 
-[[nodiscard]] const std::optional<uint64_t> &Stream::packet_count() const {
+[[nodiscard]] std::optional<uint64_t> Stream::packet_count() const {
+    lock lock{ mutex };
     return packet_count_;
 }
 
@@ -48,12 +56,21 @@ Stream::Stream(Message_ID message_id) : Message_Info{ message_id, Message_Type::
     return std::forward_as_tuple(payload, next_is_available);
 }
 
+[[nodiscard]] Stream::packet_indices_type Stream::Storage::get_missing_packet_indices() const {
+    packet_indices_type indices;
+    throw std::runtime_error("TODO");
+}
+
 [[nodiscard]] const event &Stream::read_event() const {
     return next_payload_available_event;
 }
 
 [[nodiscard]] Packet_Index Stream::Storage::highest_packet_index() const {
     return highest_packet_index_;
+}
+
+void Stream::Storage::set_highest_packet_index(Packet_Index packet_index) {
+    highest_packet_index_ = packet_index;
 }
 
 [[nodiscard]] payload_type Stream::get_payload() {
@@ -67,6 +84,13 @@ Stream::Stream(Message_ID message_id) : Message_Info{ message_id, Message_Type::
 
 void Stream::add_payload(std::span<const std::byte> buffer, Packet_Index packet_index) {
     lock lock{ mutex };
+
+    if (packet_count_.has_value()) {
+        if (packet_index >= packet_count_.value()) {
+            throw std::runtime_error("Invalid state");
+        }
+    }
+
     if (storage.add_payload(buffer, packet_index)) {
         next_payload_available_event.signal();
     }
