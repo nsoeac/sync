@@ -95,8 +95,6 @@ struct variant_helper<pack<Ts...>> {
     }
 };
 
-template <typename F, typename G, size_t N>
-auto dispatch(auto &object, auto &argument, size_t n) -> decltype(auto) {
 #define DISPATCH_STAMPER(index)                                       \
     case index: {                                                     \
         if constexpr (index < N) {                                    \
@@ -104,6 +102,8 @@ auto dispatch(auto &object, auto &argument, size_t n) -> decltype(auto) {
         }                                                             \
     }
 
+template <typename F, typename G, size_t N>
+auto dispatch(auto &object, auto &argument, size_t n) -> decltype(auto) {
     auto f = F{};
     auto g = G{};
 
@@ -116,33 +116,18 @@ auto dispatch(auto &object, auto &argument, size_t n) -> decltype(auto) {
     // TODO: This silences 'not all control paths return a value' more safely than disabling.
     // There's probably a better way of handling this.
     throw std::runtime_error("Invalid state");
-
-#undef DISPATCH_STAMPER
 }
 
 template <typename F, size_t N>
 auto dispatch(auto &object, auto &argument, size_t n, auto &&g) -> decltype(auto) {
-#define DISPATCH_STAMPER(index)                                       \
-    case index: {                                                     \
-        if constexpr (index < N) {                                    \
-            return g(f.template operator()<index>(object, argument)); \
-        }                                                             \
-    }
-
     auto f = F{};
-
-    // TODO: Conditionally reduce number of cases stamped.
-
     switch (n) {
         STAMP_256(0, DISPATCH_STAMPER);
     }
-
-    // TODO: This silences 'not all control paths return a value' more safely than disabling.
-    // There's probably a better way of handling this.
     throw std::runtime_error("Invalid state");
+}
 
 #undef DISPATCH_STAMPER
-}
 
 template <typename F, size_t N>
 auto dispatch(auto &object, auto &argument, size_t n) -> decltype(auto) {

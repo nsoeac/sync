@@ -57,7 +57,6 @@ Stream::Stream(Message_ID message_id) : Message_Info{ message_id, Message_Type::
 }
 
 [[nodiscard]] stream_indices_type Stream::Storage::get_missing_packet_indices() const {
-    stream_indices_type indices;
     throw std::runtime_error("TODO");
 }
 

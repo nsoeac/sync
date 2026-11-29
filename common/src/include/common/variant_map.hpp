@@ -30,6 +30,17 @@ struct variant_map {
         return emplace<T>(key, std::move(object));
     }
 
+    template <typename T>
+        requires std::is_default_constructible_v<T>
+    auto get(const K &key, T &&overloads) -> decltype(auto) {
+        if constexpr (type_count == 1) {
+            return overloads(std::get<0>(maps)[key]);
+        } else {
+            const size_t type_index = type_indices[key];
+            return lib::dispatch<decltype(do_at), T, type_count>(maps, key, type_index);
+        }
+    }
+
     auto get(const K &key, auto &&overloads) -> decltype(auto) {
         if constexpr (type_count == 1) {
             return overloads(std::get<0>(maps)[key]);
