@@ -4,25 +4,25 @@
 
 #pragma region Packet Writer
 
+template <typename Drain_Function>
 struct Packet_Writer : private lib::writer {
     using writer::position;
     using writer::put;
     using writer::remaining;
     size_t packets_sent = 0;
+    Drain_Function drain_function;
 
-    Packet_Writer(std::span<std::byte> buffer) : writer{ buffer } {}
+    Packet_Writer(std::span<std::byte> buffer, Drain_Function drain_function) : writer{ buffer }, drain_function{ drain_function } {}
 
-    template <typename F>
-    void drain(F drain_functor) {
-        drain_functor(std::distance(buffer.begin(), this->head));
+    void drain() {
+        drain_function(std::distance(buffer.begin(), this->head));
         this->head = buffer.begin();
         packets_sent++;
     }
 
-    template <typename F>
-    void ensure_can_put(size_t byte_count, F drain_functor) {
+    void ensure_can_put(size_t byte_count) {
         if (!can_put(byte_count)) {
-            drain(drain_functor);
+            drain();
         }
     }
 };
@@ -151,14 +151,14 @@ void Message_Manager::request_missing_packets() {
         send_data(packet);
     };
 
-    Packet_Writer writer{ get_payload_buffer() };
+    Packet_Writer writer{ get_payload_buffer(), drain_func };
 
     auto message_completely_missing = [&](Message_ID message_index) {
         return inbound.message_index_not_encountered(message_index);
     };
     auto request_completely_missing_message = [&](Message_ID message_index) {
         static constexpr size_t SIZE_REQUIRED = sizeof(Message_ID) + sizeof(uint64_t); // Message index and packet index count (-1).
-        writer.ensure_can_put(SIZE_REQUIRED, drain_func);
+        writer.ensure_can_put(SIZE_REQUIRED);
         writer.put(message_index);
         writer.put(static_cast<uint64_t>(-1));
         print_debug("Requesting entirety of message index {}", message_index);
@@ -171,7 +171,7 @@ void Message_Manager::request_missing_packets() {
         for (Packet_Index packet_index : missing_packet_indices) {
             print_debug("Requesting packet {} from message {}", packet_index, message.index);
             if (indices_remaining_this_packet == 0) {
-                writer.ensure_can_put(SIZE_REQUIRED, drain_func);
+                writer.ensure_can_put(SIZE_REQUIRED);
                 writer.put(message.index);
                 indices_remaining_this_packet = std::min(indices_remaining, (writer.remaining() - sizeof(uint64_t)) / sizeof(Packet_Index));
                 writer.put(indices_remaining_this_packet);
@@ -194,7 +194,7 @@ void Message_Manager::request_missing_packets() {
     inbound.messages.for_each(partially_missing_handlers);
 
     if (writer.position() != 0) {
-        writer.drain(drain_func);
+        writer.drain();
     }
 
     if (writer.packets_sent > 0) {
@@ -220,15 +220,15 @@ void Message_Manager::acknowledge(Message_ID message_index) {
 
     print_verbose("Acknowledging messages {} through {}", start_index, end_index);
 
-    Packet_Writer writer(get_payload_buffer());
+    Packet_Writer writer(get_payload_buffer(), drain_func);
 
     for (Message_ID current_message_index : std::ranges::iota_view(start_index, end_index)) {
-        writer.ensure_can_put(sizeof(Message_ID), drain_func);
+        writer.ensure_can_put(sizeof(Message_ID));
         writer.put(current_message_index);
     }
 
     if (writer.position() != 0) {
-        writer.drain(drain_func);
+        writer.drain();
     }
 
     print_verbose("Acknowledged {} messages; next unacknowledged message index is {}", end_index - start_index, inbound.indices.lowest_unhandled);
@@ -279,6 +279,28 @@ void Message_Manager::handle_missing_packets_request(std::span<const std::byte> 
     }
 }
 
+void Message_Manager::handle_application_data(const Packet_Header &header, std::span<const std::byte> payload) {
+    auto [it_opt, first_packet] = inbound.get(header, payload);
+
+    if (!it_opt.has_value()) {
+        print_verbose("Already handled message index {}", header.message.index);
+        return;
+    }
+
+    using burst_iterator = std::map<Message_ID, Inbound::Burst>::iterator;
+
+    burst_iterator it = std::get<burst_iterator>(it_opt.value());
+    Inbound::Burst &message = it->second;
+    if (message.complete()) {
+        print_verbose("Completion of {}", message);
+        acknowledge(message.index);
+        messages_out.push(msg::Completed_Message{ std::move(message.payload) });
+        inbound.messages.erase<Inbound::Burst>(it);
+    } else {
+        print_verbose("{} packets remain for message index {}", message.remaining(), message.index);
+    }
+}
+
 void Message_Manager::handle_application_stream(const Packet_Header &header, std::span<const std::byte> payload) {
     auto [it_opt, first_packet] = inbound.get(header, payload);
 
@@ -307,28 +329,6 @@ void Message_Manager::remove_inbound_handle(Connection_ID id, Message_ID message
         inbound_handles.erase(it);
     } else {
         throw std::runtime_error("Couldn't find inbound handle to remove");
-    }
-}
-
-void Message_Manager::handle_application_data(const Packet_Header &header, std::span<const std::byte> payload) {
-    auto [it_opt, first_packet] = inbound.get(header, payload);
-
-    if (!it_opt.has_value()) {
-        print_verbose("Already handled message index {}", header.message.index);
-        return;
-    }
-
-    using burst_iterator = std::map<Message_ID, Inbound::Burst>::iterator;
-
-    burst_iterator it = std::get<burst_iterator>(it_opt.value());
-    Inbound::Burst &message = it->second;
-    if (message.complete()) {
-        print_verbose("Completion of {}", message);
-        acknowledge(message.index);
-        messages_out.push(msg::Completed_Message{ std::move(message.payload) });
-        inbound.messages.erase<Inbound::Burst>(it);
-    } else {
-        print_verbose("{} packets remain for message index {}", message.remaining(), message.index);
     }
 }
 

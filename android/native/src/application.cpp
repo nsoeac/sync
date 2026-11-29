@@ -187,11 +187,21 @@ void Application::thread_function() {
                 print_debug("JVM thread returned from onDisconnected");
             };
 
+            auto on_stream_completed = [&](Stream::Completed &event) {
+                print_debug("Stream completed");
+                auto it = responses.find(event);
+                if (it == responses.end()) {
+                    throw std::runtime_error("Stream completed multiple times or incorrect stream reference");
+                }
+
+                responses.erase(it);
+            };
+
             auto handlers = lib::overloads{
                 on_connected,
                 on_disconnected,
                 [this](Connection_Data &event) { on_message_received(event); },
-                [&](const Stream::Completed &) { throw std::runtime_error("TODO: Handle Stream::Completed"); },
+                on_stream_completed,
                 [&](const Stream::Cancelled &) { throw std::runtime_error("TODO: Handle Stream::Cancelled"); },
                 [&](const Stream::Inbound &) { throw std::runtime_error("TODO: Handle Stream::Inbound"); }
             };
