@@ -249,4 +249,116 @@ protected:
     size_t size_ = 0;
 };
 
+template <size_t S, typename... Ts>
+struct inplace_vectors : buffer<Ts, S>... {
+    struct iterator {
+    private:
+        inplace_vectors<S, Ts...> *container = nullptr;
+        ptrdiff_t index = 0;
+    public:
+        using difference_type = ptrdiff_t;
+        using value_type = std::tuple<Ts &...>;
+
+        constexpr iterator() noexcept = default;
+
+        constexpr iterator(inplace_vectors<S, Ts...> *container, size_t index) noexcept :
+            container{ container },
+            index{ index } {}
+
+        constexpr std::tuple<Ts &...> operator*() const {
+            return std::make_tuple(*(buffer<Ts, S>::begin() + index)...);
+        }
+
+        constexpr iterator operator+(ptrdiff_t count) const noexcept {
+            iterator copy = *this;
+            copy.index += count;
+            return copy;
+        }
+
+        friend constexpr iterator operator+(ptrdiff_t count, const iterator &it) noexcept {
+            return it + count;
+        }
+
+        constexpr iterator &operator+=(ptrdiff_t count) noexcept {
+            index += count;
+            assert(within_bounds(index));
+            return *this;
+        }
+
+        constexpr iterator operator++(int count) noexcept {
+            iterator copy = *this;
+            index += count;
+            return copy;
+        }
+
+        constexpr iterator &operator++() noexcept {
+            index++;
+            assert(within_bounds(index));
+            return *this;
+        }
+
+        constexpr iterator operator-(ptrdiff_t count) const noexcept {
+            iterator copy = *this;
+            copy.index -= count;
+            return copy;
+        }
+
+        constexpr iterator &operator-=(ptrdiff_t count) noexcept {
+            index -= count;
+            assert(within_bounds(index));
+            return *this;
+        }
+
+        constexpr iterator operator--(int count) noexcept {
+            iterator copy = *this;
+            index -= count;
+            return copy;
+        }
+
+        constexpr iterator &operator--() noexcept {
+            index--;
+            assert(within_bounds(index));
+            return *this;
+        }
+
+        constexpr std::tuple<Ts &...> operator[](ptrdiff_t offset) const {
+            iterator offset_iterator = *this + offset;
+            return *offset_iterator;
+        }
+
+        constexpr bool operator==(const iterator &other) const noexcept {
+            assert(same_container(other));
+            return index == other.index;
+        }
+
+        constexpr std::strong_ordering operator<=>(const iterator &other) const noexcept {
+            assert(same_container(other));
+            return index <=> other.index;
+        }
+
+        constexpr ptrdiff_t operator-(const iterator &other) const {
+            assert(same_container(other));
+            return static_cast<ptrdiff_t>(index) - static_cast<ptrdiff_t>(other.index);
+        }
+    private:
+        [[nodiscard]] constexpr bool within_bounds() const noexcept {
+            return index >= 0 && index <= container->size_;
+        }
+
+        [[nodiscard]] constexpr bool same_container(const iterator &other) const noexcept {
+            return container == other.container;
+        }
+    };
+
+    iterator begin() {
+        return iterator{ this, 0 };
+    }
+
+    iterator end() {
+        return iterator{ this, size_ };
+    }
+protected:
+    size_t size_ = 0;
+};
+
 }
