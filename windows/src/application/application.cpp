@@ -407,13 +407,22 @@ void Application::handle_connection_events() {
         }
     };
 
+    auto on_stream_completed = [this](Stream::Completed &event) {
+        if (auto it = requests.find(Stream::Descriptor{ event.connection_id, event.message_id }); it != requests.end()) {
+            requests.erase(it);
+            print_info("Stream removed from requests map");
+        } else {
+            throw std::runtime_error("Expected to find stream in requests map");
+        }
+    };
+
     auto batch = events.pull();
 
     auto handlers = lib::overloads{
         on_message_received,
         on_connection_ready,
         on_disconnected,
-        [](Stream::Completed) { throw std::runtime_error("TODO"); },
+        on_stream_completed,
         [](Stream::Cancelled) { throw std::runtime_error("TODO"); },
         handle_inbound
     };
