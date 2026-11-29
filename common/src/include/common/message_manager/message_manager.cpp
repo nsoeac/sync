@@ -174,7 +174,7 @@ void Message_Manager::request_partially_missing_stream(Packet_Writer<Drain_Funct
             std::back_inserter(missing_indices));
     };
 
-    auto compute_and_put_indices = [&] [[nodiscard]] (size_t start) -> size_t {
+    auto compute_and_put_indices = [&](size_t start) -> size_t {
         const size_t remaining_indices = missing_indices.size() - start;
         const size_t max_writable = (writer.remaining() - sizeof(uint64_t) /* count */) / sizeof(Packet_Index);
         const size_t count = std::min(remaining_indices, max_writable);
@@ -193,7 +193,7 @@ void Message_Manager::request_partially_missing_stream(Packet_Writer<Drain_Funct
         end_index = message.packet_count().value();
         set_missing_indices();
 
-        lock lock{ message.mutex }; // TODO: This lock the message after getting packet count locks it.
+        lock lock{ message.mutex }; // TODO: This lock the message after getting packet count locks it. It's worse below.
 
         while (indices_written < missing_indices.size()) {
             writer.ensure_can_put(SIZE_REQUIRED);
@@ -208,6 +208,8 @@ void Message_Manager::request_partially_missing_stream(Packet_Writer<Drain_Funct
         end_index = message.indices.handled.empty() ? message.indices.lowest_unhandled : message.indices.handled.back() + 1;
         set_missing_indices();
 
+        size_t highest_packet_index = message.highest_packet_index();
+
         lock lock{ message.mutex };
 
         while (indices_written < missing_indices.size()) {
@@ -215,7 +217,7 @@ void Message_Manager::request_partially_missing_stream(Packet_Writer<Drain_Funct
 
             writer.put(message.index);
             writer.put(0llu);
-            writer.put(message.highest_packet_index());
+            writer.put(highest_packet_index);
             indices_written += compute_and_put_indices(indices_written);
         }
     }
