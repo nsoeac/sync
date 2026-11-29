@@ -98,32 +98,22 @@ Application::~Application() {
     print_debug("Native application destructor completed");
 }
 
-void Application::send_directory_contents(std::string_view path, Message_Type message_type) {
-    static constexpr size_t BUFFER_SIZE_INCREMENT = 4'096;
-
-    print_info("Sending contents of directory: {}", path);
-
-    Directory_Serialiser path_serialiser{ path };
-    std::vector<std::byte> buffer{ BUFFER_SIZE_INCREMENT };
-    size_t bytes_written = 0;
-    while (!path_serialiser.complete()) {
-        print_debug("Doing iteration in path serialiser");
-
-        if (bytes_written == buffer.size()) {
-            buffer.resize(buffer.size() + BUFFER_SIZE_INCREMENT);
-        }
-        Serialisation_State state{ { buffer.begin() + bytes_written, buffer.end() } };
-        path_serialiser.write(state);
-        bytes_written += state.bytes_written;
-
-        print_debug("Bytes written is now {}", bytes_written);
+void Application::send_directory_contents(std::string_view path) {
+    lib::mm::Outbound_Handle &handle = connection->create_outbound_handle();
+    auto result = responses.emplace(std::piecewise_construct, std::forward_as_tuple(connection->id(), handle.message.index), std::forward_as_tuple(handle, events, path));
+    if (!result.second) {
+        throw std::runtime_error("Failed to emplace response for directory contents");
     }
-    std::span<std::byte> payload{ buffer.begin(), bytes_written };
-    print_debug("Payload is {}", payload.size());
-    Application_Header header;
-    header.service = SERVICE_FILES;
-    header.message_type = static_cast<Message_Type>(MESSAGE_TYPE_RESPONSE | message_type);
-    send(header, payload);
+}
+
+void Application::handle_change_working_directory_request(std::span<const std::byte> request_payload) {
+    String_Deserialiser deserialiser;
+    Deserialisation_State deserialisation_state{ request_payload };
+    deserialiser.read(deserialisation_state);
+    if (!deserialiser.complete()) {
+        throw std::runtime_error("Path was too long");
+    }
+    send_directory_contents(deserialiser.string);
 }
 
 void Application::on_message_received(Connection_Data &event) {
@@ -133,31 +123,20 @@ void Application::on_message_received(Connection_Data &event) {
     lib::reader reader(buffer);
     Application_Header header;
     reader.read(&header);
+
+    using enum Application_Header::Service;
+
     switch (header.service) {
-    case SERVICE_VIDEO:
+    case Video:
         throw std::logic_error("Unimplemented: receiving video frames on Android");
-    case SERVICE_FILES: {
-        print_info("Received files service message");
-        if (header.message_type & MESSAGE_TYPE_REQUEST) {
-            if (header.message_type & FILES_FLAG_HOME_DIRECTORY) {
-                send_directory_contents(external_storage_path, FILES_FLAG_HOME_DIRECTORY);
-            } else if (header.message_type & FILES_FLAG_CHANGE_WORKING_DIRECTORY) {
-                String_Deserialiser deserialiser;
-                Deserialisation_State deserialisation_state{ reader.remaining_span() };
-                deserialiser.read(deserialisation_state);
-                if (!deserialiser.complete()) {
-                    throw std::runtime_error("Path was too long");
-                }
-
-                print_info("Received request to change working directory to {}", deserialiser.string);
-
-                send_directory_contents(deserialiser.string, FILES_FLAG_CHANGE_WORKING_DIRECTORY);
-            } else {
-                throw std::logic_error("Unimplemented");
-            }
-        } else {
-            throw std::logic_error("Unimplemented");
-        }
+    case Home_Directory: {
+        assert(header.flags == Application_Header::Flags::Request);
+        send_directory_contents(external_storage_path);
+        break;
+    }
+    case Change_Working_Directory: {
+        assert(header.flags == Application_Header::Flags::Request);
+        handle_change_working_directory_request(reader.remaining_span());
         break;
     }
     default:

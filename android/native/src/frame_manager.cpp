@@ -71,8 +71,7 @@ void Frame_Manager::handle_config_frame(std::vector<std::byte> &&buffer) {
     last_config_frame_buffer = std::move(buffer);
     Video_Frame frame = create_video_frame(last_config_frame_buffer);
     print_debug("Sending config frame {}", frame);
-    Application_Header header = {};
-    header.service = SERVICE_VIDEO;
+    Application_Header header{ Application_Header::Service::Video, Application_Header::Flags::Null };
     application->send(header, frame.message_buffer);
 
     if (has_config_and_video_frame() && !has_config_and_video_frame_before) {
@@ -88,8 +87,7 @@ void Frame_Manager::handle_video_frame(std::vector<std::byte> &&buffer) {
     last_video_frame_buffer = std::move(buffer);
     Video_Frame frame = create_video_frame(last_video_frame_buffer);
     print_debug("Sending video frame {}", frame);
-    Application_Header header = {};
-    header.service = SERVICE_VIDEO;
+    Application_Header header{ Application_Header::Service::Video, Application_Header::Flags::Null };
     application->send(header, frame.message_buffer);
 
     if (has_config_and_video_frame() && !has_config_and_video_frame_before) {
@@ -104,8 +102,7 @@ bool Frame_Manager::has_config_and_video_frame() const {
 void Frame_Manager::send_initial_frames() {
     assert(has_config_and_video_frame());
 
-    Application_Header header = {};
-    header.service = SERVICE_VIDEO;
+    Application_Header header{ Application_Header::Service::Video, Application_Header::Flags::Null };
 
     print_debug("Sending initial frame ({} bytes)", init_frame.message_buffer.size());
     application->send(header, init_frame.message_buffer);
