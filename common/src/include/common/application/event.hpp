@@ -31,6 +31,14 @@ struct Disconnected_Internal {
 
 struct Disconnected : Connection_ID {};
 
+struct Directory_Deserialised {
+    std::string path;
+    std::vector<Directory_Entry> entries; // This could be avoided if the deserialiser itself was moved.
+    Directory_Deserialised(std::string &&path, std::vector<Directory_Entry> &&entries) :
+        path{ std::move(path) },
+        entries{ std::move(entries) } {}
+};
+
 namespace Stream {
 
 struct Descriptor {
@@ -62,7 +70,7 @@ struct Inbound : Descriptor {
 
 }
 
-using Application_Event = std::variant<Connection_Ready, Connection_Data, Disconnected, Stream::Completed, Stream::Cancelled, Stream::Inbound>;
+using Application_Event = std::variant<Connection_Ready, Connection_Data, Disconnected, Stream::Completed, Stream::Cancelled, Stream::Inbound, Directory_Deserialised>;
 
 #if defined(_MSC_VER)
 using Application_Events = MPSC_Atomic_Queue<Application_Event, 256>;

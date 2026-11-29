@@ -3,6 +3,7 @@
 #include <common/platform.hpp>
 #include <common/container.hpp>
 #include <common/log.hpp>
+#include <common/application/base.hpp>
 
 namespace detail {
 
@@ -99,11 +100,6 @@ struct String_Deserialiser {
     bool complete() const;
 };
 
-enum File_Type : uint8_t {
-    FILE_TYPE_FILE = 1,
-    FILE_TYPE_DIRECTORY = 2,
-};
-
 // The times are all Unix timestamps.
 struct Directory_Entry_Serialiser {
     Arithmetic_Serialiser<std::underlying_type_t<File_Type>> type;
@@ -124,14 +120,6 @@ struct Directory_Entry_Deserialiser {
     String_Deserialiser name;
     void read(Deserialisation_State &state);
     bool complete() const;
-};
-
-struct Directory_Entry {
-    File_Type file_type;
-    uint64_t last_access_time;
-    uint64_t last_write_time;
-    uint64_t creation_time;
-    std::string name;
 };
 
 struct Directory_Deserialiser {

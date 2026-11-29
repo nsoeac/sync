@@ -40,3 +40,16 @@ static_assert(sizeof(Packet_Header) == 32);
 }
 
 }
+
+enum File_Type : uint8_t {
+    FILE_TYPE_FILE = 1,
+    FILE_TYPE_DIRECTORY = 2,
+};
+
+struct Directory_Entry {
+    File_Type file_type;
+    uint64_t last_access_time;
+    uint64_t last_write_time;
+    uint64_t creation_time;
+    std::string name;
+};

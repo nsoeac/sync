@@ -409,11 +409,27 @@ void Application::handle_connection_events() {
 
     auto on_stream_completed = [this](Stream::Completed &event) {
         if (auto it = requests.find(Stream::Descriptor{ event.connection_id, event.message_id }); it != requests.end()) {
+            Directory_Listing_Request &request = it->second;
+            std::string path = std::move(request.deserialiser.path.string);
+            std::vector<Directory_Entry> entries;
+            std::ranges::transform(
+                request.deserialiser.entries,
+                std::back_inserter(entries),
+                [](Directory_Entry_Deserialiser &deserialiser) { return get_directory_entry(std::move(deserialiser)); });
+            events.push(Directory_Deserialised{ std::move(path), std::move(entries) });
             requests.erase(it);
             print_info("Stream removed from requests map");
         } else {
             throw std::runtime_error("Expected to find stream in requests map");
         }
+    };
+
+    auto on_directory_deserialised = [this](Directory_Deserialised &event) {
+        actual_application.directory_entries_received = true;
+        actual_application.directory_path = std::move(event.path);
+        actual_application.directory_entries.clear();
+        actual_application.directory_entries.append_range(std::move(event.entries));
+        update_file_list();
     };
 
     auto batch = events.pull();
@@ -423,6 +439,7 @@ void Application::handle_connection_events() {
         on_connection_ready,
         on_disconnected,
         on_stream_completed,
+        on_directory_deserialised,
         [](Stream::Cancelled) { throw std::runtime_error("TODO"); },
         handle_inbound
     };
