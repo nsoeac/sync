@@ -164,48 +164,60 @@ void Message_Manager::request_partially_missing_burst(Packet_Writer<Drain_Functi
 // Each set should contain at least one packet index.
 template <typename Drain_Function>
 void Message_Manager::request_partially_missing_stream(Packet_Writer<Drain_Function> &writer, Inbound::Stream &message) {
-    auto put_index = [&](Packet_Index packet_index) {
-        writer.put(packet_index);
-    };
+    stream_indices_type missing_indices;
+    size_t end_index;
 
-    auto compute_and_put_indices = [&](Packet_Index end_index) {
-        stream_indices_type missing_indices;
+    auto set_missing_indices = [&]() {
         std::ranges::set_difference(
             std::views::iota(message.indices.lowest_unhandled, end_index),
             message.indices.handled,
             std::back_inserter(missing_indices));
-
-        size_t max_count = (writer.remaining() - sizeof(uint64_t) /* count */) / sizeof(Packet_Index);
-        assert(max_count > 0);
-
-        size_t count = std::min(missing_indices.size(), max_count);
-
-        writer.put(count);
-        std::views::take(missing_indices, count) | put_index;
     };
 
+    auto compute_and_put_indices = [&] [[nodiscard]] (size_t start) -> size_t {
+        const size_t remaining_indices = missing_indices.size() - start;
+        const size_t max_writable = (writer.remaining() - sizeof(uint64_t) /* count */) / sizeof(Packet_Index);
+        const size_t count = std::min(remaining_indices, max_writable);
+        assert(count > 0);
+
+        writer.put(count);
+        std::span<const Packet_Index> indices{ missing_indices.begin() + start, count };
+        std::ranges::for_each(indices, [&](Packet_Index packet_index) { writer.put(packet_index); });
+        return count;
+    };
+
+    size_t indices_written = 0;
     if (message.packet_count().has_value()) {
         static constexpr size_t SIZE_REQUIRED = sizeof(Message_ID) + sizeof(uint64_t) + sizeof(uint64_t) + sizeof(Packet_Index);
-        writer.ensure_can_put(SIZE_REQUIRED);
+
+        end_index = message.packet_count().value();
+        set_missing_indices();
 
         lock lock{ message.mutex }; // TODO: This lock the message after getting packet count locks it.
 
-        writer.put(message.index);
-        writer.put(message.packet_count());
+        while (indices_written < missing_indices.size()) {
+            writer.ensure_can_put(SIZE_REQUIRED);
 
-        compute_and_put_indices(message.packet_count());
+            writer.put(message.index);
+            writer.put(message.packet_count().value());
+            indices_written += compute_and_put_indices(indices_written);
+        }
     } else {
         static constexpr size_t SIZE_REQUIRED = sizeof(Message_ID) + sizeof(uint64_t) + sizeof(uint64_t) + sizeof(uint64_t) + sizeof(Packet_Index);
-        writer.ensure_can_put(SIZE_REQUIRED);
+
+        end_index = message.indices.handled.empty() ? message.indices.lowest_unhandled : message.indices.handled.back() + 1;
+        set_missing_indices();
 
         lock lock{ message.mutex };
 
-        writer.put(message.index);
-        writer.put(0llu);
-        writer.put(message.storage.highest_packet_index());
+        while (indices_written < missing_indices.size()) {
+            writer.ensure_can_put(SIZE_REQUIRED);
 
-        Packet_Index highest_index = message.indices.handled.empty() ? message.indices.lowest_unhandled : message.indices.handled.back() + 1;
-        compute_and_put_indices(highest_index);
+            writer.put(message.index);
+            writer.put(0llu);
+            writer.put(message.highest_packet_index());
+            indices_written += compute_and_put_indices(indices_written);
+        }
     }
 }
 
@@ -222,7 +234,7 @@ void Message_Manager::request_missing_packets() {
 
     auto partially_missing_handlers = overloads{
         [&](Inbound::Burst &message) { request_partially_missing_burst(writer, message); },
-        [](Inbound::Stream &) { throw std::runtime_error("TODO"); }
+        [&](Inbound::Stream &message) { request_partially_missing_stream(writer, message); }
     };
 
     inbound.messages.for_each(partially_missing_handlers);

@@ -45,12 +45,12 @@ struct Stream : Message_Info {
     Stream(Message_ID message_id);
     const event &read_event() const;
     mutex mutex;
+    stream_index_tracking indices;
 private:
     std::optional<uint64_t> packet_count_;
     bool finished_ = false;
     event next_payload_available_event;
     // The packet indices we have payloads for used to request missing packets.
-    stream_index_tracking indices;
     Storage storage;
 };
 
