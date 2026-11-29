@@ -12,7 +12,7 @@ Outbound_Handle::Outbound_Handle(struct Message_Manager &manager, Outbound::Stre
 
 void Outbound_Handle::add_payload(std::span<const std::byte> buffer, bool finished) {
     Packet_Index packet_index = message.add_payload(buffer, finished);
-    manager.messages_in.push(Stream::Updated{ manager.id(), message.index, message.packet_count().value_or(0), packet_index });
+    manager.events_in.push(Stream::Updated{ manager.id(), message.index, message.packet_count().value_or(0), packet_index });
 }
 
 const lib::event &Outbound_Handle::write_event() const {
@@ -386,10 +386,12 @@ void Message_Manager::handle_application_stream(const Packet_Header &header, std
     }
 }
 
-void Message_Manager::remove_inbound_handle(Connection_ID id, Message_ID message_id) {
+void Message_Manager::complete_inbound_stream(Connection_ID id, Message_ID message_id) {
     auto it = inbound_handles.find(Stream::Descriptor{ id, message_id });
     if (it != inbound_handles.end()) {
         inbound_handles.erase(it);
+        inbound.indices.handle(message_id);
+        inbound.messages.erase(message_id);
     } else {
         throw std::runtime_error("Couldn't find inbound handle to remove");
     }
@@ -449,11 +451,13 @@ void Message_Manager::loop() {
             send_burst(std::move(event.buffer));
         },
         [this](msg::Request_Missing_Packets) { request_missing_packets(); },
-        [this](Stream::Updated &event) { handle_stream_update(event); }
+        [this](Stream::Updated &event) { handle_stream_update(event); },
+        [this](Stream::Completed &event) { complete_inbound_stream(event.connection_id, event.message_id); },
+        [](Stream::Cancelled &) { throw std::runtime_error("TODO: Handle cancelled streams"); }
     };
 
     wait_pool.add(0, thread);
-    wait_pool.add(1, messages_in.synchronisation_handle());
+    wait_pool.add(1, events_in.synchronisation_handle());
 
     while (true) {
         uint32_t wait_result = wait_pool.wait();
@@ -463,7 +467,7 @@ void Message_Manager::loop() {
             goto FINISHED;
         }
         case 1: {
-            msg::message_in message_in = messages_in.pop();
+            msg::message_in message_in = events_in.pop();
             std::visit(handlers, message_in);
             break;
         }

@@ -104,7 +104,7 @@ void Connection::handle(std::span<std::byte> buffer) {
         if (buffer.size() < sizeof(lib::mm::Packet_Header)) {
             throw std::runtime_error(std::format("Can't handle {}-byte message from other client because that's smaller than a packet header ({} bytes)", buffer.size(), sizeof(lib::mm::Packet_Header)));
         }
-        message_manager.messages_in.push(lib::mm::msg::Receive{ std::vector<std::byte>{ buffer.begin(), buffer.end() } });
+        message_manager.events_in.push(lib::mm::msg::Receive{ std::vector<std::byte>{ buffer.begin(), buffer.end() } });
     }
 }
 
@@ -152,7 +152,7 @@ void Connection::loop() {
         case Missing_Packets:
             request_missing_packets_repeater.reset();
             print_verbose("Request missing packets repeater triggered");
-            message_manager.messages_in.push(lib::mm::msg::Request_Missing_Packets{});
+            message_manager.events_in.push(lib::mm::msg::Request_Missing_Packets{});
             break;
         case Stop:
             print_debug("Stop received for Connection");
@@ -173,7 +173,7 @@ FINISHED:;
 }
 
 void Connection::send(std::span<const std::byte> buffer) {
-    message_manager.messages_in.push(lib::mm::msg::Send{ std::vector<std::byte>{ buffer.begin(), buffer.end() } });
+    message_manager.events_in.push(lib::mm::msg::Send{ std::vector<std::byte>{ buffer.begin(), buffer.end() } });
 }
 
 bool Connection::timed_out() const {

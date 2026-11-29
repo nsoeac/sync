@@ -22,7 +22,9 @@ struct Packet_Writer : private lib::writer {
     size_t packets_sent = 0;
     Drain_Function drain_function;
 
-    Packet_Writer(std::span<std::byte> buffer, Drain_Function drain_function) : writer{ buffer }, drain_function{ drain_function } {}
+    Packet_Writer(std::span<std::byte> buffer, Drain_Function drain_function) :
+        writer{ buffer },
+        drain_function{ drain_function } {}
 
     void drain() {
         drain_function(std::distance(buffer.begin(), this->head));
@@ -53,7 +55,7 @@ struct Buffer {
 struct Send : Buffer {};
 struct Receive : Buffer {};
 struct Request_Missing_Packets {};
-using messages_in = lib::pack<Send, Receive, Request_Missing_Packets, Stream::Updated>;
+using messages_in = lib::pack<Send, Receive, Request_Missing_Packets, Stream::Updated, Stream::Completed, Stream::Cancelled>;
 using message_in = lib::variant_helper<messages_in>::type;
 
 struct Completed_Message : Buffer {};
@@ -80,12 +82,11 @@ struct Inbound_Handle {
 
 struct Message_Manager : detail::Module_Logger_Type {
     Message_Manager(Connection_ID id, Application_Events &application_events);
-    Unbounded_Signal_Queue<msg::message_in> messages_in;
+    Unbounded_Signal_Queue<msg::message_in> events_in;
     Signal_Queue<msg::message_out, 64> messages_out;
     Application_Events &application_events;
     Outbound_Handle &create_outbound_handle();
     Connection_ID id() const;
-    void remove_inbound_handle(Connection_ID id, Message_ID message_id);
 private:
     std::map<Stream::Descriptor, Inbound_Handle> inbound_handles;
     Connection_ID id_;
@@ -110,8 +111,9 @@ private:
     void handle_application_stream(const Packet_Header &header, std::span<const std::byte> payload);
     void handle_acknowledgement(std::span<const std::byte> payload);
     void handle_stream_update(const Stream::Updated &event);
+    void complete_inbound_stream(Connection_ID id, Message_ID message_id);
     [[nodiscard]] std::span<const std::byte> get_packet(Outbound::Burst &message, Packet_Index packet_index);
-    
+
     template <typename Drain_Function>
     void request_partially_missing_burst(Packet_Writer<Drain_Function> &writer, Inbound::Burst &message);
 

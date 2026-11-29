@@ -70,7 +70,7 @@ void Directory_Listing_Request::loop() {
             print_warn("Stop token triggered; pushing cancelled event to application and removing inbound handle");
             application_events.push(Stream::Cancelled{ source.manager.id(), source.message.index });
             // TODO: Make sure the message resources (not the handle) get cleaned up in Message_Manager.
-            source.manager.remove_inbound_handle(source.manager.id(), source.message.index);
+            source.manager.events_in.push(Stream::Cancelled{ source.manager.id(), source.message.index });
             print_info("Handled stop token; returning from thread");
             return;
         }
@@ -84,7 +84,7 @@ void Directory_Listing_Request::loop() {
             if (source.message.finished()) {
                 print_info("Finished deserialising; posting stream completed message to application");
                 application_events.push(Stream::Completed{ source.manager.id(), source.message.index });
-                source.manager.remove_inbound_handle(source.manager.id(), source.message.index);
+                source.manager.events_in.push(Stream::Completed{ source.manager.id(), source.message.index });
                 print_info("Finished deserialising; returning from thread");
                 return;
             } else {
