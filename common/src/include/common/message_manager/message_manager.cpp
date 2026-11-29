@@ -1,34 +1,5 @@
 #include "message_manager.hpp"
 
-#include <common/stream.hpp>
-
-#pragma region Packet Writer
-
-template <typename Drain_Function>
-struct Packet_Writer : private lib::writer {
-    using writer::position;
-    using writer::put;
-    using writer::remaining;
-    size_t packets_sent = 0;
-    Drain_Function drain_function;
-
-    Packet_Writer(std::span<std::byte> buffer, Drain_Function drain_function) : writer{ buffer }, drain_function{ drain_function } {}
-
-    void drain() {
-        drain_function(std::distance(buffer.begin(), this->head));
-        this->head = buffer.begin();
-        packets_sent++;
-    }
-
-    void ensure_can_put(size_t byte_count) {
-        if (!can_put(byte_count)) {
-            drain();
-        }
-    }
-};
-
-#pragma endregion
-
 namespace lib {
 
 namespace mm {
@@ -144,15 +115,29 @@ void Message_Manager::write_single_shot_packet_header(Message_Type message_type)
     std::ranges::copy(wrap(header), send_buffer.begin());
 }
 
-void Message_Manager::request_missing_packets() {
-    auto drain_func = [&](size_t payload_byte_count) {
-        write_single_shot_packet_header(Message_Type::Request_Missing_Packets);
-        std::span<const std::byte> packet{ send_buffer.begin(), sizeof(Packet_Header) + payload_byte_count };
-        send_data(packet);
-    };
+template <typename Drain_Function>
+void Message_Manager::request_partially_missing_burst(Packet_Writer<Drain_Function> &writer, Inbound::Burst &message) {
+    static constexpr size_t SIZE_REQUIRED = sizeof(Message_ID) + sizeof(uint64_t) + sizeof(Packet_Index); // Message index and packet index count of at least 1 and packet indices.
+    uint64_t indices_remaining = std::ranges::count(message.packet_statuses, false);
+    uint64_t indices_remaining_this_packet = 0;
+    auto missing_packet_indices = std::ranges::iota_view(0llu, message.packet_count) | std::views::filter([&message](Packet_Index packet_index) { return !message.packet_statuses[packet_index]; });
+    for (Packet_Index packet_index : missing_packet_indices) {
+        print_debug("Requesting packet {} from message {}", packet_index, message.index);
+        if (indices_remaining_this_packet == 0) {
+            writer.ensure_can_put(SIZE_REQUIRED);
+            writer.put(message.index);
+            indices_remaining_this_packet = std::min(indices_remaining, (writer.remaining() - sizeof(uint64_t)) / sizeof(Packet_Index));
+            writer.put(indices_remaining_this_packet);
+        }
 
-    Packet_Writer writer{ get_payload_buffer(), drain_func };
+        writer.put(packet_index);
+        indices_remaining_this_packet--;
+        indices_remaining--;
+    }
+}
 
+template <typename Drain_Function>
+void Message_Manager::request_completely_missing_messages(Packet_Writer<Drain_Function> &writer) {
     auto message_completely_missing = [&](Message_ID message_index) {
         return inbound.message_index_not_encountered(message_index);
     };
@@ -163,31 +148,24 @@ void Message_Manager::request_missing_packets() {
         writer.put(static_cast<uint64_t>(-1));
         print_debug("Requesting entirety of message index {}", message_index);
     };
-    auto request_partially_missing_message = [&](Inbound::Burst &message) {
-        static constexpr size_t SIZE_REQUIRED = sizeof(Message_ID) + sizeof(uint64_t) + sizeof(Packet_Index); // Message index and packet index count of at least 1 and packet indices.
-        uint64_t indices_remaining = std::ranges::count(message.packet_statuses, false);
-        uint64_t indices_remaining_this_packet = 0;
-        auto missing_packet_indices = std::ranges::iota_view(0llu, message.packet_count) | std::views::filter([&message](Packet_Index packet_index) { return !message.packet_statuses[packet_index]; });
-        for (Packet_Index packet_index : missing_packet_indices) {
-            print_debug("Requesting packet {} from message {}", packet_index, message.index);
-            if (indices_remaining_this_packet == 0) {
-                writer.ensure_can_put(SIZE_REQUIRED);
-                writer.put(message.index);
-                indices_remaining_this_packet = std::min(indices_remaining, (writer.remaining() - sizeof(uint64_t)) / sizeof(Packet_Index));
-                writer.put(indices_remaining_this_packet);
-            }
-
-            writer.put(packet_index);
-            indices_remaining_this_packet--;
-            indices_remaining--;
-        }
-    };
 
     auto completely_missing_messages = std::ranges::iota_view(inbound.indices.lowest_unhandled, inbound.highest_index_encountered_plus_one) | std::views::filter(message_completely_missing);
     std::ranges::for_each(completely_missing_messages, request_completely_missing_message);
+}
+
+void Message_Manager::request_missing_packets() {
+    auto drain_func = [&](size_t payload_byte_count) {
+        write_single_shot_packet_header(Message_Type::Request_Missing_Packets);
+        std::span<const std::byte> packet{ send_buffer.begin(), sizeof(Packet_Header) + payload_byte_count };
+        send_data(packet);
+    };
+
+    Packet_Writer writer{ get_payload_buffer(), drain_func };
+
+    request_completely_missing_messages(writer);
 
     auto partially_missing_handlers = overloads{
-        request_partially_missing_message,
+        [&](Inbound::Burst &message) { request_partially_missing_burst(writer, message); },
         [](Inbound::Stream &) { throw std::runtime_error("TODO"); }
     };
 

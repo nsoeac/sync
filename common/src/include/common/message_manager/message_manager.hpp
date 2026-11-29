@@ -5,12 +5,39 @@
 #include "inbound.hpp"
 
 #include <common/application/event.hpp>
-#include <common/base.hpp>
 #include <common/synchronisation.hpp>
 #include <common/queue.hpp>
 #include <common/thread.hpp>
 #include <common/meta.hpp>
 #include <common/wait_pool.hpp>
+#include <common/stream.hpp>
+
+#pragma region Packet Writer
+
+template <typename Drain_Function>
+struct Packet_Writer : private lib::writer {
+    using writer::position;
+    using writer::put;
+    using writer::remaining;
+    size_t packets_sent = 0;
+    Drain_Function drain_function;
+
+    Packet_Writer(std::span<std::byte> buffer, Drain_Function drain_function) : writer{ buffer }, drain_function{ drain_function } {}
+
+    void drain() {
+        drain_function(std::distance(buffer.begin(), this->head));
+        this->head = buffer.begin();
+        packets_sent++;
+    }
+
+    void ensure_can_put(size_t byte_count) {
+        if (!can_put(byte_count)) {
+            drain();
+        }
+    }
+};
+
+#pragma endregion
 
 namespace lib {
 
@@ -84,6 +111,12 @@ private:
     void handle_acknowledgement(std::span<const std::byte> payload);
     void handle_stream_update(const Stream::Updated &event);
     [[nodiscard]] std::span<const std::byte> get_packet(Outbound::Burst &message, Packet_Index packet_index);
+    
+    template <typename Drain_Function>
+    void request_partially_missing_burst(Packet_Writer<Drain_Function> &writer, Inbound::Burst &message);
+
+    template <typename Drain_Function>
+    void request_completely_missing_messages(Packet_Writer<Drain_Function> &writer);
 };
 
 }
