@@ -202,6 +202,7 @@ void Application::thread_function() {
                 on_disconnected,
                 [this](Connection_Data &event) { on_message_received(event); },
                 on_stream_completed,
+                [](const Directory_Deserialised &) { throw std::runtime_error("Unsupported: Deserialised directory on Android"); },
                 [&](const Stream::Cancelled &) { throw std::runtime_error("TODO: Handle Stream::Cancelled"); },
                 [&](const Stream::Inbound &) { throw std::runtime_error("TODO: Handle Stream::Inbound"); }
             };
