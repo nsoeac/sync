@@ -301,6 +301,15 @@ void Message_Manager::handle_application_stream(const Packet_Header &header, std
     }
 }
 
+void Message_Manager::remove_inbound_handle(Connection_ID id, Message_ID message_id) {
+    auto it = inbound_handles.find(Stream::Descriptor{ id, message_id });
+    if (it != inbound_handles.end()) {
+        inbound_handles.erase(it);
+    } else {
+        throw std::runtime_error("Couldn't find inbound handle to remove");
+    }
+}
+
 void Message_Manager::handle_application_data(const Packet_Header &header, std::span<const std::byte> payload) {
     auto [it_opt, first_packet] = inbound.get(header, payload);
 

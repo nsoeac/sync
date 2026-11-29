@@ -58,6 +58,7 @@ struct Message_Manager : detail::Module_Logger_Type {
     Application_Events &application_events;
     Outbound_Handle &create_outbound_handle();
     Connection_ID id() const;
+    void remove_inbound_handle(Connection_ID id, Message_ID message_id);
 private:
     std::map<Stream::Descriptor, Inbound_Handle> inbound_handles;
     Connection_ID id_;
