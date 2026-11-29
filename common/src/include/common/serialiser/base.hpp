@@ -1,6 +1,8 @@
 #pragma once
 
 #include <common/platform.hpp>
+#include <common/container.hpp>
+#include <common/log.hpp>
 
 template <typename T>
 concept Arithmetic_Not_Bool = std::is_arithmetic_v<T> && !std::is_same_v<T, bool>;
@@ -8,6 +10,12 @@ concept Arithmetic_Not_Bool = std::is_arithmetic_v<T> && !std::is_same_v<T, bool
 struct Serialisation_State {
     size_t bytes_written = 0;
     std::span<std::byte> span;
+
+    template <size_t S>
+    Serialisation_State(lib::inplace_vector<std::byte, S> &inplace_vector) : span{ inplace_vector.begin(), inplace_vector.capacity() } {
+        print_info("Created serialisation state with a span of {} bytes from an inplace_vector", span.size());
+    }
+
     Serialisation_State(std::span<std::byte> span);
     size_t copy(const std::byte *copy_src, size_t copy_src_remaining);
     bool complete() const;
