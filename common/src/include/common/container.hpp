@@ -1,6 +1,6 @@
 #pragma once
 
-#include <common/constant.hpp>
+#include <common/base.hpp>
 
 namespace lib {
 

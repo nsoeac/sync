@@ -1,6 +1,6 @@
 #pragma once
 
-#include <common/base.hpp>
+#include <common/application/base.hpp>
 #include <common/networking.hpp>
 #include <common/queue.hpp>
 
