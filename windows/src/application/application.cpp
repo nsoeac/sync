@@ -400,6 +400,13 @@ void Application::handle_connection_events() {
         std::construct_at(&decoder, this);
     };
 
+    auto handle_inbound = [this](Stream::Inbound &event) {
+        auto emplace_result = requests.emplace(std::piecewise_construct, std::forward_as_tuple(event.connection_id, event.message_id), std::forward_as_tuple(event.handle, events));
+        if (!emplace_result.second) {
+            throw std::runtime_error("Failed to emplace request");
+        }
+    };
+
     auto batch = events.pull();
 
     auto handlers = lib::overloads{
@@ -408,7 +415,7 @@ void Application::handle_connection_events() {
         on_disconnected,
         [](Stream::Completed) { throw std::runtime_error("TODO"); },
         [](Stream::Cancelled) { throw std::runtime_error("TODO"); },
-        [](Stream::Inbound) { throw std::runtime_error("TODO"); }
+        handle_inbound
     };
 
     std::ranges::for_each(batch, [this, &handlers](auto &&object) { std::visit(handlers, std::forward<decltype(object)>(object)); });

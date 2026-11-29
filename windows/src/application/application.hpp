@@ -12,6 +12,7 @@
 #include <common/application/config.hpp>
 #include <common/connection/connection.hpp>
 #include <common/application/header.hpp>
+#include <common/application/request.hpp>
 
 inline constexpr otf::Format FONT_FORMAT{ 12, 96 };
 
@@ -80,6 +81,7 @@ struct Application {
     Timing<false> timing;
     Connection_Manager connection_manager;
     std::optional<Connection> connection;
+    std::map<Stream::Descriptor, Directory_Listing_Request> requests;
     Application(const Config &config);
     void send(Application_Header header, std::span<const std::byte> payload);
     void handle_click(void *user_data);
