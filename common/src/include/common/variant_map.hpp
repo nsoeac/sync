@@ -35,7 +35,7 @@ struct variant_map {
             return overloads(std::get<0>(maps)[key]);
         } else {
             const size_t type_index = type_indices[key];
-            return lib::dispatch<decltype(do_at), decltype(overloads), type_count>(maps, key, type_index);
+            return lib::dispatch<decltype(do_at), type_count>(maps, key, type_index, overloads);
         }
     }
 

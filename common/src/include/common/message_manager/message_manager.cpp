@@ -284,11 +284,39 @@ void Message_Manager::acknowledge(Message_ID message_index) {
 
 void Message_Manager::handle_missing_packets_request(std::span<const std::byte> payload) {
     reader reader{ payload };
+
+    auto handle_full_request = overloads{
+        [&](Outbound::Burst &message) {
+            for (Packet_Index packet_index : std::ranges::iota_view(0llu, message.packet_count)) {
+                std::span<const std::byte> packet = get_packet(message, packet_index);
+                send_data(packet);
+            }
+
+            print_verbose("Resent Burst {} in full", message);
+        },
+        [&](Outbound::Stream &) { throw std::runtime_error("TODO: Resending outbound streams in full"); },
+    };
+
+    uint64_t packet_index_count;
+
+    auto handle_partial_request = overloads{
+        [&](Outbound::Burst &message) {
+            for (uint64_t i = 0; i < packet_index_count; ++i) {
+                Packet_Index packet_index = reader.get<Packet_Index>();
+                std::span<const std::byte> packet = get_packet(message, packet_index);
+                send_data(packet);
+            }
+
+            print_verbose("Resent {} packets for Burst {}", packet_index_count, message);
+        },
+        [&](Outbound::Stream &) { throw std::runtime_error("TODO: Resending outbound streams partially"); },
+    };
+
     while (reader.remaining() > 0) {
         reader.ensure_can_read(sizeof(Message_ID) + sizeof(uint64_t), "Failed while reading message index and packet index count");
 
         Message_ID message_index = reader.get<Message_ID>();
-        uint64_t packet_index_count = reader.get<uint64_t>();
+        packet_index_count = reader.get<uint64_t>();
 
         bool resend_entire_message = packet_index_count == static_cast<uint64_t>(-1);
 
@@ -298,13 +326,7 @@ void Message_Manager::handle_missing_packets_request(std::span<const std::byte> 
                 continue;
             }
 
-            Outbound::Burst &message = outbound.get<Outbound::Burst>(message_index); // TODO: Handle streams.
-            for (Packet_Index packet_index : std::ranges::iota_view(0llu, message.packet_count)) {
-                std::span<const std::byte> packet = get_packet(message, packet_index);
-                send_data(packet);
-            }
-
-            print_verbose("Resent message {} in full", message);
+            outbound.messages.get(message_index, handle_full_request);
         } else {
             size_t read_size = sizeof(Packet_Index) * packet_index_count;
             reader.ensure_can_read(read_size, "Not enough data for packet index count {}", packet_index_count);
@@ -315,14 +337,7 @@ void Message_Manager::handle_missing_packets_request(std::span<const std::byte> 
                 continue;
             }
 
-            Outbound::Burst &message = outbound.get<Outbound::Burst>(message_index); // TODO: Handle streams.
-            for (uint64_t i = 0; i < packet_index_count; ++i) {
-                Packet_Index packet_index = reader.get<Packet_Index>();
-                std::span<const std::byte> packet = get_packet(message, packet_index);
-                send_data(packet);
-            }
-
-            print_verbose("Resent {} packets for {} in full", packet_index_count, message);
+            outbound.messages.get(message_index, handle_partial_request);
         }
     }
 }
