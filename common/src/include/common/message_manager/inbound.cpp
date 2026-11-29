@@ -15,6 +15,7 @@ void Stream::add_packet_count(uint64_t packet_count) {
 
     storage.set_highest_packet_index(packet_count - 1);
     packet_count_ = packet_count;
+    finished_ = indices.lowest_unhandled == packet_count_;
 }
 
 Stream::Stream(Message_ID message_id) : Message_Info{ message_id, Message_Type::Application_Stream } {}
@@ -100,6 +101,8 @@ void Stream::add_payload(std::span<const std::byte> buffer, Packet_Index packet_
     if (storage.add_payload(buffer, packet_index)) {
         next_payload_available_event.signal();
     }
+
+    finished_ = indices.lowest_unhandled == packet_count_;
 }
 
 [[nodiscard]] bool Stream::finished() const {
