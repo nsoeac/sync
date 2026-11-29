@@ -30,7 +30,7 @@ struct Stream : Message_Info {
         // Up to the highest packet index only.
         [[nodiscard]] stream_indices_type get_missing_packet_indices() const;
     private:
-        Packet_Index next_packet_index = 0;
+        Packet_Index next_packet_index_for_consumer = 0;
         Packet_Index highest_packet_index_ = 0;
         stream_indices_type packet_indices;
         inplace_vector<inplace_vector<std::byte, PAYLOAD_SIZE>, STREAM_MAX_PACKET_COUNT> payloads;
@@ -40,6 +40,7 @@ struct Stream : Message_Info {
     [[nodiscard]] payload_type get_payload(); // Always gets the next packet index.
     [[nodiscard]] bool finished() const;
     [[nodiscard]] std::optional<uint64_t> packet_count() const;
+    [[nodiscard]] Packet_Index highest_packet_index() const;
     void add_packet_count(uint64_t packet_count);
     Stream(Message_ID message_id);
     const event &read_event() const;
@@ -48,6 +49,7 @@ private:
     std::optional<uint64_t> packet_count_;
     bool finished_ = false;
     event next_payload_available_event;
+    // The packet indices we have payloads for used to request missing packets.
     stream_index_tracking indices;
     Storage storage;
 };

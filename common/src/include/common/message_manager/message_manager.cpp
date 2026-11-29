@@ -164,21 +164,48 @@ void Message_Manager::request_partially_missing_burst(Packet_Writer<Drain_Functi
 // Each set should contain at least one packet index.
 template <typename Drain_Function>
 void Message_Manager::request_partially_missing_stream(Packet_Writer<Drain_Function> &writer, Inbound::Stream &message) {
+    auto put_index = [&](Packet_Index packet_index) {
+        writer.put(packet_index);
+    };
+
+    auto compute_and_put_indices = [&](Packet_Index end_index) {
+        stream_indices_type missing_indices;
+        std::ranges::set_difference(
+            std::views::iota(message.indices.lowest_unhandled, end_index),
+            message.indices.handled,
+            std::back_inserter(missing_indices));
+
+        size_t max_count = (writer.remaining() - sizeof(uint64_t) /* count */) / sizeof(Packet_Index);
+        assert(max_count > 0);
+
+        size_t count = std::min(missing_indices.size(), max_count);
+
+        writer.put(count);
+        std::views::take(missing_indices, count) | put_index;
+    };
+
     if (message.packet_count().has_value()) {
         static constexpr size_t SIZE_REQUIRED = sizeof(Message_ID) + sizeof(uint64_t) + sizeof(uint64_t) + sizeof(Packet_Index);
         writer.ensure_can_put(SIZE_REQUIRED);
 
-        lock lock{ message.mutex }; // TODO: This lock the message after packet count locks it.
+        lock lock{ message.mutex }; // TODO: This lock the message after getting packet count locks it.
 
-        writer.template put<Message_ID>(message.index);
-        writer.template put<uint64_t>(message.packet_count());
-        throw std::runtime_error("TODO");
+        writer.put(message.index);
+        writer.put(message.packet_count());
+
+        compute_and_put_indices(message.packet_count());
     } else {
         static constexpr size_t SIZE_REQUIRED = sizeof(Message_ID) + sizeof(uint64_t) + sizeof(uint64_t) + sizeof(uint64_t) + sizeof(Packet_Index);
         writer.ensure_can_put(SIZE_REQUIRED);
 
         lock lock{ message.mutex };
-        throw std::runtime_error("TODO");
+
+        writer.put(message.index);
+        writer.put(0llu);
+        writer.put(message.storage.highest_packet_index());
+
+        Packet_Index highest_index = message.indices.handled.empty() ? message.indices.lowest_unhandled : message.indices.handled.back() + 1;
+        compute_and_put_indices(highest_index);
     }
 }
 

@@ -37,11 +37,11 @@ Stream::Stream(Message_ID message_id) : Message_Info{ message_id, Message_Type::
     payload_type &payload = *payloads.emplace(payload_insert_it);
     payload.resize(buffer.size());
     std::ranges::copy(buffer, payload.begin());
-    return packet_index == next_packet_index;
+    return packet_index == next_packet_index_for_consumer;
 }
 
 [[nodiscard]] std::pair<payload_type, bool> Stream::Storage::get_payload() {
-    auto packet_index_it = binary_find(packet_indices, next_packet_index++);
+    auto packet_index_it = binary_find(packet_indices, next_packet_index_for_consumer++);
     assert(packet_index_it != packet_indices.end());
 
     auto payload_it = payloads.begin() + std::distance(packet_indices.begin(), packet_index_it);
@@ -52,7 +52,7 @@ Stream::Stream(Message_ID message_id) : Message_Info{ message_id, Message_Type::
     packet_indices.erase(packet_index_it);
     payloads.erase(payload_it);
 
-    bool next_is_available = binary_find(packet_indices, next_packet_index) != packet_indices.end();
+    bool next_is_available = binary_find(packet_indices, next_packet_index_for_consumer) != packet_indices.end();
     return std::forward_as_tuple(payload, next_is_available);
 }
 
@@ -63,6 +63,11 @@ Stream::Stream(Message_ID message_id) : Message_Info{ message_id, Message_Type::
 
 [[nodiscard]] const event &Stream::read_event() const {
     return next_payload_available_event;
+}
+
+[[nodiscard]] Packet_Index Stream::highest_packet_index() const {
+    lock lock{ mutex };
+    return storage.highest_packet_index();
 }
 
 [[nodiscard]] Packet_Index Stream::Storage::highest_packet_index() const {
