@@ -1,5 +1,7 @@
 #include "event.hpp"
 
+Connection_ID::Connection_ID(size_t id) : id{ id } {}
+
 Connection_Ready::Connection_Ready(struct Connection_Manager &manager, Connection_ID id, lib::socket &&socket) :
     manager{ manager },
     id{ id },
@@ -14,3 +16,30 @@ Disconnected_Internal::Disconnected_Internal(Connection_ID id, lib::socket &&soc
     socket{ std::move(socket) } {}
 
 Connection_Settings_Changed::Connection_Settings_Changed(bool can_connect_automatically) : can_connect_automatically{ can_connect_automatically } {}
+
+namespace Stream {
+
+Descriptor::Descriptor(Connection_ID connection_id, lib::mm::Message_ID message_id) :
+    connection_id{ connection_id },
+    message_id{ message_id } {}
+
+std::strong_ordering Descriptor::operator<=>(const Descriptor &other) const {
+    if (connection_id.id < other.connection_id.id) {
+        return std::strong_ordering::less;
+    } else if (connection_id.id == other.connection_id.id) {
+        return message_id <=> other.message_id;
+    } else {
+        return std::strong_ordering::greater;
+    }
+}
+
+Updated::Updated(Connection_ID connection_id, lib::mm::Message_ID message_id, uint64_t packet_count, lib::mm::Packet_Index packet_index) :
+    Descriptor{ connection_id, message_id },
+    packet_count{ packet_count },
+    packet_index{ packet_index } {}
+
+Inbound::Inbound(Connection_ID connection_id, lib::mm::Message_ID message_id, lib::mm::Inbound::Stream &stream) :
+    Descriptor{ connection_id, message_id },
+    stream{ stream } {}
+
+}

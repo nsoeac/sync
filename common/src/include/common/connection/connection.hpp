@@ -90,7 +90,7 @@ private:
 };
 
 struct Connection : Module_Logger<detail::CONNECTION_MODULE_NAME, detail::CONNECTION_MANAGER_LOG_LEVEL> {
-    Connection(Connection_Ready &&connection_ready, Application_Events *events);
+    Connection(Connection_Ready &&connection_ready, Application_Events &events);
     void send(std::span<const std::byte> buffer);
     sockaddr_in local_address() const;
     sockaddr_in remote_address() const;
@@ -109,7 +109,7 @@ private:
 
     Connection_Manager &manager;
     Connection_ID id_;
-    Application_Events *events_out;
+    Application_Events &events_out;
     bool timed_out_ = false;
     lib::repeater heartbeat_repeater;
     lib::timer peer_heartbeat_timer;

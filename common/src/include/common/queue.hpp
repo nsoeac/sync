@@ -14,8 +14,8 @@ template <typename T, size_t S>
     requires even<S>
 struct buffer : private lib::buffer<T, S> {
     constexpr const T &at(size_t index) const noexcept {
-        const size_t wrapped = wrap(index);
-        return this->data()[wrapped];
+        const size_t wrapped_index = wrap_index(index);
+        return this->data()[wrapped_index];
     }
 
     constexpr void release(size_t head, size_t tail) {
@@ -26,13 +26,13 @@ struct buffer : private lib::buffer<T, S> {
 
     template <typename T_>
     constexpr void emplace(T_ &&item, size_t index) {
-        const size_t wrapped = wrap(index);
-        new (this->data() + wrapped) T(std::forward<T_>(item));
+        const size_t wrapped_index = wrap_index(index);
+        new (this->data() + wrapped_index) T(std::forward<T_>(item));
     }
 
     constexpr T &at(size_t index) { return const_cast<T &>(std::as_const(*this).at(index)); }
-private:
-    static constexpr size_t wrap(size_t index) { return index & (S - 1); }
+
+    static constexpr size_t wrap_index(size_t index) { return index & (S - 1); }
 };
 
 template <typename T, size_t S, typename Queue_Base>
@@ -239,7 +239,7 @@ struct MPSC_Atomic_Queue : private detail::MPSC_Atomic_Queue_Base<T, S> {
         const size_t current_head = this->head.load(std::memory_order_relaxed);
         size_t new_head = current_head;
         for (;; ++new_head) {
-            const size_t index = this->buffer_index(new_head);
+            const size_t index = this->wrap_index(new_head);
             if (!this->flags[index].load(std::memory_order_acquire)) {
                 break;
             }

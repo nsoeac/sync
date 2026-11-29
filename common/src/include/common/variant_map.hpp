@@ -110,6 +110,12 @@ struct variant_map {
     void clear() {
         std::apply([](auto &...maps) { (maps.clear(), ...); }, maps);
     }
+
+    template <typename T>
+    static T &unwrap_iterator(iterator &iterator) {
+        typename std::map<K, T>::iterator inner_iterator = std::get<typename std::map<K, T>::iterator>(iterator);
+        return inner_iterator->second;
+    }
 private:
     std::map<K, size_t> type_indices; // TODO: Since maps have stable pointers, consider storing a pointer-type index pair.
     std::tuple<std::map<K, Ts>...> maps;

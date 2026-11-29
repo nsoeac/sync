@@ -57,7 +57,8 @@ struct State : detail::Module_Logger_Type {
     Message_ID highest_index_encountered_plus_one = 0;
     void mark_seen(Message_ID message_index);
     bool message_index_not_encountered(Message_ID message_index) const;
-    messages_type::iterator_option get(const Packet_Header &header, std::span<const std::byte> payload);
+    // An iterator option which is valueless if the message is handled, and a bool that's true if this is the first payload for the message.
+    std::pair<messages_type::iterator_option, bool> get(const Packet_Header &header, std::span<const std::byte> payload);
 private:
     static void put_packet(Burst &message, const Packet_Header &header, std::span<const std::byte> payload);
     Burst create_inbound(const Packet_Header &header);

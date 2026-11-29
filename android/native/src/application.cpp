@@ -167,7 +167,7 @@ void Application::thread_function() {
             goto SHUTDOWN;
         case Event::Connection: {
             auto on_connected = [this, &env, &on_connected_method](Connection_Ready &event) {
-                connection.emplace(std::move(event), &events);
+                connection.emplace(std::move(event), events);
 
                 print_debug("JVM thread calling onConnected");
                 env->CallVoidMethod(sync_application, on_connected_method);
@@ -192,7 +192,8 @@ void Application::thread_function() {
                 on_disconnected,
                 [this](Connection_Data &event) { on_message_received(event); },
                 [&](const Stream::Completed &) { throw std::runtime_error("TODO: Handle Stream::Completed"); },
-                [&](const Stream::Cancelled &) { throw std::runtime_error("TODO: Handle Stream::Cancelled"); }
+                [&](const Stream::Cancelled &) { throw std::runtime_error("TODO: Handle Stream::Cancelled"); },
+                [&](const Stream::Inbound &) { throw std::runtime_error("TODO: Handle Stream::Inbound"); }
             };
 
             auto batch = events.pull();

@@ -53,11 +53,11 @@ struct Handshake {
 static_assert(sizeof(Broadcast) != sizeof(Handshake));
 
 #pragma region Connection
-Connection::Connection(Connection_Ready &&connection_ready, Application_Events *events) :
+Connection::Connection(Connection_Ready &&connection_ready, Application_Events &events) :
     manager{ connection_ready.manager },
     id_{ connection_ready.id },
     events_out{ events },
-    message_manager{ connection_ready.id },
+    message_manager{ connection_ready.id, events },
     socket{ std::move(connection_ready.socket) } {
     print_info("Connected to {}", socket.remote_address());
     using enum Wait_Object;
@@ -90,7 +90,7 @@ lib::threads::return_type Connection::thread_entry(lib::threads::argument_type t
 }
 
 void Connection::handle_completed_message(std::vector<std::byte> &&buffer) {
-    events_out->push(Connection_Data{ id_, std::move(buffer) });
+    events_out.push(Connection_Data{ id_, std::move(buffer) });
 }
 
 void Connection::send_connection_data(std::span<const std::byte> buffer) {

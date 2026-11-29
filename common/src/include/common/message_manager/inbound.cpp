@@ -134,9 +134,9 @@ void State::put_packet(Burst &message, const Packet_Header &header, std::span<co
     std::ranges::copy(payload, message.payload.begin() + write_start);
 }
 
-messages_type::iterator_option State::get(const Packet_Header &header, std::span<const std::byte> payload) {
+std::pair<messages_type::iterator_option, bool> State::get(const Packet_Header &header, std::span<const std::byte> payload) {
     if (indices.is_handled(header.message.index)) {
-        return std::nullopt;
+        return std::forward_as_tuple(std::nullopt, false);
     }
 
     auto it_opt = messages.find(header.message.index);
@@ -155,7 +155,7 @@ messages_type::iterator_option State::get(const Packet_Header &header, std::span
         };
         messages_type::iterator &iterator = it_opt.value();
         std::visit([&](auto &iterator) { handlers(iterator->second); }, iterator);
-        return it_opt;
+        return std::forward_as_tuple(it_opt, false);
     } else {
         switch (header.message.type) {
         case Message_Type::Application_Stream: {
@@ -165,7 +165,7 @@ messages_type::iterator_option State::get(const Packet_Header &header, std::span
             if (header.packet_count != 0) {
                 stream.add_packet_count(header.packet_count);
             }
-            return it;
+            return std::forward_as_tuple(it, true);
         }
         case Message_Type::Application_Data:
         case Message_Type::Acknowledgement:
@@ -178,7 +178,7 @@ messages_type::iterator_option State::get(const Packet_Header &header, std::span
             burst.packet_statuses.resize(header.packet_count);
             put_packet(burst, header, payload);
             print_verbose("Inbound Burst: {} ({} bytes)", burst, burst.payload.size());
-            return it;
+            return std::forward_as_tuple(it, true);
         }
         default: {
             throw std::runtime_error("Invalid message type");

@@ -10,7 +10,6 @@
 #include <common/queue.hpp>
 #include <common/thread.hpp>
 #include <common/meta.hpp>
-#include <common/variant_map.hpp>
 #include <common/wait_pool.hpp>
 
 namespace lib {
@@ -53,9 +52,10 @@ struct Inbound_Handle {
 };
 
 struct Message_Manager : detail::Module_Logger_Type {
-    Message_Manager(Connection_ID id);
+    Message_Manager(Connection_ID id, Application_Events &application_events);
     Unbounded_Signal_Queue<msg::message_in> messages_in;
     Signal_Queue<msg::message_out, 64> messages_out;
+    Application_Events &application_events;
     Outbound_Handle &create_outbound_handle();
     Connection_ID id() const;
 private:

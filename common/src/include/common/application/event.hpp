@@ -6,7 +6,7 @@
 
 struct Connection_ID {
     const size_t id;
-    Connection_ID(size_t id) : id{ id } {}
+    Connection_ID(size_t id);
     bool operator==(const Connection_ID &) const = default;
 };
 
@@ -36,18 +36,8 @@ namespace Stream {
 struct Descriptor {
     const Connection_ID connection_id;
     const lib::mm::Message_ID message_id;
-    Descriptor(Connection_ID connection_id, lib::mm::Message_ID message_id) :
-        connection_id{ connection_id },
-        message_id{ message_id } {}
-    std::strong_ordering operator<=>(const Descriptor &other) const {
-        if (connection_id.id < other.connection_id.id) {
-            return std::strong_ordering::less;
-        } else if (connection_id.id == other.connection_id.id) {
-            return message_id <=> other.message_id;
-        } else {
-            return std::strong_ordering::greater;
-        }
-    }
+    Descriptor(Connection_ID connection_id, lib::mm::Message_ID message_id);
+    std::strong_ordering operator<=>(const Descriptor &other) const;
 };
 
 struct Completed : Descriptor {
@@ -62,18 +52,20 @@ struct Cancelled : Descriptor {
 struct Updated : Descriptor {
     const uint64_t packet_count;
     const lib::mm::Packet_Index packet_index;
-    Updated(Connection_ID connection_id, lib::mm::Message_ID message_id, uint64_t packet_count, lib::mm::Packet_Index packet_index) :
-        Descriptor{ connection_id, message_id },
-        packet_count{ packet_count },
-        packet_index{ packet_index } {}
+    Updated(Connection_ID connection_id, lib::mm::Message_ID message_id, uint64_t packet_count, lib::mm::Packet_Index packet_index);
+};
+
+struct Inbound : Descriptor {
+    lib::mm::Inbound::Stream &stream;
+    Inbound(Connection_ID connection_id, lib::mm::Message_ID message_id, lib::mm::Inbound::Stream &stream);
 };
 
 }
 
-using Application_Event = std::variant<Connection_Ready, Connection_Data, Disconnected, Stream::Completed, Stream::Cancelled>;
+using Application_Event = std::variant<Connection_Ready, Connection_Data, Disconnected, Stream::Completed, Stream::Cancelled, Stream::Inbound>;
 
 #if defined(_MSC_VER)
-using Application_Events = Atomic_Queue<Application_Event, 256>;
+using Application_Events = MPSC_Atomic_Queue<Application_Event, 256>;
 #else
 using Application_Events = Signal_Queue<Application_Event, 256>;
 #endif

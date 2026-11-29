@@ -383,7 +383,7 @@ void Application::handle_connection_events() {
     };
 
     auto on_connection_ready = [this](Connection_Ready &event) {
-        connection.emplace(std::move(event), &events);
+        connection.emplace(std::move(event), events);
         actual_application.connected_address = connection.value().local_address();
         actual_application.connected = true;
 
@@ -407,7 +407,8 @@ void Application::handle_connection_events() {
         on_connection_ready,
         on_disconnected,
         [](Stream::Completed) { throw std::runtime_error("TODO"); },
-        [](Stream::Cancelled) { throw std::runtime_error("TODO"); }
+        [](Stream::Cancelled) { throw std::runtime_error("TODO"); },
+        [](Stream::Inbound) { throw std::runtime_error("TODO"); }
     };
 
     std::ranges::for_each(batch, [this, &handlers](auto &&object) { std::visit(handlers, std::forward<decltype(object)>(object)); });

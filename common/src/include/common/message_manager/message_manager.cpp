@@ -80,7 +80,9 @@ Outbound_Handle &Message_Manager::create_outbound_handle() {
     return handle;
 }
 
-Message_Manager::Message_Manager(Connection_ID id) : id_{ id } {
+Message_Manager::Message_Manager(Connection_ID id, Application_Events &application_events) :
+    application_events{ application_events },
+    id_{ id } {
     print_debug("Starting");
     thread = jthread{ &Message_Manager::thread_entry, this, "Msg Mgr" };
 }
@@ -278,13 +280,23 @@ void Message_Manager::handle_missing_packets_request(std::span<const std::byte> 
 }
 
 void Message_Manager::handle_application_stream(const Packet_Header &header, std::span<const std::byte> payload) {
-    std::ignore = header;
-    std::ignore = payload;
-    throw std::runtime_error("TODO");
+    auto [it_opt, first_packet] = inbound.get(header, payload);
+
+    if (!it_opt.has_value()) {
+        print_warn("Stream already handled: {}", header);
+        return;
+    }
+
+    // If this is the first packet, post the inbound stream to the application message queue so it can begin deserialising.
+
+    if (first_packet) {
+        Inbound::Stream &stream = inbound.messages.unwrap_iterator<Inbound::Stream>(it_opt.value());
+        application_events.push(Stream::Inbound{ id_, stream.index, stream });
+    }
 }
 
 void Message_Manager::handle_application_data(const Packet_Header &header, std::span<const std::byte> payload) {
-    auto it_opt = inbound.get(header, payload);
+    auto [it_opt, first_packet] = inbound.get(header, payload);
 
     if (!it_opt.has_value()) {
         print_verbose("Already handled message index {}", header.message.index);
@@ -293,17 +305,15 @@ void Message_Manager::handle_application_data(const Packet_Header &header, std::
 
     using burst_iterator = std::map<Message_ID, Inbound::Burst>::iterator;
 
-    if (std::holds_alternative<burst_iterator>(it_opt.value())) {
-        burst_iterator it = std::get<burst_iterator>(it_opt.value());
-        Inbound::Burst &message = it->second;
-        if (message.complete()) {
-            print_verbose("Completion of {}", message);
-            acknowledge(message.index);
-            messages_out.push(msg::Completed_Message{ std::move(message.payload) });
-            inbound.messages.erase<Inbound::Burst>(it);
-        } else {
-            print_verbose("{} packets remain for message index {}", message.remaining(), message.index);
-        }
+    burst_iterator it = std::get<burst_iterator>(it_opt.value());
+    Inbound::Burst &message = it->second;
+    if (message.complete()) {
+        print_verbose("Completion of {}", message);
+        acknowledge(message.index);
+        messages_out.push(msg::Completed_Message{ std::move(message.payload) });
+        inbound.messages.erase<Inbound::Burst>(it);
+    } else {
+        print_verbose("{} packets remain for message index {}", message.remaining(), message.index);
     }
 }
 
