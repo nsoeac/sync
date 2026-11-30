@@ -56,10 +56,9 @@ private:
         case Acknowledgement: return "Acknowledgement";
         case Request_Missing_Packets: return "Request Missing Packets";
         case Application_Stream: return "Application Stream";
-        default: {
-            throw std::runtime_error(std::format("Attempting to stringify unexpected message type {}", static_cast<std::underlying_type_t<lib::mm::Message_Type>>(message_type)));
+        case Acknowledgement_Stream: return "Acknowledgement Stream";
         }
-        }
+        throw std::runtime_error(std::format("Attempting to stringify unexpected message type {}", static_cast<std::underlying_type_t<lib::mm::Message_Type>>(message_type)));
     }
 };
 
