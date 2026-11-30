@@ -472,7 +472,7 @@ void Message_Manager::send_packet(Message_ID id, Message_Type type, Packet_Index
     header.packet_index = packet_index;
     header.packet_count = packet_count;
     write_value(send_buffer, header);
-    std::ranges::copy(payload, std::back_inserter(send_buffer));
+    send_buffer.append_range(payload);
     send();
 }
 

@@ -29,7 +29,7 @@ namespace Inbound {
 void Stream_Storage::insert(inplace_vector<Packet_Index, STREAM_MAX_PACKET_COUNT>::iterator index_it, Packet_Index index, std::span<const std::byte> &payload) {
     auto payload_it = payloads.begin() + std::distance(indices.begin(), index_it);
     Payload buffer;
-    std::ranges::copy(payload, std::back_inserter(buffer));
+    buffer.assign_range(payload);
     indices.insert(index_it, index);
     payloads.insert(payload_it, buffer);
 }

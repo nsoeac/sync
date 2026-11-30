@@ -165,7 +165,7 @@ struct inplace_vector : private buffer<T, S> {
         requires std::ranges::contiguous_range<R>
         && std::ranges::sized_range<R>
         && std::convertible_to<typename R::value_type, T>
-    constexpr void assign_range(R &&range) {
+    constexpr void assign_range(const R &range) {
         assert(range.size() <= capacity());
         std::destroy(begin(), end());
 
@@ -176,6 +176,21 @@ struct inplace_vector : private buffer<T, S> {
         }
 
         size_ = range.size();
+    }
+
+    template <typename R>
+        requires std::ranges::contiguous_range<R>
+        && std::ranges::sized_range<R>
+        && std::convertible_to<typename R::value_type, T>
+    constexpr void append_range(const R &range) {
+        const size_t old_size = size_;
+        resize(old_size + std::ranges::size(range));
+
+        if constexpr (std::is_trivially_copyable_v<T>) {
+            std::memcpy(data() + old_size, std::ranges::data(range), std::ranges::size(range) * sizeof(T));
+        } else {
+            std::ranges::copy(std::ranges::begin(range), std::ranges::end(range), data() + old_size, data() + size());
+        }
     }
 
     constexpr ~inplace_vector() { erase(begin(), end()); }
