@@ -401,7 +401,7 @@ void Application::handle_connection_events() {
     };
 
     auto handle_inbound = [this](Stream::Inbound &event) {
-        auto emplace_result = requests.emplace(std::piecewise_construct, std::forward_as_tuple(event.connection_id, event.message_id), std::forward_as_tuple(event.handle, events));
+        auto emplace_result = requests.emplace(std::piecewise_construct, std::forward_as_tuple(Stream::Descriptor{ event }), std::forward_as_tuple(event, events));
         if (!emplace_result.second) {
             throw std::runtime_error("Failed to emplace request");
         }

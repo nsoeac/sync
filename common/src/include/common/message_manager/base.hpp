@@ -21,7 +21,7 @@ using Module_Logger_Type = Module_Logger<MODULE_NAME, Log_Level::Verbose>;
 }
 
 using packet_type = inplace_vector<std::byte, PACKET_SIZE>;
-using payload_type = inplace_vector<std::byte, PAYLOAD_SIZE>;
+using Payload = inplace_vector<std::byte, PAYLOAD_SIZE>;
 
 inline constexpr size_t STREAM_MAX_PACKET_COUNT = 64;
 

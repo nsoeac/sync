@@ -47,7 +47,7 @@ struct Index_Tracking {
 };
 
 using stream_indices_type = inplace_vector<Packet_Index, STREAM_MAX_PACKET_COUNT>;
-using stream_index_tracking = Index_Tracking<stream_indices_type>;
+using Stream_Index_Tracking = Index_Tracking<inplace_vector<Packet_Index, STREAM_MAX_PACKET_COUNT>>;
 
 }
 

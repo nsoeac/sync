@@ -22,7 +22,7 @@ void Directory_Listing_Response::loop() {
         }
         case 1: {
             print_warn("Write event is signaled; writing payload");
-            lib::mm::payload_type buffer; // TODO: Type.
+            lib::mm::Payload buffer; // TODO: Type.
             Serialisation_State state{ buffer };
             serialiser.write(state);
 
@@ -53,7 +53,7 @@ lib::threads::return_type Directory_Listing_Response::thread_entry(lib::threads:
     return {};
 }
 
-Directory_Listing_Request::Directory_Listing_Request(lib::mm::Inbound_Handle &source, Application_Events &events_out) :
+Directory_Listing_Request::Directory_Listing_Request(Stream::Inbound &source, Application_Events &events_out) :
     source{ source },
     application_events{ events_out } {
     thread = lib::jthread{ &Directory_Listing_Request::thread_entry, this, "Dir List Req" };
@@ -61,7 +61,7 @@ Directory_Listing_Request::Directory_Listing_Request(lib::mm::Inbound_Handle &so
 
 void Directory_Listing_Request::loop() {
     wait_pool.add(0, thread);
-    wait_pool.add(1, source.read_event());
+    wait_pool.add(1, source.message.read_event);
 
     while (true) {
         uint32_t wait_result = wait_pool.wait();
@@ -77,7 +77,7 @@ void Directory_Listing_Request::loop() {
         case 1: {
             print_warn("Read event is signaled; reading payload");
 
-            lib::mm::payload_type payload = source.take_payload();
+            lib::mm::Payload payload = source.message.get_payload();
             Deserialisation_State state{ payload };
             deserialiser.read(state);
 

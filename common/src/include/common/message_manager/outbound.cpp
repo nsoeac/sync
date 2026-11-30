@@ -44,7 +44,7 @@ Burst &State::create_burst(Message_Type type, std::span<const std::byte> payload
         throw std::runtime_error("Shouldn't add payload when full");
     }
 
-    payload_type &payload = *payloads.emplace_back();
+    Payload &payload = *payloads.emplace_back();
     payload.resize(buffer.size());
     std::ranges::copy(buffer, payload.begin());
     Packet_Index packet_index = next_packet_index++;
@@ -53,7 +53,7 @@ Burst &State::create_burst(Message_Type type, std::span<const std::byte> payload
     return std::forward_as_tuple(packet_index, can_add_another);
 }
 
-[[nodiscard]] payload_type Stream::Storage::get_payload(Packet_Index packet_index) {
+[[nodiscard]] Payload Stream::Storage::get_payload(Packet_Index packet_index) {
     auto packet_index_it = binary_find(packet_indices, packet_index);
     assert(packet_index_it != packet_indices.end());
     size_t array_index = std::distance(packet_indices.begin(), packet_index_it);
@@ -109,7 +109,7 @@ Stream::Stream(Message_ID message_id) : Message_Info{ message_id, Message_Type::
     return packet_index;
 }
 
-[[nodiscard]] payload_type Stream::get_payload(Packet_Index packet_index) {
+[[nodiscard]] Payload Stream::get_payload(Packet_Index packet_index) {
     lock lock{ mutex };
     return storage.get_payload(packet_index);
 }

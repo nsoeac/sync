@@ -1,5 +1,7 @@
 #include "event.hpp"
 
+#include <common/message_manager/message_manager.hpp>
+
 Connection_ID::Connection_ID(size_t id) : id{ id } {}
 
 Connection_Ready::Connection_Ready(struct Connection_Manager &manager, Connection_ID id, lib::socket &&socket) :
@@ -23,6 +25,10 @@ Descriptor::Descriptor(Connection_ID connection_id, lib::mm::Message_ID message_
     connection_id{ connection_id },
     message_id{ message_id } {}
 
+Descriptor::Descriptor(const Inbound &inbound) :
+    connection_id{ inbound.manager.id() },
+    message_id{ inbound.message.index } {}
+
 std::strong_ordering Descriptor::operator<=>(const Descriptor &other) const {
     if (connection_id.id < other.connection_id.id) {
         return std::strong_ordering::less;
@@ -38,8 +44,8 @@ Updated::Updated(Connection_ID connection_id, lib::mm::Message_ID message_id, ui
     packet_count{ packet_count },
     packet_index{ packet_index } {}
 
-Inbound::Inbound(Connection_ID connection_id, lib::mm::Message_ID message_id, lib::mm::Inbound_Handle &handle) :
-    Descriptor{ connection_id, message_id },
-    handle{ handle } {}
+Inbound::Inbound(lib::mm::Message_Manager &manager, lib::mm::Inbound::Stream &message) :
+    manager{ manager },
+    message{ message } {}
 
 }

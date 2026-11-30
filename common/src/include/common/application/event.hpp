@@ -41,10 +41,17 @@ struct Directory_Deserialised {
 
 namespace Stream {
 
+struct Inbound {
+    lib::mm::Message_Manager &manager;
+    lib::mm::Inbound::Stream &message;
+    Inbound(lib::mm::Message_Manager &manager, lib::mm::Inbound::Stream &message);
+};
+
 struct Descriptor {
     const Connection_ID connection_id;
     const lib::mm::Message_ID message_id;
     Descriptor(Connection_ID connection_id, lib::mm::Message_ID message_id);
+    Descriptor(const Inbound& inbound);
     std::strong_ordering operator<=>(const Descriptor &other) const;
 };
 
@@ -61,11 +68,6 @@ struct Updated : Descriptor {
     const uint64_t packet_count;
     const lib::mm::Packet_Index packet_index;
     Updated(Connection_ID connection_id, lib::mm::Message_ID message_id, uint64_t packet_count, lib::mm::Packet_Index packet_index);
-};
-
-struct Inbound : Descriptor {
-    lib::mm::Inbound_Handle &handle;
-    Inbound(Connection_ID connection_id, lib::mm::Message_ID message_id, lib::mm::Inbound_Handle &handle);
 };
 
 }

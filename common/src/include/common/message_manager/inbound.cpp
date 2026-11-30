@@ -6,107 +6,80 @@ namespace mm {
 
 namespace Inbound {
 
-void Stream::add_packet_count(uint64_t packet_count) {
-    lock lock{ mutex };
+[[nodiscard]] bool Stream_Storage::receive(Packet_Index index, std::span<const std::byte> &payload) {
+    auto index_it = binary_find(indices, index);
 
-    if (packet_count == 0) {
-        throw std::invalid_argument("Invalid packet count of zero");
+    if (index_it != indices.end() && *index_it == index) {
+        return false;
     }
 
-    storage.set_highest_packet_index(packet_count - 1);
-    packet_count_ = packet_count;
-    finished_ = indices.lowest_unhandled == packet_count_;
+    bool result = indices.empty();
+    insert(index_it, index, payload);
+    return result;
+}
+
+[[nodiscard]] std::pair<Payload, bool> Stream_Storage::consume() {
+    assert(indices.front() == next_consumer_packet_index);
+    next_consumer_packet_index++;
+    Payload payload = take_front();
+    bool result = indices.empty();
+    return std::make_pair(payload, result);
+}
+
+void Stream_Storage::insert(inplace_vector<Packet_Index, STREAM_MAX_PACKET_COUNT>::iterator index_it, Packet_Index index, std::span<const std::byte> &payload) {
+    auto payload_it = payloads.begin() + std::distance(indices.begin(), index_it);
+    Payload buffer;
+    std::ranges::copy(payload, std::back_inserter(buffer));
+    indices.insert(index_it, index);
+    payloads.insert(payload_it, buffer);
+}
+
+[[nodiscard]] Payload Stream_Storage::take_front() {
+    Payload payload = payloads.front();
+    indices.erase(indices.begin());
+    payloads.erase(payloads.begin());
+    return payload;
 }
 
 Stream::Stream(Message_ID message_id) : Message_Info{ message_id, Message_Type::Application_Stream } {}
 
-[[nodiscard]] std::optional<uint64_t> Stream::packet_count() const {
-    lock lock{ mutex };
-    return packet_count_;
-}
-
-[[nodiscard]] bool Stream::Storage::add_payload(std::span<const std::byte> buffer, Packet_Index packet_index) {
-    if (payloads.size() == payloads.capacity()) {
-        throw std::runtime_error("Shouldn't add payload when full");
-    }
-
-    highest_packet_index_ = std::max(packet_index, highest_packet_index_);
-
-    auto packet_index_insert_it = binary_find(packet_indices, packet_index);
-    packet_indices.insert(packet_index_insert_it, packet_index);
-    auto payload_insert_it = payloads.begin() + std::distance(packet_indices.begin(), packet_index_insert_it);
-    payload_type &payload = *payloads.emplace(payload_insert_it);
-    payload.resize(buffer.size());
-    std::ranges::copy(buffer, payload.begin());
-    return packet_index == next_packet_index_for_consumer;
-}
-
-[[nodiscard]] std::pair<payload_type, bool> Stream::Storage::get_payload() {
-    auto packet_index_it = binary_find(packet_indices, next_packet_index_for_consumer++);
-    assert(packet_index_it != packet_indices.end());
-
-    auto payload_it = payloads.begin() + std::distance(packet_indices.begin(), packet_index_it);
-    assert(payload_it != payloads.end());
-
-    payload_type payload = *payload_it;
-
-    packet_indices.erase(packet_index_it);
-    payloads.erase(payload_it);
-
-    bool next_is_available = binary_find(packet_indices, next_packet_index_for_consumer) != packet_indices.end();
-    return std::forward_as_tuple(payload, next_is_available);
-}
-
-[[nodiscard]] stream_indices_type Stream::Storage::get_missing_packet_indices() const {
-    throw std::runtime_error("TODO");
-}
-
-[[nodiscard]] const event &Stream::read_event() const {
-    return next_payload_available_event;
-}
-
 [[nodiscard]] Packet_Index Stream::highest_packet_index() const {
-    lock lock{ mutex };
-    return storage.highest_packet_index();
+    if (!indices.handled.empty()) {
+        return indices.handled.back();
+    } else {
+        return indices.lowest_unhandled - 1;
+    }
 }
 
-[[nodiscard]] Packet_Index Stream::Storage::highest_packet_index() const {
-    return highest_packet_index_;
-}
-
-void Stream::Storage::set_highest_packet_index(Packet_Index packet_index) {
-    highest_packet_index_ = packet_index;
-}
-
-[[nodiscard]] payload_type Stream::get_payload() {
-    lock lock{ mutex };
-    auto [payload, next_is_available] = storage.get_payload();
-    if (!next_is_available) {
-        next_payload_available_event.reset();
+[[nodiscard]] Payload Stream::get_payload() {
+    auto [payload, now_empty] = storage.consume();
+    if (now_empty) {
+        read_event.reset();
     }
     return payload;
 }
 
-void Stream::add_payload(std::span<const std::byte> buffer, Packet_Index packet_index) {
-    lock lock{ mutex };
+void Stream::receive(Packet_Index packet_index, std::span<const std::byte> payload, uint64_t new_packet_count) {
+    if (new_packet_count != 0) {
+        assert(packet_count.has_value() ? packet_count.value() == new_packet_count : true);
+        packet_count = new_packet_count;
+    }
 
-    if (packet_count_.has_value()) {
-        if (packet_index >= packet_count_.value()) {
-            throw std::runtime_error("Invalid state");
+    if (packet_count.has_value()) {
+        if (packet_index >= packet_count.value()) {
+            throw std::runtime_error("Invalid packet index");
         }
     }
 
     indices.handle(packet_index);
 
-    if (storage.add_payload(buffer, packet_index)) {
-        next_payload_available_event.signal();
+    if (storage.receive(packet_index, payload)) {
+        read_event.signal();
     }
-
-    finished_ = indices.lowest_unhandled == packet_count_;
 }
 
 [[nodiscard]] bool Stream::finished() const {
-    return finished_;
+    return packet_count.has_value() && packet_count.value() == indices.lowest_unhandled;
 }
 
 bool Burst::complete() const {
@@ -177,10 +150,8 @@ std::pair<Messages::iterator_option, bool> State::get(const Packet_Header &heade
     if (it_opt.has_value()) {
         auto handlers = overloads{
             [&](Stream &stream) {
-                stream.add_payload(payload, header.packet_index);
-                if (header.packet_count != 0) {
-                    stream.add_packet_count(header.packet_count);
-                }
+                lock lock{ stream.mutex };
+                stream.receive(header.packet_index, payload, header.packet_count);
             },
             [&](Burst &burst) {
                 put_packet(burst, header, payload);
@@ -196,10 +167,7 @@ std::pair<Messages::iterator_option, bool> State::get(const Packet_Header &heade
             print_warn("Emplacing inbound message ID {} for an Application Stream message", header.message.index);
             auto it = messages.emplace<Stream>(header.message.index, header.message.index);
             Stream &stream = it->second;
-            stream.add_payload(payload, header.packet_index);
-            if (header.packet_count != 0) {
-                stream.add_packet_count(header.packet_count);
-            }
+            stream.receive(header.packet_index, payload, header.packet_count);
             return std::forward_as_tuple(it, true);
         }
         case Message_Type::Application_Data:

@@ -19,39 +19,32 @@ struct Burst : Message_Info {
     size_t remaining() const;
 };
 
-struct Stream : Message_Info {
-    struct Storage {
-        // Returns if this payload was the next packet index.
-        [[nodiscard]] bool add_payload(std::span<const std::byte> buffer, Packet_Index packet_index);
-        // The bool is true if the next payload is the next packet index.
-        [[nodiscard]] std::pair<payload_type, bool> get_payload();
-        [[nodiscard]] Packet_Index highest_packet_index() const;
-        void set_highest_packet_index(Packet_Index index);
-        // Up to the highest packet index only.
-        [[nodiscard]] stream_indices_type get_missing_packet_indices() const;
-    private:
-        Packet_Index next_packet_index_for_consumer = 0;
-        Packet_Index highest_packet_index_ = 0;
-        stream_indices_type packet_indices;
-        inplace_vector<inplace_vector<std::byte, PAYLOAD_SIZE>, STREAM_MAX_PACKET_COUNT> payloads;
-    };
-
-    void add_payload(std::span<const std::byte> buffer, Packet_Index packet_index);
-    [[nodiscard]] payload_type get_payload(); // Always gets the next packet index.
-    [[nodiscard]] bool finished() const;
-    [[nodiscard]] std::optional<uint64_t> packet_count() const;
-    [[nodiscard]] Packet_Index highest_packet_index() const;
-    void add_packet_count(uint64_t packet_count);
-    Stream(Message_ID message_id);
-    const event &read_event() const;
-    mutex mutex;
-    stream_index_tracking indices;
+struct Stream_Storage {
+    // Use when a packet is received for an inbound stream.
+    // Returns true if it used to be empty.
+    [[nodiscard]] bool receive(Packet_Index index, std::span<const std::byte> &payload);
+    // The bool is true if it's now empty.
+    [[nodiscard]] std::pair<Payload, bool> consume();
 private:
-    std::optional<uint64_t> packet_count_;
-    bool finished_ = false;
-    event next_payload_available_event;
-    // The packet indices we have payloads for used to request missing packets.
-    Storage storage;
+    void insert(inplace_vector<Packet_Index, STREAM_MAX_PACKET_COUNT>::iterator index_it, Packet_Index index, std::span<const std::byte> &payload);
+    [[nodiscard]] Payload take_front();
+    size_t next_consumer_packet_index = 0;
+    inplace_vector<Packet_Index, STREAM_MAX_PACKET_COUNT> indices;
+    inplace_vector<Payload, STREAM_MAX_PACKET_COUNT> payloads;
+};
+
+struct Stream : Message_Info {
+    void receive(Packet_Index index, std::span<const std::byte> payload, uint64_t packet_count);
+    [[nodiscard]] Payload get_payload(); // Always gets the next packet index.
+    [[nodiscard]] bool finished() const;
+    [[nodiscard]] Packet_Index highest_packet_index() const;
+    Stream(Message_ID message_id);
+    mutex mutex;
+    Stream_Index_Tracking indices;
+    std::optional<uint64_t> packet_count;
+    event read_event;
+private:
+    Stream_Storage storage;
 };
 
 using Messages = variant_map<Message_ID, Burst, Stream>;

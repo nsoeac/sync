@@ -19,18 +19,6 @@ const lib::event &Outbound_Handle::write_event() const {
     return message.write_event();
 }
 
-Inbound_Handle::Inbound_Handle(struct Message_Manager &manager, Inbound::Stream &message) :
-    manager{ manager },
-    message{ message } {}
-
-payload_type Inbound_Handle::take_payload() {
-    return message.get_payload();
-}
-
-const lib::event &Inbound_Handle::read_event() const {
-    return message.read_event();
-}
-
 Connection_ID Message_Manager::id() const {
     return id_;
 }
@@ -208,10 +196,10 @@ void Message_Manager::request_partially_missing_stream(Packet_Writer<Drain_Funct
     };
 
     size_t indices_written = 0;
-    if (message.packet_count().has_value()) {
+    if (message.packet_count.has_value()) {
         static constexpr size_t SIZE_REQUIRED = sizeof(Message_ID) + sizeof(uint64_t) + sizeof(uint64_t) + sizeof(Packet_Index);
 
-        end_index = message.packet_count().value();
+        end_index = message.packet_count.value();
         set_missing_indices();
 
         lock lock{ message.mutex }; // TODO: This lock the message after getting packet count locks it. It's worse below.
@@ -220,7 +208,7 @@ void Message_Manager::request_partially_missing_stream(Packet_Writer<Drain_Funct
             writer.ensure_can_put(SIZE_REQUIRED);
 
             writer.put(message.index);
-            writer.put(message.packet_count().value());
+            writer.put(message.packet_count.value());
             indices_written += compute_and_put_indices(indices_written);
         }
     } else {
@@ -397,13 +385,13 @@ void Message_Manager::handle_application_stream(const Packet_Header &header, std
 
     if (first_packet) {
         Inbound::Stream &stream = inbound.messages.unwrap_iterator<Inbound::Stream>(it_opt.value());
-        auto emplace_result = inbound_handles.emplace(std::piecewise_construct, std::forward_as_tuple(id_, stream.index), std::forward_as_tuple(*this, stream));
+        auto emplace_result = inbound_streams.emplace(std::piecewise_construct, std::forward_as_tuple(id_, stream.index), std::forward_as_tuple(stream));
 
         if (!emplace_result.second) {
             throw std::runtime_error("Failed to emplace inbound stream");
         }
 
-        application_events.push(Stream::Inbound{ id_, stream.index, emplace_result.first->second });
+        application_events.push(Stream::Inbound{ *this, stream });
     }
 
     write_single_shot_packet_header(Message_Type::Acknowledgement_Stream);
@@ -414,10 +402,10 @@ void Message_Manager::handle_application_stream(const Packet_Header &header, std
 }
 
 void Message_Manager::complete_inbound_stream(Connection_ID id, Message_ID message_id) {
-    auto it = inbound_handles.find(Stream::Descriptor{ id, message_id });
-    if (it != inbound_handles.end()) {
+    auto it = inbound_streams.find(Stream::Descriptor{ id, message_id });
+    if (it != inbound_streams.end()) {
         print_info("Completing inbound stream message ID {}", message_id);
-        inbound_handles.erase(it);
+        inbound_streams.erase(it);
         inbound.indices.handle(message_id);
         inbound.messages.erase(message_id);
     } else {
@@ -459,7 +447,7 @@ void Message_Manager::handle_stream_update(const Stream::Updated &event) {
     }
 
     Outbound::Stream &stream = outbound.get<Outbound::Stream>(event.message_id);
-    payload_type payload = stream.get_payload(event.packet_index);
+    Payload payload = stream.get_payload(event.packet_index);
     if (stream.packet_count().has_value()) {
         print_debug("Stream packet has a packet count of {}", stream.packet_count().value());
     } else {

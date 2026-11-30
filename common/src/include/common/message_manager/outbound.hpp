@@ -23,7 +23,7 @@ struct Stream : Message_Info {
         [[nodiscard]] std::pair<Packet_Index, bool> add_payload(std::span<const std::byte> buffer);
         // Returns true if there's space for a payload afterwards.
         [[nodiscard]] bool handle_payload_index(Packet_Index packet_index);
-        [[nodiscard]] payload_type get_payload(Packet_Index packet_index);
+        [[nodiscard]] Payload get_payload(Packet_Index packet_index);
     private:
         Packet_Index next_packet_index = 0;
         inplace_vector<Packet_Index, STREAM_MAX_PACKET_COUNT> packet_indices;
@@ -32,14 +32,14 @@ struct Stream : Message_Info {
 
     Stream(Message_ID message_id);
     [[nodiscard]] Packet_Index add_payload(std::span<const std::byte> buffer, bool finished);
-    [[nodiscard]] payload_type get_payload(Packet_Index packet_index);
+    [[nodiscard]] Payload get_payload(Packet_Index packet_index);
     void mark_payload_received(Packet_Index packet_index);
     const event &write_event() const;
     std::optional<uint64_t> packet_count() const;
 private:
     bool finished_ = false;
     Storage storage;
-    stream_index_tracking indices;
+    Stream_Index_Tracking indices;
     mutex mutex;
     event not_full_event;
     std::optional<uint64_t> packet_count_;

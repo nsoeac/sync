@@ -72,14 +72,6 @@ struct Outbound_Handle {
     Outbound::Stream &message;
 };
 
-struct Inbound_Handle {
-    Inbound_Handle(struct Message_Manager &manager, Inbound::Stream &message);
-    payload_type take_payload();
-    const lib::event &read_event() const;
-    struct Message_Manager &manager;
-    Inbound::Stream &message;
-};
-
 struct Message_Manager : detail::Module_Logger_Type {
     Message_Manager(Connection_ID id, Application_Events &application_events);
     Unbounded_Signal_Queue<msg::message_in> events_in;
@@ -88,7 +80,7 @@ struct Message_Manager : detail::Module_Logger_Type {
     Outbound_Handle &create_outbound_handle();
     Connection_ID id() const;
 private:
-    std::map<Stream::Descriptor, Inbound_Handle> inbound_handles;
+    std::map<Stream::Descriptor, std::reference_wrapper<Inbound::Stream>> inbound_streams;
     Connection_ID id_;
     std::map<Message_ID, Outbound_Handle> handles;
     static threads::return_type thread_entry(threads::argument_type argument);
