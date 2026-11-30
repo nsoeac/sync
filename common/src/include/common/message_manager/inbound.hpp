@@ -54,16 +54,16 @@ private:
     Storage storage;
 };
 
-using messages_type = variant_map<Message_ID, Burst, Stream>;
+using Messages = variant_map<Message_ID, Burst, Stream>;
 
 struct State : detail::Module_Logger_Type {
-    messages_type messages;
+    Messages messages;
     Index_Tracking<std::vector<Message_ID>> indices;
     Message_ID highest_index_encountered_plus_one = 0;
     void mark_seen(Message_ID message_index);
     bool message_index_not_encountered(Message_ID message_index) const;
     // An iterator option which is valueless if the message is handled, and a bool that's true if this is the first payload for the message.
-    std::pair<messages_type::iterator_option, bool> get(const Packet_Header &header, std::span<const std::byte> payload);
+    std::pair<Messages::iterator_option, bool> get(const Packet_Header &header, std::span<const std::byte> payload);
 private:
     static void put_packet(Burst &message, const Packet_Header &header, std::span<const std::byte> payload);
     Burst create_inbound(const Packet_Header &header);

@@ -416,6 +416,7 @@ void Message_Manager::handle_application_stream(const Packet_Header &header, std
 void Message_Manager::complete_inbound_stream(Connection_ID id, Message_ID message_id) {
     auto it = inbound_handles.find(Stream::Descriptor{ id, message_id });
     if (it != inbound_handles.end()) {
+        print_info("Completing inbound stream message ID {}", message_id);
         inbound_handles.erase(it);
         inbound.indices.handle(message_id);
         inbound.messages.erase(message_id);

@@ -167,8 +167,9 @@ void State::put_packet(Burst &message, const Packet_Header &header, std::span<co
     std::ranges::copy(payload, message.payload.begin() + write_start);
 }
 
-std::pair<messages_type::iterator_option, bool> State::get(const Packet_Header &header, std::span<const std::byte> payload) {
+std::pair<Messages::iterator_option, bool> State::get(const Packet_Header &header, std::span<const std::byte> payload) {
     if (indices.is_handled(header.message.index)) {
+        print_warn("Inbound message ID {} is already handled", header.message.index);
         return std::forward_as_tuple(std::nullopt, false);
     }
 
@@ -186,12 +187,13 @@ std::pair<messages_type::iterator_option, bool> State::get(const Packet_Header &
                 print_verbose("Inbound Burst: {} ({} bytes)", burst, burst.payload.size());
             }
         };
-        messages_type::iterator &iterator = it_opt.value();
+        Messages::iterator &iterator = it_opt.value();
         std::visit([&](auto &iterator) { handlers(iterator->second); }, iterator);
         return std::forward_as_tuple(it_opt, false);
     } else {
         switch (header.message.type) {
         case Message_Type::Application_Stream: {
+            print_warn("Emplacing inbound message ID {} for an Application Stream message", header.message.index);
             auto it = messages.emplace<Stream>(header.message.index, header.message.index);
             Stream &stream = it->second;
             stream.add_payload(payload, header.packet_index);
