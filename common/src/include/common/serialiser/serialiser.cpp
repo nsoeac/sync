@@ -97,6 +97,8 @@ void String_Serialiser::write(Serialisation_State &state) {
         }
     }
 
+    if (state.complete()) return;
+
     const std::byte *copy_src = reinterpret_cast<const std::byte *>(view.data()) + bytes_written;
     size_t remaining = view.size() - bytes_written;
     size_t count = state.copy(copy_src, remaining);
@@ -129,6 +131,8 @@ void String_Deserialiser::read(Deserialisation_State &state) {
             return;
         }
     }
+
+    if (state.complete()) return;
 
     std::byte *copy_dst = reinterpret_cast<std::byte *>(string.data()) + bytes_read;
     size_t remaining = size.value - bytes_read;
