@@ -4,7 +4,7 @@ Directory_Listing_Response::Directory_Listing_Response(lib::mm::Outbound_Handle 
     sink{ sink },
     application_events{ events_out },
     serialiser{ path } {
-    thread = { &Directory_Listing_Response::thread_entry, this, "Dir List Req" };
+    thread = { &Directory_Listing_Response::thread_entry, this, "Dir List Rsp" };
 }
 
 void Directory_Listing_Response::loop() {
@@ -56,7 +56,7 @@ lib::threads::return_type Directory_Listing_Response::thread_entry(lib::threads:
 Directory_Listing_Request::Directory_Listing_Request(lib::mm::Inbound_Handle &source, Application_Events &events_out) :
     source{ source },
     application_events{ events_out } {
-    thread = lib::jthread{ &Directory_Listing_Request::thread_entry, this };
+    thread = lib::jthread{ &Directory_Listing_Request::thread_entry, this, "Dir List Req" };
 }
 
 void Directory_Listing_Request::loop() {
