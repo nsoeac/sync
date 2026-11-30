@@ -1,5 +1,7 @@
 #include "message_manager.hpp"
 
+#include <common/stream.hpp>
+
 namespace lib {
 
 namespace mm {
@@ -125,7 +127,7 @@ void Message_Manager::write_single_shot_packet_header(Message_Type message_type)
     write_value(send_buffer, header);
 }
 
-void Message_Manager::request_completely_missing_messages(New_Packet_Writer &writer) {
+void Message_Manager::request_completely_missing_messages(Writer &writer) {
     auto message_completely_missing = [&](Message_ID message_index) {
         return inbound.message_index_not_encountered(message_index);
     };
@@ -146,7 +148,7 @@ void Message_Manager::request_completely_missing_messages(New_Packet_Writer &wri
     std::ranges::for_each(completely_missing_messages, request_completely_missing_message);
 }
 
-void Message_Manager::request_partially_missing_burst(New_Packet_Writer &writer, Inbound::Burst &message) {
+void Message_Manager::request_partially_missing_burst(Writer &writer, Inbound::Burst &message) {
     static constexpr size_t SIZE_REQUIRED = sizeof(Message_ID) + sizeof(uint64_t) + sizeof(Packet_Index); // Message index and packet index count of at least 1 and packet indices.
     uint64_t indices_remaining = std::ranges::count(message.packet_statuses, false);
     uint64_t indices_remaining_this_packet = 0;
@@ -170,7 +172,7 @@ void Message_Manager::request_partially_missing_burst(New_Packet_Writer &writer,
 // - If packet count is available, write packet count followed by missing packet index count in message followed by that many missing packet indices.
 // - Otherwise, write a 0 followed by the highest encountered packet index and the missing packet index count in the message followed by that many missing packet indices.
 // Each set should contain at least one packet index.
-void Message_Manager::request_partially_missing_stream(New_Packet_Writer &writer, Inbound::Stream &message) {
+void Message_Manager::request_partially_missing_stream(Writer &writer, Inbound::Stream &message) {
     stream_indices_type missing_indices;
     size_t end_index;
 
@@ -231,7 +233,7 @@ void Message_Manager::request_partially_missing_stream(New_Packet_Writer &writer
 }
 
 void Message_Manager::request_missing_packets() {
-    New_Packet_Writer writer{ *this, Message_Type::Request_Missing_Packets };
+    Writer writer{ *this, Message_Type::Request_Missing_Packets };
 
     request_completely_missing_messages(writer);
 
@@ -255,7 +257,7 @@ void Message_Manager::acknowledge(Message_ID message_index) {
 
     print_verbose("Acknowledging messages {} through {}", start_index, end_index);
 
-    New_Packet_Writer writer{ *this, Message_Type::Acknowledgement };
+    Writer writer{ *this, Message_Type::Acknowledgement };
 
     for (Message_ID current_message_index : std::ranges::iota_view(start_index, end_index)) {
         writer.make_space(sizeof(Message_ID));
@@ -474,6 +476,51 @@ void Message_Manager::send_packet(Message_ID id, Message_Type type, Packet_Index
     send();
 }
 
+#pragma region Writer
+
+Message_Manager::Writer::Writer(Message_Manager &manager, Message_Type message_type) :
+    manager{ manager },
+    message_type{ message_type } {
+    assert(manager.send_buffer.empty());
 }
+
+Message_Manager::Writer::~Writer() {
+    if (!manager.send_buffer.empty()) {
+        drain();
+    }
+
+    if (packets_sent != 0) {
+        print_info("Sent {} {} packets", packets_sent, message_type);
+    }
+}
+
+size_t Message_Manager::Writer::remaining() const {
+    return manager.send_buffer.capacity() - manager.send_buffer.size();
+}
+
+void Message_Manager::Writer::make_space(size_t byte_count) {
+    if (remaining() < byte_count) {
+        drain();
+    }
+
+    assert(remaining() >= byte_count);
+}
+
+void Message_Manager::Writer::drain() {
+    assert(!manager.send_buffer.empty());
+    // TODO: Make it just send send_buffer without taking this argument.
+    manager.send();
+    packets_sent++;
+}
+
+void Message_Manager::Writer::ensure_header_written() {
+    if (manager.send_buffer.empty()) {
+        manager.write_single_shot_packet_header(message_type);
+    }
+}
+
+}
+
+#pragma endregion
 
 }

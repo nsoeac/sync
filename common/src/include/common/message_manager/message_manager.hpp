@@ -10,7 +10,6 @@
 #include <common/thread.hpp>
 #include <common/meta.hpp>
 #include <common/wait_pool.hpp>
-#include <common/stream.hpp>
 
 namespace lib {
 
@@ -47,38 +46,14 @@ struct Message_Manager : detail::Module_Logger_Type {
     Outbound_Handle &create_outbound_handle();
     Connection_ID id() const;
 private:
-    struct New_Packet_Writer {
+    struct Writer {
         Message_Manager &manager;
         const Message_Type message_type;
         size_t packets_sent = 0;
-
-        New_Packet_Writer(Message_Manager &manager, Message_Type message_type) :
-            manager{ manager },
-            message_type{ message_type } {
-            assert(manager.send_buffer.empty());
-        }
-
-        ~New_Packet_Writer() {
-            if (!manager.send_buffer.empty()) {
-                drain();
-            }
-
-            if (packets_sent != 0) {
-                print_info("Sent {} {} packets", packets_sent, message_type);
-            }
-        }
-
-        size_t remaining() const {
-            return manager.send_buffer.capacity() - manager.send_buffer.size();
-        }
-
-        void make_space(size_t byte_count) {
-            if (remaining() < byte_count) {
-                drain();
-            }
-
-            assert(remaining() >= byte_count);
-        }
+        Writer(Message_Manager &manager, Message_Type message_type);
+        ~Writer();
+        size_t remaining() const;
+        void make_space(size_t byte_count);
 
         template <typename T>
         void write(const T &value) {
@@ -86,18 +61,8 @@ private:
             write_value(manager.send_buffer, value);
         }
     private:
-        void drain() {
-            assert(!manager.send_buffer.empty());
-            // TODO: Make it just send send_buffer without taking this argument.
-            manager.send();
-            packets_sent++;
-        }
-
-        void ensure_header_written() {
-            if (manager.send_buffer.empty()) {
-                manager.write_single_shot_packet_header(message_type);
-            }
-        }
+        void drain();
+        void ensure_header_written();
     };
 
     std::map<Stream::Descriptor, std::reference_wrapper<Inbound::Stream>> inbound_streams;
@@ -126,9 +91,9 @@ private:
     void handle_stream_update(const Stream::Updated &event);
     void complete_inbound_stream(Connection_ID id, Message_ID message_id);
     void send_existing_packet(Outbound::Burst &message, Packet_Index packet_index);
-    void request_partially_missing_burst(New_Packet_Writer &writer, Inbound::Burst &message);
-    void request_partially_missing_stream(New_Packet_Writer &writer, Inbound::Stream &message);
-    void request_completely_missing_messages(New_Packet_Writer &writer);
+    void request_partially_missing_burst(Writer &writer, Inbound::Burst &message);
+    void request_partially_missing_stream(Writer &writer, Inbound::Stream &message);
+    void request_completely_missing_messages(Writer &writer);
 
     template <std::ranges::contiguous_range R>
     void send_packet(Message_ID id, Message_Type type, Packet_Index packet_index, uint64_t packet_count, const R &payload);
