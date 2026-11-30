@@ -87,7 +87,7 @@ struct inplace_vector : private buffer<T, S> {
         assert(within_bounds(position));
         assert(size() != capacity());
         T *location = const_cast<T *>(position);
-        std::move_backward(location, end(), end() + 1);
+        create_space_at(location);
         std::construct_at(location, std::forward<Ts>(arguments)...);
         ++size_;
         return location;
@@ -98,7 +98,7 @@ struct inplace_vector : private buffer<T, S> {
         assert(within_bounds(position));
         assert(size() != capacity());
         T *location = const_cast<T *>(position);
-        std::move_backward(location, end(), end() + 1);
+        create_space_at(location);
         std::construct_at(location, std::forward<T_>(value));
         ++size_;
         return location;
@@ -130,19 +130,16 @@ struct inplace_vector : private buffer<T, S> {
 
     constexpr T *erase(const T *position) {
         assert(within_bounds(position));
-        T *result = const_cast<T *>(position);
-        std::destroy_at(result);
-        std::move(result + 1, end(), result);
+        destroy_space_at(const_cast<T *>(position), const_cast<T *>(position + 1));
         --size_;
-        return result;
+        return const_cast<T *>(position);
     }
 
     constexpr T *erase(const T *first, const T *last) {
         assert(within_bounds(first));
         assert(within_bounds(last));
         assert(first <= last);
-        std::destroy(first, last);
-        std::move(const_cast<T *>(last), end(), const_cast<T *>(first));
+        destroy_space_at(const_cast<T *>(first), const_cast<T *>(last));
         size_ -= last - first;
         return const_cast<T *>(first);
     }
@@ -179,6 +176,23 @@ struct inplace_vector : private buffer<T, S> {
     constexpr T &at(size_t index) { return const_cast<T &>(std::as_const(*this).at(index)); }
     constexpr T &operator[](size_t index) { return const_cast<T &>(std::as_const(*this)[index]); }
 protected:
+    constexpr void destroy_space_at(T *first, T *last) {
+        if constexpr (std::is_trivially_copyable_v<T>) {
+            std::memmove(first, last, end() - last);
+        } else {
+            std::destroy(first, last);
+            std::move(last, end(), first);
+        }
+    }
+
+    constexpr void create_space_at(T *location) {
+        if constexpr (std::is_trivially_copyable_v<T>) {
+            std::memmove(location + 1, location, end() - location);
+        } else {
+            std::move_backward(location, end(), end() + 1);
+        }
+    }
+
     [[nodiscard]] constexpr bool within_bounds(size_t index) const noexcept {
         return index < size_;
     }
