@@ -4,6 +4,106 @@
 #include <common/container.hpp>
 #include <common/log.hpp>
 #include <common/application/base.hpp>
+#include <common/meta.hpp>
+
+// TODO: UNUSED RIGHT NOW.
+namespace new_serialisation {
+
+template <typename T>
+struct integral_type {
+    T value;
+    uint8_t bytes_read = 0;
+};
+
+struct buffer_type {
+    integral_type<uint64_t> length;
+    std::vector<std::byte> buffer;
+};
+
+template <typename T>
+struct map_to_type;
+
+template <>
+struct map_to_type<std::string> {
+    using type = buffer_type;
+};
+
+template <typename T>
+    requires(std::is_integral_v<T> && !std::is_same_v<T, bool>)
+struct map_to_type<T> {
+    using type = integral_type<T>;
+};
+
+template <typename T>
+    requires std::is_enum_v<T>
+struct map_to_type<T> {
+    using type = integral_type<std::underlying_type_t<T>>;
+};
+
+template <typename Target, typename... Ts>
+    requires std::constructible_from<Target, Ts...>
+struct Tuple_Helper {
+    using type = std::tuple<Ts...>;
+    using mapped = std::tuple<map_to_type<Ts>...>;
+};
+
+template <typename T, size_t N>
+struct type_count {
+    using type = T;
+    static constexpr size_t count = N;
+};
+
+template <typename T, typename... Ts>
+consteval auto append_to_pack(T new_type, lib::pack<Ts...> pack) {
+    return lib::pack<T, Ts...>{};
+}
+
+// TODO: Using this we can read all the uint64_ts in one go, for example.
+template <typename Stack, typename T, size_t N, typename U, typename... Ts>
+consteval auto get_tuple_of_type_counts_inner(Stack stack, type_count<T, N> top, std::tuple<U, Ts...> tuple) {
+    if constexpr (lib::pack_size<Ts...> != 0) {
+        using next_type = std::tuple<Ts...>;
+        if constexpr (std::same_as<T, U>) {
+            return get_tuple_of_type_counts_inner(stack, type_count<T, N + 1>{}, next_type{});
+        } else {
+            return get_tuple_of_type_counts_inner(append_to_pack(top, stack), type_count<U, 1>{}, next_type{});
+        }
+    } else {
+        if constexpr (std::same_as<T, U>) {
+            return append_to_pack(type_count<T, N + 1>{}, stack);
+        } else {
+            return append_to_pack(top, stack);
+        }
+    }
+}
+
+template <typename T, typename... Ts>
+consteval auto get_tuple_of_type_counts(std::tuple<T, Ts...> tuple) {
+    return get_tuple_of_type_counts_inner(lib::pack<>{}, type_count<T, 1>{}, std::tuple<Ts...>{});
+}
+
+using Directory_Entry_Schema = Tuple_Helper<Directory_Entry, File_Type, uint64_t, uint64_t, uint64_t, std::string>;
+using Directory_Entry_Output = Directory_Entry_Schema::type;
+using Directory_Entry_State = Directory_Entry_Schema::mapped;
+
+// MAYBE DON'T USE THIS - if it's possible to pack everything back into the types in Directory_Entry_Schema then we can pass into the constructor and all is well.
+template <typename T, typename C, T C::*Pointer_To_Member>
+struct field {
+    static constexpr T C::*pointer_to_member = Pointer_To_Member;
+};
+
+using Alternative_Directory_Entry_Schema = std::tuple<
+    field<File_Type, Directory_Entry, &Directory_Entry::file_type>,
+    field<uint64_t, Directory_Entry, &Directory_Entry::last_access_time>,
+    field<uint64_t, Directory_Entry, &Directory_Entry::last_write_time>,
+    field<uint64_t, Directory_Entry, &Directory_Entry::creation_time>,
+    field<std::string, Directory_Entry, &Directory_Entry::name>>;
+
+using fifth_type = std::remove_cvref_t<decltype(std::get<4>(std::declval<Directory_Entry_State>()))>;
+using fifth_type_mapped = fifth_type::type;
+static_assert(std::is_same_v<fifth_type_mapped, buffer_type>);
+
+}
 
 template <typename T>
 concept Arithmetic_Not_Bool = std::is_arithmetic_v<T> && !std::is_same_v<T, bool>;
