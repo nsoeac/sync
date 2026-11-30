@@ -46,10 +46,9 @@ Message_Manager::Message_Manager(Connection_ID id, Application_Events &applicati
     thread = jthread{ &Message_Manager::thread_entry, this, "Msg Mgr" };
 }
 
-void Message_Manager::send_data(std::span<const std::byte> packet) {
-    Packet packet_buffer;
-    std::ranges::copy(packet, std::back_inserter(packet_buffer));
-    packets_out.push(packet_buffer);
+void Message_Manager::send() {
+    packets_out.push(send_buffer);
+    send_buffer.clear();
 }
 
 void Message_Manager::send_burst(std::span<const std::byte> payload) {
@@ -117,16 +116,16 @@ std::span<std::byte> Message_Manager::get_payload_buffer() {
 }
 
 void Message_Manager::write_single_shot_packet_header(Message_Type message_type) {
+    assert(send_buffer.empty());
     Packet_Header header;
     header.message.index = outbound.next_message_index++;
     header.message.type = message_type;
-    header.packet_count = 1;
     header.packet_index = 0;
-    std::ranges::copy(wrap(header), send_buffer.begin());
+    header.packet_count = 1;
+    write_value(send_buffer, header);
 }
 
-template <typename Drain_Function>
-void Message_Manager::request_completely_missing_messages(Packet_Writer<Drain_Function> &writer) {
+void Message_Manager::request_completely_missing_messages(New_Packet_Writer &writer) {
     auto message_completely_missing = [&](Message_ID message_index) {
         return inbound.message_index_not_encountered(message_index);
     };
@@ -134,9 +133,9 @@ void Message_Manager::request_completely_missing_messages(Packet_Writer<Drain_Fu
     auto request_completely_missing_message = [&](Message_ID message_index) {
         // Message index and packet index count (-1).
         static constexpr size_t SIZE_REQUIRED = sizeof(Message_ID) + sizeof(uint64_t);
-        writer.ensure_can_put(SIZE_REQUIRED);
-        writer.put(message_index);
-        writer.put(static_cast<uint64_t>(-1));
+        writer.make_space(SIZE_REQUIRED);
+        writer.write(message_index);
+        writer.write(static_cast<uint64_t>(-1));
         print_debug("Requesting entirety of message index {}", message_index);
     };
 
@@ -147,8 +146,7 @@ void Message_Manager::request_completely_missing_messages(Packet_Writer<Drain_Fu
     std::ranges::for_each(completely_missing_messages, request_completely_missing_message);
 }
 
-template <typename Drain_Function>
-void Message_Manager::request_partially_missing_burst(Packet_Writer<Drain_Function> &writer, Inbound::Burst &message) {
+void Message_Manager::request_partially_missing_burst(New_Packet_Writer &writer, Inbound::Burst &message) {
     static constexpr size_t SIZE_REQUIRED = sizeof(Message_ID) + sizeof(uint64_t) + sizeof(Packet_Index); // Message index and packet index count of at least 1 and packet indices.
     uint64_t indices_remaining = std::ranges::count(message.packet_statuses, false);
     uint64_t indices_remaining_this_packet = 0;
@@ -156,13 +154,13 @@ void Message_Manager::request_partially_missing_burst(Packet_Writer<Drain_Functi
     for (Packet_Index packet_index : missing_packet_indices) {
         print_debug("Requesting packet {} from message {}", packet_index, message.index);
         if (indices_remaining_this_packet == 0) {
-            writer.ensure_can_put(SIZE_REQUIRED);
-            writer.put(message.index);
+            writer.make_space(SIZE_REQUIRED);
+            writer.write(message.index);
             indices_remaining_this_packet = std::min(indices_remaining, (writer.remaining() - sizeof(uint64_t)) / sizeof(Packet_Index));
-            writer.put(indices_remaining_this_packet);
+            writer.write(indices_remaining_this_packet);
         }
 
-        writer.put(packet_index);
+        writer.write(packet_index);
         indices_remaining_this_packet--;
         indices_remaining--;
     }
@@ -172,8 +170,7 @@ void Message_Manager::request_partially_missing_burst(Packet_Writer<Drain_Functi
 // - If packet count is available, write packet count followed by missing packet index count in message followed by that many missing packet indices.
 // - Otherwise, write a 0 followed by the highest encountered packet index and the missing packet index count in the message followed by that many missing packet indices.
 // Each set should contain at least one packet index.
-template <typename Drain_Function>
-void Message_Manager::request_partially_missing_stream(Packet_Writer<Drain_Function> &writer, Inbound::Stream &message) {
+void Message_Manager::request_partially_missing_stream(New_Packet_Writer &writer, Inbound::Stream &message) {
     stream_indices_type missing_indices;
     size_t end_index;
 
@@ -190,9 +187,9 @@ void Message_Manager::request_partially_missing_stream(Packet_Writer<Drain_Funct
         const size_t count = std::min(remaining_indices, max_writable);
         assert(count > 0);
 
-        writer.put(count);
+        writer.write(count);
         std::span<const Packet_Index> indices{ missing_indices.begin() + start, count };
-        std::ranges::for_each(indices, [&](Packet_Index packet_index) { writer.put(packet_index); });
+        std::ranges::for_each(indices, [&](Packet_Index packet_index) { writer.write(packet_index); });
         return count;
     };
 
@@ -206,10 +203,10 @@ void Message_Manager::request_partially_missing_stream(Packet_Writer<Drain_Funct
         lock lock{ message.mutex }; // TODO: This lock the message after getting packet count locks it. It's worse below.
 
         while (indices_written < missing_indices.size()) {
-            writer.ensure_can_put(SIZE_REQUIRED);
+            writer.make_space(SIZE_REQUIRED);
 
-            writer.put(message.index);
-            writer.put(message.packet_count.value());
+            writer.write(message.index);
+            writer.write(message.packet_count.value());
             indices_written += compute_and_put_indices(indices_written);
         }
     } else {
@@ -223,24 +220,18 @@ void Message_Manager::request_partially_missing_stream(Packet_Writer<Drain_Funct
         lock lock{ message.mutex };
 
         while (indices_written < missing_indices.size()) {
-            writer.ensure_can_put(SIZE_REQUIRED);
+            writer.make_space(SIZE_REQUIRED);
 
-            writer.put(message.index);
-            writer.put(0llu);
-            writer.put(highest_packet_index);
+            writer.write(message.index);
+            writer.write(0llu);
+            writer.write(highest_packet_index);
             indices_written += compute_and_put_indices(indices_written);
         }
     }
 }
 
 void Message_Manager::request_missing_packets() {
-    auto drain_func = [&](size_t payload_byte_count) {
-        write_single_shot_packet_header(Message_Type::Request_Missing_Packets);
-        std::span<const std::byte> packet{ send_buffer.begin(), sizeof(Packet_Header) + payload_byte_count };
-        send_data(packet);
-    };
-
-    Packet_Writer writer{ get_payload_buffer(), drain_func };
+    New_Packet_Writer writer{ *this, Message_Type::Request_Missing_Packets };
 
     request_completely_missing_messages(writer);
 
@@ -250,23 +241,9 @@ void Message_Manager::request_missing_packets() {
     };
 
     inbound.messages.for_each(partially_missing_handlers);
-
-    if (writer.position() != 0) {
-        writer.drain();
-    }
-
-    if (writer.packets_sent > 0) {
-        print_info("Sent {} packets in respect of missing packet indices", writer.packets_sent);
-    }
 }
 
 void Message_Manager::acknowledge(Message_ID message_index) {
-    auto drain_func = [&](size_t payload_byte_count) {
-        write_single_shot_packet_header(Message_Type::Acknowledgement);
-        std::span<const std::byte> packet{ send_buffer.begin(), sizeof(Packet_Header) + payload_byte_count };
-        send_data(packet);
-    };
-
     Message_ID start_index = inbound.indices.lowest_unhandled;
     inbound.indices.handle(message_index);
     Message_ID end_index = inbound.indices.lowest_unhandled;
@@ -278,15 +255,11 @@ void Message_Manager::acknowledge(Message_ID message_index) {
 
     print_verbose("Acknowledging messages {} through {}", start_index, end_index);
 
-    Packet_Writer writer(get_payload_buffer(), drain_func);
+    New_Packet_Writer writer{ *this, Message_Type::Acknowledgement };
 
     for (Message_ID current_message_index : std::ranges::iota_view(start_index, end_index)) {
-        writer.ensure_can_put(sizeof(Message_ID));
-        writer.put(current_message_index);
-    }
-
-    if (writer.position() != 0) {
-        writer.drain();
+        writer.make_space(sizeof(Message_ID));
+        writer.write(current_message_index);
     }
 
     print_verbose("Acknowledged {} messages; next unacknowledged message index is {}", end_index - start_index, inbound.indices.lowest_unhandled);
@@ -394,10 +367,9 @@ void Message_Manager::handle_application_stream(const Packet_Header &header, std
     }
 
     write_single_shot_packet_header(Message_Type::Acknowledgement_Stream);
-    writer writer{ get_payload_buffer() };
-    writer.put(header.message.index);
-    writer.put(header.packet_index);
-    send_data({ send_buffer.begin(), sizeof(Packet_Header) + writer.position() }); // TODO: This is ugly...
+    write_value(send_buffer, header.message.index);
+    write_value(send_buffer, header.packet_index);
+    send();
 }
 
 void Message_Manager::complete_inbound_stream(Connection_ID id, Message_ID message_id) {
@@ -492,12 +464,14 @@ threads::return_type Message_Manager::thread_entry(threads::argument_type argume
 
 template <std::ranges::contiguous_range R>
 void Message_Manager::send_packet(Message_ID id, Message_Type type, Packet_Index packet_index, uint64_t packet_count, const R &payload) {
-    send_buffer.clear();
-
-    Packet_Header header{ { id, type }, packet_index, packet_count };
-    std::ranges::copy(lib::wrap(header), std::back_inserter(send_buffer));
+    Packet_Header header;
+    header.message.index = id;
+    header.message.type = type;
+    header.packet_index = packet_index;
+    header.packet_count = packet_count;
+    write_value(send_buffer, header);
     std::ranges::copy(payload, std::back_inserter(send_buffer));
-    send_data({ send_buffer.begin(), send_buffer.size() });
+    send();
 }
 
 }
