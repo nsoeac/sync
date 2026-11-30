@@ -68,7 +68,7 @@ struct Arithmetic_Deserialiser {
     }
 };
 
-struct String_Serialiser {
+struct String_Serialiser : Logger<"String Serialiser", Log_Level::Debug> {
     Arithmetic_Serialiser<size_t> size;
     size_t bytes_written = 0;
     std::string_view view;
@@ -77,7 +77,7 @@ struct String_Serialiser {
     bool complete() const;
 };
 
-struct String_Deserialiser {
+struct String_Deserialiser : Logger<"String Deserialiser", Log_Level::Debug> {
     Arithmetic_Deserialiser<size_t> size;
     size_t bytes_read = 0;
     std::string string;
@@ -87,7 +87,7 @@ struct String_Deserialiser {
 };
 
 // The times are all Unix timestamps.
-struct Directory_Entry_Serialiser {
+struct Directory_Entry_Serialiser : Logger<"Directory Entry Serialiser", Log_Level::Debug> {
     Arithmetic_Serialiser<std::underlying_type_t<File_Type>> type;
     Arithmetic_Serialiser<uint64_t> last_access_time;
     Arithmetic_Serialiser<uint64_t> last_write_time;
@@ -98,7 +98,7 @@ struct Directory_Entry_Serialiser {
     bool complete() const;
 };
 
-struct Directory_Entry_Deserialiser {
+struct Directory_Entry_Deserialiser : Logger<"Directory Entry Deserialiser", Log_Level::Debug> {
     Arithmetic_Deserialiser<std::underlying_type_t<File_Type>> type;
     Arithmetic_Deserialiser<uint64_t> last_access_time;
     Arithmetic_Deserialiser<uint64_t> last_write_time;
