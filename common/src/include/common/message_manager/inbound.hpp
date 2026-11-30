@@ -49,7 +49,7 @@ private:
 
 using Messages = variant_map<Message_ID, Burst, Stream>;
 
-struct State : detail::Module_Logger_Type {
+struct State : Logger<"Inbound State", Log_Level::Verbose> {
     Messages messages;
     Index_Tracking<std::vector<Message_ID>> indices;
     Message_ID highest_index_encountered_plus_one = 0;

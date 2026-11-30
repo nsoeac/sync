@@ -8,18 +8,6 @@ namespace lib {
 
 namespace mm {
 
-namespace detail {
-
-#if defined(_MSC_VER)
-inline constexpr char MODULE_NAME[] = "Message Manager";
-#else
-inline constexpr char MODULE_NAME[] = "sync.Message_Manager";
-#endif
-
-using Module_Logger_Type = Module_Logger<MODULE_NAME, Log_Level::Verbose>;
-
-}
-
 using Packet = inplace_vector<std::byte, PACKET_SIZE>;
 using Payload = inplace_vector<std::byte, PAYLOAD_SIZE>;
 

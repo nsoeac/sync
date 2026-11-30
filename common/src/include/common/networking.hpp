@@ -47,17 +47,13 @@ namespace lib {
 namespace detail {
 
 #if defined(_MSC_VER)
-inline constexpr char SOCKET_MODULE_NAME[] = "Socket";
 using socket_base_type = w32::wrapped_socket<PACKET_SIZE>;
 #else
-inline constexpr char SOCKET_MODULE_NAME[] = "sync.socket";
 using socket_base_type = ndk::wrapped_socket<PACKET_SIZE>;
 #endif
 
-inline constexpr Log_Level SOCKET_LOG_LEVEL{ Log_Level::Debug };
-
 }
 
-struct socket : detail::socket_base_type, Module_Logger<detail::SOCKET_MODULE_NAME, detail::SOCKET_LOG_LEVEL> {};
+struct socket : detail::socket_base_type, Logger<"Socket", Log_Level::Debug> {};
 
 }

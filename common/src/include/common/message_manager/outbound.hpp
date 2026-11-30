@@ -45,7 +45,7 @@ private:
     std::optional<uint64_t> packet_count_;
 };
 
-struct State : detail::Module_Logger_Type {
+struct State : Logger<"Outbound State", Log_Level::Verbose> {
     variant_map<Message_ID, Burst, Stream> messages;
     Message_ID next_message_index = 0;
     Burst &create_burst(Message_Type type, std::span<const std::byte> payload);

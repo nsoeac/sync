@@ -17,14 +17,7 @@ struct Message {
     std::vector<std::byte> buffer;
 };
 
-namespace detail {
-
-inline constexpr char DECODER_MODULE_NAME[] = "Decoder";
-inline constexpr Log_Level LOG_LEVEL = Log_Level::Debug;
-
-}
-
-struct Decoder : Module_Logger<detail::DECODER_MODULE_NAME, detail::LOG_LEVEL> {
+struct Decoder : Logger<"Decoder", Log_Level::Debug> {
     Decoder(Application *application);
     void post_message(std::span<const std::byte> buffer);
     void process_messages();

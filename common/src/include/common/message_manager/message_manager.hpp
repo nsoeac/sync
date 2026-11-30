@@ -38,7 +38,7 @@ struct Outbound_Handle {
     Outbound::Stream &message;
 };
 
-struct Message_Manager : detail::Module_Logger_Type {
+struct Message_Manager : Logger<"Message Manager", Log_Level::Verbose> {
     Message_Manager(Connection_ID id, Application_Events &application_events);
     Unbounded_Signal_Queue<msg::message_in> events_in;
     Signal_Queue<Packet, 64> packets_out;

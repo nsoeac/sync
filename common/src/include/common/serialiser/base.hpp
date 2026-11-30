@@ -5,24 +5,10 @@
 #include <common/log.hpp>
 #include <common/application/base.hpp>
 
-namespace detail {
-
-#if defined(_MSC_VER)
-inline constexpr char SERIALISATION_STATE_MODULE_NAME[] = "Serialisation State";
-inline constexpr char DESERIALISATION_STATE_MODULE_NAME[] = "Serialisation State";
-#else
-inline constexpr char SERIALISATION_STATE_MODULE_NAME[] = "sync.serialisation_state";
-inline constexpr char DESERIALISATION_STATE_MODULE_NAME[] = "sync.deserialisation_state";
-#endif
-
-inline constexpr Log_Level SERIALISATION_LOG_LEVEL = Log_Level::Debug;
-
-}
-
 template <typename T>
 concept Arithmetic_Not_Bool = std::is_arithmetic_v<T> && !std::is_same_v<T, bool>;
 
-struct Serialisation_State : Module_Logger<detail::SERIALISATION_STATE_MODULE_NAME, detail::SERIALISATION_LOG_LEVEL> {
+struct Serialisation_State : Logger<"Serialisation State", Log_Level::Debug> {
     size_t bytes_written = 0;
     std::span<std::byte> span;
 
@@ -34,7 +20,7 @@ struct Serialisation_State : Module_Logger<detail::SERIALISATION_STATE_MODULE_NA
     bool complete() const;
 };
 
-struct Deserialisation_State : Module_Logger<detail::DESERIALISATION_STATE_MODULE_NAME, detail::SERIALISATION_LOG_LEVEL> {
+struct Deserialisation_State : Logger<"Deserialisation State", Log_Level::Debug> {
     size_t bytes_read = 0;
     std::span<const std::byte> span;
     Deserialisation_State(std::span<const std::byte> span);

@@ -13,21 +13,11 @@
 
 namespace detail {
 
-#if defined(_MSC_VER)
-inline constexpr char CONNECTION_MODULE_NAME[] = "Connection";
-inline constexpr char CONNECTION_MANAGER_MODULE_NAME[] = "Connection Manager";
-#else
-inline constexpr char CONNECTION_MODULE_NAME[] = "sync.connection";
-inline constexpr char CONNECTION_MANAGER_MODULE_NAME[] = "sync.connection_manager";
-#endif
-
-inline constexpr Log_Level CONNECTION_MANAGER_LOG_LEVEL = Log_Level::Debug;
-
 inline constexpr std::chrono::milliseconds REQUEST_MISSING_PACKETS_PERIOD{ 100 };
 
 }
 
-struct Connection_Manager : Module_Logger<detail::CONNECTION_MANAGER_MODULE_NAME, detail::CONNECTION_MANAGER_LOG_LEVEL> {
+struct Connection_Manager : Logger<"Connection Manager", Log_Level::Debug> {
     struct Init {
         uint16_t service_port;
         sockaddr_in local_address;
@@ -89,7 +79,7 @@ private:
     static lib::threads::return_type thread_entry_point(lib::threads::argument_type);
 };
 
-struct Connection : Module_Logger<detail::CONNECTION_MODULE_NAME, detail::CONNECTION_MANAGER_LOG_LEVEL> {
+struct Connection : Logger<"Connection", Log_Level::Debug> {
     Connection(Connection_Ready &&connection_ready, Application_Events &events);
     void send(std::span<const std::byte> buffer);
     sockaddr_in local_address() const;

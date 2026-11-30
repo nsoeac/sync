@@ -94,7 +94,7 @@ void Connection::handle_completed_message(std::vector<std::byte> &&buffer) {
 }
 
 void Connection::send_connection_data(std::span<const std::byte> buffer) {
-    print_debug("Sending {}-byte message to other client", buffer.size());
+    print_verbose("Sending {}-byte message to other client", buffer.size());
     socket.send(buffer);
 }
 
@@ -149,7 +149,7 @@ void Connection::loop() {
         case Message_Manager: {
             auto batch = message_manager.packets_out.pull();
             for (auto &packet : batch) {
-                print_debug("Handling {}-byte send request from message manager", packet.size());
+                print_verbose("Handling {}-byte send request from message manager", packet.size());
                 send_connection_data({ packet.begin(), packet.size() });
             }
             break;

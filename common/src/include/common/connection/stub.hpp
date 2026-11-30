@@ -7,14 +7,6 @@
 
 namespace detail {
 
-#if defined(_MSC_VER)
-inline constexpr char STUB_MODULE_NAME[] = "Stub";
-#else
-inline constexpr char STUB_MODULE_NAME[] = "stub";
-#endif
-
-inline constexpr Log_Level STUB_LOG_LEVEL = Log_Level::Verbose;
-
 [[nodiscard]] bool is_heartbeat(std::span<const std::byte> buffer);
 void send_heartbeat(lib::socket &socket);
 
@@ -23,7 +15,7 @@ void send_heartbeat(lib::socket &socket);
 static constexpr std::chrono::milliseconds HEARTBEAT_PERIOD{ 100 };
 static constexpr std::chrono::seconds TIMEOUT_DURATION{ 1 };
 
-struct Stub : Module_Logger<detail::STUB_MODULE_NAME, detail::STUB_LOG_LEVEL> {
+struct Stub : Logger<"Stub", Log_Level::Verbose> {
     enum class Status {
         // All nodes send Broadcast packets advertising the local port for Idle Stubs.
         Idle,

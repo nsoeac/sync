@@ -322,15 +322,6 @@ std::string_view Alignment_String = Horizontal ? "Horizontal"sv : "Vertical"sv;
 template <bool Horizontal>
 std::string_view Dimension_String = Horizontal ? "Width"sv : "Height"sv;
 
-namespace detail {
-
-constexpr char LAYOUT_MANAGER_MODULE_NAME[] = "Layout Manager";
-constexpr char CHILD_VIEW_MODULE_NAME[] = "Child View";
-constexpr char CHILD_VIEW_ITERATOR_MODULE_NAME[] = "Child View Iterator";
-constexpr Log_Level LOG_LEVEL = Log_Level::Debug;
-
-}
-
 struct Reference {
     size_t id = 0;
     Reference() = default;
@@ -344,7 +335,7 @@ private:
     static bool valid_reference(size_t id);
 };
 
-struct Manager : public Module_Logger<detail::LAYOUT_MANAGER_MODULE_NAME, detail::LOG_LEVEL> {
+struct Manager : public Logger<"Layout Manager", Log_Level::Debug> {
     Application *application;
 
     template <Element T>
@@ -402,11 +393,11 @@ private:
         std::multimap<Reference, Reference> relations;
     };
 
-    struct Child_View : std::ranges::view_interface<Child_View>, public Module_Logger<detail::CHILD_VIEW_MODULE_NAME, detail::LOG_LEVEL> {
+    struct Child_View : std::ranges::view_interface<Child_View>, public Logger<"Child View", Log_Level::Debug> {
         Child_View() = default;
         Child_View(std::multimap<Reference, Reference>::iterator begin, std::multimap<Reference, Reference>::iterator end);
     private:
-        struct Iterator : public Module_Logger<detail::CHILD_VIEW_ITERATOR_MODULE_NAME, detail::LOG_LEVEL> {
+        struct Iterator : public Logger<"Child View Iterator", Log_Level::Debug> {
             Iterator(std::multimap<Reference, Reference>::iterator begin, std::multimap<Reference, Reference>::iterator end);
             Reference operator*() const;
             Iterator &operator++();
