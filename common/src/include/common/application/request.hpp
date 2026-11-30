@@ -31,7 +31,8 @@ struct Directory_Listing_Response : Module_Logger<detail::DIRECTORY_LISTING_RESP
 };
 
 struct Directory_Listing_Request : Module_Logger<detail::DIRECTORY_LISTING_REQUEST_MODULE_NAME, detail::DIRECTORY_LISTING_LOG_LEVEL> {
-    Stream::Inbound &source;
+    lib::mm::Message_Manager& manager;
+    lib::mm::Inbound::Stream& message;
     Application_Events &application_events;
     Directory_Deserialiser deserialiser;
     lib::wait_pool<2> wait_pool;
