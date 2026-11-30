@@ -110,6 +110,7 @@ private:
     void handle_application_data(const Packet_Header &header, std::span<const std::byte> payload);
     void handle_application_stream(const Packet_Header &header, std::span<const std::byte> payload);
     void handle_acknowledgement(std::span<const std::byte> payload);
+    void handle_stream_acknowledgement(std::span<const std::byte> payload);
     void handle_stream_update(const Stream::Updated &event);
     void complete_inbound_stream(Connection_ID id, Message_ID message_id);
     [[nodiscard]] std::span<const std::byte> get_packet(Outbound::Burst &message, Packet_Index packet_index);

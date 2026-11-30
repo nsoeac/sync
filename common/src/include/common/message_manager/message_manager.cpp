@@ -97,9 +97,30 @@ void Message_Manager::handle_inbound(std::span<const std::byte> payload) {
         handle_acknowledgement(reader.remaining_span());
         inbound.indices.handle(header.message.index);
         break;
+    case Acknowledgement_Stream:
+        handle_stream_acknowledgement(reader.remaining_span());
+        inbound.indices.handle(header.message.index);
+        break;
     default:
         throw std::runtime_error(std::format("Unidentified message type {}", header.message.type));
     }
+}
+
+void Message_Manager::handle_stream_acknowledgement(std::span<const std::byte> payload) {
+    reader reader{ payload };
+    Message_ID message_id = reader.get<Message_ID>();
+    uint64_t packet_index = reader.get<uint64_t>();
+
+    auto opt = outbound.messages.find(message_id);
+    if (opt.has_value()) {
+        print_info("Handling acknowledgement for stream packet {} for message ID {}", packet_index, message_id);
+    } else {
+        print_warn("Received acknowledgement for stream packet {} for message ID {} but message was not found", packet_index, message_id);
+        return;
+    }
+
+    Outbound::Stream &message = outbound.messages.unwrap_iterator<Outbound::Stream>(opt.value());
+    message.mark_payload_received(packet_index);
 }
 
 std::span<std::byte> Message_Manager::get_payload_buffer() {
@@ -384,6 +405,12 @@ void Message_Manager::handle_application_stream(const Packet_Header &header, std
 
         application_events.push(Stream::Inbound{ id_, stream.index, emplace_result.first->second });
     }
+
+    write_single_shot_packet_header(Message_Type::Acknowledgement_Stream);
+    writer writer{ get_payload_buffer() };
+    writer.put(header.message.index);
+    writer.put(header.packet_index);
+    send_data({ send_buffer.begin(), sizeof(Packet_Header) + writer.position() }); // TODO: This is ugly...
 }
 
 void Message_Manager::complete_inbound_stream(Connection_ID id, Message_ID message_id) {

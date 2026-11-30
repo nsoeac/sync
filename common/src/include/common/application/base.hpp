@@ -18,9 +18,10 @@ using Packet_Index = uint64_t;
 enum class Message_Type : uint64_t {
     Null,
     Application_Data,
-    Acknowledgement,
+    Acknowledgement, // Bursts only.
     Request_Missing_Packets,
     Application_Stream,
+    Acknowledgement_Stream,
 };
 
 struct Message_Info {
