@@ -23,8 +23,6 @@ std::span<std::byte> writable_wrap(T &object) {
     return span;
 }
 
-}
-
 template <typename Range, typename Value_Type, typename Projection>
 auto binary_find(Range &range, const Value_Type &value, Projection projection) -> std::ranges::iterator_t<Range> {
     auto it = std::ranges::lower_bound(range, value, {}, projection);
@@ -45,4 +43,18 @@ auto binary_find(Range &range, const Value_Type &value) -> std::ranges::iterator
     } else {
         return range.end();
     }
+}
+
+template <typename R, typename T>
+    requires std::ranges::contiguous_range<R>
+    && std::ranges::sized_range<R>
+    && std::same_as<typename R::value_type, std::byte>
+    && std::is_trivially_copyable_v<T>
+    && requires(R &range, size_t new_size) { range.resize(new_size); }
+void write_value(R &range, const T &value) {
+    const size_t old_size = std::ranges::size(range);
+    range.resize(old_size + sizeof(value));
+    std::memcpy(std::ranges::data(range) + old_size, &value, sizeof(value));
+}
+
 }
