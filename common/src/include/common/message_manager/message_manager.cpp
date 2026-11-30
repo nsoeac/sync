@@ -47,7 +47,9 @@ Message_Manager::Message_Manager(Connection_ID id, Application_Events &applicati
 }
 
 void Message_Manager::send_data(std::span<const std::byte> packet) {
-    messages_out.push(msg::Send{ std::vector<std::byte>{ packet.begin(), packet.end() } });
+    Packet packet_buffer;
+    std::ranges::copy(packet, std::back_inserter(packet_buffer));
+    packets_out.push(packet_buffer);
 }
 
 void Message_Manager::send_burst(std::span<const std::byte> payload) {
@@ -366,7 +368,7 @@ void Message_Manager::handle_application_data(const Packet_Header &header, std::
     if (message.complete()) {
         print_verbose("Completion of {}", message);
         acknowledge(message.index);
-        messages_out.push(msg::Completed_Message{ std::move(message.payload) });
+        application_events.push(Connection_Data{ id_, std::move(message.payload) });
         inbound.messages.erase<Inbound::Burst>(it);
     } else {
         print_verbose("{} packets remain for message index {}", message.remaining(), message.index);
@@ -453,7 +455,7 @@ void Message_Manager::handle_stream_update(const Stream::Updated &event) {
     } else {
         print_warn("Stream has no packet count");
     }
-    packet_type packet = write_packet(stream.index, stream.type, stream.packet_count().value_or(0), event.packet_index, payload);
+    Packet packet = write_packet(stream.index, stream.type, stream.packet_count().value_or(0), event.packet_index, payload);
     send_data(packet);
 }
 

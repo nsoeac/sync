@@ -65,7 +65,7 @@ Connection::Connection(Connection_Ready &&connection_ready, Application_Events &
     wait_pool.add(static_cast<uint32_t>(Heartbeat), heartbeat_repeater);
     wait_pool.add(static_cast<uint32_t>(Peer_Timeout), peer_heartbeat_timer);
     wait_pool.add(static_cast<uint32_t>(Missing_Packets), request_missing_packets_repeater);
-    wait_pool.add(static_cast<uint32_t>(Message_Manager), message_manager.messages_out.synchronisation_handle());
+    wait_pool.add(static_cast<uint32_t>(Message_Manager), message_manager.packets_out.synchronisation_handle());
 
     peer_heartbeat_timer.arm(TIMEOUT_DURATION);
     heartbeat_repeater.arm(HEARTBEAT_PERIOD);
@@ -119,17 +119,6 @@ void Connection::prime() {
 }
 
 void Connection::loop() {
-    auto handlers = lib::overloads{
-        [this](lib::mm::msg::Send &event) {
-            print_debug("Handling {}-byte send request from message manager", event.buffer.size());
-            send_connection_data(event.buffer);
-        },
-        [this](lib::mm::msg::Completed_Message &event) {
-            print_debug("Handling {}-byte completed message from message manager", event.buffer.size());
-            handle_completed_message(std::move(event.buffer));
-        },
-    };
-
     print_debug("Connection loop started; listening on {} to {}", socket.local_address(), socket.remote_address());
     using enum Wait_Object;
     prime();
@@ -158,9 +147,10 @@ void Connection::loop() {
             print_debug("Stop received for Connection");
             goto FINISHED;
         case Message_Manager: {
-            auto batch = message_manager.messages_out.pull();
-            for (auto &variant : batch) {
-                std::visit(handlers, variant);
+            auto batch = message_manager.packets_out.pull();
+            for (auto &packet : batch) {
+                print_debug("Handling {}-byte send request from message manager", packet.size());
+                send_connection_data({ packet.begin(), packet.size() });
             }
             break;
         }

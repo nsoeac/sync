@@ -12,6 +12,10 @@
 #include <common/wait_pool.hpp>
 #include <common/stream.hpp>
 
+namespace lib {
+
+namespace mm {
+
 #pragma region Packet Writer
 
 template <typename Drain_Function>
@@ -41,10 +45,6 @@ struct Packet_Writer : private lib::writer {
 
 #pragma endregion
 
-namespace lib {
-
-namespace mm {
-
 namespace msg {
 
 struct Buffer {
@@ -57,10 +57,6 @@ struct Receive : Buffer {};
 struct Request_Missing_Packets {};
 using messages_in = lib::pack<Send, Receive, Request_Missing_Packets, Stream::Updated, Stream::Completed, Stream::Cancelled>;
 using message_in = lib::variant_helper<messages_in>::type;
-
-struct Completed_Message : Buffer {};
-using messages_out = lib::pack<Completed_Message, Send>;
-using message_out = lib::variant_helper<messages_out>::type;
 
 }
 
@@ -75,7 +71,7 @@ struct Outbound_Handle {
 struct Message_Manager : detail::Module_Logger_Type {
     Message_Manager(Connection_ID id, Application_Events &application_events);
     Unbounded_Signal_Queue<msg::message_in> events_in;
-    Signal_Queue<msg::message_out, 64> messages_out;
+    Signal_Queue<Packet, 64> packets_out;
     Application_Events &application_events;
     Outbound_Handle &create_outbound_handle();
     Connection_ID id() const;
