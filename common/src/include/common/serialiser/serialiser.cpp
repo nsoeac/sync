@@ -160,12 +160,16 @@ void Directory_Entry_Serialiser::write(Serialisation_State &state) {
 
     if (!type.complete()) type.write(state);
     if (!type.complete()) return;
+    if (state.complete()) return;
     if (!last_access_time.complete()) last_access_time.write(state);
     if (!last_access_time.complete()) return;
+    if (state.complete()) return;
     if (!last_write_time.complete()) last_write_time.write(state);
     if (!last_write_time.complete()) return;
+    if (state.complete()) return;
     if (!creation_time.complete()) creation_time.write(state);
     if (!creation_time.complete()) return;
+    if (state.complete()) return;
     name.write(state);
 
     if (complete()) {
@@ -182,12 +186,16 @@ void Directory_Entry_Deserialiser::read(Deserialisation_State &state) {
 
     if (!type.complete()) type.read(state);
     if (!type.complete()) return;
+    if (state.complete()) return;
     if (!last_access_time.complete()) last_access_time.read(state);
     if (!last_access_time.complete()) return;
+    if (state.complete()) return;
     if (!last_write_time.complete()) last_write_time.read(state);
     if (!last_write_time.complete()) return;
+    if (state.complete()) return;
     if (!creation_time.complete()) creation_time.read(state);
     if (!creation_time.complete()) return;
+    if (state.complete()) return;
     name.read(state);
 
     if (complete()) {
