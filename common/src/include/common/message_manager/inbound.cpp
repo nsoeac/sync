@@ -128,7 +128,7 @@ bool State::message_index_not_encountered(Message_ID message_index) const {
         return false;
     }
 
-    return messages.contains(message_index);
+    return !messages.contains(message_index);
 }
 
 Burst State::create_inbound(const Packet_Header &header) {
