@@ -57,8 +57,7 @@ void Message_Manager::send_burst(std::span<const std::byte> payload) {
 
     Outbound::Burst &message = outbound.create_burst(Message_Type::Application_Data, payload);
     for (Packet_Index i = 0; i < message.packet_count; i++) {
-        std::span<const std::byte> packet_data = get_packet(message, i);
-        send_data(packet_data);
+        send_existing_packet(message, i);
     }
 }
 
@@ -114,7 +113,7 @@ void Message_Manager::handle_stream_acknowledgement(std::span<const std::byte> p
 }
 
 std::span<std::byte> Message_Manager::get_payload_buffer() {
-    return std::span{ std::next(send_buffer.begin(), sizeof(Packet_Header)), send_buffer.end() };
+    return std::span{ send_buffer.begin() + sizeof(Packet_Header), send_buffer.begin() + send_buffer.capacity() };
 }
 
 void Message_Manager::write_single_shot_packet_header(Message_Type message_type) {
@@ -299,8 +298,7 @@ void Message_Manager::handle_missing_packets_request(std::span<const std::byte> 
     auto handle_full_request = overloads{
         [&](Outbound::Burst &message) {
             for (Packet_Index packet_index : std::ranges::iota_view(0llu, message.packet_count)) {
-                std::span<const std::byte> packet = get_packet(message, packet_index);
-                send_data(packet);
+                send_existing_packet(message, packet_index);
             }
 
             print_verbose("Resent Burst {} in full", message);
@@ -314,8 +312,7 @@ void Message_Manager::handle_missing_packets_request(std::span<const std::byte> 
         [&](Outbound::Burst &message) {
             for (uint64_t i = 0; i < packet_index_count; ++i) {
                 Packet_Index packet_index = reader.get<Packet_Index>();
-                std::span<const std::byte> packet = get_packet(message, packet_index);
-                send_data(packet);
+                send_existing_packet(message, packet_index);
             }
 
             print_verbose("Resent {} packets for Burst {}", packet_index_count, message);
@@ -424,23 +421,14 @@ void Message_Manager::handle_acknowledgement(std::span<const std::byte> payload)
     }
 }
 
-[[nodiscard]] std::span<const std::byte> Message_Manager::get_packet(Outbound::Burst &message, Packet_Index packet_index) {
+void Message_Manager::send_existing_packet(Outbound::Burst &message, Packet_Index packet_index) {
     if (packet_index >= message.packet_count) {
         throw std::runtime_error(std::format("Packet index {} is greater or equal to packet count {} (requested for message index {})", packet_index, message.packet_count, message.index));
     }
 
     lib::writer writer{ send_buffer };
-    Packet_Header header;
-    header.message = static_cast<Message_Info &>(message);
-    header.packet_index = packet_index;
-    header.packet_count = message.packet_count;
-
-    writer.put(&header, sizeof(header));
-
     std::span<const std::byte> buffer = message.packet_span(packet_index);
-    writer.put(buffer.data(), buffer.size());
-    std::span<const std::byte> packet{ send_buffer.begin(), writer.position() };
-    return packet;
+    send_packet(message.index, message.type, packet_index, message.packet_count, buffer);
 }
 
 void Message_Manager::handle_stream_update(const Stream::Updated &event) {
@@ -455,8 +443,7 @@ void Message_Manager::handle_stream_update(const Stream::Updated &event) {
     } else {
         print_warn("Stream has no packet count");
     }
-    Packet packet = write_packet(stream.index, stream.type, stream.packet_count().value_or(0), event.packet_index, payload);
-    send_data(packet);
+    send_packet(stream.index, stream.type, event.packet_index, stream.packet_count().value_or(0), payload);
 }
 
 void Message_Manager::loop() {
@@ -501,6 +488,16 @@ threads::return_type Message_Manager::thread_entry(threads::argument_type argume
     Message_Manager *object = reinterpret_cast<Message_Manager *>(argument);
     object->loop();
     return {};
+}
+
+template <std::ranges::contiguous_range R>
+void Message_Manager::send_packet(Message_ID id, Message_Type type, Packet_Index packet_index, uint64_t packet_count, const R &payload) {
+    send_buffer.clear();
+
+    Packet_Header header{ { id, type }, packet_index, packet_count };
+    std::ranges::copy(lib::wrap(header), std::back_inserter(send_buffer));
+    std::ranges::copy(payload, std::back_inserter(send_buffer));
+    send_data({ send_buffer.begin(), send_buffer.size() });
 }
 
 }

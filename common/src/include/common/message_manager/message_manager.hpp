@@ -87,7 +87,7 @@ private:
     std::span<std::byte> get_payload_buffer();
     void write_single_shot_packet_header(Message_Type message_type);
     mutex mutex;
-    std::vector<std::byte> send_buffer = std::vector<std::byte>(PACKET_SIZE);
+    Packet send_buffer;
     wait_pool<2> wait_pool;
     Inbound::State inbound;
     Outbound::State outbound;
@@ -101,7 +101,7 @@ private:
     void handle_stream_acknowledgement(std::span<const std::byte> payload);
     void handle_stream_update(const Stream::Updated &event);
     void complete_inbound_stream(Connection_ID id, Message_ID message_id);
-    [[nodiscard]] std::span<const std::byte> get_packet(Outbound::Burst &message, Packet_Index packet_index);
+    void send_existing_packet(Outbound::Burst &message, Packet_Index packet_index);
 
     template <typename Drain_Function>
     void request_partially_missing_burst(Packet_Writer<Drain_Function> &writer, Inbound::Burst &message);
@@ -111,6 +111,9 @@ private:
 
     template <typename Drain_Function>
     void request_completely_missing_messages(Packet_Writer<Drain_Function> &writer);
+
+    template <std::ranges::contiguous_range R>
+    void send_packet(Message_ID id, Message_Type type, Packet_Index packet_index, uint64_t packet_count, const R &payload);
 };
 
 }
