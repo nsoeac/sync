@@ -13,7 +13,7 @@ namespace Inbound {
         return false;
     }
 
-    bool result = indices.empty();
+    bool result = index == next_consumer_packet_index;
     insert(index_it, index, payload);
     return result;
 }
@@ -22,7 +22,7 @@ namespace Inbound {
     assert(indices.front() == next_consumer_packet_index);
     next_consumer_packet_index++;
     Payload payload = take_front();
-    bool result = indices.empty();
+    bool result = indices.empty() ? false : indices.front() == next_consumer_packet_index;
     return std::make_pair(payload, result);
 }
 
@@ -52,8 +52,8 @@ Stream::Stream(Message_ID message_id) : Message_Info{ message_id, Message_Type::
 }
 
 [[nodiscard]] Payload Stream::get_payload() {
-    auto [payload, now_empty] = storage.consume();
-    if (now_empty) {
+    auto [payload, next_is_available] = storage.consume();
+    if (!next_is_available) {
         read_event.reset();
     }
     return payload;

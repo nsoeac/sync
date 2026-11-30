@@ -21,9 +21,9 @@ struct Burst : Message_Info {
 
 struct Stream_Storage {
     // Use when a packet is received for an inbound stream.
-    // Returns true if it used to be empty.
+    // Returns true if the packet index is the next consumer packet index.
     [[nodiscard]] bool receive(Packet_Index index, std::span<const std::byte> &payload);
-    // The bool is true if it's now empty.
+    // The bool is true if te next packet is available.
     [[nodiscard]] std::pair<Payload, bool> consume();
 private:
     void insert(inplace_vector<Packet_Index, STREAM_MAX_PACKET_COUNT>::iterator index_it, Packet_Index index, std::span<const std::byte> &payload);
