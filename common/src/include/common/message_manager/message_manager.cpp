@@ -202,8 +202,6 @@ void Message_Manager::request_partially_missing_stream(Writer &writer, Inbound::
         end_index = message.packet_count.value();
         set_missing_indices();
 
-        lock lock{ message.mutex }; // TODO: This lock the message after getting packet count locks it. It's worse below.
-
         while (indices_written < missing_indices.size()) {
             writer.make_space(SIZE_REQUIRED);
 
@@ -218,8 +216,6 @@ void Message_Manager::request_partially_missing_stream(Writer &writer, Inbound::
         set_missing_indices();
 
         size_t highest_packet_index = message.highest_packet_index();
-
-        lock lock{ message.mutex };
 
         while (indices_written < missing_indices.size()) {
             writer.make_space(SIZE_REQUIRED);

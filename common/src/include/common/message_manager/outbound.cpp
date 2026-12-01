@@ -88,11 +88,14 @@ Stream::Stream(Message_ID message_id) : Message_Info{ message_id, Message_Type::
 }
 
 [[nodiscard]] Packet_Index Stream::add_payload(std::span<const std::byte> buffer, bool finished) {
-    if (finished_) {
+    lock lock{ mutex };
+
+    if (!finished_) {
+        print_debug("Adding payload");
+    } else {
         throw std::runtime_error("Can't add more payloads when finished");
     }
 
-    lock lock{ mutex };
     auto [packet_index, can_add_another] = storage.add_payload(buffer);
     if (!can_add_another) {
         not_full_event.reset();
@@ -111,24 +114,35 @@ Stream::Stream(Message_ID message_id) : Message_Info{ message_id, Message_Type::
 
 [[nodiscard]] Payload Stream::get_payload(Packet_Index packet_index) {
     lock lock{ mutex };
+
     return storage.get_payload(packet_index);
 }
 
 void Stream::mark_payload_received(Packet_Index packet_index) {
+    lock lock{ mutex };
+
+    print_debug("Marking packet index {} acknowledged", packet_index);
+
     // This is only used by Message_Manager, so it doesn't need to be synchronised.
     indices.handle(packet_index);
-    lock lock{ mutex };
+
+    print_debug("Removing packet index {} from outbound buffer", packet_index);
+
     if (storage.handle_payload_index(packet_index)) {
         not_full_event.signal();
     }
 }
 
 const lib::event &Stream::write_event() const {
+    lock lock{ mutex };
+
     // This is only used by the consumer, so it doesn't need to be synchronised.
     return not_full_event;
 }
 
 std::optional<uint64_t> Stream::packet_count() const {
+    lock lock{ mutex };
+
     return packet_count_;
 }
 

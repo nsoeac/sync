@@ -202,7 +202,7 @@ struct inplace_vector : private buffer<T, S> {
 protected:
     constexpr void destroy_space_at(T *first, T *last) {
         if constexpr (std::is_trivially_copyable_v<T>) {
-            std::memmove(first, last, end() - last);
+            std::memmove(first, last, (end() - last + 1) * sizeof(T));
         } else {
             std::destroy(first, last);
             std::move(last, end(), first);
@@ -211,7 +211,7 @@ protected:
 
     constexpr void create_space_at(T *location) {
         if constexpr (std::is_trivially_copyable_v<T>) {
-            std::memmove(location + 1, location, end() - location);
+            std::memmove(location + 1, location, (end() - location) * sizeof(T));
         } else {
             std::move_backward(location, end(), end() + 1);
         }

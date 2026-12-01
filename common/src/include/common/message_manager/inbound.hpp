@@ -39,11 +39,11 @@ struct Stream : Message_Info {
     [[nodiscard]] bool finished() const;
     [[nodiscard]] Packet_Index highest_packet_index() const;
     Stream(Message_ID message_id);
-    mutex mutex;
     Stream_Index_Tracking indices;
     std::optional<uint64_t> packet_count;
     event read_event;
 private:
+    mutex mutex;
     Stream_Storage storage;
 };
 
