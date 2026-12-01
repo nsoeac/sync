@@ -3,7 +3,7 @@
 Directory_Listing_Response::Directory_Listing_Response(lib::mm::Outbound_Handle &sink, Application_Events &events_out, std::string_view path) :
     sink{ sink },
     application_events{ events_out },
-    serialiser{ path } {
+    serialiser{ get_directory_listing(std::string{ path }) } {
     thread = { &Directory_Listing_Response::thread_entry, this, "Dir List Rsp" };
 }
 

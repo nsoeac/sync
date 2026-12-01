@@ -9,7 +9,6 @@ function(add_common_as_library target)
     "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/message_manager/outbound.cpp"
     "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/message_manager/inbound.cpp"
     "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/serialiser/serialiser.cpp"
-    "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/serialiser/base.cpp"
     "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/thread.cpp"
     "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/synchronisation.cpp"
     "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/connection/connection.cpp"

@@ -1,8 +1,17 @@
 #include "serialiser.hpp"
 
-#include <common/log.hpp>
+Directory_Serialiser::Directory_Serialiser(Directory_Listing &&directory_listing) :
+    directory_listing{ std::move(directory_listing) },
+    path_serialiser{ this->directory_listing.path } {
+    if (!this->directory_listing.entries.empty()) {
+        entry_opt.emplace(this->directory_listing.entries[0]);
+    }
+}
 
-Directory_Serialiser::Directory_Serialiser(std::string_view path) : Directory_Serialiser_Base{ path } {}
+bool Directory_Serialiser::complete() const {
+    assert(entries_written <= directory_listing.entries.size());
+    return entries_written == directory_listing.entries.size() && path_serialiser.complete();
+}
 
 void Directory_Serialiser::write(Serialisation_State &state) {
     if (complete()) {
@@ -12,33 +21,29 @@ void Directory_Serialiser::write(Serialisation_State &state) {
     if (!path_serialiser.complete()) {
         path_serialiser.write(state);
 
-        if (!path_serialiser.complete()) {
+        if (!path_serialiser.complete() || state.complete()) {
             return;
-        }
-
-        if (entry_opt == std::nullopt) {
-            complete_ = true;
         }
     }
 
     while (!complete()) {
-        if (entry_opt == std::nullopt) {
-            throw std::logic_error("Invalid state");
-        }
-
-        Directory_Entry_Serialiser &entry = *entry_opt;
-
-        if (entry.complete()) {
-            throw std::logic_error("Entry already completed");
-        }
+        assert(entry_opt.has_value());
+        Directory_Entry_Serialiser &entry = entry_opt.value();
+        assert(!entry.complete());
 
         entry.write(state);
 
-        if (!entry.complete()) {
-            return;
+        if (entry.complete()) {
+            ++entries_written;
+            if (entries_written < directory_listing.entries.size()) {
+                entry_opt.emplace(directory_listing.entries[entries_written]);
+            }
+
+            if (state.complete()) {
+                return;
+            }
         } else {
-            entry_opt = std::nullopt;
-            next_entry();
+            return;
         }
     }
 }
@@ -152,12 +157,12 @@ bool String_Deserialiser::complete() const {
     return bytes_read == size.value;
 }
 
-Directory_Entry_Serialiser::Directory_Entry_Serialiser(File_Type type, uint64_t last_access_time, uint64_t last_write_time, uint64_t creation_time, std::string_view name) :
-    type{ static_cast<std::underlying_type_t<File_Type>>(type) },
-    last_access_time{ last_access_time },
-    last_write_time{ last_write_time },
-    creation_time{ creation_time },
-    name{ name } {}
+Directory_Entry_Serialiser::Directory_Entry_Serialiser(const Directory_Entry &entry) :
+    type{ static_cast<std::underlying_type_t<File_Type>>(entry.file_type) },
+    last_access_time{ entry.last_access_time },
+    last_write_time{ entry.last_write_time },
+    creation_time{ entry.creation_time },
+    name{ entry.name } {}
 
 void Directory_Entry_Serialiser::write(Serialisation_State &state) {
     assert(!complete());
