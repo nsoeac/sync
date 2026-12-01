@@ -167,8 +167,8 @@ Directory_Entry_Serialiser::Directory_Entry_Serialiser(const Directory_Entry &en
 void Directory_Entry_Serialiser::write(Serialisation_State &state) {
     assert(!complete());
 
-    if (!type.complete()) type.write(state);
-    if (!type.complete()) return;
+    if (!creation_time.complete()) creation_time.write(state);
+    if (!creation_time.complete()) return;
     if (state.complete()) return;
     if (!last_access_time.complete()) last_access_time.write(state);
     if (!last_access_time.complete()) return;
@@ -176,10 +176,11 @@ void Directory_Entry_Serialiser::write(Serialisation_State &state) {
     if (!last_write_time.complete()) last_write_time.write(state);
     if (!last_write_time.complete()) return;
     if (state.complete()) return;
-    if (!creation_time.complete()) creation_time.write(state);
-    if (!creation_time.complete()) return;
+    if (!name.complete()) name.write(state);
+    if (!name.complete()) return;
     if (state.complete()) return;
-    name.write(state);
+    if (!type.complete()) type.write(state);
+    if (!type.complete()) return;
 
     if (complete()) {
         print_verbose("Serialised directory entry: {}", name.view);
@@ -193,8 +194,8 @@ bool Directory_Entry_Serialiser::complete() const {
 void Directory_Entry_Deserialiser::read(Deserialisation_State &state) {
     assert(!complete());
 
-    if (!type.complete()) type.read(state);
-    if (!type.complete()) return;
+    if (!creation_time.complete()) creation_time.read(state);
+    if (!creation_time.complete()) return;
     if (state.complete()) return;
     if (!last_access_time.complete()) last_access_time.read(state);
     if (!last_access_time.complete()) return;
@@ -202,10 +203,11 @@ void Directory_Entry_Deserialiser::read(Deserialisation_State &state) {
     if (!last_write_time.complete()) last_write_time.read(state);
     if (!last_write_time.complete()) return;
     if (state.complete()) return;
-    if (!creation_time.complete()) creation_time.read(state);
-    if (!creation_time.complete()) return;
+    if (!name.complete()) name.read(state);
+    if (!name.complete()) return;
     if (state.complete()) return;
-    name.read(state);
+    if (!type.complete()) type.read(state);
+    if (!type.complete()) return;
 
     if (complete()) {
         print_verbose("Deserialised directory entry: {}", name.string);
