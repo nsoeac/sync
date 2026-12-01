@@ -131,7 +131,7 @@ void Application::render(const Frame_State &frame_state, T &element) {
         switch (user_data.type) {
         case UI_User_Data::Type::File_List: {
             File_Type file_type = actual_application.directory_entries[user_data.data].file_type;
-            base_colour = (file_type == FILE_TYPE_DIRECTORY) ? LIGHT_GREY : WHITE;
+            base_colour = (file_type == File_Type::Directory) ? LIGHT_GREY : WHITE;
             break;
         }
         case UI_User_Data::Type::Path: {

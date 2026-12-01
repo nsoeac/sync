@@ -33,7 +33,6 @@ function(add_common_as_library target)
     set_win32_options("common")
     target_sources("common" PRIVATE
       "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/win32/win32.cpp"
-      "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/serialiser/win32.cpp"
     )
   endif()
   target_include_directories("common" PRIVATE "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include")

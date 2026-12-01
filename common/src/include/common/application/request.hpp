@@ -4,6 +4,7 @@
 #include <common/connection/connection.hpp>
 #include <common/serialiser/serialiser.hpp>
 #include <common/message_manager/message_manager.hpp>
+#include <common/filesystem.hpp>
 
 struct Directory_Listing_Response : Logger<"Directory Listing Response", Log_Level::Verbose> {
     lib::mm::Outbound_Handle &sink;

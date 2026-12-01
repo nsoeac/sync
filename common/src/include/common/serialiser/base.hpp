@@ -3,7 +3,7 @@
 #include <common/platform.hpp>
 #include <common/container.hpp>
 #include <common/log.hpp>
-#include <common/application/base.hpp>
+#include <common/filesystem.hpp>
 #include <common/meta.hpp>
 
 // TODO: UNUSED RIGHT NOW.
@@ -82,7 +82,7 @@ consteval auto get_tuple_of_type_counts(std::tuple<T, Ts...> tuple) {
     return get_tuple_of_type_counts_inner(lib::pack<>{}, type_count<T, 1>{}, std::tuple<Ts...>{});
 }
 
-using Directory_Entry_Schema = Tuple_Helper<Directory_Entry, File_Type, uint64_t, uint64_t, uint64_t, std::string>;
+using Directory_Entry_Schema = Tuple_Helper<Directory_Entry, uint64_t, uint64_t, uint64_t, std::string, File_Type>;
 using Directory_Entry_Output = Directory_Entry_Schema::type;
 using Directory_Entry_State = Directory_Entry_Schema::mapped;
 
@@ -93,15 +93,15 @@ struct field {
 };
 
 using Alternative_Directory_Entry_Schema = std::tuple<
-    field<File_Type, Directory_Entry, &Directory_Entry::file_type>,
     field<uint64_t, Directory_Entry, &Directory_Entry::last_access_time>,
     field<uint64_t, Directory_Entry, &Directory_Entry::last_write_time>,
     field<uint64_t, Directory_Entry, &Directory_Entry::creation_time>,
-    field<std::string, Directory_Entry, &Directory_Entry::name>>;
+    field<std::string, Directory_Entry, &Directory_Entry::name>,
+    field<File_Type, Directory_Entry, &Directory_Entry::file_type>>;
 
-using fifth_type = std::remove_cvref_t<decltype(std::get<4>(std::declval<Directory_Entry_State>()))>;
-using fifth_type_mapped = fifth_type::type;
-static_assert(std::is_same_v<fifth_type_mapped, buffer_type>);
+using fourth_type = std::remove_cvref_t<decltype(std::get<3>(std::declval<Directory_Entry_State>()))>;
+using fourth_type_mapped = fourth_type::type;
+static_assert(std::is_same_v<fourth_type_mapped, buffer_type>);
 
 }
 

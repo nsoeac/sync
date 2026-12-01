@@ -561,3 +561,112 @@ void print_debug(std::string_view string) {
 void print_verbose(std::string_view string) {
     std::println("{}", string);
 }
+
+static w32::handle open_file(std::string_view path) {
+    HANDLE handle = CreateFileW(utf::convert(path).data(), GENERIC_READ, 0, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (handle != INVALID_HANDLE_VALUE) {
+        return w32::handle{ handle };
+    } else {
+        throw std::runtime_error("Couldn't open file");
+    }
+}
+
+struct File_Times {
+    FILETIME creation;
+    FILETIME last_access;
+    FILETIME last_write;
+};
+
+static File_Times get_file_times(std::string_view path) {
+    w32::handle file = open_file(path);
+    File_Times ft;
+    if (GetFileTime(file.base(), &ft.creation, &ft.last_access, &ft.last_write) != 0) {
+        if (ft.creation.dwHighDateTime < 0) { throw std::runtime_error("Negative file time (creation time)"); }
+        if (ft.last_access.dwHighDateTime < 0) { throw std::runtime_error("Negative file time (last access time)"); }
+        if (ft.last_write.dwHighDateTime < 0) { throw std::runtime_error("Negative file time (last write time)"); }
+        return ft;
+    } else {
+        w32::error("GetFileTime");
+    }
+}
+
+static File_Type get_file_type(DWORD attributes) {
+    if (attributes == INVALID_FILE_ATTRIBUTES) {
+        throw std::runtime_error("Can't get file type for invalid attributes");
+    }
+
+    if (attributes & (FILE_ATTRIBUTE_SYSTEM | FILE_ATTRIBUTE_REPARSE_POINT)) {
+        return File_Type::Other;
+    }
+
+    if (attributes & FILE_ATTRIBUTE_DIRECTORY) {
+        return File_Type::Directory;
+    }
+
+    if (attributes & FILE_ATTRIBUTE_ARCHIVE) {
+        return File_Type::File;
+    }
+
+    return File_Type::Other;
+}
+
+static uint64_t filetime_to_unix_epoch(FILETIME filetime) {
+    ULARGE_INTEGER large_integer{};
+    large_integer.HighPart = filetime.dwHighDateTime;
+    large_integer.LowPart = filetime.dwLowDateTime;
+    uint64_t epoch = (large_integer.QuadPart - 116444736000000000LL) / 10000000LL;
+    return epoch;
+}
+
+Directory_Listing get_directory_listing(std::string path) {
+    const size_t original_path_size = path.size();
+    path.append_range("\\*");
+
+    // TODO: Ensure the path doesn't get written with the query bit appended.
+
+    WIN32_FIND_DATAW find_data;
+    HANDLE handle = FindFirstFileW(utf::convert(path).data(), &find_data);
+    if (handle != INVALID_HANDLE_VALUE) {
+        w32::error("FindFirstFileW");
+    }
+
+    std::vector<Directory_Entry> entries;
+    while (true) {
+        File_Type file_type = get_file_type(find_data.dwFileAttributes);
+
+        if (file_type == File_Type::Other) {
+            goto NEXT_FILE;
+        }
+
+        {
+            std::string file_name = utf::convert(find_data.cFileName);
+            path.resize(original_path_size + 1 + file_name.size()); // Formatted size for original_path/file_name.
+            std::format_to(path.begin() + original_path_size, "/{}", file_name);
+            File_Times file_times = get_file_times(path);
+
+            // TODO: Ensure the path doesn't get used while it's the full path to the directory entry.
+
+            entries.emplace_back(
+                filetime_to_unix_epoch(file_times.creation),
+                filetime_to_unix_epoch(file_times.last_access),
+                filetime_to_unix_epoch(file_times.last_write),
+                std::move(file_name),
+                file_type);
+        }
+
+    NEXT_FILE:
+
+        if (FindNextFileW(handle, &find_data) == 0) {
+            const DWORD error_code = GetLastError();
+            if (error_code == ERROR_NO_MORE_FILES) {
+                FindClose(handle);
+                break;
+            } else {
+                w32::error_code("FindNextFileW", error_code);
+            }
+        }
+    }
+
+    path.resize(original_path_size);
+    return { std::move(path), std::move(entries) };
+}

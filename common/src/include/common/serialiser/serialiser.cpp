@@ -153,7 +153,7 @@ bool String_Deserialiser::complete() const {
 }
 
 Directory_Entry_Serialiser::Directory_Entry_Serialiser(File_Type type, uint64_t last_access_time, uint64_t last_write_time, uint64_t creation_time, std::string_view name) :
-    type{ type },
+    type{ static_cast<std::underlying_type_t<File_Type>>(type) },
     last_access_time{ last_access_time },
     last_write_time{ last_write_time },
     creation_time{ creation_time },
