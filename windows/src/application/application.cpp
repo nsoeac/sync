@@ -159,7 +159,7 @@ void Application::render(const Frame_State &frame_state, T &element) {
             renderer.enable_mask();
             renderer.draw_nv12(&render_state, rect);
             renderer.disable_mask();
-            timing.log(timing::Log_Point::Video_Rendered);
+            timing.log<"Video Rendered">();
         } else if (element.layout.width() > 0) {
             throw std::runtime_error("Video is not showing");
         }
@@ -510,28 +510,26 @@ Application::Application(const Config &config) :
 }
 
 void Application::process_frame() {
-    using enum timing::Log_Point;
-
-    timing.log(Next_Frame_Start);
+    timing.log<"Next_Frame_Start">();
     timing.flush();
-    timing.log(Frame_Start);
+    timing.log<"Frame_Start">();
 
     handle_connection_events();
-    timing.log(Connection_Events_Handled);
+    timing.log<"Connection_Events_Handled">();
     decoder.process_messages();
-    timing.log(Decoder_Messages_Processed);
+    timing.log<"Decoder_Messages_Processed">();
     Frame_State frame_state = handle_window_events();
-    timing.log(Window_Events_Handled);
+    timing.log<"Window_Events_Handled">();
 
     update_ui(frame_state, layout.main_row);
-    timing.log(UI_Updated);
+    timing.log<"UI_Updated">();
 
     layout_manager.reset_layout(layout.main_row);
-    timing.log(Layout_Reset);
+    timing.log<"Layout_Reset">();
     layout_manager.size_elements(renderer.window_dimensions, layout.main_row);
-    timing.log(Elements_Sized);
+    timing.log<"Elements_Sized">();
     layout_manager.layout_elements(layout.main_row);
-    timing.log(Layout_Complete);
+    timing.log<"Layout_Complete">();
 
     RectI32 window_rect{ 0, 0, renderer.window_dimensions.x, renderer.window_dimensions.y };
 
@@ -549,14 +547,14 @@ void Application::process_frame() {
         RectI32 outer_rect = expand(inner_rect, BORDER_THICKNESS + PADDING);
         renderer.draw_rounded_rect(cast<float>(outer_rect), BLACK, BORDER_THICKNESS, RADIUS);
         renderer.draw_text_and_cursor(FONT_NAME, ui.text_field.code_points, FONT_FORMAT.point_size, inner_rect, { Text_Alignment::Left, Paragraph_Alignment::Top }, BLACK, ui.text_field.cursor_code_point_index);
-        timing.log(Text_Box_Rendered);
+        timing.log<"Text_Box_Rendered">();
     }
 
     render(frame_state, layout.main_row);
-    timing.log(UI_Rendering_Commands_Submitted);
+    timing.log<"UI_Rendering_Commands_Submitted">();
 
     renderer.render();
-    timing.log(Rendering_Completed);
+    timing.log<"Rendering_Completed">();
 }
 
 void Application::loop() {
