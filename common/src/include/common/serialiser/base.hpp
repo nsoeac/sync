@@ -79,7 +79,7 @@ consteval auto get_tuple_of_type_counts_inner(Stack stack, type_count<T, N> top,
 
 template <typename T, typename... Ts>
 consteval auto get_tuple_of_type_counts(std::tuple<T, Ts...> tuple) {
-    return get_tuple_of_type_counts_inner(lib::pack<>{}, type_count<T, 1>{}, std::tuple<Ts...>{});
+    return get_tuple_of_type_counts_inner(lib::pack<std::monostate>{}, type_count<T, 1>{}, std::tuple<Ts...>{});
 }
 
 using Directory_Entry_Schema = Tuple_Helper<Directory_Entry, uint64_t, uint64_t, uint64_t, std::string, File_Type>;

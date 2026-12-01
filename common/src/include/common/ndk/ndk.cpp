@@ -529,3 +529,76 @@ void print_verbose(std::string_view string, std::string_view tag) {
 }
 
 }
+
+static File_Type get_file_type(const dirent *entry) {
+    if (entry->d_type == DT_DIR) {
+        return File_Type::Directory;
+    }
+
+    if (entry->d_type == DT_REG) {
+        return File_Type::File;
+    }
+
+    return File_Type::Other;
+}
+
+Directory_Listing get_directory_listing(std::string path) {
+    const size_t original_path_size = path.size();
+
+    DIR *dir = opendir(path.data());
+
+    if (dir == nullptr) {
+        ndk::error("opendir");
+    }
+
+    std::vector<Directory_Entry> entries;
+    while (true) {
+        errno = 0;
+        dirent *entry = readdir(dir);
+
+        if (entry == nullptr) {
+            if (errno != 0) {
+                ndk::error("readdir");
+            }
+
+            if (int result = closedir(dir); result == 0) {
+                break;
+            } else if (result == -1) {
+                ndk::error("closedir");
+            } else {
+                ndk::unexpected("closedir", result);
+            }
+        }
+
+        File_Type file_type = get_file_type(entry);
+
+        if (file_type == File_Type::Other) {
+            continue;
+        }
+
+        std::string entry_name = entry->d_name;
+        path.resize(original_path_size + 1 + entry_name.size());
+        std::format_to(path.begin() + original_path_size, "/{}", entry_name);
+
+        struct stat file_data;
+        if (int result = stat(path.data(), &file_data); result == 0) {
+            if (file_data.st_atim.tv_sec < 0) { throw std::runtime_error("Negative stat::st_atim::tv_sec"); }
+            if (file_data.st_mtim.tv_sec < 0) { throw std::runtime_error("Negative stat::st_mtim::tv_sec"); }
+            if (file_data.st_ctim.tv_sec < 0) { throw std::runtime_error("Negative stat::st_ctim::tv_sec"); }
+        } else if (result == -1) {
+            ndk::error("stat");
+        } else {
+            ndk::unexpected("stat", result);
+        }
+
+        entries.emplace_back(
+            static_cast<uint64_t>(file_data.st_ctim.tv_sec),
+            static_cast<uint64_t>(file_data.st_atim.tv_sec),
+            static_cast<uint64_t>(file_data.st_mtim.tv_sec),
+            std::move(entry_name),
+            file_type);
+    }
+
+    path.resize(original_path_size);
+    return { std::move(path), std::move(entries) };
+}

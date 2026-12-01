@@ -26,7 +26,6 @@ function(add_common_as_library target)
     set_multiplatform_compile_options("common")
     target_sources("common" PRIVATE
       "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/ndk/ndk.cpp"
-      "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/include/common/serialiser/ndk.cpp"
     )
   else()
     set_multiplatform_compile_options("common")
