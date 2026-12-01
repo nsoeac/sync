@@ -22,9 +22,23 @@ static Vec4F get_darkened_colour(const Frame_State &frame_state, std::chrono::st
     return darkened;
 }
 
-std::string_view Application::get_file_name(void *user_data, size_t index) {
+void Application::get_scrollable_list_data(void *user_data, size_t start_index, size_t count, std::vector<std::string_view> &string_views, std::vector<void *> &user_datas) {
     std::ignore = user_data;
-    return actual_application.directory_entries[index].name;
+
+    assert(string_views.empty());
+    assert(user_datas.empty());
+
+    string_views.resize(count);
+    user_datas.resize(count);
+
+    for (size_t i = 0; i < count; ++i) {
+        size_t string_index = i + start_index;
+        string_views[i] = actual_application.directory_entries[string_index].name;
+
+        UI_User_Data ui_user_data{ UI_User_Data::Type::File_List, static_cast<uint32_t>(string_index) };
+        static_assert(sizeof(user_data) == sizeof(ui_user_data));
+        std::memcpy(&user_datas[i], &ui_user_data, sizeof(user_data));
+    }
 }
 
 bool Application::did_filenames_change(layout::Scrollable_List *scrollable_list, void *user_data) {
@@ -33,19 +47,6 @@ bool Application::did_filenames_change(layout::Scrollable_List *scrollable_list,
     bool result = actual_application.file_list_requires_ui_update;
     actual_application.file_list_requires_ui_update = false;
     return result;
-}
-
-void *Application::define_user_data(layout::Scrollable_List *scrollable_list, void *scrollable_list_user_data, size_t index) {
-    std::ignore = scrollable_list;
-    std::ignore = scrollable_list_user_data;
-
-    UI_User_Data user_data{ UI_User_Data::Type::File_List, static_cast<uint32_t>(index) };
-    void *as_void_pointer;
-    static_assert(sizeof(user_data) == sizeof(as_void_pointer));
-
-    std::memcpy(&as_void_pointer, &user_data, sizeof(user_data));
-
-    return as_void_pointer;
 }
 
 void Application::populate_child_inner_heights(layout::Scrollable_List *scrollable_list, void *user_data) {

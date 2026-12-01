@@ -2,10 +2,6 @@
 
 #include "../application.hpp"
 
-static std::string_view get_filename_from_application(Application *app, void *user_data, size_t index) {
-    return app->get_file_name(user_data, index);
-}
-
 static void populate_child_inner_heights_from_application(Application *app, layout::Scrollable_List *scrollable_list, void *user_data) {
     app->populate_child_inner_heights(scrollable_list, user_data);
 }
@@ -14,8 +10,8 @@ static bool did_scrollable_list_contents_change(Application *app, layout::Scroll
     return app->did_filenames_change(scrollable_list, user_data);
 }
 
-static void *get_scrollable_list_user_data(Application *app, layout::Scrollable_List *scrollable_list, void *user_data, size_t index) {
-    return app->define_user_data(scrollable_list, user_data, index);
+static void get_scrollable_list_data_from_application(Application *app, void *user_data, size_t start_index, size_t count, std::vector<std::string_view> &string_views, std::vector<void *> &user_datas) {
+    app->get_scrollable_list_data(user_data, start_index, count, string_views, user_datas);
 }
 
 namespace layout {
@@ -144,10 +140,9 @@ References create_main_row(Application &app) {
             Scrollable_List &file_list = get<Scrollable_List>(app, references.file_list);
             file_list.layout.sizing.horizontal = Grow{};
             file_list.layout.sizing.vertical = Grow{};
-            file_list.get_string_view = get_filename_from_application;
+            file_list.get_data = get_scrollable_list_data_from_application;
             file_list.populate_child_inner_heights = populate_child_inner_heights_from_application;
             file_list.did_contents_change = did_scrollable_list_contents_change;
-            file_list.define_user_data = get_scrollable_list_user_data;
         }
     }
 

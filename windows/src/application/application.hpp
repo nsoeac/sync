@@ -85,10 +85,9 @@ struct Application {
     Application(const Config &config);
     void send(Application_Header header, std::span<const std::byte> payload);
     void handle_click(void *user_data);
-    std::string_view get_file_name(void *user_data, size_t index);
     void populate_child_inner_heights(layout::Scrollable_List *scrollable_list, void *user_data);
     bool did_filenames_change(layout::Scrollable_List *scrollable_list, void *user_data);
-    void *define_user_data(layout::Scrollable_List *scrollable_list, void *scrollable_list_user_data, size_t index); // For the item at index in scrollable_list.
+    void get_scrollable_list_data(void* user_data, size_t start_index, size_t count, std::vector<std::string_view>& string_views, std::vector<void*>& user_datas);
     [[nodiscard]] NV12_Render_State create_nv12_render_state(Vec2U32 dimensions, std::string_view name = "");
     [[nodiscard]] Frame_State handle_window_events();
     void render(const Frame_State &frame_state, layout::Reference element_reference);

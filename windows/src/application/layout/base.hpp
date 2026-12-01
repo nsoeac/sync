@@ -143,21 +143,24 @@ struct Button {
     void do_vertical_sizing(Manager &manager, const Layout &parent_layout);
 };
 
+using Get_Data_For_Scrollable_List_Callback = void (*)(Application *app, void *user_data, size_t start_index, size_t count, std::vector<std::string_view> &string_views, std::vector<void *> &user_datas);
+
 struct Scrollable_List {
     static constexpr std::string_view type_name = "Scrollable List"sv;
     size_t id;
     Layout layout;
     std::vector<uint32_t> child_inner_heights;
-    std::string_view (*get_string_view)(struct Application *, void *, size_t) = nullptr;
+    Get_Data_For_Scrollable_List_Callback get_data = nullptr;
     void (*populate_child_inner_heights)(struct Application *, Scrollable_List *, void *) = nullptr;
     bool (*did_contents_change)(struct Application *, Scrollable_List *, void *) = nullptr;
-    void *(*define_user_data)(struct Application *, Scrollable_List *, void *, size_t) = nullptr;
     void *user_data = nullptr;
     size_t first_child_index = 0;
     std::vector<uint32_t> child_end_offsets;
     int32_t scroll_offset = 0;
     Scrollable_List(size_t id) : id{ id } {}
 private:
+    std::vector<std::string_view> child_string_views;
+    std::vector<void *> child_user_datas;
     friend struct Manager;
     int32_t last_scroll_offset = 0;
     uint32_t last_inner_width = 0;

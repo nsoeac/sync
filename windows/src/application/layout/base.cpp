@@ -260,10 +260,9 @@ void Manager::size_element(Scrollable_List &element) {
         return;
     }
 
-    if ((element.get_string_view == nullptr)
+    if ((element.get_data == nullptr)
         || (element.populate_child_inner_heights == nullptr)
-        || (element.did_contents_change == nullptr)
-        || (element.define_user_data == nullptr)) {
+        || (element.did_contents_change == nullptr)) {
         throw std::runtime_error("Missing callback for scrollable list");
     }
 
@@ -333,14 +332,21 @@ void Manager::size_element(Scrollable_List &element) {
             element.first_child_index = std::distance(element.child_end_offsets.begin(), first);
             size_t last_index = std::distance(element.child_end_offsets.begin(), last);
 
-            for (size_t child_index : std::views::iota(element.first_child_index, last_index)) {
+            const size_t count = last_index - element.first_child_index;
+
+            element.child_string_views.clear();
+            element.child_user_datas.clear();
+
+            element.get_data(application, element.user_data, element.first_child_index, count, element.child_string_views, element.child_user_datas);
+
+            for (size_t i = 0; i < count; ++i) {
                 layout::Reference button_ref = add_child<layout::Button>(scrollable_list_ref);
                 layout::Button &button = get<layout::Button>(button_ref);
-                button.text = element.get_string_view(application, element.user_data, child_index);
+                button.text = element.child_string_views[i];
                 button.layout.sizing.horizontal = layout::Grow{};
                 button.layout.sizing.vertical = layout::Special{};
                 button.layout.padding = TEXT_PAD;
-                button.user_data = element.define_user_data(application, &element, element.user_data, child_index);
+                button.user_data = element.child_user_datas[i];
                 button.on_click = forward_click_to_application;
             }
         }
