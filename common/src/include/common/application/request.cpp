@@ -86,6 +86,9 @@ void Directory_Listing_Request::loop() {
 
             if (message.finished()) {
                 print_info("Finished deserialising; posting stream completed message to application");
+
+                directory_listing = get_deserialised_directory(std::move(deserialiser));
+
                 application_events.push(Stream::Completed{ manager.id(), message.index });
                 manager.events_in.push(Stream::Completed{ manager.id(), message.index });
                 print_info("Finished deserialising; returning from thread");

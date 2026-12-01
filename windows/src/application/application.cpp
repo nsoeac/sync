@@ -343,19 +343,22 @@ void Application::update_file_list() {
     actual_application.file_list_requires_ui_update = true;
 }
 
-void Application::handle_change_working_directory_response(std::span<const std::byte> payload) {
-    Directory_Deserialiser deserialiser;
-    Deserialisation_State state{ payload };
-    deserialiser.read(state);
-    Directory_Listing directory = get_deserialised_directory(std::move(deserialiser));
+void Application::handle_change_working_directory_response(Directory_Listing &&directory_listing) {
     actual_application.directory_entries.clear();
-    actual_application.directory_entries.append_range(directory.entries);
+    actual_application.directory_entries.append_range(directory_listing.entries);
     actual_application.directory_path.clear();
-    actual_application.directory_path.append_range(directory.path);
+    actual_application.directory_path.append_range(directory_listing.path);
 
     actual_application.directory_entries_received = true;
 
     update_file_list();
+}
+
+void Application::handle_change_working_directory_response(std::span<const std::byte> payload) {
+    Directory_Deserialiser deserialiser;
+    Deserialisation_State state{ payload };
+    deserialiser.read(state);
+    handle_change_working_directory_response(get_deserialised_directory(std::move(deserialiser)));
 }
 
 void Application::handle_connection_events() {
@@ -410,21 +413,12 @@ void Application::handle_connection_events() {
     auto on_stream_completed = [this](Stream::Completed &event) {
         if (auto it = requests.find(Stream::Descriptor{ event.connection_id, event.message_id }); it != requests.end()) {
             Directory_Listing_Request &request = it->second;
-            Directory_Listing listing = std::move(request.directory_listing);
-            events.push(Directory_Deserialised{ std::move(listing.path), std::move(listing.entries) });
+            handle_change_working_directory_response(std::move(request.directory_listing));
             requests.erase(it);
             print_info("Stream removed from requests map");
         } else {
             throw std::runtime_error("Expected to find stream in requests map");
         }
-    };
-
-    auto on_directory_deserialised = [this](Directory_Deserialised &event) {
-        actual_application.directory_entries_received = true;
-        actual_application.directory_path = std::move(event.path);
-        actual_application.directory_entries.clear();
-        actual_application.directory_entries.append_range(std::move(event.entries));
-        update_file_list();
     };
 
     auto batch = events.pull();
@@ -434,7 +428,6 @@ void Application::handle_connection_events() {
         on_connection_ready,
         on_disconnected,
         on_stream_completed,
-        on_directory_deserialised,
         [](Stream::Cancelled) { throw std::runtime_error("TODO"); },
         handle_inbound
     };

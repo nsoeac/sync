@@ -87,7 +87,7 @@ struct Application {
     void handle_click(void *user_data);
     void populate_child_inner_heights(layout::Scrollable_List *scrollable_list, void *user_data);
     bool did_filenames_change(layout::Scrollable_List *scrollable_list, void *user_data);
-    void get_scrollable_list_data(void* user_data, size_t start_index, size_t count, std::vector<std::string_view>& string_views, std::vector<void*>& user_datas);
+    void get_scrollable_list_data(void *user_data, size_t start_index, size_t count, std::vector<std::string_view> &string_views, std::vector<void *> &user_datas);
     [[nodiscard]] NV12_Render_State create_nv12_render_state(Vec2U32 dimensions, std::string_view name = "");
     [[nodiscard]] Frame_State handle_window_events();
     void render(const Frame_State &frame_state, layout::Reference element_reference);
@@ -97,6 +97,7 @@ struct Application {
     void update_ui(Frame_State &frame_state, layout::Reference element_reference);
     void update_file_list();
     void handle_change_working_directory_response(std::span<const std::byte> payload);
+    void handle_change_working_directory_response(Directory_Listing &&directory_listing);
     void clear_file_list_and_path();
 
     template <layout::Element T>
