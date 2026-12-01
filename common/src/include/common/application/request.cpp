@@ -64,6 +64,8 @@ void Directory_Listing_Request::loop() {
     wait_pool.add(0, thread);
     wait_pool.add(1, message.read_event);
 
+    Directory_Deserialiser deserialiser;
+
     while (true) {
         uint32_t wait_result = wait_pool.wait();
         switch (wait_result) {

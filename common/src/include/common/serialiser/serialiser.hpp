@@ -227,11 +227,4 @@ private:
     size_t entries_written = 0;
 };
 
-struct Deserialised_Directory {
-    std::string path;
-    std::vector<Directory_Entry> entries;
-};
-
-[[nodiscard]] Deserialised_Directory get_deserialised_directory(Directory_Deserialiser &&deserialiser);
-[[nodiscard]] std::vector<Directory_Entry> get_directory_entries(Directory_Deserialiser &&deserialiser);
-[[nodiscard]] Directory_Entry get_directory_entry(Directory_Entry_Deserialiser &&deserialiser);
+[[nodiscard]] Directory_Listing get_deserialised_directory(Directory_Deserialiser &&deserialiser);

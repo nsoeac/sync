@@ -242,25 +242,7 @@ bool Directory_Deserialiser::can_complete() const {
     return entry_opt == std::nullopt;
 }
 
-[[nodiscard]] Deserialised_Directory get_deserialised_directory(Directory_Deserialiser &&deserialiser) {
-    Deserialised_Directory result;
-    result.entries.reserve(deserialiser.entries.size());
-    result.path = std::move(deserialiser.path.string);
-    for (Directory_Entry_Deserialiser &entry_deserialiser : deserialiser.entries) {
-        result.entries.push_back(get_directory_entry(std::move(entry_deserialiser)));
-    }
-    return result;
-}
-
-[[nodiscard]] std::vector<Directory_Entry> get_directory_entries(Directory_Deserialiser &&deserialiser) {
-    std::vector<Directory_Entry> result{ deserialiser.entries.size() };
-    for (size_t i = 0; i < deserialiser.entries.size(); i++) {
-        result[i] = get_directory_entry(std::move(deserialiser.entries[i]));
-    }
-    return result;
-}
-
-[[nodiscard]] Directory_Entry get_directory_entry(Directory_Entry_Deserialiser &&deserialiser) {
+[[nodiscard]] static Directory_Entry get_directory_entry(Directory_Entry_Deserialiser &&deserialiser) {
     if (!deserialiser.complete()) {
         throw std::logic_error("Attempted to deserialise an incomplete directory entry");
     }
@@ -272,4 +254,16 @@ bool Directory_Deserialiser::can_complete() const {
     entry.creation_time = deserialiser.creation_time.value;
     entry.name = std::move(deserialiser.name.string);
     return entry;
+}
+
+[[nodiscard]] Directory_Listing get_deserialised_directory(Directory_Deserialiser &&deserialiser) {
+    if (!deserialiser.can_complete()) {
+        throw std::logic_error("Attempted to deserialise an incomplete directory listing");
+    }
+
+    Directory_Listing result;
+    result.path = std::move(deserialiser.path.string);
+    result.entries.resize(deserialiser.entries.size());
+    std::ranges::transform(deserialiser.entries, result.entries.begin(), [](Directory_Entry_Deserialiser &deserialiser) { return get_directory_entry(std::move(deserialiser)); });
+    return result;
 }

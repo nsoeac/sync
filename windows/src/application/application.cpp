@@ -347,7 +347,7 @@ void Application::handle_change_working_directory_response(std::span<const std::
     Directory_Deserialiser deserialiser;
     Deserialisation_State state{ payload };
     deserialiser.read(state);
-    Deserialised_Directory directory = get_deserialised_directory(std::move(deserialiser));
+    Directory_Listing directory = get_deserialised_directory(std::move(deserialiser));
     actual_application.directory_entries.clear();
     actual_application.directory_entries.append_range(directory.entries);
     actual_application.directory_path.clear();
@@ -410,13 +410,8 @@ void Application::handle_connection_events() {
     auto on_stream_completed = [this](Stream::Completed &event) {
         if (auto it = requests.find(Stream::Descriptor{ event.connection_id, event.message_id }); it != requests.end()) {
             Directory_Listing_Request &request = it->second;
-            std::string path = std::move(request.deserialiser.path.string);
-            std::vector<Directory_Entry> entries;
-            std::ranges::transform(
-                request.deserialiser.entries,
-                std::back_inserter(entries),
-                [](Directory_Entry_Deserialiser &deserialiser) { return get_directory_entry(std::move(deserialiser)); });
-            events.push(Directory_Deserialised{ std::move(path), std::move(entries) });
+            Directory_Listing listing = std::move(request.directory_listing);
+            events.push(Directory_Deserialised{ std::move(listing.path), std::move(listing.entries) });
             requests.erase(it);
             print_info("Stream removed from requests map");
         } else {

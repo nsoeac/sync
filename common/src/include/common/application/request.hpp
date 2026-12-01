@@ -21,7 +21,7 @@ struct Directory_Listing_Request : Logger<"Directory Listing Request", Log_Level
     lib::mm::Message_Manager &manager;
     lib::mm::Inbound::Stream &message;
     Application_Events &application_events;
-    Directory_Deserialiser deserialiser;
+    Directory_Listing directory_listing;
     lib::wait_pool<2> wait_pool;
     lib::jthread thread;
     Directory_Listing_Request(Stream::Inbound &source, Application_Events &events_out);
