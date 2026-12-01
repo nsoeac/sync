@@ -53,8 +53,7 @@ void Application::populate_child_inner_heights(layout::Scrollable_List *scrollab
     std::ignore = user_data;
 
     assert(!scrollable_list->layout.dirty_width());
-
-    scrollable_list->child_inner_heights.clear();
+    assert(scrollable_list->child_inner_heights.empty());
 
     if (actual_application.directory_entries_received) {
         scrollable_list->child_inner_heights.reserve(std::ranges::size(actual_application.directory_entries));

@@ -293,28 +293,26 @@ void Manager::size_element(Scrollable_List &element) {
 
     if (element.did_contents_change(application, &element, element.user_data)) {
         print_info("Sizing scrollable list because its contents changed");
+
         element.scroll_offset = 0;
+
+        element.child_inner_heights.clear();
+        element.populate_child_inner_heights(application, &element, element.user_data);
+        std::ranges::transform(element.child_inner_heights.begin(), element.child_inner_heights.end(), element.child_inner_heights.begin(), [](uint32_t height) { return height + TEXT_PAD * 2; });
+        element.child_end_offsets.clear();
+        element.child_end_offsets.resize(element.child_inner_heights.size());
+        std::inclusive_scan(element.child_inner_heights.begin(), element.child_inner_heights.end(), element.child_end_offsets.begin());
+
         needs_update = true;
     }
 
     if (needs_update) {
         Reference scrollable_list_ref{ element };
         remove_children(scrollable_list_ref);
-        element.populate_child_inner_heights(application, &element, element.user_data);
 
         if (element.child_inner_heights.empty()) {
             element.scroll_offset = 0;
         } else {
-            for (uint32_t &child_inner_height : element.child_inner_heights) {
-                child_inner_height += TEXT_PAD * 2; // TODO: Get this from a 'template' of a child Button.
-            }
-
-            // Work out the cumulative offsets for the end of each child Button.
-
-            element.child_end_offsets.clear();
-            element.child_end_offsets.resize(element.child_inner_heights.size());
-            std::inclusive_scan(element.child_inner_heights.begin(), element.child_inner_heights.end(), element.child_end_offsets.begin());
-
             uint32_t max_scroll_offset;
             if (element.child_end_offsets.size() >= 2) {
                 max_scroll_offset = element.child_end_offsets[element.child_end_offsets.size() - 2];
@@ -328,7 +326,7 @@ void Manager::size_element(Scrollable_List &element) {
             element.last_scroll_offset = element.scroll_offset;
 
             auto first = std::ranges::lower_bound(element.child_end_offsets, static_cast<uint32_t>(element.scroll_offset));
-            auto last = std::ranges::upper_bound(element.child_end_offsets, static_cast<uint32_t>(element.scroll_offset + element.layout.inner_height()));
+            auto last = std::ranges::upper_bound(first, element.child_end_offsets.end(), static_cast<uint32_t>(element.scroll_offset + element.layout.inner_height()));
             element.first_child_index = std::distance(element.child_end_offsets.begin(), first);
             size_t last_index = std::distance(element.child_end_offsets.begin(), last);
 
