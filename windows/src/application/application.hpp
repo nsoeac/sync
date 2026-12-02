@@ -98,6 +98,7 @@ struct Application {
     void update_file_list();
     void handle_change_working_directory_response(std::span<const std::byte> payload);
     void handle_change_working_directory_response(Directory_Listing &&directory_listing);
+    void change_remote_working_directory(std::string_view path);
     void clear_file_list_and_path();
 
     template <layout::Element T>

@@ -64,6 +64,24 @@ void Application::populate_child_inner_heights(layout::Scrollable_List *scrollab
     }
 }
 
+void Application::change_remote_working_directory(std::string_view path) {
+    std::vector<std::byte> buffer(lib::mm::PAYLOAD_SIZE); // TODO: Details.
+    Serialisation_State serialisation_state{ buffer };
+    String_Serialiser serialiser{ path };
+    serialiser.write(serialisation_state);
+
+    if (!serialiser.complete()) {
+        throw std::runtime_error("Path is longer than supported maximum");
+    }
+
+    Application_Header header{ Application_Header::Service::Change_Working_Directory, Application_Header::Flags::Request };
+    std::span<std::byte> payload{ buffer.begin(), serialisation_state.bytes_written };
+
+    std::println("Sending {}-byte payload to peer to change working directory to {}", payload.size(), path);
+
+    send(header, payload);
+}
+
 void Application::handle_click(void *raw_user_data) {
     UI_User_Data user_data{ raw_user_data };
 
@@ -74,28 +92,13 @@ void Application::handle_click(void *raw_user_data) {
         std::string_view filename = actual_application.directory_entries[user_data.data].name;
         std::println("Clicked on {} in the file list", filename);
         std::string new_path{ std::format("{}/{}", actual_application.directory_path, filename) };
-
-        std::vector<std::byte> buffer(lib::mm::PAYLOAD_SIZE); // TODO: Details.
-        Serialisation_State serialisation_state{ buffer };
-        String_Serialiser serialiser{ new_path };
-        serialiser.write(serialisation_state);
-
-        if (!serialiser.complete()) {
-            throw std::runtime_error("Path is longer than supported maximum");
-        }
-
-        Application_Header header{ Application_Header::Service::Change_Working_Directory, Application_Header::Flags::Request };
-        std::span<std::byte> payload{ buffer.begin(), serialisation_state.bytes_written };
-
-        std::println("Sending {}-byte payload to peer to change working directory to {}", payload.size(), new_path);
-
-        send(header, payload);
+        change_remote_working_directory(new_path);
         break;
     }
     case UI_User_Data::Type::Path: {
         auto view = actual_application.directory_path | PATH_SPLITTER | std::views::drop(user_data.data);
         std::string_view path{ actual_application.directory_path.begin(), view.front().end() };
-        std::println("Path would be {}", path);
+        change_remote_working_directory(path);
         break;
     }
     default: {
