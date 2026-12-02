@@ -250,6 +250,7 @@ epoll_event epoll::wait() {
         } else {
             if (errno == EINTR) {
                 print_error("epoll_wait set errno to EINTR ({})", EINTR);
+                throw std::runtime_error("Invalid shutdown sequence?");
             } else {
                 error("epoll_wait");
             }

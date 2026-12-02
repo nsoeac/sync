@@ -88,6 +88,8 @@ Application::Application(JNIEnv *env, jobject sync_application_, jobject applica
 }
 
 Application::~Application() {
+    thread.join();
+
     print_debug("Deleting global references");
 
     JNIEnv *env = nullptr;
