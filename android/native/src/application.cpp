@@ -100,12 +100,49 @@ Application::~Application() {
     print_debug("Native application destructor completed");
 }
 
-void Application::send_directory_contents(std::string_view path) {
-    lib::mm::Outbound_Handle &handle = connection->create_outbound_handle();
-    auto result = responses.emplace(std::piecewise_construct, std::forward_as_tuple(connection->id(), handle.message.index), std::forward_as_tuple(handle, events, path));
-    if (!result.second) {
-        throw std::runtime_error("Failed to emplace response for directory contents");
+void Application::send_error_message(Application_Header::Service service, std::string_view error_message) {
+    lib::mm::Packet packet;
+
+    Application_Header header{ service, Application_Header::Flags::Error };
+    lib::write_value(packet, header);
+    String_Serialiser error_serialiser{ error_message };
+    Serialisation_State state{ std::span<std::byte>(packet.end(), packet.begin() + packet.capacity()) };
+    error_serialiser.write(state);
+
+    if (!error_serialiser.complete()) {
+        throw std::runtime_error(std::format("Error message too long: {}", error_message));
     }
+
+    packet.resize(packet.size() + state.bytes_written);
+
+    connection.value().send(std::span<const std::byte>{ packet.begin(), packet.end() });
+}
+
+void Application::send_directory_contents(std::string_view path) {
+    auto handle_success = [&](Directory_Listing &listing) {
+        lib::mm::Outbound_Handle &handle = connection->create_outbound_handle();
+
+        auto result = responses.emplace(
+            std::piecewise_construct,
+            std::forward_as_tuple(connection->id(), handle.message.index),
+            std::forward_as_tuple(handle, events, std::move(listing)));
+
+        if (!result.second) {
+            throw std::runtime_error("Failed to emplace response for directory contents");
+        }
+    };
+
+    auto handle_failure = [&](const Error_Message &error_message) {
+        send_error_message(Application_Header::Service::Change_Working_Directory, error_message);
+    };
+
+    auto overloads = lib::overloads{
+        handle_success,
+        handle_failure,
+    };
+
+    Directory_Listing_Result directory_listing_result = get_directory_listing(path);
+    std::visit(overloads, directory_listing_result);
 }
 
 void Application::handle_change_working_directory_request(std::span<const std::byte> request_payload) {

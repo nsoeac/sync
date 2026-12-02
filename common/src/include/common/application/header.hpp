@@ -14,6 +14,7 @@ struct Application_Header {
         Null,
         Request = 0x1,
         Response = 0x2,
+        Error = 0x4, // Contains an error message.
     };
 
     Service service = Service::Null;

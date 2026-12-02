@@ -83,12 +83,17 @@ void error_jni_runtime(JNIEnv *env, std::string_view reason) {
     env->ThrowNew(runtime_exception_class, message.c_str());
 }
 
+[[nodiscard]] std::string error_string(std::string_view function_name) {
+    const char *error_name = strerrorname_np(errno);
+    return std::format("Linux error {} ({}) occurred while calling {}: {}", error_name, errno, function_name, strerrordesc_np(errno));
+}
+
 [[noreturn]] void error(std::string_view function_name) {
-    throw std::runtime_error(std::format("Linux error {} occurred while calling {}: {}", errno, function_name, strerror(errno)));
+    throw std::runtime_error(error_string(function_name));
 }
 
 [[noreturn]] void error(std::string_view function_name, int result) {
-    throw std::runtime_error(std::format("Linux error {} occurred while calling {}: {}", result, function_name, strerror(result)));
+    throw std::runtime_error(std::format("Linux error {} occurred while calling {}: {}", result, function_name, strerrordesc_np(result)));
 }
 
 void error_or_zero_success(std::string_view function_name, int result) {
@@ -543,15 +548,13 @@ static File_Type get_file_type(const dirent *entry) {
     return File_Type::Other;
 }
 
-Directory_Listing get_directory_listing(std::string path) {
-    const size_t original_path_size = path.size();
-
+Directory_Listing_Result get_directory_listing(std::string_view path) {
     auto now = std::chrono::high_resolution_clock::now();
 
     int dir_fd = open(path.data(), O_RDONLY | O_DIRECTORY);
 
     if (dir_fd == -1) {
-        ndk::error("open");
+        return ndk::error_string("open");
     } else if (dir_fd < 0) {
         ndk::unexpected("open", dir_fd);
     }
@@ -606,10 +609,8 @@ Directory_Listing get_directory_listing(std::string path) {
             file_type);
     }
 
-    path.resize(original_path_size);
-
     auto later = std::chrono::high_resolution_clock::now();
     print_debug("Enumerating {} took {} ms", path, std::chrono::duration_cast<std::chrono::milliseconds>(later - now).count());
 
-    return { std::move(path), std::move(entries) };
+    return Directory_Listing{ std::string{ path }, std::move(entries) };
 }

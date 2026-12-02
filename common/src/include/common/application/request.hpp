@@ -12,7 +12,7 @@ struct Directory_Listing_Response : Logger<"Directory Listing Response", Log_Lev
     Directory_Serialiser serialiser;
     lib::wait_pool<2> wait_pool;
     lib::jthread thread;
-    Directory_Listing_Response(lib::mm::Outbound_Handle &sink, Application_Events &events_out, std::string_view path);
+    Directory_Listing_Response(lib::mm::Outbound_Handle &sink, Application_Events &events_out, Directory_Listing &&directory_listing);
     void loop();
     static lib::threads::return_type thread_entry(lib::threads::argument_type argument);
 };

@@ -379,8 +379,24 @@ void Application::handle_connection_events() {
         }
         case Home_Directory:
         case Change_Working_Directory: {
-            assert(header.flags & Application_Header::Flags::Response);
-            handle_change_working_directory_response(reader.remaining_span());
+            if (!(header.flags & (Application_Header::Flags::Response | Application_Header::Flags::Error))) {
+                throw std::runtime_error("TODO: Sending directory contents from Windows");
+            }
+
+            if (!(header.flags & Application_Header::Flags::Error)) {
+                handle_change_working_directory_response(reader.remaining_span());
+            } else {
+                Deserialisation_State deserialisation_state{ reader.remaining_span() };
+                String_Deserialiser deserialiser;
+                deserialiser.read(deserialisation_state);
+
+                if (deserialiser.complete()) {
+                    print_warn("Peer returned an error: {}", deserialiser.string);
+                } else {
+                    throw std::runtime_error("Error message not contained in one packet");
+                }
+            }
+
             break;
         }
         default:

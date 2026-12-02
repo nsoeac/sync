@@ -19,4 +19,6 @@ struct Directory_Listing {
     std::vector<Directory_Entry> entries;
 };
 
-Directory_Listing get_directory_listing(std::string path);
+using Error_Message = std::string;
+using Directory_Listing_Result = std::variant<Directory_Listing, Error_Message>;
+Directory_Listing_Result get_directory_listing(std::string_view path);

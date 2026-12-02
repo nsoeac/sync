@@ -36,6 +36,7 @@ struct Application {
 
     Application(JNIEnv *env, jobject sync_application, jobject application, Application_Parameters parameters, const Config &config, const char *external_storage_path);
     ~Application();
+    void send_error_message(Application_Header::Service service, std::string_view error_message);
     void thread_function();
     void stop();
     void send(Application_Header header, std::span<const std::byte> payload);

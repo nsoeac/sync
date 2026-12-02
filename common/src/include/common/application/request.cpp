@@ -1,9 +1,9 @@
 #include "request.hpp"
 
-Directory_Listing_Response::Directory_Listing_Response(lib::mm::Outbound_Handle &sink, Application_Events &events_out, std::string_view path) :
+Directory_Listing_Response::Directory_Listing_Response(lib::mm::Outbound_Handle &sink, Application_Events &events_out, Directory_Listing &&directory_listing) :
     sink{ sink },
     application_events{ events_out },
-    serialiser{ get_directory_listing(std::string{ path }) } {
+    serialiser{ std::move(directory_listing) } {
     thread = { &Directory_Listing_Response::thread_entry, this, "Dir List Rsp" };
 }
 
