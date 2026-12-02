@@ -33,7 +33,6 @@ using message_in = lib::variant_helper<messages_in>::type;
 struct Outbound_Handle {
     Outbound_Handle(struct Message_Manager &manager, Outbound::Stream &message);
     void add_payload(std::span<const std::byte> buffer, bool finished);
-    const lib::event &write_event() const;
     struct Message_Manager &manager;
     Outbound::Stream &message;
 };

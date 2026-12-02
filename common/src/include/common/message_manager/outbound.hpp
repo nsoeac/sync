@@ -34,14 +34,13 @@ struct Stream : Message_Info {
     [[nodiscard]] Packet_Index add_payload(std::span<const std::byte> buffer, bool finished);
     [[nodiscard]] Payload get_payload(Packet_Index packet_index);
     void mark_payload_received(Packet_Index packet_index);
-    const event &write_event() const;
     std::optional<uint64_t> packet_count() const;
+    event write_event;
 private:
     bool finished_ = false;
     Storage storage;
     Stream_Index_Tracking indices;
     mutex mutex;
-    event not_full_event;
     std::optional<uint64_t> packet_count_;
 };
 

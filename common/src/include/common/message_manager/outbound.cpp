@@ -84,7 +84,7 @@ bool State::handled(Message_ID message_index) const {
 }
 
 Stream::Stream(Message_ID message_id) : Message_Info{ message_id, Message_Type::Application_Stream } {
-    not_full_event.signal();
+    write_event.signal();
 }
 
 [[nodiscard]] Packet_Index Stream::add_payload(std::span<const std::byte> buffer, bool finished) {
@@ -98,7 +98,7 @@ Stream::Stream(Message_ID message_id) : Message_Info{ message_id, Message_Type::
 
     auto [packet_index, can_add_another] = storage.add_payload(buffer);
     if (!can_add_another) {
-        not_full_event.reset();
+        write_event.reset();
     }
 
     if (finished) {
@@ -129,15 +129,8 @@ void Stream::mark_payload_received(Packet_Index packet_index) {
     print_debug("Removing packet index {} from outbound buffer", packet_index);
 
     if (storage.handle_payload_index(packet_index)) {
-        not_full_event.signal();
+        write_event.signal();
     }
-}
-
-const lib::event &Stream::write_event() const {
-    lock lock{ mutex };
-
-    // This is only used by the consumer, so it doesn't need to be synchronised.
-    return not_full_event;
 }
 
 std::optional<uint64_t> Stream::packet_count() const {

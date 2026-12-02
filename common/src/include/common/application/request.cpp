@@ -9,7 +9,7 @@ Directory_Listing_Response::Directory_Listing_Response(lib::mm::Outbound_Handle 
 
 void Directory_Listing_Response::loop() {
     wait_pool.add(0, thread);
-    wait_pool.add(1, sink.write_event().base());
+    wait_pool.add(1, sink.message.write_event);
 
     while (!serialiser.complete()) {
         uint32_t wait_result = wait_pool.wait();

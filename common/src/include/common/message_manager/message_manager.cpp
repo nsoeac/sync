@@ -17,10 +17,6 @@ void Outbound_Handle::add_payload(std::span<const std::byte> buffer, bool finish
     manager.events_in.push(Stream::Updated{ manager.id(), message.index, message.packet_count().value_or(0), packet_index });
 }
 
-const lib::event &Outbound_Handle::write_event() const {
-    return message.write_event();
-}
-
 Connection_ID Message_Manager::id() const {
     return id_;
 }
