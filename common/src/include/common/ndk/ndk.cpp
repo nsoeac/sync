@@ -545,7 +545,17 @@ static File_Type get_file_type(const dirent *entry) {
 Directory_Listing get_directory_listing(std::string path) {
     const size_t original_path_size = path.size();
 
-    DIR *dir = opendir(path.data());
+    auto now = std::chrono::high_resolution_clock::now();
+
+    int dir_fd = open(path.data(), O_RDONLY | O_DIRECTORY);
+
+    if (dir_fd == -1) {
+        ndk::error("open");
+    } else if (dir_fd < 0) {
+        ndk::unexpected("open", dir_fd);
+    }
+
+    DIR *dir = fdopendir(dir_fd);
 
     if (dir == nullptr) {
         ndk::error("opendir");
@@ -576,12 +586,8 @@ Directory_Listing get_directory_listing(std::string path) {
             continue;
         }
 
-        std::string entry_name = entry->d_name;
-        path.resize(original_path_size + 1 + entry_name.size());
-        std::format_to(path.begin() + original_path_size, "/{}", entry_name);
-
         struct stat file_data;
-        if (int result = stat(path.data(), &file_data); result == 0) {
+        if (int result = fstatat(dir_fd, entry->d_name, &file_data, 0); result == 0) {
             if (file_data.st_atim.tv_sec < 0) { throw std::runtime_error("Negative stat::st_atim::tv_sec"); }
             if (file_data.st_mtim.tv_sec < 0) { throw std::runtime_error("Negative stat::st_mtim::tv_sec"); }
             if (file_data.st_ctim.tv_sec < 0) { throw std::runtime_error("Negative stat::st_ctim::tv_sec"); }
@@ -595,10 +601,14 @@ Directory_Listing get_directory_listing(std::string path) {
             static_cast<uint64_t>(file_data.st_ctim.tv_sec),
             static_cast<uint64_t>(file_data.st_atim.tv_sec),
             static_cast<uint64_t>(file_data.st_mtim.tv_sec),
-            std::move(entry_name),
+            std::string(entry->d_name),
             file_type);
     }
 
     path.resize(original_path_size);
+
+    auto later = std::chrono::high_resolution_clock::now();
+    print_debug("Enumerating {} took {} ms", path, std::chrono::duration_cast<std::chrono::milliseconds>(later - now).count());
+
     return { std::move(path), std::move(entries) };
 }
