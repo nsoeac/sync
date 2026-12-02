@@ -94,8 +94,8 @@ void Application::handle_click(void *raw_user_data) {
     }
     case UI_User_Data::Type::Path: {
         auto view = actual_application.directory_path | PATH_SPLITTER | std::views::drop(user_data.data);
-        std::string_view path_section{ *view.begin() };
-        std::println("Clicked on {} in the path", path_section);
+        std::string_view path{ actual_application.directory_path.begin(), view.front().end() };
+        std::println("Path would be {}", path);
         break;
     }
     default: {
