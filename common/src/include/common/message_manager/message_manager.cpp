@@ -322,7 +322,7 @@ void Message_Manager::handle_missing_packets_request(std::span<const std::byte> 
 }
 
 void Message_Manager::handle_application_data(const Packet_Header &header, std::span<const std::byte> payload) {
-    auto [it_opt, first_packet] = inbound.get(header, payload);
+    auto [it_opt, first_packet] = inbound.get(*this, header, payload);
 
     if (!it_opt.has_value()) {
         print_verbose("Already handled message index {}", header.message.index);
@@ -344,7 +344,7 @@ void Message_Manager::handle_application_data(const Packet_Header &header, std::
 }
 
 void Message_Manager::handle_application_stream(const Packet_Header &header, std::span<const std::byte> payload) {
-    auto [it_opt, first_packet] = inbound.get(header, payload);
+    auto [it_opt, first_packet] = inbound.get(*this, header, payload);
 
     if (!it_opt.has_value()) {
         print_warn("Stream already handled: {}", header);
@@ -363,11 +363,6 @@ void Message_Manager::handle_application_stream(const Packet_Header &header, std
 
         application_events.push(Stream::Inbound{ *this, stream });
     }
-
-    write_single_shot_packet_header(Message_Type::Acknowledgement_Stream);
-    write_value(send_buffer, header.message.index);
-    write_value(send_buffer, header.packet_index);
-    send();
 }
 
 void Message_Manager::complete_inbound_stream(Connection_ID id, Message_ID message_id) {
@@ -427,6 +422,12 @@ void Message_Manager::loop() {
         },
         [this](msg::Request_Missing_Packets) { request_missing_packets(); },
         [this](Stream::Updated &event) { handle_stream_update(event); },
+        [this](Stream::Consumed &event) {
+            write_single_shot_packet_header(Message_Type::Acknowledgement_Stream);
+            write_value(send_buffer, event.message_id);
+            write_value(send_buffer, event.packet_index);
+            send();
+        },
         [this](Stream::Completed &event) { complete_inbound_stream(event.connection_id, event.message_id); },
         [](Stream::Cancelled &) { throw std::runtime_error("TODO: Handle cancelled streams"); }
     };

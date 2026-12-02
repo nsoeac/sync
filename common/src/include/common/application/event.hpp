@@ -43,7 +43,7 @@ struct Descriptor {
     const Connection_ID connection_id;
     const lib::mm::Message_ID message_id;
     Descriptor(Connection_ID connection_id, lib::mm::Message_ID message_id);
-    Descriptor(const Inbound& inbound);
+    Descriptor(const Inbound &inbound);
     std::strong_ordering operator<=>(const Descriptor &other) const;
 };
 
@@ -53,6 +53,12 @@ struct Completed : Descriptor {
 
 struct Cancelled : Descriptor {
     using Descriptor::Descriptor;
+};
+
+// TODO: Deduplicate.
+struct Consumed : Descriptor {
+    const lib::mm::Packet_Index packet_index;
+    Consumed(Connection_ID connection_id, lib::mm::Message_ID message_id, lib::mm::Packet_Index packet_index);
 };
 
 // This is exclusively sent by producers/consumers of streams to the Message_Manager object.

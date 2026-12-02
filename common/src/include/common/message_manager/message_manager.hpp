@@ -25,7 +25,7 @@ struct Buffer {
 struct Send : Buffer {};
 struct Receive : Buffer {};
 struct Request_Missing_Packets {};
-using messages_in = lib::pack<Send, Receive, Request_Missing_Packets, Stream::Updated, Stream::Completed, Stream::Cancelled>;
+using messages_in = lib::pack<Send, Receive, Request_Missing_Packets, Stream::Updated, Stream::Completed, Stream::Cancelled, Stream::Consumed>;
 using message_in = lib::variant_helper<messages_in>::type;
 
 }

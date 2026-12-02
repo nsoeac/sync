@@ -39,6 +39,10 @@ std::strong_ordering Descriptor::operator<=>(const Descriptor &other) const {
     }
 }
 
+Consumed::Consumed(Connection_ID connection_id, lib::mm::Message_ID message_id, lib::mm::Packet_Index packet_index) :
+    Descriptor{ connection_id, message_id },
+    packet_index{ packet_index } {}
+
 Updated::Updated(Connection_ID connection_id, lib::mm::Message_ID message_id, uint64_t packet_count, lib::mm::Packet_Index packet_index) :
     Descriptor{ connection_id, message_id },
     packet_count{ packet_count },

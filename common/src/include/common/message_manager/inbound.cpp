@@ -1,5 +1,7 @@
 #include "inbound.hpp"
 
+#include <common/message_manager/message_manager.hpp>
+
 namespace lib {
 
 namespace mm {
@@ -25,9 +27,9 @@ namespace Inbound {
     return result;
 }
 
-[[nodiscard]] std::pair<Payload, bool> Stream_Storage::consume() {
+[[nodiscard]] std::tuple<Payload, Packet_Index, bool> Stream_Storage::consume() {
     assert(indices.front() == next_consumer_packet_index);
-    next_consumer_packet_index++;
+    Packet_Index index = next_consumer_packet_index++;
     print_debug("Taking front which has index {}", indices.front());
     Payload payload = take_front();
     bool result = indices.empty() ? false : indices.front() == next_consumer_packet_index;
@@ -38,7 +40,7 @@ namespace Inbound {
     } else {
         print_warn("Now empty but next consumer packet index is {}", next_consumer_packet_index);
     }
-    return std::make_pair(payload, result);
+    return std::make_tuple(payload, index, result);
 }
 
 void Stream_Storage::insert(inplace_vector<Packet_Index, STREAM_MAX_PACKET_COUNT>::iterator index_it, Packet_Index index, std::span<const std::byte> &payload) {
@@ -58,7 +60,9 @@ void Stream_Storage::insert(inplace_vector<Packet_Index, STREAM_MAX_PACKET_COUNT
     return payload;
 }
 
-Stream::Stream(Message_ID message_id) : Message_Info{ message_id, Message_Type::Application_Stream } {}
+Stream::Stream(Message_Manager &manager, Message_ID message_id) :
+    Message_Info{ message_id, Message_Type::Application_Stream },
+    manager{ manager } {}
 
 [[nodiscard]] Packet_Index Stream::highest_packet_index() const {
     lock lock{ mutex };
@@ -73,11 +77,15 @@ Stream::Stream(Message_ID message_id) : Message_Info{ message_id, Message_Type::
 [[nodiscard]] Payload Stream::get_payload() {
     lock lock{ mutex };
 
-    auto [payload, next_is_available] = storage.consume();
+    auto [payload, packet_index, next_is_available] = storage.consume();
     if (!next_is_available) {
         print_warn("Resetting read event");
         read_event.reset();
     }
+
+    auto event = ::Stream::Consumed{ manager.id(), index, packet_index };
+    manager.events_in.push(event);
+
     return payload;
 }
 
@@ -105,7 +113,7 @@ void Stream::receive(Packet_Index packet_index, std::span<const std::byte> paylo
 [[nodiscard]] bool Stream::finished() const {
     lock lock{ mutex };
 
-    return packet_count.has_value() && packet_count.value() == indices.lowest_unhandled;
+    return packet_count.has_value() && packet_count.value() == indices.lowest_unhandled && storage.indices.empty();
 }
 
 bool Burst::complete() const {
@@ -166,7 +174,7 @@ void State::put_packet(Burst &message, const Packet_Header &header, std::span<co
     std::ranges::copy(payload, message.payload.begin() + write_start);
 }
 
-std::pair<Messages::iterator_option, bool> State::get(const Packet_Header &header, std::span<const std::byte> payload) {
+std::pair<Messages::iterator_option, bool> State::get(Message_Manager &manager, const Packet_Header &header, std::span<const std::byte> payload) {
     if (indices.is_handled(header.message.index)) {
         print_warn("Inbound message ID {} is already handled", header.message.index);
         return std::forward_as_tuple(std::nullopt, false);
@@ -190,7 +198,7 @@ std::pair<Messages::iterator_option, bool> State::get(const Packet_Header &heade
         switch (header.message.type) {
         case Message_Type::Application_Stream: {
             print_warn("Emplacing inbound message ID {} for an Application Stream message", header.message.index);
-            auto it = messages.emplace<Stream>(header.message.index, header.message.index);
+            auto it = messages.emplace<Stream>(header.message.index, manager, header.message.index);
             Stream &stream = it->second;
             stream.receive(header.packet_index, payload, header.packet_count);
             return std::forward_as_tuple(it, true);
