@@ -31,10 +31,17 @@ using message_in = lib::variant_helper<messages_in>::type;
 }
 
 struct Outbound_Handle {
-    Outbound_Handle(struct Message_Manager &manager, Outbound::Stream &message);
+    Outbound_Handle(Message_Manager &manager, Outbound::Stream &message);
     void add_payload(std::span<const std::byte> buffer, bool finished);
-    struct Message_Manager &manager;
+    Message_Manager &manager;
     Outbound::Stream &message;
+};
+
+struct Inbound_Handle {
+    Inbound_Handle(Message_Manager &manager, Inbound::Stream &message);
+    [[nodiscard]] Payload take_payload();
+    Message_Manager &manager;
+    Inbound::Stream &message;
 };
 
 struct Message_Manager : Logger<"Message Manager", Log_Level::Verbose> {
@@ -82,6 +89,7 @@ private:
     jthread thread;
     void loop();
     void acknowledge(Message_ID message_index);
+    void acknowledge_application_stream_packet(Message_ID message_id, Packet_Index packet_index);
     void handle_missing_packets_request(std::span<const std::byte> payload);
     void handle_application_data(const Packet_Header &header, std::span<const std::byte> payload);
     void handle_application_stream(const Packet_Header &header, std::span<const std::byte> payload);

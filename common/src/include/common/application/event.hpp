@@ -33,17 +33,10 @@ struct Disconnected : Connection_ID {};
 
 namespace Stream {
 
-struct Inbound {
-    lib::mm::Message_Manager &manager;
-    lib::mm::Inbound::Stream &message;
-    Inbound(lib::mm::Message_Manager &manager, lib::mm::Inbound::Stream &message);
-};
-
 struct Descriptor {
     const Connection_ID connection_id;
     const lib::mm::Message_ID message_id;
     Descriptor(Connection_ID connection_id, lib::mm::Message_ID message_id);
-    Descriptor(const Inbound &inbound);
     std::strong_ordering operator<=>(const Descriptor &other) const;
 };
 
@@ -70,7 +63,7 @@ struct Updated : Descriptor {
 
 }
 
-using Application_Event = std::variant<Connection_Ready, Connection_Data, Disconnected, Stream::Completed, Stream::Cancelled, Stream::Inbound>;
+using Application_Event = std::variant<Connection_Ready, Connection_Data, Disconnected, Stream::Completed, Stream::Cancelled, lib::mm::Inbound_Handle>;
 
 #if defined(_MSC_VER)
 using Application_Events = MPSC_Atomic_Queue<Application_Event, 256>;

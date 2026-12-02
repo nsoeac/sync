@@ -326,10 +326,10 @@ struct Signal_Queue : private detail::Signal_Queue_Base<T, S, Not_Empty_Mode> {
 
 template <typename T>
 struct Unbounded_Signal_Queue {
-    template <typename... Args>
+    template <typename T_, typename... Args>
     void emplace(Args &&...args) {
         lib::lock lock{ mutex };
-        items.emplace(std::forward<Args>(args)...);
+        items.template emplace<T_>(std::forward<Args>(args)...);
 
         event.signal();
     }

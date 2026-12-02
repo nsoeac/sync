@@ -6,10 +6,7 @@ inline constexpr size_t PACKET_SIZE = 1'384;
 
 namespace mm {
 
-namespace Inbound {
-struct Stream;
-}
-
+struct Inbound_Handle;
 struct Message_Manager;
 
 using Message_ID = uint64_t;

@@ -60,9 +60,7 @@ void Stream_Storage::insert(inplace_vector<Packet_Index, STREAM_MAX_PACKET_COUNT
     return payload;
 }
 
-Stream::Stream(Message_Manager &manager, Message_ID message_id) :
-    Message_Info{ message_id, Message_Type::Application_Stream },
-    manager{ manager } {}
+Stream::Stream(Message_ID message_id) : Message_Info{ message_id, Message_Type::Application_Stream } {}
 
 [[nodiscard]] Packet_Index Stream::highest_packet_index() const {
     lock lock{ mutex };
@@ -74,7 +72,7 @@ Stream::Stream(Message_Manager &manager, Message_ID message_id) :
     }
 }
 
-[[nodiscard]] Payload Stream::get_payload() {
+[[nodiscard]] std::tuple<Payload, Packet_Index> Stream::get_payload() {
     lock lock{ mutex };
 
     auto [payload, packet_index, next_is_available] = storage.consume();
@@ -83,10 +81,7 @@ Stream::Stream(Message_Manager &manager, Message_ID message_id) :
         read_event.reset();
     }
 
-    auto event = ::Stream::Consumed{ manager.id(), index, packet_index };
-    manager.events_in.push(event);
-
-    return payload;
+    return std::make_tuple(payload, packet_index);
 }
 
 void Stream::receive(Packet_Index packet_index, std::span<const std::byte> payload, uint64_t new_packet_count) {
@@ -172,55 +167,6 @@ void State::put_packet(Burst &message, const Packet_Header &header, std::span<co
     }
 
     std::ranges::copy(payload, message.payload.begin() + write_start);
-}
-
-std::pair<Messages::iterator_option, bool> State::get(Message_Manager &manager, const Packet_Header &header, std::span<const std::byte> payload) {
-    if (indices.is_handled(header.message.index)) {
-        print_warn("Inbound message ID {} is already handled", header.message.index);
-        return std::forward_as_tuple(std::nullopt, false);
-    }
-
-    auto it_opt = messages.find(header.message.index);
-    if (it_opt.has_value()) {
-        auto handlers = overloads{
-            [&](Stream &stream) {
-                stream.receive(header.packet_index, payload, header.packet_count);
-            },
-            [&](Burst &burst) {
-                put_packet(burst, header, payload);
-                print_verbose("Inbound Burst: {} ({} bytes)", burst, burst.payload.size());
-            }
-        };
-        Messages::iterator &iterator = it_opt.value();
-        std::visit([&](auto &iterator) { handlers(iterator->second); }, iterator);
-        return std::forward_as_tuple(it_opt, false);
-    } else {
-        switch (header.message.type) {
-        case Message_Type::Application_Stream: {
-            print_warn("Emplacing inbound message ID {} for an Application Stream message", header.message.index);
-            auto it = messages.emplace<Stream>(header.message.index, manager, header.message.index);
-            Stream &stream = it->second;
-            stream.receive(header.packet_index, payload, header.packet_count);
-            return std::forward_as_tuple(it, true);
-        }
-        case Message_Type::Application_Data:
-        case Message_Type::Acknowledgement:
-        case Message_Type::Request_Missing_Packets: {
-            auto it = messages.emplace<Burst>(header.message.index);
-            Burst &burst = it->second;
-            static_cast<Message_Info &>(burst) = header.message;
-            burst.packet_count = header.packet_count;
-            burst.payload.resize(header.packet_count * PAYLOAD_SIZE);
-            burst.packet_statuses.resize(header.packet_count);
-            put_packet(burst, header, payload);
-            print_verbose("Inbound Burst: {} ({} bytes)", burst, burst.payload.size());
-            return std::forward_as_tuple(it, true);
-        }
-        default: {
-            throw std::runtime_error("Invalid message type");
-        }
-        }
-    }
 }
 
 }

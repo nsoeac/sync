@@ -18,13 +18,12 @@ struct Directory_Listing_Response : Logger<"Directory Listing Response", Log_Lev
 };
 
 struct Directory_Listing_Request : Logger<"Directory Listing Request", Log_Level::Verbose> {
-    lib::mm::Message_Manager &manager;
-    lib::mm::Inbound::Stream &message;
+    lib::mm::Inbound_Handle source;
     Application_Events &application_events;
     Directory_Listing directory_listing;
     lib::wait_pool<2> wait_pool;
     lib::jthread thread;
-    Directory_Listing_Request(Stream::Inbound &source, Application_Events &events_out);
+    Directory_Listing_Request(lib::mm::Inbound_Handle source, Application_Events &events_out);
     void loop();
     static lib::threads::return_type thread_entry(lib::threads::argument_type argument);
 };

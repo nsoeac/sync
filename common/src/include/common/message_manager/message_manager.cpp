@@ -318,17 +318,32 @@ void Message_Manager::handle_missing_packets_request(std::span<const std::byte> 
 }
 
 void Message_Manager::handle_application_data(const Packet_Header &header, std::span<const std::byte> payload) {
-    auto [it_opt, first_packet] = inbound.get(*this, header, payload);
-
-    if (!it_opt.has_value()) {
-        print_verbose("Already handled message index {}", header.message.index);
+    if (inbound.indices.is_handled(header.message.index)) {
+        print_warn("Inbound message ID {} is already handled", header.message.index);
         return;
     }
 
+    auto it_opt = inbound.messages.find(header.message.index);
     using burst_iterator = std::map<Message_ID, Inbound::Burst>::iterator;
+    burst_iterator it;
 
-    burst_iterator it = std::get<burst_iterator>(it_opt.value());
-    Inbound::Burst &message = it->second;
+    if (!it_opt.has_value()) {
+        it = inbound.messages.template emplace<Inbound::Burst>(header.message.index);
+        Inbound::Burst &burst = it->second;
+        static_cast<Message_Info &>(burst) = header.message;
+        burst.packet_count = header.packet_count;
+        burst.payload.resize(header.packet_count * PAYLOAD_SIZE);
+        burst.packet_statuses.resize(header.packet_count);
+        inbound.put_packet(burst, header, payload);
+        print_verbose("Inbound Burst: {} ({} bytes)", burst, burst.payload.size());
+    } else {
+        it = std::get<burst_iterator>(it_opt.value());
+        Inbound::Burst &burst = it->second;
+        inbound.put_packet(burst, header, payload);
+    }
+
+    Inbound::Burst &message = it->second; // TODO: Double dereference.
+
     if (message.complete()) {
         print_verbose("Completion of {}", message);
         acknowledge(message.index);
@@ -340,24 +355,40 @@ void Message_Manager::handle_application_data(const Packet_Header &header, std::
 }
 
 void Message_Manager::handle_application_stream(const Packet_Header &header, std::span<const std::byte> payload) {
-    auto [it_opt, first_packet] = inbound.get(*this, header, payload);
-
-    if (!it_opt.has_value()) {
-        print_warn("Stream already handled: {}", header);
+    if (inbound.indices.is_handled(header.message.index)) {
+        print_warn("Inbound message ID {} is already handled", header.message.index);
         return;
     }
 
-    // If this is the first packet, post the inbound stream to the application message queue so it can begin deserialising.
+    auto it_opt = inbound.messages.find(header.message.index);
 
-    if (first_packet) {
+    if (it_opt.has_value()) {
         Inbound::Stream &stream = inbound.messages.unwrap_iterator<Inbound::Stream>(it_opt.value());
-        auto emplace_result = inbound_streams.emplace(std::piecewise_construct, std::forward_as_tuple(id_, stream.index), std::forward_as_tuple(stream));
+        // TODO: Post and let the reader thread handle it?
+        stream.receive(header.packet_index, payload, header.packet_count);
+    } else {
+        switch (header.message.type) {
+        case Message_Type::Application_Stream: {
+            print_warn("Emplacing inbound message ID {} for an Application Stream message", header.message.index);
+            auto it = inbound.messages.template emplace<Inbound::Stream>(header.message.index, header.message.index);
+            Inbound::Stream &stream = it->second;
+            stream.receive(header.packet_index, payload, header.packet_count);
 
-        if (!emplace_result.second) {
-            throw std::runtime_error("Failed to emplace inbound stream");
+            // Since this is the first packet, post the inbound stream to the application message queue so it can begin deserialising.
+
+            auto emplace_result = inbound_streams.emplace(std::piecewise_construct, std::forward_as_tuple(id_, stream.index), std::forward_as_tuple(stream));
+
+            if (!emplace_result.second) {
+                throw std::runtime_error("Failed to emplace inbound stream");
+            }
+
+            application_events.push(Inbound_Handle{ *this, stream }); // TODO: Emplace.
+            break;
         }
-
-        application_events.push(Stream::Inbound{ *this, stream });
+        default: {
+            throw std::runtime_error("Invalid message type");
+        }
+        }
     }
 }
 
@@ -418,12 +449,7 @@ void Message_Manager::loop() {
         },
         [this](msg::Request_Missing_Packets) { request_missing_packets(); },
         [this](Stream::Updated &event) { handle_stream_update(event); },
-        [this](Stream::Consumed &event) {
-            write_single_shot_packet_header(Message_Type::Acknowledgement_Stream);
-            write_value(send_buffer, event.message_id);
-            write_value(send_buffer, event.packet_index);
-            send();
-        },
+        [this](Stream::Consumed &event) { acknowledge_application_stream_packet(event.message_id, event.packet_index); },
         [this](Stream::Completed &event) { complete_inbound_stream(event.connection_id, event.message_id); },
         [](Stream::Cancelled &) { throw std::runtime_error("TODO: Handle cancelled streams"); }
     };
@@ -511,6 +537,23 @@ void Message_Manager::Writer::ensure_header_written() {
         manager.write_single_shot_packet_header(message_type);
     }
 }
+
+void Message_Manager::acknowledge_application_stream_packet(Message_ID message_id, Packet_Index packet_index) {
+    write_single_shot_packet_header(Message_Type::Acknowledgement_Stream);
+    write_value(send_buffer, message_id);
+    write_value(send_buffer, packet_index);
+    send();
+}
+
+[[nodiscard]] Payload Inbound_Handle::take_payload() {
+    auto [payload, packet_index] = message.get_payload();
+    manager.events_in.push(Stream::Consumed{ manager.id(), message.index, packet_index });
+    return payload;
+}
+
+Inbound_Handle::Inbound_Handle(Message_Manager &manager, Inbound::Stream &message) :
+    manager{ manager },
+    message{ message } {}
 
 }
 

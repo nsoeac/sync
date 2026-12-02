@@ -34,15 +34,14 @@ struct Stream_Storage {
 
 struct Stream : Message_Info {
     void receive(Packet_Index index, std::span<const std::byte> payload, uint64_t packet_count);
-    [[nodiscard]] Payload get_payload(); // Always gets the next packet index.
+    [[nodiscard]] std::tuple<Payload, Packet_Index> get_payload();
     [[nodiscard]] bool finished() const;
     [[nodiscard]] Packet_Index highest_packet_index() const;
-    Stream(Message_Manager &manager, Message_ID message_id);
+    Stream(Message_ID message_id);
     Stream_Index_Tracking indices;
     std::optional<uint64_t> packet_count;
     event read_event;
 private:
-    Message_Manager &manager;
     mutex mutex;
     Stream_Storage storage;
 };
@@ -55,9 +54,6 @@ struct State : Logger<"Inbound State", Log_Level::Verbose> {
     Message_ID highest_index_encountered_plus_one = 0;
     void mark_seen(Message_ID message_index);
     bool message_index_not_encountered(Message_ID message_index) const;
-    // An iterator option which is valueless if the message is handled, and a bool that's true if this is the first payload for the message.
-    std::pair<Messages::iterator_option, bool> get(Message_Manager &manager, const Packet_Header &header, std::span<const std::byte> payload); // TODO: Remove the manager arg.
-private:
     static void put_packet(Burst &message, const Packet_Header &header, std::span<const std::byte> payload);
     Burst create_inbound(const Packet_Header &header);
 };

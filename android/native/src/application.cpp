@@ -203,7 +203,7 @@ void Application::thread_function() {
                 [this](Connection_Data &event) { on_message_received(event); },
                 on_stream_completed,
                 [&](const Stream::Cancelled &) { throw std::runtime_error("TODO: Handle Stream::Cancelled"); },
-                [&](const Stream::Inbound &) { throw std::runtime_error("TODO: Handle Stream::Inbound"); }
+                [&](const lib::mm::Inbound_Handle &) { throw std::runtime_error("TODO: Handle lib::mm::Inbound_Handle"); }
             };
 
             auto batch = events.pull();
