@@ -329,6 +329,7 @@ void Manager::size_element(Scrollable_List &element) {
             auto last = std::ranges::upper_bound(first, element.child_end_offsets.end(), static_cast<uint32_t>(element.scroll_offset + element.layout.inner_height()));
             element.first_child_index = std::distance(element.child_end_offsets.begin(), first);
             size_t last_index = std::distance(element.child_end_offsets.begin(), last);
+            last_index = std::min(last_index + 1, element.child_end_offsets.size());
 
             const size_t count = last_index - element.first_child_index;
 
