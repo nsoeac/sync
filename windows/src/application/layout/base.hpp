@@ -75,6 +75,7 @@ struct Layout {
     RectI32 rect() const;
     uint32_t inner_width() const;
     uint32_t inner_height() const;
+    Vec2U32 inner_dims() const;
     uint32_t offset() const;
 private:
     Vec2I32 pos_{};
@@ -163,7 +164,7 @@ private:
     std::vector<void *> child_user_datas;
     friend struct Manager;
     int32_t last_scroll_offset = 0;
-    uint32_t last_inner_width = 0;
+    Vec2U32 last_inner_dims{};
     bool children_can_be_sized = false;
 };
 

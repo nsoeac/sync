@@ -108,6 +108,11 @@ uint32_t Layout::inner_height() const {
     return height() - offset() * 2;
 }
 
+Vec2U32 Layout::inner_dims() const {
+    uint32_t adjustment = offset() * 2;
+    return Vec2U32{ width() - adjustment, height() - adjustment };
+}
+
 uint32_t Layout::offset() const {
     return margin + padding;
 }
@@ -268,9 +273,9 @@ void Manager::size_element(Scrollable_List &element) {
 
     bool needs_update = false;
 
-    if (element.last_inner_width != element.layout.inner_width()) {
+    if (element.last_inner_dims != element.layout.inner_dims()) {
         print_info("Sizing scrollable list because its width changed");
-        element.last_inner_width = element.layout.inner_width();
+        element.last_inner_dims = element.layout.inner_dims();
         needs_update = true;
     }
 
