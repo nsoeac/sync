@@ -96,17 +96,44 @@ static Vec2I32 position_from_l_param(LPARAM l_param) {
     return position;
 }
 
+BOOL Window::on_xbutton(WPARAM w_param, LPARAM l_param, Mouse_Button_State state) {
+    auto xbutton = GET_XBUTTON_WPARAM(w_param);
+
+    switch (xbutton) {
+    case XBUTTON1:
+        events.push(Mouse_Button_Event{ position_from_l_param(l_param), Mouse_Button::X1, state });
+        break;
+    case XBUTTON2:
+        events.push(Mouse_Button_Event{ position_from_l_param(l_param), Mouse_Button::X2, state });
+        break;
+    default:
+        print_warn("Unrecognised XBUTTON: {}", xbutton);
+    }
+
+    return TRUE;
+}
+
 LRESULT Window::handle_message(UINT message, WPARAM w_param, LPARAM l_param) {
     switch (message) {
     case WM_MOUSEMOVE:
         events.push(Mouse_Movement{ position_from_l_param(l_param) });
         break;
     case WM_LBUTTONDOWN:
-        events.push(Left_Button_Down{ position_from_l_param(l_param) });
+        events.push(Mouse_Button_Event{ position_from_l_param(l_param), Mouse_Button::Left, Mouse_Button_State::Down });
         break;
     case WM_LBUTTONUP:
-        events.push(Left_Button_Up{ position_from_l_param(l_param) });
+        events.push(Mouse_Button_Event{ position_from_l_param(l_param), Mouse_Button::Left, Mouse_Button_State::Up });
         break;
+    case WM_RBUTTONDOWN:
+        events.push(Mouse_Button_Event{ position_from_l_param(l_param), Mouse_Button::Right, Mouse_Button_State::Down });
+        break;
+    case WM_RBUTTONUP:
+        events.push(Mouse_Button_Event{ position_from_l_param(l_param), Mouse_Button::Right, Mouse_Button_State::Up });
+        break;
+    case WM_XBUTTONDOWN:
+        return on_xbutton(w_param, l_param, Mouse_Button_State::Down);
+    case WM_XBUTTONUP:
+        return on_xbutton(w_param, l_param, Mouse_Button_State::Up);
     case WM_CHAR:
         wchar_t pair[2];
         static_assert(sizeof(pair) <= sizeof(w_param));

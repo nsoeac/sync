@@ -222,18 +222,6 @@ public:
     }
 
     template <typename T>
-    [[nodiscard]] T peek() const {
-        if (sizeof(T) > size) {
-            throw_exception<std::runtime_error>("Not enough on stack to peek {}-byte value - {} bytes are available", sizeof(T), size);
-        }
-
-        const std::byte *source = buffer + size - sizeof(T);
-        T result;
-        std::memcpy(&result, source, sizeof(T));
-        return result;
-    }
-
-    template <typename T>
     [[nodiscard]] T *pointer_to() {
         if (sizeof(T) > size) {
             throw_exception<std::runtime_error>("Not enough on stack to peek {}-byte value - {} bytes are available", sizeof(T), size);

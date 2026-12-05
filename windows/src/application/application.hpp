@@ -104,10 +104,10 @@ struct Application {
     void handle_mouse_movement(const Frame_State &frame_state, Vec2I32 mouse_position, T &element, bool &hit_absorbed);
 
     template <layout::Element T>
-    void handle_mouse_down(const Frame_State &frame_state, Vec2I32 mouse_position, T &element, bool &hit_absorbed);
+    void handle_mouse_left_down(const Frame_State &frame_state, Vec2I32 mouse_position, T &element, bool &hit_absorbed);
 
     template <layout::Element T>
-    void handle_mouse_up(const Frame_State &frame_state, Vec2I32 mouse_position, T &element, bool &hit_absorbed);
+    void handle_mouse_left_up(const Frame_State &frame_state, Vec2I32 mouse_position, T &element, bool &hit_absorbed);
 
     template <layout::Element T>
     void handle_scroll(const Frame_State &frame_state, Vec2I32 mouse_position, int32_t offset, T &element, bool &hit_absorbed);

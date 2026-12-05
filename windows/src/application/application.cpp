@@ -184,10 +184,10 @@ void Application::render(const Frame_State &frame_state, layout::Reference eleme
 }
 
 template <layout::Element T>
-void Application::handle_mouse_down(const Frame_State &frame_state, Vec2I32 mouse_position, T &element, bool &hit_absorbed) {
+void Application::handle_mouse_left_down(const Frame_State &frame_state, Vec2I32 mouse_position, T &element, bool &hit_absorbed) {
     if constexpr (layout::Has_Children<T>) {
         layout_manager.for_each_child(element, [&](auto &child) {
-            handle_mouse_down(frame_state, mouse_position, child, hit_absorbed);
+            handle_mouse_left_down(frame_state, mouse_position, child, hit_absorbed);
         });
     }
 
@@ -216,10 +216,10 @@ void Application::handle_scroll(const Frame_State &frame_state, Vec2I32 mouse_po
 }
 
 template <layout::Element T>
-void Application::handle_mouse_up(const Frame_State &frame_state, Vec2I32 mouse_position, T &element, bool &hit_absorbed) {
+void Application::handle_mouse_left_up(const Frame_State &frame_state, Vec2I32 mouse_position, T &element, bool &hit_absorbed) {
     if constexpr (layout::Has_Children<T>) {
         layout_manager.for_each_child(element, [&](auto &child) {
-            handle_mouse_up(frame_state, mouse_position, child, hit_absorbed);
+            handle_mouse_left_up(frame_state, mouse_position, child, hit_absorbed);
         });
     }
 
@@ -279,17 +279,44 @@ void Application::update_ui(Frame_State &frame_state, layout::Reference element_
             bool hit_absorbed = false;
             std::visit([&](auto &element) { handle_mouse_movement(frame_state, event.position, element, hit_absorbed); }, layout_manager.get_variant(element_reference));
         },
-        [&](const Window::Left_Button_Down &event) {
-            bool hit_absorbed = false;
-            std::visit([&](auto &element) { handle_mouse_down(frame_state, event.position, element, hit_absorbed); }, layout_manager.get_variant(element_reference));
-            if (!hit_absorbed) {
-                mouse_down_element = {};
+        [&](const Window::Mouse_Button_Event &event) {
+            switch (event.button) {
+            case Mouse_Button::Left: {
+                switch (event.state) {
+                case Mouse_Button_State::Down: {
+                    bool hit_absorbed = false;
+                    std::visit([&](auto &element) { handle_mouse_left_down(frame_state, event.position, element, hit_absorbed); }, layout_manager.get_variant(element_reference));
+                    if (!hit_absorbed) {
+                        mouse_down_element = {};
+                    }
+                    break;
+                }
+                case Mouse_Button_State::Up: {
+                    bool hit_absorbed = false;
+                    std::visit([&](auto &element) { handle_mouse_left_up(frame_state, event.position, element, hit_absorbed); }, layout_manager.get_variant(element_reference));
+                    break;
+                }
+                default: {
+                    throw std::runtime_error("Unrecognised mouse button state");
+                }
+                }
+
+                break;
             }
-        },
-        [&](const Window::Left_Button_Up &event) {
-            bool hit_absorbed = false;
-            std::visit([&](auto &element) { handle_mouse_up(frame_state, event.position, element, hit_absorbed); }, layout_manager.get_variant(element_reference));
-        },
+            case Mouse_Button::Right: {
+                print_warn("Right mouse button event ignored");
+                break;
+            }
+            case Mouse_Button::X1:
+            case Mouse_Button::X2: {
+                print_warn("XBUTTON event ignored");
+                break;
+            }
+            default: {
+                print_warn("Unrecognised mouse button");
+            }
+            }
+        }
     };
 
     for (const Window::Event &variant : ui.events) {

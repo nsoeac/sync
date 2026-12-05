@@ -5,6 +5,18 @@
 #include <common/queue.hpp>
 #include <common/thread.hpp>
 
+enum class Mouse_Button : uint16_t {
+    Left,
+    Right,
+    X1,
+    X2,
+};
+
+enum class Mouse_Button_State : uint16_t {
+    Down,
+    Up,
+};
+
 struct Window {
     struct Dimensions_Update {
         uint32_t width;
@@ -23,9 +35,15 @@ struct Window {
         Mouse_Movement(Vec2I32 position);
     };
 
-    struct Left_Button_Down : Mouse_Movement {};
+    struct Mouse_Button_Event : Mouse_Movement {
+        Mouse_Button button;
+        Mouse_Button_State state;
 
-    struct Left_Button_Up : Mouse_Movement {};
+        Mouse_Button_Event(Vec2I32 position, Mouse_Button button, Mouse_Button_State state) :
+            Mouse_Movement{ position },
+            button{ button },
+            state{ state } {}
+    };
 
     struct Scroll {
         Vec2I32 position;
@@ -33,7 +51,7 @@ struct Window {
         Scroll(Vec2I32 position, int32_t offset);
     };
 
-    using Event = std::variant<Dimensions_Update, Character_Input, Mouse_Movement, Left_Button_Down, Left_Button_Up, Scroll>;
+    using Event = std::variant<Dimensions_Update, Character_Input, Mouse_Movement, Mouse_Button_Event, Scroll>;
 
     Window(uint32_t width = 1280, uint32_t height = 720, std::string class_name = "Window Class", std::string window_name = "Main Window");
 
@@ -57,5 +75,6 @@ private:
     lib::event initialised_event;
     static LRESULT window_procedure(HWND, UINT, WPARAM, LPARAM);
     static DWORD thread_entry(LPVOID thread_parameter);
+    BOOL on_xbutton(WPARAM, LPARAM, Mouse_Button_State state);
     void thread_function();
 };
