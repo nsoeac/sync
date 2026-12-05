@@ -8,7 +8,6 @@
 #include "text_field.hpp"
 #include "../timing.hpp"
 
-#include <common/serialiser/serialiser.hpp>
 #include <common/application/config.hpp>
 #include <common/connection/connection.hpp>
 #include <common/application/header.hpp>
@@ -62,7 +61,7 @@ struct Actual_Application {
     sockaddr_in connected_address{};
     bool directory_entries_received = false;
     std::string directory_path;
-    std::vector<Directory_Entry> directory_entries;
+    std::vector<Serialisable_Directory_Entry> directory_entries;
     bool file_list_requires_ui_update = false;
 };
 
@@ -97,7 +96,7 @@ struct Application {
     void update_ui(Frame_State &frame_state, layout::Reference element_reference);
     void update_file_list();
     void handle_change_working_directory_response(std::span<const std::byte> payload);
-    void handle_change_working_directory_response(Directory_Listing &&directory_listing);
+    void handle_change_working_directory_response(Serialisable_Directory_Listing &&directory_listing);
     void change_remote_working_directory(std::string_view path);
     void clear_file_list_and_path();
 

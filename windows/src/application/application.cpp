@@ -57,7 +57,7 @@ void Application::populate_child_inner_heights(layout::Scrollable_List *scrollab
 
     if (actual_application.directory_entries_received) {
         scrollable_list->child_inner_heights.reserve(std::ranges::size(actual_application.directory_entries));
-        for (const Directory_Entry &entry : actual_application.directory_entries) {
+        for (const Serialisable_Directory_Entry &entry : actual_application.directory_entries) {
             // TODO: Make sure this doesn't go out of sync with how button heights are calculated.
             scrollable_list->child_inner_heights.push_back(renderer.get_text_height(FONT_NAME, entry.name, FONT_FORMAT.point_size, scrollable_list->layout.width()));
         }
@@ -65,21 +65,17 @@ void Application::populate_child_inner_heights(layout::Scrollable_List *scrollab
 }
 
 void Application::change_remote_working_directory(std::string_view path) {
-    std::vector<std::byte> buffer(lib::mm::PAYLOAD_SIZE); // TODO: Details.
-    Serialisation_State serialisation_state{ buffer };
-    String_Serialiser serialiser{ path };
-    serialiser.write(serialisation_state);
+    lib::mm::Payload buffer;
+    buffer.resize(lib::mm::PAYLOAD_SIZE);
+    auto result = serialise(path, buffer);
 
-    if (!serialiser.complete()) {
-        throw std::runtime_error("Path is longer than supported maximum");
+    if (!result.complete()) {
+        throw std::runtime_error("Path too long");
     }
 
-    Application_Header header{ Application_Header::Service::Change_Working_Directory, Application_Header::Flags::Request };
-    std::span<std::byte> payload{ buffer.begin(), serialisation_state.bytes_written };
-
-    std::println("Sending {}-byte payload to peer to change working directory to {}", payload.size(), path);
-
-    send(header, payload);
+    buffer.resize(result.bytes_read());
+    std::println("Sending {}-byte payload to peer to change working directory to {}", buffer.size(), path);
+    send({ Application_Header::Service::Change_Working_Directory, Application_Header::Flags::Request }, buffer);
 }
 
 void Application::handle_click(void *raw_user_data) {
@@ -346,7 +342,7 @@ void Application::update_file_list() {
     actual_application.file_list_requires_ui_update = true;
 }
 
-void Application::handle_change_working_directory_response(Directory_Listing &&directory_listing) {
+void Application::handle_change_working_directory_response(Serialisable_Directory_Listing &&directory_listing) {
     actual_application.directory_entries.clear();
     actual_application.directory_entries.append_range(directory_listing.entries);
     actual_application.directory_path.clear();
@@ -358,10 +354,14 @@ void Application::handle_change_working_directory_response(Directory_Listing &&d
 }
 
 void Application::handle_change_working_directory_response(std::span<const std::byte> payload) {
-    Directory_Deserialiser deserialiser;
-    Deserialisation_State state{ payload };
-    deserialiser.read(state);
-    handle_change_working_directory_response(get_deserialised_directory(std::move(deserialiser)));
+    auto result = deserialise<Serialisable_Directory_Listing>(payload);
+
+    if (!result.can_complete()) {
+        throw std::runtime_error("Change working directory response is incomplete");
+    }
+
+    auto listing = result.extract_value();
+    handle_change_working_directory_response(std::move(listing));
 }
 
 void Application::handle_connection_events() {
@@ -386,12 +386,10 @@ void Application::handle_connection_events() {
             if (!(header.flags & Application_Header::Flags::Error)) {
                 handle_change_working_directory_response(reader.remaining_span());
             } else {
-                Deserialisation_State deserialisation_state{ reader.remaining_span() };
-                String_Deserialiser deserialiser;
-                deserialiser.read(deserialisation_state);
+                auto result = deserialise<std::string>(reader.remaining_span());
 
-                if (deserialiser.complete()) {
-                    print_warn("Peer returned an error: {}", deserialiser.string);
+                if (result.can_complete()) {
+                    print_warn("Peer returned an error: {}", result.extract_value());
                 } else {
                     throw std::runtime_error("Error message not contained in one packet");
                 }
@@ -432,7 +430,12 @@ void Application::handle_connection_events() {
     auto on_stream_completed = [this](Stream::Completed &event) {
         if (auto it = requests.find(Stream::Descriptor{ event.connection_id, event.message_id }); it != requests.end()) {
             Directory_Listing_Request &request = it->second;
-            handle_change_working_directory_response(std::move(request.directory_listing));
+
+            if (!request.deserialise_result.can_complete()) {
+                throw std::runtime_error("Can't extract value from incomplete deserialise state");
+            }
+
+            handle_change_working_directory_response(std::move(request.deserialise_result.extract_value()));
             requests.erase(it);
             print_info("Stream removed from requests map");
         } else {

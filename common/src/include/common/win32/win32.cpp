@@ -618,11 +618,9 @@ static uint64_t filetime_to_unix_epoch(FILETIME filetime) {
     return epoch;
 }
 
-Directory_Listing get_directory_listing(std::string path) {
+Serialisable_Directory_Listing get_directory_listing(std::string path) {
     const size_t original_path_size = path.size();
     path.append_range("\\*");
-
-    // TODO: Ensure the path doesn't get written with the query bit appended.
 
     WIN32_FIND_DATAW find_data;
     HANDLE handle = FindFirstFileW(utf::convert(path).data(), &find_data);
@@ -630,7 +628,7 @@ Directory_Listing get_directory_listing(std::string path) {
         w32::error("FindFirstFileW");
     }
 
-    std::vector<Directory_Entry> entries;
+    std::vector<Serialisable_Directory_Entry> entries;
     while (true) {
         File_Type file_type = get_file_type(find_data.dwFileAttributes);
 
@@ -639,19 +637,19 @@ Directory_Listing get_directory_listing(std::string path) {
         }
 
         {
-            std::string file_name = utf::convert(find_data.cFileName);
-            path.resize(original_path_size + 1 + file_name.size()); // Formatted size for original_path/file_name.
-            std::format_to(path.begin() + original_path_size, "/{}", file_name);
+            std::string filename = utf::convert(find_data.cFileName);
+            path.resize(original_path_size + 1 + filename.size()); // Formatted size for original_path/file_name.
+            std::format_to(path.begin() + original_path_size, "/{}", filename);
             File_Times file_times = get_file_times(path);
 
-            // TODO: Ensure the path doesn't get used while it's the full path to the directory entry.
+            Serialisable_Directory_Entry entry;
+            entry.creation_time = filetime_to_unix_epoch(file_times.creation);
+            entry.last_access_time = filetime_to_unix_epoch(file_times.last_access);
+            entry.last_write_time = filetime_to_unix_epoch(file_times.last_write);
+            entry.file_type = file_type;
+            entry.name = std::move(filename);
 
-            entries.emplace_back(
-                filetime_to_unix_epoch(file_times.creation),
-                filetime_to_unix_epoch(file_times.last_access),
-                filetime_to_unix_epoch(file_times.last_write),
-                std::move(file_name),
-                file_type);
+            entries.emplace_back(std::move(entry));
         }
 
     NEXT_FILE:

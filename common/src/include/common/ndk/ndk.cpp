@@ -565,12 +565,12 @@ Directory_Listing_Result get_directory_listing(std::string_view path) {
         ndk::error("opendir");
     }
 
-    std::vector<Directory_Entry> entries;
+    std::vector<Serialisable_Directory_Entry> entries;
     while (true) {
         errno = 0;
-        dirent *entry = readdir(dir);
+        dirent *dirent = readdir(dir);
 
-        if (entry == nullptr) {
+        if (dirent == nullptr) {
             if (errno != 0) {
                 ndk::error("readdir");
             }
@@ -584,14 +584,14 @@ Directory_Listing_Result get_directory_listing(std::string_view path) {
             }
         }
 
-        File_Type file_type = get_file_type(entry);
+        File_Type file_type = get_file_type(dirent);
 
         if (file_type == File_Type::Other) {
             continue;
         }
 
         struct stat file_data;
-        if (int result = fstatat(dir_fd, entry->d_name, &file_data, 0); result == 0) {
+        if (int result = fstatat(dir_fd, dirent->d_name, &file_data, 0); result == 0) {
             if (file_data.st_atim.tv_sec < 0) { throw std::runtime_error("Negative stat::st_atim::tv_sec"); }
             if (file_data.st_mtim.tv_sec < 0) { throw std::runtime_error("Negative stat::st_mtim::tv_sec"); }
             if (file_data.st_ctim.tv_sec < 0) { throw std::runtime_error("Negative stat::st_ctim::tv_sec"); }
@@ -601,16 +601,18 @@ Directory_Listing_Result get_directory_listing(std::string_view path) {
             ndk::unexpected("stat", result);
         }
 
-        entries.emplace_back(
-            static_cast<uint64_t>(file_data.st_ctim.tv_sec),
-            static_cast<uint64_t>(file_data.st_atim.tv_sec),
-            static_cast<uint64_t>(file_data.st_mtim.tv_sec),
-            std::string(entry->d_name),
-            file_type);
+        Serialisable_Directory_Entry entry;
+        entry.creation_time = static_cast<uint64_t>(file_data.st_ctim.tv_sec);
+        entry.last_access_time = static_cast<uint64_t>(file_data.st_atim.tv_sec);
+        entry.last_write_time = static_cast<uint64_t>(file_data.st_mtim.tv_sec);
+        entry.file_type = file_type;
+        entry.name = std::string(dirent->d_name);
+
+        entries.emplace_back(std::move(entry));
     }
 
     auto later = std::chrono::high_resolution_clock::now();
     print_debug("Enumerating {} took {} ms", path, std::chrono::duration_cast<std::chrono::milliseconds>(later - now).count());
 
-    return Directory_Listing{ std::string{ path }, std::move(entries) };
+    return Serialisable_Directory_Listing{ std::string{ path }, std::move(entries) };
 }

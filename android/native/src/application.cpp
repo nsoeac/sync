@@ -1,6 +1,6 @@
 #include "application.hpp"
 
-#include <common/serialiser/serialiser.hpp>
+#include <common/filesystem.hpp>
 #include <common/meta.hpp>
 #include <common/stream.hpp>
 
@@ -101,25 +101,20 @@ Application::~Application() {
 }
 
 void Application::send_error_message(Application_Header::Service service, std::string_view error_message) {
-    lib::mm::Packet packet;
+    lib::mm::Payload payload;
+    payload.resize(lib::mm::PAYLOAD_SIZE);
+    auto result = serialise(error_message, payload);
 
-    Application_Header header{ service, Application_Header::Flags::Error };
-    lib::write_value(packet, header);
-    String_Serialiser error_serialiser{ error_message };
-    Serialisation_State state{ std::span<std::byte>(packet.end(), packet.begin() + packet.capacity()) };
-    error_serialiser.write(state);
-
-    if (!error_serialiser.complete()) {
-        throw std::runtime_error(std::format("Error message too long: {}", error_message));
+    if (!result.complete()) {
+        throw std::runtime_error("Error message too long");
     }
 
-    packet.resize(packet.size() + state.bytes_written);
-
-    connection.value().send(std::span<const std::byte>{ packet.begin(), packet.end() });
+    payload.resize(result.bytes_read());
+    send(Application_Header{ service, Application_Header::Flags::Error }, payload);
 }
 
 void Application::send_directory_contents(std::string_view path) {
-    auto handle_success = [&](Directory_Listing &listing) {
+    auto handle_success = [&](Serialisable_Directory_Listing &listing) {
         lib::mm::Outbound_Handle &handle = connection->create_outbound_handle();
 
         auto result = responses.emplace(
@@ -146,13 +141,13 @@ void Application::send_directory_contents(std::string_view path) {
 }
 
 void Application::handle_change_working_directory_request(std::span<const std::byte> request_payload) {
-    String_Deserialiser deserialiser;
-    Deserialisation_State deserialisation_state{ request_payload };
-    deserialiser.read(deserialisation_state);
-    if (!deserialiser.complete()) {
-        throw std::runtime_error("Path was too long");
+    auto result = deserialise<std::string>(request_payload);
+
+    if (!result.can_complete()) {
+        throw std::runtime_error("Change working directory request was too long");
     }
-    send_directory_contents(deserialiser.string);
+
+    send_directory_contents(result.extract_value());
 }
 
 void Application::on_message_received(Connection_Data &event) {

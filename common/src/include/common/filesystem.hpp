@@ -1,24 +1,28 @@
 #pragma once
 
+#include <common/serialisation.hpp>
+
 enum class File_Type : uint8_t {
     Other = 0,
     File = 1,
     Directory = 2,
 };
 
-struct Directory_Entry {
-    uint64_t creation_time;
-    uint64_t last_access_time;
-    uint64_t last_write_time;
-    std::string name;
-    File_Type file_type;
-};
+#define DIRECTORY_ENTRY_FIELDS(NAME, X) \
+    X(NAME, uint64_t, creation_time)    \
+    X(NAME, uint64_t, last_access_time) \
+    X(NAME, uint64_t, last_write_time)  \
+    X(NAME, File_Type, file_type)       \
+    X(NAME, std::string, name)
 
-struct Directory_Listing {
-    std::string path;
-    std::vector<Directory_Entry> entries;
-};
+SERIALISABLE_STRUCT(Directory_Entry, DIRECTORY_ENTRY_FIELDS)
+
+#define DIRECTORY_LISTING_FIELDS(NAME, X) \
+    X(NAME, std::string, path)            \
+    X(NAME, std::vector<Serialisable_Directory_Entry>, entries)
+
+SERIALISABLE_STRUCT(Directory_Listing, DIRECTORY_LISTING_FIELDS)
 
 using Error_Message = std::string;
-using Directory_Listing_Result = std::variant<Directory_Listing, Error_Message>;
+using Directory_Listing_Result = std::variant<Serialisable_Directory_Listing, Error_Message>;
 Directory_Listing_Result get_directory_listing(std::string_view path);

@@ -1,9 +1,9 @@
 #include "request.hpp"
 
-Directory_Listing_Response::Directory_Listing_Response(lib::mm::Outbound_Handle &sink, Application_Events &events_out, Directory_Listing &&directory_listing) :
+Directory_Listing_Response::Directory_Listing_Response(lib::mm::Outbound_Handle &sink, Application_Events &events_out, Serialisable_Directory_Listing &&directory_listing) :
     sink{ sink },
     application_events{ events_out },
-    serialiser{ std::move(directory_listing) } {
+    directory_listing{ std::move(directory_listing) } {
     thread = { &Directory_Listing_Response::thread_entry, this, "Dir List Rsp" };
 }
 
@@ -11,7 +11,9 @@ void Directory_Listing_Response::loop() {
     wait_pool.add(0, thread);
     wait_pool.add(1, sink.message.write_event);
 
-    while (!serialiser.complete()) {
+    Serialise_Result serialise_result;
+
+    while (true) {
         uint32_t wait_result = wait_pool.wait();
         switch (wait_result) {
         case 0: {
@@ -23,11 +25,11 @@ void Directory_Listing_Response::loop() {
         case 1: {
             print_warn("Write event is signaled; writing payload");
             lib::mm::Payload buffer; // TODO: Type.
-            Serialisation_State state{ buffer };
-            serialiser.write(state);
+            buffer.resize(lib::mm::PAYLOAD_SIZE);
+            serialise_result = serialise(directory_listing, buffer, std::move(serialise_result));
 
-            bool finished = serialiser.complete();
-            sink.add_payload({ buffer.begin(), state.bytes_written }, finished);
+            bool finished = serialise_result.complete();
+            sink.add_payload({ buffer.begin(), serialise_result.bytes_read() }, finished);
 
             if (finished) {
                 print_info("Finished serialising; posting stream completed message to application");
@@ -63,8 +65,6 @@ void Directory_Listing_Request::loop() {
     wait_pool.add(0, thread);
     wait_pool.add(1, source.message.read_event);
 
-    Directory_Deserialiser deserialiser;
-
     while (true) {
         uint32_t wait_result = wait_pool.wait();
         switch (wait_result) {
@@ -80,20 +80,17 @@ void Directory_Listing_Request::loop() {
             print_warn("Read event is signaled; reading payload");
 
             lib::mm::Payload payload = source.take_payload();
-            Deserialisation_State state{ payload };
-            deserialiser.read(state);
+            deserialise_result = deserialise<Serialisable_Directory_Listing>(std::span<const std::byte>{ payload.begin(), payload.size() }, std::move(deserialise_result));
 
             if (source.message.finished()) {
                 print_info("Finished deserialising; posting stream completed message to application");
-
-                directory_listing = get_deserialised_directory(std::move(deserialiser));
 
                 application_events.push(Stream::Completed{ source.manager.id(), source.message.index });
                 source.manager.events_in.push(Stream::Completed{ source.manager.id(), source.message.index });
                 print_info("Finished deserialising; returning from thread");
                 return;
             } else {
-                print_info("Deserialised {} bytes of data but there is more to go", state.bytes_read);
+                print_info("Deserialised some data but there is more to go");
             }
 
             break;
