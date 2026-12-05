@@ -10,15 +10,12 @@
 
 namespace serialisation {
 
+#if defined(SERIALISATION_TEST_STANDALONE)
 template <typename... Ts>
 void print(const std::format_string<Ts...> &format_string, Ts &&...arguments) {
-#if defined(SERIALISATION_TEST_STANDALONE)
     std::cout << std::format(format_string, std::forward<Ts>(arguments)...) << std::endl;
-#else
-    std::ignore = format_string;
-    ((std::ignore = arguments), ...);
-#endif
 }
+#endif
 
 #pragma region Tuple
 
@@ -240,7 +237,7 @@ private:
             const size_t requested = byte_count - bytes_to_skip;
             const size_t bytes_to_read = std::min(remaining, requested);
 
-            print("In additino to source offset, adding offset of {} to {}-byte read", bytes_to_skip, bytes_to_read);
+            print("In addition to source offset, adding offset of {} to {}-byte read", bytes_to_skip, bytes_to_read);
 
             std::memcpy(reinterpret_cast<std::byte *>(data) + bytes_to_skip, std::to_address(head), bytes_to_read);
 
@@ -277,14 +274,22 @@ private:
                 throw std::runtime_error(std::format("String size is greater than limit {}", std::numeric_limits<uint16_t>::max()));
             }
 
+            const size_t bytes_read_before = bytes_read;
+
             if (!copy_bytes(&stack, sizeof(uint16_t))) {
                 print("String size read failed");
                 return false;
             }
 
+            const size_t bytes_read_for_size = bytes_read - bytes_read_before;
+            
             uint16_t string_size;
-            static_assert(sizeof(stack) >= sizeof(string_size));
-            std::memcpy(&string_size, &stack, sizeof(string_size));
+            if (bytes_read_for_size > 0) {
+                static_assert(sizeof(stack) >= sizeof(string_size));
+                std::memcpy(&string_size, &stack, sizeof(string_size));
+            } else {
+                string_size = static_cast<uint16_t>(string.size()); // It was read before.
+            }
 
             print("String size {} read", string_size);
 
@@ -294,6 +299,8 @@ private:
             if (!copy_bytes(string.data(), string_size)) {
                 return false;
             }
+
+            print("Deserialised string \"{}\" ({} bytes)", string.data(), string_size);
         } else if constexpr (Op::tag == Tag::Vector_Of) {
             auto &vector = *reinterpret_cast<std::vector<typename Op::value_type> *>(reinterpret_cast<std::byte *>(&object) + Op::source_offset);
             for (size_t i = 0; std::distance(head, buffer.end()) > 0; ++i) {
@@ -436,6 +443,8 @@ private:
         if (!copy_bytes(string.data(), string_size)) {
             return false;
         }
+
+        print("Serialised string \"{}\" ({} bytes)", string.data(), string_size);
 
         return true;
     }

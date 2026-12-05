@@ -1,5 +1,18 @@
 #pragma once
 
+#include <common/log.hpp>
+
+namespace serialisation {
+
+template <typename... Ts>
+void print(const std::format_string<Ts...> &format_string, Ts &&...arguments) {
+    std::ignore = format_string;
+    ((std::ignore = arguments), ...);
+    // Logger<"Serialisation", Log_Level::Verbose>::print_debug(format_string, std::forward<Ts>(arguments)...);
+}
+
+}
+
 #include <common/serialisation.hpp>
 
 enum class File_Type : uint8_t {
