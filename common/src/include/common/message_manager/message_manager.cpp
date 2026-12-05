@@ -432,8 +432,6 @@ void Message_Manager::handle_stream_update(const Stream::Updated &event) {
     Payload payload = stream.get_payload(event.packet_index);
     if (stream.packet_count().has_value()) {
         print_debug("Stream packet has a packet count of {}", stream.packet_count().value());
-    } else {
-        print_warn("Stream has no packet count");
     }
     send_packet(stream.index, stream.type, event.packet_index, stream.packet_count().value_or(0), payload);
 }

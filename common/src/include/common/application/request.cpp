@@ -28,15 +28,18 @@ void Directory_Listing_Response::loop() {
             buffer.resize(lib::mm::PAYLOAD_SIZE);
             serialise_result = serialise(directory_listing, buffer, std::move(serialise_result));
 
-            bool finished = serialise_result.complete();
-            sink.add_payload({ buffer.begin(), serialise_result.bytes_read() }, finished);
+            if (serialise_result.complete()) {
+                print_info("Finished serialising; adding final packet and posting stream completed message to application");
 
-            if (finished) {
-                print_info("Finished serialising; posting stream completed message to application");
+                sink.add_payload({ buffer.begin(), serialise_result.bytes_read() % buffer.capacity() }, true);
+
+                print_info("Posting stream completed message to application");
+
                 application_events.push(Stream::Completed{ sink.manager.id(), sink.message.index });
                 print_info("Finished serialising; returning from thread");
                 return;
             } else {
+                sink.add_payload(buffer, false);
                 print_info("Serialised a payload but there is more to go");
             }
 
